@@ -1,0 +1,45 @@
+[
+  {
+    "combination_id": 253,
+    "source_swatches": [
+      {
+        "name": "Lemon Yellow",
+        "hex": "#f8ed43"
+      },
+      {
+        "name": "Apricot Orange",
+        "hex": "#f68c50"
+      },
+      {
+        "name": "Cotinga Purple",
+        "hex": "#501345"
+      },
+      {
+        "name": "Slate Color",
+        "hex": "#34454c"
+      }
+    ],
+    "suggested_roles": {
+      "field": {
+        "name": "Lemon Yellow",
+        "hex": "#f8ed43"
+      },
+      "text": {
+        "name": "Cotinga Purple",
+        "hex": "#501345"
+      },
+      "accent": {
+        "name": "Slate Color",
+        "hex": "#34454c"
+      },
+      "support": [
+        {
+          "name": "Apricot Orange",
+          "hex": "#f68c50"
+        }
+      ]
+    },
+    "text_field_contrast": 11.305,
+    "text_is_added_neutral": false
+  }
+]

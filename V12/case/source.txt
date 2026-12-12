@@ -1,0 +1,4 @@
+https://github.com/StepenkoAnatoli/Holdshort/blob/b094c7a15221fd10bf256601d5266379f801f1d9/tests/holdshort_decisions.py
+Suite blob SHA 31fcfdf182a7de356f29d4a2d732b59659bff349
+https://github.com/StepenkoAnatoli/Holdshort/blob/b094c7a15221fd10bf256601d5266379f801f1d9/README.md
+README blob SHA 19737c351d8fe106e317ae7d14e598856f135dec

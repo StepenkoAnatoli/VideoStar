@@ -1,0 +1,9 @@
+{
+  "choice": "Rack",
+  "scores": {
+    "Rack": 90.0,
+    "Rail": 74.0,
+    "Dial": 74.5
+  },
+  "status": "ready for production only"
+}
