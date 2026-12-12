@@ -1,0 +1,28 @@
+name: V10 download
+on:
+  push:
+    branches: [release/v10]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the release files
+        run: |
+          cat parts/kit.??? > Video-Art-Direction-Portable-Kit-V10.zip
+          sha256sum -c SHA256SUMS
+          unzip -tq Video-Art-Direction-Portable-Kit-V10.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VideoStar-V10
+          compression-level: 0
+          path: |
+            Video-Art-Direction-Portable-Kit-V10.zip
+            Complete-V10.pdf
+            Studio-V10.pdf
+            SHA256SUMS
