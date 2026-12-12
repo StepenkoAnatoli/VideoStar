@@ -1,0 +1,22 @@
+{
+  "Clean": {
+    "peak_dBFS": -6.28,
+    "pcm_sha256": "073ebd3351a6448533f7bb7689db74eb1bf566ac3c6aaa1c89a72c78528fda04"
+  },
+  "Final": {
+    "peak_dBFS": -6.28,
+    "pcm_sha256": "073ebd3351a6448533f7bb7689db74eb1bf566ac3c6aaa1c89a72c78528fda04"
+  },
+  "Gauge": {
+    "peak_dBFS": -6.29,
+    "pcm_sha256": "efb608213b5ca41c876ac92560391d6bbe5a1453c6e0c139af491afa980ac848"
+  },
+  "Measure": {
+    "peak_dBFS": -6.31,
+    "pcm_sha256": "ea385efbd2e30ad971d0b2968f7b81ff94fb6c8c1d356d4d20e9634f9bec7434"
+  },
+  "Pip": {
+    "peak_dBFS": -6.28,
+    "pcm_sha256": "3adf492b7ade7c5e728234f5a4fc8107424b9127a6d4c8049b345cf26bc34542"
+  }
+}

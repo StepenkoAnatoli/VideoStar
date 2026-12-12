@@ -1,0 +1,34 @@
+{
+  "reopen_error": 0,
+  "meshes": 148,
+  "bones": 0,
+  "lights": 3,
+  "materials": 13,
+  "thick": 148,
+  "name": "Measure",
+  "movie_sha": "ed3232f8098f6322b5b57dc5cc4ac7832d97e86f742e4a4faaada4aa9078eec4",
+  "blend_sha": "dd0b031dade37d6cdfce05dd0a6d1dc205b1bb96f75db5cb1679af2c935d6996",
+  "triangles": 49112,
+  "parts": 55,
+  "camera_travel": 0.8208935260772705,
+  "motion_unique": 492,
+  "max_repeat": 1,
+  "mae": 2.636,
+  "frames_checked": [
+    16,
+    119,
+    226,
+    310,
+    355,
+    430
+  ],
+  "blockers": [],
+  "format": [
+    1080,
+    1920,
+    24.0,
+    576
+  ],
+  "v15_mae": 78.404,
+  "previous_clip_rejected": true
+}

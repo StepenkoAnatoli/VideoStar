@@ -1,0 +1,34 @@
+{
+  "reopen_error": 0,
+  "meshes": 153,
+  "bones": 0,
+  "lights": 3,
+  "materials": 10,
+  "thick": 153,
+  "name": "Gauge",
+  "movie_sha": "dfdaea7f5582e0e2e55ed9b9afa20d36a2ae21341e465f3810d6defee8d2ed51",
+  "blend_sha": "ed0fbbf4fb7801547ae9e60a012dd8c0dcd83145b6410604c8e5d55bfe9c1782",
+  "triangles": 49820,
+  "parts": 4,
+  "camera_travel": 0.6026825308799744,
+  "motion_unique": 492,
+  "max_repeat": 1,
+  "mae": 2.597,
+  "frames_checked": [
+    16,
+    119,
+    226,
+    310,
+    355,
+    430
+  ],
+  "blockers": [],
+  "format": [
+    1080,
+    1920,
+    24.0,
+    576
+  ],
+  "v15_mae": 94.071,
+  "previous_clip_rejected": true
+}

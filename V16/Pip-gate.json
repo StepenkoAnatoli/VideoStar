@@ -1,0 +1,34 @@
+{
+  "reopen_error": 0,
+  "meshes": 390,
+  "bones": 8,
+  "lights": 3,
+  "materials": 16,
+  "thick": 390,
+  "name": "Pip",
+  "movie_sha": "4b2f171eb39404c27c35199b5fac35198f5a7d37e9c46d0e567a5c923f32df8b",
+  "blend_sha": "2635dd160114627c09863812401064e529a3148cc6f20ec51bcc0b885d3bebd4",
+  "triangles": 113120,
+  "parts": 37,
+  "camera_travel": 0.5738304853439331,
+  "motion_unique": 492,
+  "max_repeat": 1,
+  "mae": 2.662,
+  "frames_checked": [
+    16,
+    119,
+    226,
+    310,
+    355,
+    430
+  ],
+  "blockers": [],
+  "format": [
+    1080,
+    1920,
+    24.0,
+    576
+  ],
+  "v15_mae": 94.586,
+  "previous_clip_rejected": true
+}

@@ -1,0 +1,1 @@
+{"weights":{"story":30,"silent":25,"acting":20,"craft":15,"novelty":10},"minimum":{"craft":4,"silent":3,"story":3},"rules":"Use 1 to 5 editorial scores. Reject technical failures first. Break ties on story and then silent clarity. No audience data."}

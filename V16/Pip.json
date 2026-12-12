@@ -1,0 +1,33 @@
+{
+  "sha256": "4b2f171eb39404c27c35199b5fac35198f5a7d37e9c46d0e567a5c923f32df8b",
+  "profile": "production",
+  "declared_source": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24
+  },
+  "size": [
+    1080,
+    1920
+  ],
+  "fps": 24.0,
+  "frames": 576,
+  "blockers": [],
+  "notes": [],
+  "near_static_fraction": 0.141,
+  "alternating_windows": [],
+  "possible_flashes": [],
+  "weakest_detail_frame": 171,
+  "highest_texture_frame": 0,
+  "biggest_changes": [
+    174,
+    492,
+    90,
+    324,
+    399,
+    245,
+    243,
+    244
+  ],
+  "status": "REVIEW REQUIRED"
+}

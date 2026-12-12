@@ -1,0 +1,22 @@
+# Generated renders, sound, caches, editable binaries and preview frames
+work/
+frames/
+__pycache__/
+*.blend*
+*.npz
+*.jpg
+*.png
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.flac
+*.ogg
+*.aiff
+*.opus
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.zip
