@@ -1,0 +1,45 @@
+{
+  "status": "pending",
+  "groups": {
+    "V12-on": {
+      "viewers": 0,
+      "complete": 0,
+      "missed_total": 0,
+      "missed_stop": 0,
+      "missed_review": 0,
+      "charge": 0,
+      "obscured": 0,
+      "action": "collect"
+    },
+    "V12-mute": {
+      "viewers": 0,
+      "complete": 0,
+      "missed_total": 0,
+      "missed_stop": 0,
+      "missed_review": 0,
+      "charge": 0,
+      "obscured": 0,
+      "action": "collect"
+    },
+    "V13-on": {
+      "viewers": 0,
+      "complete": 0,
+      "missed_total": 0,
+      "missed_stop": 0,
+      "missed_review": 0,
+      "charge": 0,
+      "obscured": 0,
+      "action": "collect"
+    },
+    "V13-mute": {
+      "viewers": 0,
+      "complete": 0,
+      "missed_total": 0,
+      "missed_stop": 0,
+      "missed_review": 0,
+      "charge": 0,
+      "obscured": 0,
+      "action": "collect"
+    }
+  }
+}
