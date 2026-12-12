@@ -1,0 +1,11 @@
+{
+ "stage":"moving preview and storyboard, before polish",
+ "method":"Separate self-assessments on the V16 rubric. No external reviewer or audience scores.",
+ "weights":["story 30","silent clarity 25","acting 20","craft 15","novelty 10"],
+ "Factory":{"marks":[4,5,2,4,4],"total":77,"strong":"The falling brake lands on both amounts. Continuous belt and opposed rotation establish direction.","weak":"At 2.25 the gear insert loses the job. The mechanism carries less emotion than V16 Pip. Gear clearances are stylized."},
+ "Vault":{"marks":[4,4,2,4,5],"total":74,"strong":"The last red coin above both stops explains one over better than the V16 sign alone.","weak":"At 6 seconds counting moving coins is harder than reading V16 prices. The closing seal hides the middle units."},
+ "Pip":{"marks":[5,4,5,4,4],"total":90,"strong":"Clock glance, flinch, decision and farewell add a consequence to V16.","weak":"The train is a row of windows. The sign needs stronger separation. A measured foot gap blocks acceptance. Less reading time than V16."},
+ "choice":"Pip",
+ "v16_original":92,
+ "audience":null
+}

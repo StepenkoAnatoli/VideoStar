@@ -1,0 +1,35 @@
+{
+  "cycles": [
+    [
+      196,
+      false,
+      12.226549334999845
+    ],
+    [
+      196,
+      true,
+      "Error: Failed to denoise, build has no OpenImageDenoise support\nError: Failed to denoise, build has no OpenImageDenoise support\n"
+    ],
+    [
+      138,
+      true,
+      "Error: Failed to denoise, build has no OpenImageDenoise support\nError: Failed to denoise, build has no OpenImageDenoise support\n"
+    ],
+    [
+      260,
+      true,
+      "Error: Failed to denoise, build has no OpenImageDenoise support\nError: Failed to denoise, build has no OpenImageDenoise support\n"
+    ]
+  ],
+  "spatial_seconds": 0.8015066369998749,
+  "patch_horizontal_difference_sd": [
+    16.554,
+    6.858
+  ],
+  "patch": [
+    101,
+    110,
+    223,
+    226
+  ]
+}

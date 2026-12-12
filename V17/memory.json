@@ -1,0 +1,9 @@
+{
+ "require_3d":true,
+ "proof":["evaluated mesh transforms","camera parallax","thick geometry","editable scene","read-back of rendered movie"],
+ "retain":["physical price labels","eye movement leading a change of thought","impact and recoil on the same clock as Foley","show the cost of a refusal","reserve a sharp interval after motion blur"],
+ "reject":["static closing slide substituted for a performance","implied payment in a simulation","audience claim from a technical score"],
+ "thresholds":{"minimum_price_fraction":0.535,"contact_tolerance_model_units":0.005,"unit_mm":50},
+ "pending":["independent human review","phone playback with sound","unaided comprehension","retention"],
+ "experiment":"Randomize V16 or V17 per viewer. Play once muted. Ask what stopped, which two costs mattered and whether anything was charged. Keep verbatim responses and denominators. Measure time watched separately because runtimes differ."
+}
