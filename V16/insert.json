@@ -1,0 +1,13 @@
+{
+  "Pip": {
+    "mean_plaque_px": 295.4,
+    "min_gap_mm": 0.05,
+    "settled_gap_mm": 0.05
+  },
+  "Final": {
+    "mean_plaque_px": 520.7,
+    "min_gap_mm": 0.05,
+    "settled_gap_mm": 0.05
+  },
+  "width_ratio": 1.76
+}

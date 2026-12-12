@@ -1,0 +1,34 @@
+{
+  "reopen_error": 0,
+  "meshes": 390,
+  "bones": 8,
+  "lights": 3,
+  "materials": 16,
+  "thick": 390,
+  "name": "Final",
+  "movie_sha": "30025c92420a6555d50d8104832a27b1adf4059ba6eee213b31a1daa416bc8fd",
+  "blend_sha": "3f11bc28471bf3548f7d9c5f02996962057e2eb0bf15318a5f0ed45d6b583246",
+  "triangles": 113120,
+  "parts": 37,
+  "camera_travel": 0.619166374206543,
+  "motion_unique": 492,
+  "max_repeat": 1,
+  "mae": 2.628,
+  "frames_checked": [
+    16,
+    119,
+    226,
+    310,
+    355,
+    430
+  ],
+  "blockers": [],
+  "format": [
+    1080,
+    1920,
+    24.0,
+    576
+  ],
+  "v15_mae": 93.017,
+  "previous_clip_rejected": true
+}

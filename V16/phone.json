@@ -1,0 +1,58 @@
+{
+  "cues": [
+    {
+      "start": 0.13,
+      "characters_per_second": 10.5,
+      "min_bright_pixels": 757,
+      "right_margin": 76,
+      "bottom_margin": 78
+    },
+    {
+      "start": 3.84,
+      "characters_per_second": 15.0,
+      "min_bright_pixels": 880,
+      "right_margin": 49,
+      "bottom_margin": 80
+    },
+    {
+      "start": 7.25,
+      "characters_per_second": 13.0,
+      "min_bright_pixels": 670,
+      "right_margin": 70,
+      "bottom_margin": 78
+    },
+    {
+      "start": 10.45,
+      "characters_per_second": 11.0,
+      "min_bright_pixels": 596,
+      "right_margin": 86,
+      "bottom_margin": 78
+    },
+    {
+      "start": 13.57,
+      "characters_per_second": 7.7,
+      "min_bright_pixels": 421,
+      "right_margin": 68,
+      "bottom_margin": 87
+    },
+    {
+      "start": 16.66,
+      "characters_per_second": 11.6,
+      "min_bright_pixels": 781,
+      "right_margin": 72,
+      "bottom_margin": 78
+    },
+    {
+      "start": 20.52,
+      "characters_per_second": 14.5,
+      "min_bright_pixels": 892,
+      "right_margin": 59,
+      "bottom_margin": 78
+    }
+  ],
+  "source_color_contrast": {
+    "caption": 18.61,
+    "title": 17.14,
+    "total": 12.79
+  }
+}
