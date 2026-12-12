@@ -1,0 +1,27 @@
+{
+  "work_belt": [
+    0.0,
+    0.0
+  ],
+  "review_work": [
+    0.0,
+    0.0
+  ],
+  "press_review": [
+    -0.0,
+    -0.0
+  ],
+  "label": [
+    0.2384,
+    0.7622,
+    0.5195
+  ],
+  "mesh_count": 337,
+  "moving_meshes": 185,
+  "largest_step": [
+    240,
+    1.0692
+  ],
+  "camera_travel": 17.033,
+  "unsupported": []
+}

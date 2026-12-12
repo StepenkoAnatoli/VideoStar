@@ -1,0 +1,11 @@
+work/
+*.mp4
+*.mkv
+*.wav
+*.aac
+*.mov
+*.webm
+*.mp3
+*.flac
+*.blend*
+__pycache__/

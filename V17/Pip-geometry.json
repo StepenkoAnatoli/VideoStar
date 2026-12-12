@@ -1,0 +1,29 @@
+{
+  "foot_deck": [
+    0.038,
+    0.038
+  ],
+  "work_base": [
+    0.0,
+    0.0
+  ],
+  "review_work": [
+    0.002,
+    0.002
+  ],
+  "label": [
+    0.2685,
+    0.728,
+    0.4475
+  ],
+  "mesh_count": 304,
+  "moving_meshes": 134,
+  "largest_step": [
+    138,
+    1.0454
+  ],
+  "camera_travel": 11.375,
+  "unsupported": [
+    "foot_deck"
+  ]
+}
