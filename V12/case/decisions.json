@@ -1,0 +1,80 @@
+{
+  "choice": "Rack",
+  "reason": "Six squares in two rows and four narrower sockets leave a separate, visible fifth review piece against the stop. All ten stay readable at the end.",
+  "reviewer": "Codex editorial comparison of encoded frame sequences. Sound rating uses cue alignment and measured mix only. Human review pending.",
+  "options": [
+    {
+      "name": "Rack",
+      "scores": {
+        "originality": 9,
+        "camera": 9,
+        "fidelity": 9,
+        "story": 10,
+        "motion": 9,
+        "attention": 9,
+        "light": 8,
+        "sound": 8,
+        "delivery": 9
+      },
+      "observation": "The revised move retains the upper six while the loose fifth separates below the bar.",
+      "risk": "Reopen if people read the different widths as different prices.",
+      "still_approved": true,
+      "motion_approved": true,
+      "blockers": [],
+      "still": "Rack.jpg",
+      "still_sha256": "094f943219068964feb97f97db08110b025d173d8f31515ada9b6cb0e50db1e5",
+      "clip": "Rack.mp4",
+      "clip_sha256": "de956b13eaa5ca079da5293971aac2b4aa5c5c15ef97439460010fa9bf0bd0c3"
+    },
+    {
+      "name": "Rail",
+      "scores": {
+        "originality": 7,
+        "camera": 6,
+        "fidelity": 8,
+        "story": 8,
+        "motion": 8,
+        "attention": 7,
+        "light": 8,
+        "sound": 8,
+        "delivery": 7
+      },
+      "observation": "A clear stack, but the upper rows disappear behind the header as the camera moves.",
+      "risk": "Try a wider rail if equal-width units matter.",
+      "still_approved": false,
+      "motion_approved": false,
+      "blockers": [
+        "Upper cells obscured on push"
+      ],
+      "still": "Rail.jpg",
+      "still_sha256": "c6c5e22d879432eef012181a14495cd7031421f1e3aa908b7bcb367d6cbe26d4",
+      "clip": "Rail.mp4",
+      "clip_sha256": "f821d8f7fc156ff9242fb5f69be9f889a8d32e749f2d9ce1c3d6b35c262559bb"
+    },
+    {
+      "name": "Dial",
+      "scores": {
+        "originality": 7,
+        "camera": 7,
+        "fidelity": 9,
+        "story": 7,
+        "motion": 8,
+        "attention": 6,
+        "light": 8,
+        "sound": 8,
+        "delivery": 7
+      },
+      "observation": "Continuity with the processor, but its luminous center competes with the collision and the top clips.",
+      "risk": "Use a wider dial if the rack feels disconnected from the opening.",
+      "still_approved": false,
+      "motion_approved": false,
+      "blockers": [
+        "Upper cells obscured on push"
+      ],
+      "still": "Dial.jpg",
+      "still_sha256": "a70ed4ee2f22c09ad246fd56b402920ca87d3cab7aafe0c978107daa2733c2fd",
+      "clip": "Dial.mp4",
+      "clip_sha256": "48456f4ef3f72abeddebbc8a348dc2a63f53b7c8e52fcefadb76bb440b066a5a"
+    }
+  ]
+}

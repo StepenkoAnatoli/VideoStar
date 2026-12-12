@@ -1,0 +1,33 @@
+1
+00:00:00,130 --> 00:00:03,560
+Why stop a 6¢ job
+with 10¢ to spend?
+
+2
+00:00:03,840 --> 00:00:06,970
+Holdshort checks the cost
+of verification, too.
+
+3
+00:00:07,250 --> 00:00:10,180
+In this test, the work
+costs up to 6¢.
+
+4
+00:00:10,450 --> 00:00:13,180
+The review adds
+up to 5¢ more.
+
+5
+00:00:13,570 --> 00:00:16,280
+11¢. One over budget.
+
+6
+00:00:16,660 --> 00:00:20,120
+The route is blocked
+before work begins.
+
+7
+00:00:20,520 --> 00:00:23,700
+Try the same test in the
+Holdshort repository.
