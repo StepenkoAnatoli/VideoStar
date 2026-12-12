@@ -15,3 +15,8 @@ for n in Factory Pip Vault PipPlus; do
   bash encode.sh "$n"
 done
 python audit.py *-V17.mp4
+for n in Factory Pip Vault PipPlus; do
+  blender -b work/$n/$n.blend --python-exit-code 1 -P inspect_scene.py
+done
+python gate.py
+python -m unittest test_gate
