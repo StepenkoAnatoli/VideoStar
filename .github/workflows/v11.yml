@@ -1,0 +1,26 @@
+name: V11 download
+on:
+  push:
+    branches: [release/v11]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check both archives and assemble V11
+        run: python3 assemble_v11.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VideoStar-V11
+          compression-level: 0
+          path: |
+            VideoStar-V11.zip
+            Complete-V11.pdf
+            Studio-V11.pdf
+            V11/case/Holdshort-V11.mp4
+            V11/case/captions.srt

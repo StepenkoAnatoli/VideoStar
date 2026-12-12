@@ -2,6 +2,14 @@
 
 Software for video production
 
+## V11 • One cent over
+
+[Complete illustrated guide, 82 pages](./Complete-V11.pdf) · [Eight new pages](./Studio-V11.pdf) · [Start here](./START-V11.md) · [Research notes](./V11/field-guide.md)
+
+Download the [V11 workflow artifact](https://github.com/StepenkoAnatoli/VideoStar/actions/workflows/v11.yml) or extract this whole repository and run `python assemble_v11.py` offline. It verifies the V10 base and V11 inputs and creates VideoStar-V11.zip and V11/case/Holdshort-V11.mp4. Production-V11.zip is just the source update. The portable ZIP contains the complete editable project, the updated directions and the V10 archive.
+
+Compare three cuts with [18](./V11/case/F322.mp4), [30](./V11/case/F334.mp4) and [42](./V11/case/F346.mp4) wide frames after the red signal appears. The middle edit was chosen by editorial self-review. [First-view testing](./V11/viewers.md), phone playback and public release clearance remain pending.
+
 ## V10 downloads
 
 - [Complete illustrated PDF, 74 pages](./Complete-V10.pdf) · [Download directly](https://github.com/StepenkoAnatoli/VideoStar/raw/refs/heads/release/v10/Complete-V10.pdf)
