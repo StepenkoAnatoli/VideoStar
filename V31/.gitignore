@@ -1,0 +1,13 @@
+*
+!.gitignore
+!*.py
+!*.sh
+!*.md
+!*.frag
+!*.vert
+!assets.sha256
+!requirements.txt
+!stories.json
+!plans/
+!plans/Goodnight.json
+!plans/Orbit.json

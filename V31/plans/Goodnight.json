@@ -1,0 +1,8 @@
+{
+  "prompt":"A nervous fox in a snowy forest catches a falling star and releases it into the sky.",
+  "lines":[[0.18,"A star fell from the sky.","A star fell from the sky."],[4.51,"It was so cold.","It was so cold."],[7.28,"One warm breath…","One warm breath."],[9.28,"And home it went.","And home it went."]],
+  "gestures":[[0.86,"flinch",0.8],[5.3,"tilt",0.72],[7.43,"nod",0.46],[10.94,"wave",1]],
+  "blinks":[1.6,4.21,6.97,10.06],
+  "ember":true,
+  "shots":[[0,-8,4,4.87,1.83,46],[3,8,8,4.74,1.6,45],[3,16,19,4.58,1.42,43],[6,4,16,3.8,1.4,44],[6,4,16,3.8,1.4,44],[9,-13,9,3.65,1.52,49],[9,-13,9,3.65,1.52,49],[12,-6,0,6.76,1.89,55]]
+}

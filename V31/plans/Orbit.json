@@ -1,0 +1,10 @@
+{
+  "prompt": "A silver rabbit named Iris with goggles in a navy coat in an observatory. A star flies around her. She tilts at 2 seconds and waves at 10.6 seconds.",
+  "bones": {
+    "ear1": [[0,0,0,0],[1.8,0,0,-28],[2.32,0,0,20],[2.9,0,0,0]],
+    "head": [[0,0,-12,0],[3,3,18,0],[5,10,-23,0],[8,0,14,0],[10,-15,0,0]],
+    "arm-1": [[0,0,0,0],[1,-35,0,-55],[2.4,0,0,0],[6.5,0,0,0],[8,-20,0,-78],[10,0,0,0]]
+  },
+  "flight":[[0,-0.73,2.03,0.45],[2,0.74,1.98,-0.27],[4,0.04,1.18,-0.91],[5.4,-0.68,1.42,0.26],[6.9,0,0.94,0.78],[8.25,0.66,1.11,0.63],[9.62,0.72,2.45,0.23],[12,0.05,3.88,0.29]],
+  "lines":[[0.1,"Iris lost track of a star.","Iris lost track of a star."],[4,"It went behind her.","It went behind her."],[8.65,"Then it found its own way home.","Then it found its own way home."]]
+}
