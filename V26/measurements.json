@@ -1,0 +1,80 @@
+{
+  "Ember-V26.mp4": {
+    "frames": 432,
+    "min_contrast": 35.4,
+    "min_midtone_fraction": 0.987,
+    "max_step": 44.27,
+    "audio_peak": 0.735,
+    "cut_frames": [
+      73,
+      135,
+      206,
+      262,
+      351
+    ],
+    "cut_rgb_change": [
+      44.27,
+      44.08,
+      36.44,
+      43.02,
+      29.89
+    ]
+  },
+  "Echo-V26.mp4": {
+    "frames": 432,
+    "min_contrast": 31.6,
+    "min_midtone_fraction": 0.992,
+    "max_step": 27.28,
+    "audio_peak": 0.737,
+    "cut_frames": [
+      93,
+      172,
+      240,
+      327
+    ],
+    "cut_rgb_change": [
+      24.71,
+      27.28,
+      21.26,
+      23.78
+    ]
+  },
+  "Shell-V26.mp4": {
+    "frames": 432,
+    "min_contrast": 28.95,
+    "min_midtone_fraction": 0.994,
+    "max_step": 29.05,
+    "audio_peak": 0.746,
+    "cut_frames": [
+      58,
+      174,
+      244,
+      346
+    ],
+    "cut_rgb_change": [
+      26.88,
+      18.32,
+      29.05,
+      27.87
+    ]
+  },
+  "Nest-V26.mp4": {
+    "frames": 216,
+    "min_contrast": 26.91,
+    "min_midtone_fraction": 0.924,
+    "max_step": 52.22,
+    "audio_peak": 0.716,
+    "cut_frames": [
+      35,
+      64,
+      104,
+      165
+    ],
+    "cut_rgb_change": [
+      50.7,
+      16.35,
+      52.22,
+      34.18
+    ]
+  }
+}

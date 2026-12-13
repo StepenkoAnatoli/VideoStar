@@ -1,0 +1,191 @@
+{
+  "Nest": {
+    "prompt": "An ivory winged crowned wheel automaton in a canyon spots an egg, looks, hesitates, watches it hatch and bows.",
+    "seed": 24346,
+    "rig": "wheel",
+    "color": 14932156,
+    "trim": 7626071,
+    "world": 1,
+    "goal": "egg",
+    "count": 6,
+    "traits": [
+      "crowned",
+      "winged"
+    ],
+    "actions": [
+      "spot",
+      "look",
+      "hesitate",
+      "hatch",
+      "bow"
+    ],
+    "shots": [
+      [
+        "spot",
+        0,
+        0.16
+      ],
+      [
+        "look",
+        0.16,
+        0.136
+      ],
+      [
+        "hesitate",
+        0.29600000000000004,
+        0.184
+      ],
+      [
+        "hatch",
+        0.48000000000000004,
+        0.28
+      ],
+      [
+        "bow",
+        0.76,
+        0.24
+      ]
+    ]
+  },
+  "Ember": {
+    "prompt": "A copper wheel automaton in the ruins approaches a wilted flower, hesitates, gives its light, collapses, blooms and revives.",
+    "seed": 16660,
+    "rig": "wheel",
+    "color": 13132328,
+    "trim": 16760665,
+    "world": 0,
+    "goal": "plant",
+    "count": 4,
+    "traits": [],
+    "actions": [
+      "approach",
+      "hesitate",
+      "give",
+      "collapse",
+      "bloom",
+      "revive"
+    ],
+    "shots": [
+      [
+        "approach",
+        0,
+        0.16875
+      ],
+      [
+        "hesitate",
+        0.16875,
+        0.14375
+      ],
+      [
+        "give",
+        0.3125,
+        0.1625
+      ],
+      [
+        "collapse",
+        0.475,
+        0.13125
+      ],
+      [
+        "bloom",
+        0.60625,
+        0.20625
+      ],
+      [
+        "revive",
+        0.8125,
+        0.1875
+      ]
+    ]
+  },
+  "Shell": {
+    "prompt": "A coral stilt bird in the canyon spots an egg, chases it, trips, watches it hatch and bows.",
+    "seed": 57120,
+    "rig": "stilts",
+    "color": 16016976,
+    "trim": 8463429,
+    "world": 1,
+    "goal": "egg",
+    "count": 4,
+    "traits": [],
+    "actions": [
+      "spot",
+      "chase",
+      "trip",
+      "hatch",
+      "bow"
+    ],
+    "shots": [
+      [
+        "spot",
+        0,
+        0.1342281879194631
+      ],
+      [
+        "chase",
+        0.1342281879194631,
+        0.2684563758389262
+      ],
+      [
+        "trip",
+        0.40268456375838924,
+        0.1610738255033557
+      ],
+      [
+        "hatch",
+        0.5637583892617449,
+        0.2348993288590604
+      ],
+      [
+        "bow",
+        0.7986577181208053,
+        0.20134228187919462
+      ]
+    ]
+  },
+  "Echo": {
+    "prompt": "A sapphire ribbon swimmer in the ocean searches for a calf, calls, waits, hears an answer and reunites.",
+    "seed": 26621,
+    "rig": "ribbon",
+    "color": 2249618,
+    "trim": 4840404,
+    "world": 2,
+    "goal": "kin",
+    "count": 5,
+    "traits": [],
+    "actions": [
+      "search",
+      "call",
+      "wait",
+      "answer",
+      "reunite"
+    ],
+    "shots": [
+      [
+        "search",
+        0,
+        0.2134146341463415
+      ],
+      [
+        "call",
+        0.2134146341463415,
+        0.1829268292682927
+      ],
+      [
+        "wait",
+        0.39634146341463417,
+        0.1585365853658537
+      ],
+      [
+        "answer",
+        0.5548780487804879,
+        0.20121951219512196
+      ],
+      [
+        "reunite",
+        0.7560975609756098,
+        0.24390243902439027
+      ]
+    ]
+  }
+}
