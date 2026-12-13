@@ -1,0 +1,35 @@
+{
+  "Dawn": {
+    "brief":"A dawn lamp made of eight ivory porcelain petals on a walnut bedside table. Open slowly and warm the room. Quiet and intimate.",
+    "voice":"af_heart",
+    "script":[
+      ["What if your alarm never made a sound?","A silent alarm?"],
+      ["Before the sun comes up, a tiny light wakes.","Before sunrise"],
+      ["One petal moves. Then the next.","Porcelain"],
+      ["The light spills out between them.","First light"],
+      ["By the time you open your eyes, it's morning.","Daybreak"],
+      ["Dawn. Would you wake up to light?","Dawn"]]
+  },
+  "Tide": {
+    "brief":"A midnight navy tide clock in a maritime workshop, brass bezel with silver moon. Show the water climbing and falling, then pull back.",
+    "voice":"am_michael",
+    "script":[
+      ["This clock won't tell you the time.","No hours."],
+      ["It tells a different story.","One small sea"],
+      ["Watch the water climb the dial.","Rising"],
+      ["For a moment, it hardly moves.","High tide"],
+      ["Then the sea draws back.","Falling"],
+      ["Tide. An ocean for your desk.","Tide"]]
+  },
+  "Relay": {
+    "brief":"A five ball steel Newton cradle with copper end bobs in a dark red studio. Follow one pulse through the line. Tell a precise automation story.",
+    "voice":"af_bella",
+    "script":[
+      ["One sale. How many times do you type it in?","One sale."],
+      ["An order lands in your store.","Order received"],
+      ["Your customer list gets the same details.","Update the record"],
+      ["Your invoice starts as a draft.","Draft the invoice"],
+      ["You check it before it goes out.","You approve"],
+      ["Which handoff would you automate?","Relay"]]
+  }
+}
