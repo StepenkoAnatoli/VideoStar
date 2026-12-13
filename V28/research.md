@@ -1,0 +1,21 @@
+# V28 • Research decisions before production
+
+## Audience and proof
+
+English-speaking developers need to see a decision they can check. Prospective automation clients need a recognizable exception and a safe next step. Technology viewers need a specific reason a control exists. The earlier Frame One study demonstrated a pocket silhouette, black canvas, a small orange marker and a large white title. Preserve that relationship from the visible [reference cover](https://youtube.com/shorts/CTvBSxKi5uY). Its playback did not advance during V27. No inference about its unseen cuts, speech or performance.
+
+[Holdshort main README](https://github.com/StepenkoAnatoli/Holdshort/blob/main/README.md) describes permissions, capabilities, verification, affordability and economics. The affordability check includes work and verification. The host owns calls and accounting. Live routing remains experimental. Reconstruct a single candidate with hypothetical costs. No model is called by the demonstration. The device is an original fictional field computer. The invoice workflow uses synthetic records, no client data or claimed savings.
+
+## What informed the edit
+
+1. [YouTube Shorts discussion with Jenny Hoyos and Todd Sherman](https://blog.youtube/creator-and-artist-stories/youtube-shorts-deep-dive/) emphasizes the first second and small, self-contained moments. Compare a question about a budget, a signal failure and an apparent double payment. Present the problem before a logo sting.
+2. [TikTok Creative Codes](https://ads.tiktok.com/business/en/creative-codes) pairs a hook, body and close with sound and vertical framing. Design 1080×1920 compositions with spoken and visible proof. Put the key line away from the bottom controls. Use clean subtitle sidecars.
+3. [YouTube’s unboxing study](https://blog.youtube/culture-and-trends/unboxing-on-youtube/) suggests anticipation around a physical reveal. [Apple's iPhone 16 Pro presentation](https://www.apple.com/newsroom/2024/09/apple-debuts-iphone-16-pro-and-iphone-16-pro-max/) relates a tangible control to its function. Move from the pocket silhouette to a macro of a knurled dial to the map it operates. No copied assets or unsupported performance claims.
+4. [Material choreography](https://m1.material.io/motion/choreography.html) and [Apple motion guidance](https://developer.apple.com/design/human-interface-guidelines/motion) motivate preserving a focal object and responding to input. Use a continuous cost scale, a traced map route and invoice sheets that align for comparison. Stagger secondary labels after the main number.
+5. [BBC subtitle research](https://downloads.bbc.co.uk/rd/pubs/whp/whp-pdf-files/WHP306.pdf) motivates checking reading load alongside scene context. Break cues by spoken thought, measure their duration and avoid numbers competing with decorative text. Evaluate the silent frame as a separate viewing mode.
+6. [Principled BSDF](https://docs.blender.org/manual/en/latest/render/shader_nodes/shader/principled.html), [light size](https://docs.blender.org/manual/en/4.1/render/lights/light_object.html) and [render passes](https://docs.blender.org/manual/en/latest/render/layers/passes.html) inform the hardware design. Separate carbon, machined edges and the warm emissive LCD. Use a broad reflection and narrow rim. Sample real Cycles geometry, retain surface guides and compare the decoded detail at device scale.
+7. [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and [ONNX export](https://github.com/thewh1teagle/kokoro-onnx) provide local neural narration without impersonation. Use distinct voices, measure voiced spans, duck the original score and align Foley to state changes. FFmpeg handles encoding and independent decode. No third-party clips or music.
+
+## Precommitted review
+
+Judge opening clarity, visible proof, motion continuity, sound timing and relevance to prospective clients on a five-point editorial scale. Review at full size and phone size. Revise the weakest beat in the highest scoring film. No retention or conversion measurements are available. Wada 291 informs the lime accent on charcoal, 340 the vermilion dial, 345 the cooler ledger palette. Values and hue are adjusted to separate numbers from the background.
