@@ -1,0 +1,28 @@
+1
+00:00:00,042 --> 00:00:01,478
+Narrator: Stop that tram!
+
+2
+00:00:01,942 --> 00:00:03,494
+Narrator: Ten cents to cross.
+
+3
+00:00:04,252 --> 00:00:05,884
+Narrator: The ticket costs seven.
+
+4
+00:00:06,402 --> 00:00:08,028
+Narrator: But the toll adds four.
+
+5
+00:00:08,542 --> 00:00:10,033
+Narrator: One cent too much.
+
+6
+00:00:11,052 --> 00:00:12,502
+Narrator: The gate stays shut.
+
+7
+00:00:12,952 --> 00:00:14,252
+Narrator: Nothing spent.
+

@@ -1,0 +1,9 @@
+{
+  "weights":{"story":30,"silent":25,"acting":20,"craft":15,"novelty":10},
+  "V20 Glow":{"marks":[4,4,4,5,4],"total":83,"note":"The original V20 log. Fireflies carry the ending. The lamp decision lacks an immediate physical consequence."},
+  "Tram":{"marks":[4,4,3,4,5],"total":78,"note":"Strong first approach, braking and price reveal. Mechanical timing carries the performance. Once the gate drops the outcome is predictable."},
+  "Scoop":{"marks":[4,5,4,4,5],"total":87,"note":"A purchase that actually clears makes the next refusal concrete. Color and the ascending claw read on mute. The free cherry arrives by luck."},
+  "Star":{"marks":[5,4,5,4,4],"total":90,"note":"A dying light costs the donor something real. Eye lines and the two-handed exchange carry the turn. Darkness repeats the previous premise and the outgoing light briefly leaves frame."},
+  "winner":"Star","revision":"Then sit closer","revision_score":null,"audience_size":0,
+  "method":"One editorial assessment of the three cuts with V20's recorded preview as anchor. Multiply each 1–5 mark by its weight and divide the sum by five. Both finished masters are unscored."
+}

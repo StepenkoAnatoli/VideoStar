@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Miniature screening</title>
+<style>body{background:#101f30;color:#fff4dc;font:18px system-ui;margin:3vh auto;max-width:460px;padding:0 16px}video{display:block;margin:auto;max-height:70vh;max-width:100%}button,select{display:block;padding:12px 18px;background:#ffce85;color:#172839;font:inherit;border:0;border-radius:10px;margin:12px auto}label{display:block;padding:8px}button:disabled{opacity:.4}</style>
+<h2>Miniature screening</h2><p id="info"></p><video playsinline disablepictureinpicture></video>
+<button id="start" disabled>Start</button><form hidden><button id="save">Save response locally</button></form>
+<script>
+const [id,arm]=location.hash.slice(1).split('-'), $=q=>document.querySelector(q), media=$('video'),form=$('form'),start=$('#start'),info=$('#info')
+if(!/^[a-f0-9]{16}$/.test(id)||!['20s','20m','21s','21m','AB','BA'].includes(arm)){
+ info.textContent='Use your assigned local link.';throw Error('Invalid allocation')
+}
+const voice=arm.length===2, row={id,arm}
+let index=0,playing=false
+info.textContent=(voice?'Listen to two synthetic performances. Choose which sounds more reassuring.':'Watch one short film. You can stop early. Answer from memory.')+' Participation is optional. Only the allocation code, condition, playback outcome for films and answers are saved locally. Close to withdraw.'
+function load(){
+ media.muted=!voice&&arm.endsWith('m')
+ media.src=voice?'../V20/work/Listening/'+arm[index]+'.wav':arm.startsWith('20')?'../V20/Final-V20.mp4':'Final-V21.mp4'
+ media.preload='auto'
+}
+media.oncanplay=()=>{start.disabled=false}
+media.onerror=()=>{info.textContent='Playback failed. Report a technical failure and close.';start.disabled=true}
+start.onclick=async()=>{
+ if(playing){media.pause();return questions(false)}
+ start.disabled=true
+ try{await media.play();playing=true;info.textContent=voice?'Reading '+(index+1):''
+ start.textContent='Stop and answer';start.hidden=voice;start.disabled=false}
+ catch(e){media.onerror()}
+}
+media.onended=()=>{
+ if(voice&&index===0){index++;playing=false;start.hidden=false;start.textContent='Play reading 2';start.disabled=true;load()}
+ else questions(true)
+}
+function ask(key,question,options){
+ let l=document.createElement('label');l.textContent=question
+ let s=document.createElement('select');s.name=key;s.required=true;s.add(new Option('Choose…',''))
+ for(const [value,label] of options)s.add(new Option(label,value))
+ l.append(s);form.insertBefore(l,$('#save'))
+}
+function questions(ended){
+ start.hidden=true;media.hidden=true;media.style.display='none';info.textContent='Answer from memory.';form.hidden=false
+ if(voice){
+ ask('choice','Which sounded more reassuring?',[['first','First'],['second','Second'],['tie','No preference']])
+ ask('reason','What mattered most?',['clarity','warmth','pace','other'].map(x=>[x,x]))
+ }else{
+ row.ended=ended;row.seconds=+media.currentTime.toFixed(2)
+ const nums=xs=>xs.map(x=>[x,x+'¢']).concat([['?','Unsure']])
+ ask('max','Maximum total cost?',nums(['8','10','11']))
+ ask('paid','Amount actually spent?',nums(['0','8','11']))
+ ask('cause','What stopped the order?',[['stock','Sold out'],['limit','Over budget'],['delay','Too late'],['?','Unsure']])
+ ask('end','How did the friend help?',[['stay','Promised to stay'],['give','Gave their light away'],['buy','Bought a replacement'],['?','Unsure']])
+ }
+}
+form.onsubmit=e=>{
+ e.preventDefault();const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({...row,...Object.fromEntries(new FormData(form))})],{type:'application/json'}))
+ a.download='result-'+id+'.json';a.click();form.hidden=true;info.textContent='Thank you. Your file stays on this device.'
+}
+load()
+</script></html>

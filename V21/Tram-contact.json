@@ -1,0 +1,19 @@
+{
+  "count_min_max": {
+    "bumper_to_gate": [
+      360,
+      0.822,
+      16.572
+    ],
+    "rail_error": [
+      1440,
+      0.0,
+      0.0
+    ],
+    "rolling_error": [
+      1440,
+      0.0,
+      2e-06
+    ]
+  }
+}

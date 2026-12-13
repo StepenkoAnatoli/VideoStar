@@ -1,0 +1,39 @@
+{
+  "count_min_max": {
+    "speaker_in_frame": [
+      208,
+      1.0,
+      1.0
+    ],
+    "Pico jaw": [
+      97,
+      0.45,
+      2.61
+    ],
+    "closure": [
+      6,
+      0.45,
+      0.45
+    ],
+    "Vale jaw": [
+      111,
+      0.45,
+      2.61
+    ],
+    "grip_error": [
+      97,
+      0.0,
+      0.0
+    ],
+    "gift_in_frame": [
+      84,
+      1.0,
+      1.0
+    ],
+    "shared_grip_in_frame": [
+      22,
+      1.0,
+      1.0
+    ]
+  }
+}
