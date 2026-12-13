@@ -1,0 +1,10 @@
+*
+!.gitignore
+!*.py
+!*.sh
+!*.md
+!*.frag
+!*.vert
+!assets.sha256
+!requirements.txt
+!stories.json
