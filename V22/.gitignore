@@ -1,0 +1,16 @@
+work/
+__pycache__/
+*.blend*
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+*.wav
+*.m4a
+*.ogg
+*.aac
+*.flac
+*.mp3
+models/
+panel-private/

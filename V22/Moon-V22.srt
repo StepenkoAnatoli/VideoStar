@@ -1,0 +1,24 @@
+1
+00:00:00,012 --> 00:00:01,878
+Guide: Who took a bite out of the Moon?
+
+2
+00:00:02,892 --> 00:00:03,950
+Guide: Nobody.
+
+3
+00:00:04,432 --> 00:00:05,988
+Guide: The Sun lights half of it.
+
+4
+00:00:07,092 --> 00:00:08,840
+Guide: As the Moon goes around us,
+
+5
+00:00:09,552 --> 00:00:11,418
+Guide: we see more of that bright half.
+
+6
+00:00:12,292 --> 00:00:14,208
+Guide: Then less. Still round!
+

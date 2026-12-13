@@ -1,0 +1,96 @@
+{
+  "space": {
+    "wada": 259,
+    "palette": {
+      "stone": "a1a39a",
+      "sky": "099197",
+      "ink": "03071a",
+      "lamp": "bce4ff"
+    },
+    "accent": "f8ed43",
+    "mode": 0,
+    "world": [
+      0.013,
+      0.017,
+      0.032
+    ],
+    "light": [
+      1,
+      -0.001,
+      0.001
+    ]
+  },
+  "brass": {
+    "wada": 193,
+    "palette": {
+      "gold": "fbe6a0",
+      "copper": "f48067",
+      "sea": "00908a",
+      "ink": "08232a",
+      "black": "071725",
+      "lamp": "fbe6a0"
+    },
+    "accent": "fbe6a0",
+    "mode": 1,
+    "world": [
+      0.13,
+      0.18,
+      0.22
+    ],
+    "light": [
+      -5,
+      -6,
+      8
+    ]
+  },
+  "dusk": {
+    "wada": 272,
+    "palette": {
+      "honey": "f37420",
+      "cream": "ffefae",
+      "mint": "b5decc",
+      "sky": "97acc8",
+      "coat": "327b81",
+      "ink": "172443",
+      "lamp": "ffdc65"
+    },
+    "accent": "ffefae",
+    "mode": 2,
+    "world": [
+      0.076,
+      0.13,
+      0.28
+    ],
+    "light": [
+      -5,
+      -6,
+      8
+    ]
+  },
+  "ice": {
+    "wada": 250,
+    "palette": {
+      "ink": "0d3049",
+      "gold": "bce4e5",
+      "copper": "f15a30",
+      "sea": "00b49b",
+      "black": "072435",
+      "lamp": "cab356"
+    },
+    "accent": "bce4e5",
+    "mode": 1,
+    "world": [
+      0.12,
+      0.15,
+      0.21
+    ],
+    "light": [
+      -5,
+      -6,
+      8
+    ],
+    "emission": {
+      "copper": 0.64
+    }
+  }
+}

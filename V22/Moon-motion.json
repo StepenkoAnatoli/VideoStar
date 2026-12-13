@@ -1,0 +1,14 @@
+{
+  "lit_disk_fraction": {
+    "n": 360,
+    "minimum": 0.0688297,
+    "maximum": 0.9999668,
+    "mean": 0.5759239
+  },
+  "quarter_error": {
+    "n": 63,
+    "minimum": 0.0,
+    "maximum": 0.0,
+    "mean": 0.0
+  }
+}

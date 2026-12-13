@@ -1,0 +1,14 @@
+{
+  "second_hand_phase_error": {
+    "n": 360,
+    "minimum": 0.0,
+    "maximum": 2e-07,
+    "mean": 1e-07
+  },
+  "tooth_phase_error": {
+    "n": 1440,
+    "minimum": 0.0,
+    "maximum": 1.02e-05,
+    "mean": 2e-06
+  }
+}

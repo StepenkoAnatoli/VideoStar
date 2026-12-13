@@ -1,0 +1,4 @@
+{"title":"Where did the Moon go?","audience":"Young science learners","promise":"Show that the Moon stays round as our angle changes","set":"lunar","look":"space","sound":"drift","cuts":[0,63,122,185,251,310,360],"seed":77,
+"voices":{"Guide":["af_bella","af_heart"]},
+"lines":[[0.1,"Guide","Who took a bite out of the Moon?","hˈu tʊk ə bˈIt ˈWt əv ðə mˈun?",1.06],[2.98,"Guide","Nobody.","nˈObɑdi.",0.94],[4.52,"Guide","The Sun lights half of it.","ðə sˈʌn lˈIts hæf əv ɪt.",0.97],[7.18,"Guide","As the Moon goes around us,","æz ðə mˈun ɡOz əɹˈWnd ʌs,",1],[9.64,"Guide","we see more of that bright half.","wi sˈi mˈɔɹ əv ðæt bɹˈIt hæf.",1],[12.38,"Guide","Then less. Still round!","ðɛn lˈɛs. stˈɪl ɹˈWnd!",0.94]],
+"labels":[[0,"LUNAR PHASES"],[2.63,"Crescent"],[5.08,"First quarter"],[7.71,"Waxing"],[10.46,"Full Moon"],[12.92,"Waning"]]}

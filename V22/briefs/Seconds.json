@@ -1,0 +1,5 @@
+{"title":"A quarter turn","audience":"First-time analog clock readers","promise":"Watch a second hand move a quarter turn in fifteen seconds","set":"calibre","look":"ice","sound":"drift","cuts":[0,69,151,226,296,360],"seed":29,
+"voices":{"Guide":["am_michael","am_fenrir"]},
+"lines":[[0.08,"Guide","Which hand moves fastest?","wɪʧ hˈænd mˈuvz fˈæstəst?",0.97],[3.02,"Guide","Follow the thin red one.","fˈɑlO ðə θˈɪn ɹˈɛd wˈʌn.",0.97],[6.47,"Guide","One full turn takes a minute.","wˈʌn fˈʊl tˈɜɹn tˈAks ə mˈɪnət.",1],[9.59,"Guide","A quarter turn?","ə kwˈɔɹɾɚ tˈɜɹn?",0.95],[12.4,"Guide","Fifteen seconds.","fɪftˈin sˈɛkəndz.",0.94]],
+"camera":[[[0,2.8,5.4,-0.16,0.07,62],[0,2.77,4.66,0,0.04,62]],[[0.87,1.91,3.21,0.04,0.04,64],[0.59,1.77,2.84,0.16,0.11,64]],[[0.24,2.54,4.12,0.22,0.16,48],[0,2.8,4.97,0,0,48]],[[0,1.91,3.65,-0.16,0.03,57],[-0.32,1.81,3.09,0,0,57]],[[0,2.6,4.43,0,0,60],[0,2.8,5.22,0,0,60]]],
+"labels":[]}

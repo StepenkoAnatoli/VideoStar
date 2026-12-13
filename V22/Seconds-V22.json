@@ -1,0 +1,114 @@
+{
+  "sha256": "054ad5684611ebd1e44612453c1ae5ab02dfb2a5058359e47227f551449f40ee",
+  "video": [
+    540,
+    960,
+    "24/1",
+    "360",
+    "yuv420p",
+    "bt709"
+  ],
+  "audio": [
+    "48000",
+    2,
+    "15.000000"
+  ],
+  "frames": 360,
+  "shots": [
+    {
+      "range": [
+        0,
+        68
+      ],
+      "lowest_detail_frame": 0,
+      "min_contrast": 49.52,
+      "peak_clipped_percent": 0.03,
+      "mean_motion": 2.12,
+      "largest_step_frame": 47,
+      "max_motion": 3.32,
+      "flags": {
+        "flat": [],
+        "jump": [],
+        "bright": [],
+        "still_pairs": 0
+      }
+    },
+    {
+      "range": [
+        69,
+        150
+      ],
+      "lowest_detail_frame": 71,
+      "min_contrast": 46.91,
+      "peak_clipped_percent": 0.04,
+      "mean_motion": 2.35,
+      "largest_step_frame": 115,
+      "max_motion": 3.83,
+      "flags": {
+        "flat": [],
+        "jump": [],
+        "bright": [],
+        "still_pairs": 0
+      }
+    },
+    {
+      "range": [
+        151,
+        225
+      ],
+      "lowest_detail_frame": 225,
+      "min_contrast": 47.99,
+      "peak_clipped_percent": 0.04,
+      "mean_motion": 3.02,
+      "largest_step_frame": 199,
+      "max_motion": 4.43,
+      "flags": {
+        "flat": [],
+        "jump": [],
+        "bright": [],
+        "still_pairs": 0
+      }
+    },
+    {
+      "range": [
+        226,
+        295
+      ],
+      "lowest_detail_frame": 295,
+      "min_contrast": 44.88,
+      "peak_clipped_percent": 0.03,
+      "mean_motion": 2.91,
+      "largest_step_frame": 261,
+      "max_motion": 4.75,
+      "flags": {
+        "flat": [],
+        "jump": [],
+        "bright": [],
+        "still_pairs": 0
+      }
+    },
+    {
+      "range": [
+        296,
+        359
+      ],
+      "lowest_detail_frame": 357,
+      "min_contrast": 47.71,
+      "peak_clipped_percent": 0.04,
+      "mean_motion": 2.77,
+      "largest_step_frame": 332,
+      "max_motion": 4.14,
+      "flags": {
+        "flat": [],
+        "jump": [],
+        "bright": [],
+        "still_pairs": 0
+      }
+    }
+  ],
+  "measured": {
+    "input_i": "-15.83",
+    "input_tp": "-1.81",
+    "input_lra": "1.90"
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "Final-V21": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 4.17,
+    "lowest_shot_contrast": 42.8,
+    "LUFS": -16.57,
+    "dBTP": -1.94
+  },
+  "Moon-V22": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 6,
+    "still_pairs": 0,
+    "within_shot_motion": 1.12,
+    "lowest_shot_contrast": 22.68,
+    "LUFS": -15.79,
+    "dBTP": -1.87
+  },
+  "Coral-V22": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 7,
+    "still_pairs": 0,
+    "within_shot_motion": 5.96,
+    "lowest_shot_contrast": 22.43,
+    "LUFS": -16.3,
+    "dBTP": -3.52
+  },
+  "Lumen-V22": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 6,
+    "still_pairs": 0,
+    "within_shot_motion": 7.08,
+    "lowest_shot_contrast": 40.96,
+    "LUFS": -17.02,
+    "dBTP": -1.88
+  },
+  "Seconds-V22": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 5,
+    "still_pairs": 0,
+    "within_shot_motion": 2.63,
+    "lowest_shot_contrast": 44.88,
+    "LUFS": -15.83,
+    "dBTP": -1.81
+  },
+  "Final-V22": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 8,
+    "still_pairs": 0,
+    "within_shot_motion": 8.4,
+    "lowest_shot_contrast": 38.34,
+    "LUFS": -17.67,
+    "dBTP": -1.95
+  },
+  "Clean-V22": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 8,
+    "still_pairs": 0,
+    "within_shot_motion": 8.4,
+    "lowest_shot_contrast": 38.35,
+    "LUFS": -17.67,
+    "dBTP": -1.95
+  }
+}
