@@ -1,0 +1,63 @@
+{
+  "order": [
+    "Reference",
+    "Train",
+    "Watch",
+    "Clay"
+  ],
+  "actual_rows_predicted_columns": [
+    [
+      7,
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      14,
+      0,
+      0
+    ],
+    [
+      3,
+      0,
+      7,
+      0
+    ],
+    [
+      0,
+      0,
+      6,
+      9
+    ]
+  ],
+  "correct": 37,
+  "total": 47,
+  "note": "Alternating one-second grayscale samples from the same films. Descriptive only. Adjacent shots can leak. No human responses.",
+  "authored_distances": [
+    [
+      0.0,
+      0.89,
+      0.89,
+      1.0
+    ],
+    [
+      0.89,
+      0.0,
+      1.0,
+      1.0
+    ],
+    [
+      0.89,
+      1.0,
+      0.0,
+      1.0
+    ],
+    [
+      1.0,
+      1.0,
+      1.0,
+      0.0
+    ]
+  ]
+}

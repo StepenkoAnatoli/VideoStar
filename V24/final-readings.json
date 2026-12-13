@@ -1,0 +1,128 @@
+[
+  {
+    "intent": "hushed",
+    "target_st": 3.0,
+    "line": "I almost forgot her voice.",
+    "chosen": 2,
+    "span_st": [
+      10.3,
+      9.1,
+      8.48
+    ],
+    "rate": [
+      0.88,
+      0.81,
+      0.942
+    ],
+    "cost": [
+      0.38696,
+      0.35963,
+      0.34183
+    ]
+  },
+  {
+    "intent": "empty",
+    "target_st": 3.0,
+    "line": "They say the last train",
+    "chosen": 2,
+    "span_st": [
+      12.0,
+      9.73,
+      8.97
+    ],
+    "rate": [
+      0.93,
+      0.86,
+      0.992
+    ],
+    "cost": [
+      0.52713,
+      0.42205,
+      0.40975
+    ]
+  },
+  {
+    "intent": "warm",
+    "target_st": 5.8,
+    "line": "carries the things we forget.",
+    "chosen": 2,
+    "span_st": [
+      10.72,
+      9.21,
+      8.65
+    ],
+    "rate": [
+      0.9,
+      0.83,
+      0.962
+    ],
+    "cost": [
+      0.26354,
+      0.20924,
+      0.20174
+    ]
+  },
+  {
+    "intent": "warm",
+    "target_st": 5.8,
+    "line": "Still folding birds, little one?",
+    "chosen": 0,
+    "span_st": [
+      5.74,
+      5.6,
+      5.3
+    ],
+    "rate": [
+      0.87,
+      0.8,
+      0.932
+    ],
+    "cost": [
+      0.0154,
+      0.07032,
+      0.06649
+    ]
+  },
+  {
+    "intent": "surprise",
+    "target_st": 9.0,
+    "line": "Mom, is that you?",
+    "chosen": 1,
+    "span_st": [
+      9.98,
+      8.06,
+      7.73
+    ],
+    "rate": [
+      0.85,
+      0.78,
+      0.912
+    ],
+    "cost": [
+      0.09229,
+      0.08946,
+      0.16233
+    ]
+  },
+  {
+    "intent": "relief",
+    "target_st": 6.5,
+    "line": "Now I remember.",
+    "chosen": 2,
+    "span_st": [
+      11.15,
+      8.09,
+      6.56
+    ],
+    "rate": [
+      0.9,
+      0.83,
+      0.962
+    ],
+    "cost": [
+      0.30862,
+      0.16427,
+      0.12108
+    ]
+  }
+]

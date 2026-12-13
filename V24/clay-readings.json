@@ -1,0 +1,170 @@
+[
+  {
+    "intent": "eager",
+    "target_st": 9.0,
+    "line": "Up you get!",
+    "chosen": 0,
+    "span_st": [
+      11.32,
+      6.71,
+      5.67
+    ],
+    "rate": [
+      1.04,
+      0.97,
+      1.102
+    ],
+    "cost": [
+      0.23232,
+      0.24915,
+      0.30352
+    ]
+  },
+  {
+    "intent": "tired",
+    "target_st": 3.5,
+    "line": "Five more minutes.",
+    "chosen": 0,
+    "span_st": [
+      3.25,
+      2.56,
+      2.93
+    ],
+    "rate": [
+      0.84,
+      0.77,
+      0.902
+    ],
+    "cost": [
+      0.05682,
+      0.10487,
+      0.12031
+    ]
+  },
+  {
+    "intent": "surprise",
+    "target_st": 9.0,
+    "line": "But the boats need a light!",
+    "chosen": 1,
+    "span_st": [
+      7.35,
+      9.21,
+      10.09
+    ],
+    "rate": [
+      0.94,
+      0.87,
+      1.002
+    ],
+    "cost": [
+      0.09374,
+      0.04322,
+      0.08175
+    ]
+  },
+  {
+    "intent": "tired",
+    "target_st": 3.5,
+    "line": "Use yours.",
+    "chosen": 0,
+    "span_st": [
+      3.43,
+      3.16,
+      3.86
+    ],
+    "rate": [
+      0.88,
+      0.81,
+      0.942
+    ],
+    "cost": [
+      0.09331,
+      0.11688,
+      0.14612
+    ]
+  },
+  {
+    "intent": "empty",
+    "target_st": 3.0,
+    "line": "It's broken.",
+    "chosen": 0,
+    "span_st": [
+      11.73,
+      12.38,
+      12.37
+    ],
+    "rate": [
+      0.93,
+      0.86,
+      0.992
+    ],
+    "cost": [
+      0.55597,
+      0.59395,
+      0.59531
+    ]
+  },
+  {
+    "intent": "warm",
+    "target_st": 5.8,
+    "line": "Oh, all right.",
+    "chosen": 2,
+    "span_st": [
+      2.44,
+      2.74,
+      3.33
+    ],
+    "rate": [
+      0.9,
+      0.83,
+      0.962
+    ],
+    "cost": [
+      0.26447,
+      0.25941,
+      0.24873
+    ]
+  },
+  {
+    "intent": "relief",
+    "target_st": 6.5,
+    "line": "Thank you!",
+    "chosen": 0,
+    "span_st": [
+      12.22,
+      13.01,
+      12.75
+    ],
+    "rate": [
+      0.95,
+      0.88,
+      1.012
+    ],
+    "cost": [
+      0.37715,
+      0.4291,
+      0.41959
+    ]
+  },
+  {
+    "intent": "hushed",
+    "target_st": 3.0,
+    "line": "Good night.",
+    "chosen": 1,
+    "span_st": [
+      2.58,
+      3.36,
+      3.66
+    ],
+    "rate": [
+      0.84,
+      0.77,
+      0.902
+    ],
+    "cost": [
+      0.13377,
+      0.1326,
+      0.17586
+    ]
+  }
+]
