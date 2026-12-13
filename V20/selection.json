@@ -1,0 +1,9 @@
+{
+  "weights":{"story":30,"silent":25,"acting":20,"craft":15,"novelty":10},
+  "V19":{"marks":[5,4,5,4,4],"total":90,"note":"A birthday wish. Sharing an existing cake was a strong physical answer."},
+  "Fold":{"marks":[3,3,4,4,3],"total":67,"note":"The paper plane starts out folded, which weakens the instruction to fold the wings. Its light silhouette nearly vanishes against the sky."},
+  "Snow":{"marks":[4,3,4,4,4],"total":75,"note":"The chimes supply a musical answer. The point is harder to grasp on mute and the bells crowd the headroom."},
+  "Glow":{"marks":[4,4,4,5,4],"total":83,"note":"The warm light across the pair makes the outcome readable without sound. The characters need a personal reason to want the light."},
+  "winner":"Glow","revision":"Stay with me","revision_score":null,"audience_size":0,
+  "method":"A single editorial review of previews, scored separately on the V19 scale. These scores are not predictions of engagement."
+}

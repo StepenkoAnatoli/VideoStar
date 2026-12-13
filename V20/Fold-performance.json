@@ -1,0 +1,112 @@
+{
+  "turns": [
+    {
+      "speaker": "Pip",
+      "prior_gap": null,
+      "jaw_peak": 0.42298,
+      "listener_jaw": 0.0,
+      "outside": 0,
+      "closures": 2
+    },
+    {
+      "speaker": "Moss",
+      "prior_gap": 1.178,
+      "jaw_peak": 0.532,
+      "listener_jaw": 0.0,
+      "outside": 0,
+      "closures": 4
+    },
+    {
+      "speaker": "Pip",
+      "prior_gap": 0.42,
+      "jaw_peak": 0.4032,
+      "listener_jaw": 0.0,
+      "outside": 0,
+      "closures": 0
+    },
+    {
+      "speaker": "Moss",
+      "prior_gap": 0.656,
+      "jaw_peak": 0.532,
+      "listener_jaw": 0.0,
+      "outside": 0,
+      "closures": 1
+    },
+    {
+      "speaker": "Pip",
+      "prior_gap": 0.76,
+      "jaw_peak": 0.4032,
+      "listener_jaw": 0.0,
+      "outside": 0,
+      "closures": 0
+    },
+    {
+      "speaker": "Moss",
+      "prior_gap": 0.542,
+      "jaw_peak": 0.532,
+      "listener_jaw": 0.0,
+      "outside": 0,
+      "closures": 2
+    },
+    {
+      "speaker": "Pip",
+      "prior_gap": 0.84,
+      "jaw_peak": 0.532,
+      "listener_jaw": 0.0,
+      "outside": 0,
+      "closures": 0
+    },
+    {
+      "speaker": "Moss",
+      "prior_gap": 0.769,
+      "jaw_peak": 0.4032,
+      "listener_jaw": 0.0,
+      "outside": 0,
+      "closures": 0
+    }
+  ],
+  "min_camera_distance_to_axis_m": 0.4533,
+  "blink_frames": {
+    "Pip": 11,
+    "Moss": 13
+  },
+  "Fold": {
+    "similarity_and_lag_ms": [
+      [
+        0.993,
+        0.0
+      ],
+      [
+        0.991,
+        0.0
+      ],
+      [
+        0.994,
+        0.0
+      ],
+      [
+        0.987,
+        0.0
+      ],
+      [
+        0.995,
+        0.0
+      ],
+      [
+        0.989,
+        0.0
+      ],
+      [
+        0.994,
+        0.0
+      ],
+      [
+        0.96,
+        0.0
+      ]
+    ],
+    "LUFS": "-16.55",
+    "dBTP": "-1.91"
+  },
+  "max_dialogue_cps_excluding_speaker": 14.01
+}

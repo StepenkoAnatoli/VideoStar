@@ -1,0 +1,146 @@
+[
+  {
+    "text": "The lights went out!",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.99,
+        "seconds": 0.996,
+        "penalty": 0.2842,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.075,
+        "seconds": 0.91,
+        "penalty": 0.3844,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Rent a lantern?",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 1.02,
+        "seconds": 1.054,
+        "penalty": 0.0235,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.105,
+        "seconds": 0.9,
+        "penalty": 0.1876,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Six cents. We've got ten.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.96,
+        "seconds": 1.564,
+        "penalty": 0.0436,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.045,
+        "seconds": 1.436,
+        "penalty": 0.174,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Plus five for the check.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.96,
+        "seconds": 1.351,
+        "penalty": 0.1775,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.045,
+        "seconds": 1.265,
+        "penalty": 0.2655,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Eleven?",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.88,
+        "seconds": 0.678,
+        "penalty": 0.1663,
+        "mix": 0.16
+      },
+      {
+        "rate": 0.965,
+        "seconds": 0.605,
+        "penalty": 0.201,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Holdshort stopped it.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.96,
+        "seconds": 1.3,
+        "penalty": 0.148,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.045,
+        "seconds": 1.14,
+        "penalty": 0.3101,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Now what?",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.95,
+        "seconds": 0.692,
+        "penalty": 0.5004,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.035,
+        "seconds": 0.62,
+        "penalty": 0.5662,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Let them shine.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.91,
+        "seconds": 1.021,
+        "penalty": 0.4294,
+        "mix": 0.16
+      },
+      {
+        "rate": 0.995,
+        "seconds": 0.902,
+        "penalty": 0.5101,
+        "mix": 0.36
+      }
+    ]
+  }
+]

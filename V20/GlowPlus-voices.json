@@ -1,0 +1,146 @@
+[
+  {
+    "text": "I'm scared of the dark.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.98,
+        "seconds": 1.1,
+        "penalty": 0.3395,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.04,
+        "seconds": 1.045,
+        "penalty": 0.4035,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Want a lantern?",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 1.01,
+        "seconds": 1.074,
+        "penalty": 0.0809,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.07,
+        "seconds": 0.932,
+        "penalty": 0.2492,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Six cents. We've got ten.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 1.0,
+        "seconds": 1.511,
+        "penalty": 0.0707,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.06,
+        "seconds": 1.383,
+        "penalty": 0.0837,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Plus five for the check.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.98,
+        "seconds": 1.342,
+        "penalty": 0.0166,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.04,
+        "seconds": 1.265,
+        "penalty": 0.1032,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Eleven cents?",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 1.0,
+        "seconds": 0.917,
+        "penalty": 0.0732,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.06,
+        "seconds": 0.886,
+        "penalty": 0.1306,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "That's over our limit.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.93,
+        "seconds": 1.292,
+        "penalty": 0.1199,
+        "mix": 0.16
+      },
+      {
+        "rate": 0.99,
+        "seconds": 1.226,
+        "penalty": 0.1582,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Stay with me?",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.88,
+        "seconds": 0.872,
+        "penalty": 0.2122,
+        "mix": 0.16
+      },
+      {
+        "rate": 0.94,
+        "seconds": 0.811,
+        "penalty": 0.2459,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "I'm right here.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.85,
+        "seconds": 1.115,
+        "penalty": 0.1921,
+        "mix": 0.16
+      },
+      {
+        "rate": 0.91,
+        "seconds": 0.923,
+        "penalty": 0.357,
+        "mix": 0.36
+      }
+    ]
+  }
+]
