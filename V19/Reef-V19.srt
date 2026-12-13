@@ -1,0 +1,32 @@
+1
+00:00:00,102 --> 00:00:01,262
+Pip: Send the ping!
+
+2
+00:00:01,542 --> 00:00:03,432
+Moss: Wait. What does it cost?
+
+3
+00:00:03,462 --> 00:00:05,256
+Pip: Six cents. We have ten.
+
+4
+00:00:05,692 --> 00:00:07,411
+Moss: The check adds five.
+
+5
+00:00:07,592 --> 00:00:08,650
+Pip: Eleven?
+
+6
+00:00:08,832 --> 00:00:10,731
+Moss: Holdshort stopped it.
+
+7
+00:00:10,972 --> 00:00:12,189
+Pip: Did they hear us?
+
+8
+00:00:12,852 --> 00:00:14,833
+Moss: Look! They found us.
+
