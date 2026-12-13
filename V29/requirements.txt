@@ -1,0 +1,8 @@
+numpy==2.3.5
+scipy==1.17.0
+Pillow==13.0.0
+espeakng-loader==0.2.4
+onnxruntime==1.24.3
+faster-whisper==1.2.1
+opencv-python-headless==5.1.0.95
+opentimelineio==0.18.1
