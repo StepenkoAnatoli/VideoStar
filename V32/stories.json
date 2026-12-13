@@ -1,0 +1,234 @@
+{
+  "Wick": {
+    "prompt": "A fox and a bear share a lantern on a snowy forest path.",
+    "lines": [
+      [
+        0.28,
+        0,
+        "Wait! You forgot your light."
+      ],
+      [
+        3.06,
+        1,
+        "But then you'll be in the dark."
+      ],
+      [
+        6.2,
+        0,
+        "Only if we split up."
+      ],
+      [
+        9.18,
+        1,
+        "Let's walk together."
+      ]
+    ]
+  },
+  "June": {
+    "prompt": "A rabbit and a fox grow a flower in a garden.",
+    "lines": [
+      [
+        0.18,
+        0,
+        "It won't grow."
+      ],
+      [
+        2.94,
+        1,
+        "Have you tried saying hello?"
+      ],
+      [
+        5.75,
+        0,
+        "Hello, little seed."
+      ],
+      [
+        9.27,
+        1,
+        "It likes your voice!"
+      ]
+    ]
+  },
+  "Hush": {
+    "prompt": "A bear and a rabbit release a star in an observatory.",
+    "lines": [
+      [
+        0.24,
+        0,
+        "I found a star!"
+      ],
+      [
+        3.04,
+        1,
+        "Did you make a wish?"
+      ],
+      [
+        6.07,
+        0,
+        "I wish it could fly again."
+      ],
+      [
+        9.44,
+        1,
+        "Look up!"
+      ]
+    ]
+  },
+  "Together": {
+    "prompt": "A fox and a bear share a lantern on a snowy forest path.",
+    "names": [
+      "Kit",
+      "Bram"
+    ],
+    "lines": [
+      [
+        0.2,
+        0,
+        "Wait! You dropped this."
+      ],
+      [
+        3.06,
+        1,
+        "But how will you get home?"
+      ],
+      [
+        5.86,
+        0,
+        "We could share it."
+      ],
+      [
+        8.23,
+        1,
+        "I know a shortcut."
+      ]
+    ],
+    "snow": true,
+    "brighten": true,
+    "gestures": [
+      [
+        1.83,
+        0,
+        "tilt"
+      ],
+      [
+        3.11,
+        1,
+        "flinch"
+      ],
+      [
+        4.08,
+        1,
+        "tilt"
+      ],
+      [
+        5.2,
+        1,
+        "bow"
+      ],
+      [
+        6.2,
+        0,
+        "nod"
+      ],
+      [
+        7.37,
+        0,
+        "smile"
+      ],
+      [
+        7.46,
+        0,
+        "wink"
+      ],
+      [
+        9.58,
+        1,
+        "nod"
+      ],
+      [
+        10.56,
+        0,
+        "smile"
+      ],
+      [
+        10.53,
+        1,
+        "smile"
+      ]
+    ],
+    "shots": [
+      [
+        [
+          -0.66,
+          1.15,
+          0.28,
+          0.48,
+          5.04,
+          49
+        ],
+        [
+          -0.472,
+          1.38,
+          0.96,
+          0.33,
+          4.51,
+          48
+        ]
+      ],
+      [
+        [
+          0.61,
+          1.53,
+          -1.19,
+          0.22,
+          2.74,
+          45
+        ],
+        [
+          0.29,
+          1.25,
+          -1.31,
+          0.73,
+          3.55,
+          47
+        ]
+      ],
+      [
+        [
+          -0.47,
+          1.32,
+          1.25,
+          0.5,
+          3.52,
+          46
+        ],
+        [
+          -0.59,
+          1.56,
+          1.18,
+          0.05,
+          2.58,
+          45
+        ]
+      ],
+      [
+        [
+          0.083,
+          1.49,
+          -0.19,
+          0.1,
+          5.41,
+          53
+        ],
+        [
+          0,
+          1.19,
+          0.23,
+          1.31,
+          6.66,
+          52
+        ]
+      ]
+    ]
+  }
+}
