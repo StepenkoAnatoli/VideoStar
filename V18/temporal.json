@@ -1,0 +1,38 @@
+{
+  "probe": {
+    "frames": 5,
+    "horizontal_sd_raw_spatial_temporal": [
+      49.85810639248197,
+      8.001044292823861,
+      7.903479897489312
+    ],
+    "adjacent_mae_raw_temporal": [
+      21.373334546778302,
+      15.018505035796627
+    ],
+    "patch_xyxy": [
+      52,
+      88,
+      257,
+      289
+    ]
+  },
+  "Signal": {
+    "frames": 24,
+    "horizontal_sd_raw_spatial_temporal": [
+      24.727078202102913,
+      3.955941565806008,
+      3.9244942957224445
+    ],
+    "adjacent_mae_raw_temporal": [
+      7.194739979846262,
+      4.840682061590246
+    ],
+    "patch_xyxy": [
+      52,
+      88,
+      257,
+      289
+    ]
+  }
+}

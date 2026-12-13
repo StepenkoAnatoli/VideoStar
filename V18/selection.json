@@ -1,0 +1,9 @@
+{
+  "stage":"individual storyboard and moving preview reviews, before final polish",
+  "weights":{"story":30,"silent":25,"acting":20,"craft":15,"novelty":10},
+  "Watch":{"marks":[4,5,2,4,3],"total":75,"note":"The dial turning from six to eleven is clear and the brake is legible. The maker is absent. More readable mechanism than the V17 belt but less personal than V17 Pip."},
+  "Rain":{"marks":[5,4,4,5,2],"total":85,"note":"The wet platform reflects the decision, with the best surface detail and the clearest deadline. The train repeats V17. Rain recedes in close shots."},
+  "Islands":{"marks":[5,4,5,4,5],"total":92,"note":"The new load makes the whole world move. A high hook risks revealing the fee too soon. The distant destination and the reason to stay need work."},
+  "V17":{"marks":[5,4,5,4,4],"total":90,"note":"Original pre-polish assessment, retained for context. V17 final shows a more explicit missed opportunity than the island draft."},
+  "winner":"Islands","review":"Single director evaluating each separately. Independent reviewer and audience tests pending."
+}
