@@ -1,0 +1,17 @@
+{
+  "keyed_meshes": 0,
+  "measures": {
+    "assembled_offset": {
+      "n": 1152,
+      "low": 0.0,
+      "high": 0.0,
+      "mean": 0.0
+    },
+    "bloom_visible": {
+      "n": 71,
+      "low": 1.0,
+      "high": 1.0,
+      "mean": 1.0
+    }
+  }
+}

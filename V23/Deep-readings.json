@@ -1,0 +1,107 @@
+[
+  {
+    "intent": "hushed",
+    "target_st": 3.0,
+    "line": "The water goes dark.",
+    "chosen": 2,
+    "span_st": [
+      8.23,
+      7.26,
+      6.74
+    ],
+    "rate": [
+      0.92,
+      0.85,
+      0.982
+    ],
+    "cost": [
+      0.3478,
+      0.3179,
+      0.31589
+    ]
+  },
+  {
+    "intent": "empty",
+    "target_st": 3.0,
+    "line": "Her mother slips away.",
+    "chosen": 0,
+    "span_st": [
+      7.39,
+      8.12,
+      8.6
+    ],
+    "rate": [
+      0.95,
+      0.88,
+      1.012
+    ],
+    "cost": [
+      0.30512,
+      0.36225,
+      0.40767
+    ]
+  },
+  {
+    "intent": "eager",
+    "target_st": 9.0,
+    "line": "One little tail beats faster.",
+    "chosen": 0,
+    "span_st": [
+      8.16,
+      8.26,
+      8.73
+    ],
+    "rate": [
+      1.03,
+      0.96,
+      1.092
+    ],
+    "cost": [
+      0.07168,
+      0.08747,
+      0.07924
+    ]
+  },
+  {
+    "intent": "warm",
+    "target_st": 5.8,
+    "line": "And there she is.",
+    "chosen": 1,
+    "span_st": [
+      11.29,
+      5.57,
+      8.24
+    ],
+    "rate": [
+      0.89,
+      0.82,
+      0.952
+    ],
+    "cost": [
+      0.38232,
+      0.12068,
+      0.26097
+    ]
+  },
+  {
+    "intent": "hushed",
+    "target_st": 3.0,
+    "line": "Just below.",
+    "chosen": 1,
+    "span_st": [
+      8.02,
+      7.02,
+      8.26
+    ],
+    "rate": [
+      0.87,
+      0.8,
+      0.932
+    ],
+    "cost": [
+      0.3362,
+      0.29663,
+      0.38855
+    ]
+  }
+]

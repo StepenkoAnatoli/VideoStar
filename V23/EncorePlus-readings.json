@@ -1,0 +1,149 @@
+[
+  {
+    "intent": "tired",
+    "target_st": 3.5,
+    "line": "My last show.",
+    "chosen": 0,
+    "span_st": [
+      5.5,
+      5.96,
+      6.25
+    ],
+    "rate": [
+      0.88,
+      0.81,
+      0.942
+    ],
+    "cost": [
+      0.1364,
+      0.1695,
+      0.21597
+    ]
+  },
+  {
+    "intent": "empty",
+    "target_st": 3.0,
+    "line": "Not one ticket sold.",
+    "chosen": 0,
+    "span_st": [
+      5.65,
+      6.27,
+      7.13
+    ],
+    "rate": [
+      0.94,
+      0.87,
+      1.002
+    ],
+    "cost": [
+      0.15798,
+      0.2185,
+      0.25082
+    ]
+  },
+  {
+    "intent": "eager",
+    "target_st": 9.0,
+    "line": "One ticket, please!",
+    "chosen": 2,
+    "span_st": [
+      13.27,
+      12.5,
+      10.46
+    ],
+    "rate": [
+      1.04,
+      0.97,
+      1.102
+    ],
+    "cost": [
+      0.2547,
+      0.23125,
+      0.1255
+    ]
+  },
+  {
+    "intent": "surprise",
+    "target_st": 9.0,
+    "line": "A button?",
+    "chosen": 0,
+    "span_st": [
+      5.51,
+      5.39,
+      5.3
+    ],
+    "rate": [
+      0.94,
+      0.87,
+      1.002
+    ],
+    "cost": [
+      0.19358,
+      0.21858,
+      0.24706
+    ]
+  },
+  {
+    "intent": "proud",
+    "target_st": 7.5,
+    "line": "My best one.",
+    "chosen": 2,
+    "span_st": [
+      13.03,
+      12.25,
+      6.07
+    ],
+    "rate": [
+      0.9,
+      0.83,
+      0.962
+    ],
+    "cost": [
+      0.32395,
+      0.29041,
+      0.12436
+    ]
+  },
+  {
+    "intent": "warm",
+    "target_st": 5.8,
+    "line": "Can you whistle?",
+    "chosen": 0,
+    "span_st": [
+      5.21,
+      6.37,
+      6.69
+    ],
+    "rate": [
+      0.98,
+      0.91,
+      1.042
+    ],
+    "cost": [
+      0.1404,
+      0.14584,
+      0.19502
+    ]
+  },
+  {
+    "intent": "relief",
+    "target_st": 6.5,
+    "line": "Together!",
+    "chosen": 1,
+    "span_st": [
+      5.42,
+      6.28,
+      6.31
+    ],
+    "rate": [
+      0.93,
+      0.86,
+      0.992
+    ],
+    "cost": [
+      0.19128,
+      0.15654,
+      0.17352
+    ]
+  }
+]

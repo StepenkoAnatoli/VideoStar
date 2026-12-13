@@ -1,0 +1,128 @@
+[
+  {
+    "intent": "tired",
+    "target_st": 3.5,
+    "line": "My last show.",
+    "chosen": 0,
+    "span_st": [
+      5.5,
+      5.96,
+      6.25
+    ],
+    "rate": [
+      0.88,
+      0.81,
+      0.942
+    ],
+    "cost": [
+      0.15429,
+      0.1874,
+      0.23386
+    ]
+  },
+  {
+    "intent": "empty",
+    "target_st": 3.0,
+    "line": "Not one ticket sold.",
+    "chosen": 0,
+    "span_st": [
+      5.65,
+      6.27,
+      6.8
+    ],
+    "rate": [
+      0.92,
+      0.85,
+      0.982
+    ],
+    "cost": [
+      0.15044,
+      0.20534,
+      0.26162
+    ]
+  },
+  {
+    "intent": "eager",
+    "target_st": 9.0,
+    "line": "I bought one!",
+    "chosen": 1,
+    "span_st": [
+      13.68,
+      9.45,
+      6.97
+    ],
+    "rate": [
+      1.06,
+      0.99,
+      1.122
+    ],
+    "cost": [
+      0.32797,
+      0.12188,
+      0.2078
+    ]
+  },
+  {
+    "intent": "surprise",
+    "target_st": 9.0,
+    "line": "With what?",
+    "chosen": 1,
+    "span_st": [
+      4.58,
+      5.13,
+      4.05
+    ],
+    "rate": [
+      0.94,
+      0.87,
+      1.002
+    ],
+    "cost": [
+      0.26412,
+      0.24834,
+      0.32889
+    ]
+  },
+  {
+    "intent": "proud",
+    "target_st": 7.5,
+    "line": "My best button.",
+    "chosen": 2,
+    "span_st": [
+      13.4,
+      12.38,
+      9.33
+    ],
+    "rate": [
+      0.94,
+      0.87,
+      1.002
+    ],
+    "cost": [
+      0.36968,
+      0.33197,
+      0.17895
+    ]
+  },
+  {
+    "intent": "warm",
+    "target_st": 5.8,
+    "line": "Then this song is for you.",
+    "chosen": 0,
+    "span_st": [
+      5.87,
+      6.49,
+      6.44
+    ],
+    "rate": [
+      0.98,
+      0.91,
+      1.042
+    ],
+    "cost": [
+      0.0524,
+      0.10378,
+      0.13465
+    ]
+  }
+]

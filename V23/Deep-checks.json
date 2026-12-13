@@ -1,0 +1,29 @@
+{
+  "keyed_meshes": 4,
+  "measures": {
+    "morph_vertex_error": {
+      "n": 364,
+      "low": 0.0,
+      "high": 0.0,
+      "mean": 0.0
+    },
+    "Mother_fluke": {
+      "n": 360,
+      "low": -0.67400001,
+      "high": 0.67399994,
+      "mean": 0.010392
+    },
+    "Calf_fluke": {
+      "n": 360,
+      "low": -0.67399241,
+      "high": 0.67399964,
+      "mean": 0.019251
+    },
+    "center_distance": {
+      "n": 360,
+      "low": 2.49229306,
+      "high": 6.64393675,
+      "mean": 4.069579
+    }
+  }
+}

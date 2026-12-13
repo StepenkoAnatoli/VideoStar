@@ -1,0 +1,39 @@
+# V23 • Performance and light
+
+## Research translated into decisions
+
+### 1. Where the audience looks
+
+[Animation Mentor's study of eyes and blinks](https://www.animationmentor.com/blog/tutorial-animate-blinks-eye-movement/) treats a change of gaze as an acting choice. [Pixar's curve controls for character shapes](https://graphics.pixar.com/library/ElementalShaping/paper.pdf) suggest giving the animator controls over expressive contours. Iris hears the customer, shifts her gaze, turns her head and lets the earrings follow. The pose slows when the button is offered. Her mouth corners, jaw and cheeks have independent controls. The revised auditorium reverse comes from closer to the lip of the stage, removing the first version's premature glimpse of the customer.
+
+[Blender's relative shape keys](https://docs.blender.org/manual/en/4.3/animation/shape_keys/introduction.html) allow expressions to share the same base mesh. The V22 exporter sampled object transforms while assuming local vertex positions stayed fixed. V23 also evaluates positions and corner normals for each keyed mesh on all 360 frames. An independent process reopens each scene and recomputes every fourth pose plus the last pose. The three face meshes matched in 273 samples. Four whale meshes matched in 364. This validates geometry transfer. A landmark test cannot tell whether a smile feels genuine.
+
+### 2. Movement and materials by subject
+
+- **The button duet.** A silver-haired performer on a velvet stage and a mouse with a brass button belong to the same handcrafted world. Wada combination 273 supplied pink, wine, warm brown and silver. Deep teal separates the gown from the curtains. The face is tapered under the cheeks. Flecks on the cheeks, swept hair locks, jointed arms, pearl necklace, earring motion and the mouse's whiskers are geometry. Arm bends are geometric, and the costume uses rigid pieces. Hair and fur are sculptural.
+- **A breath apart.** [NOAA's humpback profile](https://www.fisheries.noaa.gov/species/humpback-whale) informed the long fins and silhouette. Two independent swimming rhythms, flexible tail stocks, flukes, pleats and a camera that follows the calf imply scale. Combination 330 drives pale blue and teal with a darker back. The initial final angle merged the silhouettes. Lowering the viewpoint separates them. The water grade also compressed contrast in 266 frames. A smooth luminance curve recovered the midtones without changing the positions of the whales. The story is fictional. The camera, simulated calls and movement are illustrative.
+- **The golden fault.** The [Smithsonian's repaired vessel](https://www.si.edu/collections/snapshot/beauty-broken-objects) inspired visible gold joins. Wada 328 suggested warm wood, orange and turquoise. A lathed bowl breaks into eight curved sections. Adjacent fragments use a common edge function. As they close, raised gold tubes trace the boundaries. The final flower gives the bowl a purpose. This is a poetic time reversal, with no claim to document traditional lacquer work or a physical fracture simulation.
+
+[Blender's Principled material controls](https://docs.blender.org/manual/en/dev/render/shader_nodes/shader/principled.html) inform subsurface scattering on cheeks, sheen on textiles, coat on porcelain and the whales, surface roughness and brushed metal. The native detail pass approximates the appearance of these materials. The Cycles pass uses the actual Blender nodes.
+
+### 3. Directing voice and a musical response
+
+[Acoustic prosody measurement](https://pubmed.ncbi.nlm.nih.gov/15747913/) supports treating pitch movement as an observable feature. The small number of semitones assigned to each line is an editorial preference. The studio synthesizes three local Kokoro readings per spoken line and estimates the 10th to 90th percentile pitch span over voiced windows. It balances distance from the requested span, pace and room for the next reaction. The [Kokoro timing example](https://github.com/thewh1teagle/kokoro-onnx/blob/main/examples/with_timestamps.py) informs our use of model-native durations. Closure on b, p and m overrides mouth opening. A single list of note times drives the whistle, a synthesized vowel harmony and mouth motion. These are synthetic performances. The singing is a formant-based sound, separate from the speech engine.
+
+In the final seven lines the selector changed lines 3, 5 and 7. Mean absolute deviation from requested pitch span fell from 2.801 to 1.691 semitones. It is an in-sample result on a criterion used for selection. It does not establish human preference. The 30-second comparison places first readings before selected readings, with each group normalized toward −18 LUFS. The opposite order is in the full kit. Musical phrases are omitted to isolate dialogue.
+
+[ITU P.808](https://www.itu.int/itu-t/recommendations/rec.aspx?lang=en&rec=14665) motivates separating intelligibility and listening impressions. Randomize AB and BA between first-time listeners. Ask which words they heard and when Iris changes her mind before asking which reading they prefer. Record ties and playback failures. Separately ask viewers what the button bought and whether the duet changed the meaning of the ticket. No participants were recruited. These questions are a protocol for future work.
+
+### 4. Full-sequence rendering
+
+[Cycles sampling](https://docs.blender.org/manual/en/4.3/render/cycles/render_settings/sampling.html), [shutter placement](https://docs.blender.org/manual/en/latest/render/cycles/render_settings/motion_blur.html) and [Open Image Denoise documentation](https://www.openimagedenoise.org/documentation.html) guided the budget and separation of stable detail from noisy lighting. The final implementation uses a custom spatial and temporal filter. It does not require OIDN.
+
+V22 used Cycles references per shot. V23 keeps this calibration and adds a continuous lighting pass on the winner. Every native 1080 × 1920 raster frame has its own 360 × 640 Cycles exposure at one sample per pixel, two maximum bounces and a 0.2-frame forward shutter. Constant interpolation at outgoing shot boundaries prevents the shutter sweeping to the next camera. The first four-frame test on V22 geometry cost about 0.40–0.43 seconds per frame after startup without shutter blur. Production cost depends on the scene and concurrent work.
+
+The compositor compares low-frequency RGB fields at 90 × 160. It weights adjacent corrections by local image similarity, never across cuts. It adds 39 percent of the residual, capped at −24 and +27 display levels. A separate mask smooths small patterned shadows away from edges. This is artistic grading in display space. Full-resolution mesh detail is rendered independently. Single-sample noise and fine reflection errors can remain. The result is a stylized hybrid, with no claim of a purely path-traced 1080p master or photographic realism.
+
+### 5. Last inspection
+
+The empty auditorium initially had 38 low-contrast flags in the master. Regrading that shot raised minimum central contrast from 19.76 to 26.88. The local recognizer heard “I do it” for “A duet!” on the earlier cut. The final line became “Together!” and the new voice durations drove a replacement close-up. Both the lighting and detail passes were rendered again for frames 276 through 312. Outside that interval, all object matrices and camera paths matched. The three face meshes also matched after accounting for the order of the mesh loops. The production kit uses this revision throughout. The earlier standalone listening file, captions and comparison reel refer to the first take.
+
+The recognizer recovered all seven lines in the final AAC export, including “Together!” Both masters measured −14.36 LUFS integrated and −1.94 dBTP. All seven selected readings matched at zero measured lag against the encoded dialogue.

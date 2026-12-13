@@ -1,0 +1,5 @@
+{
+"velvet":{"wada":273,"mode":2,"world":[0.107,0.059,0.11],"light":[-5,-6,8],"palette":{"skin":"d8926a","cheek":"d37264","hair":"b6bfc1","shadow":"513348","lip":"aa2747","rose":"f9c1ce","wine":"7d133a","fur":"a36752","coat":"065666","ink":"190e21","lamp":"ffcc74","gold":"f0b75b"},"accent":"ffdc90"},
+"tide":{"wada":330,"mode":0,"world":[0.035,0.15,0.29],"light":[-5,-6,8],"palette":{"belly":"bce4e5","dorsal":"245977","mist":"97acc8","sea":"099197","sand":"c1c494","ink":"04132b","lamp":"bce4e5"},"accent":"bce4e5"},
+"celadon":{"wada":328,"mode":1,"world":[0.17,0.18,0.22],"light":[-5,-6,8],"palette":{"glaze":"00908a","walnut":"4b3317","copper":"a84222","peach":"f68c50","gold":"ffbe50","ink":"172127"},"emission":{"gold":0.36},"accent":"ffd48b"}
+}

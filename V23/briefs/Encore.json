@@ -1,0 +1,90 @@
+{
+  "title": "One ticket",
+  "audience": "Family cinema",
+  "promise": "A tiny customer rescues a closing-night performance",
+  "set": "theatre",
+  "look": "velvet",
+  "sound": "stage",
+  "seed": 43,
+  "cuts": [
+    0,
+    54,
+    107,
+    153,
+    193,
+    241,
+    293,
+    360
+  ],
+  "labels": [],
+  "voices": {
+    "Iris": [
+      "bf_emma",
+      "af_heart"
+    ],
+    "Pip": [
+      "am_fenrir",
+      "am_michael"
+    ]
+  },
+  "lines": [
+    [
+      0.08,
+      "Iris",
+      "My last show.",
+      "mI lˈæst ʃˈO.",
+      0.88
+    ],
+    [
+      2.28,
+      "Iris",
+      "Not one ticket sold.",
+      "nˈɑt wˈʌn tˈɪkət sˈOld.",
+      0.92
+    ],
+    [
+      4.61,
+      "Pip",
+      "I bought one!",
+      "ˈI bˈɔt wˈʌn!",
+      1.06
+    ],
+    [
+      6.66,
+      "Iris",
+      "With what?",
+      "wɪð wˈʌt?",
+      0.94
+    ],
+    [
+      8.21,
+      "Pip",
+      "My best button.",
+      "mI bˈɛst bˈʌtən.",
+      0.94
+    ],
+    [
+      10.26,
+      "Iris",
+      "Then this song is for you.",
+      "ðɛn ðɪs sˈɔŋ ɪz fɔɹ jˈu.",
+      0.98
+    ]
+  ],
+  "intent": [
+    "tired",
+    "empty",
+    "eager",
+    "surprise",
+    "proud",
+    "warm"
+  ],
+  "offscreen": [
+    {
+      "actor": "Iris",
+      "shot": 1,
+      "line": 1,
+      "why": "Reverse to empty seats under the unsold ticket line"
+    }
+  ]
+}

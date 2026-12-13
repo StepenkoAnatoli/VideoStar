@@ -1,0 +1,14 @@
+{
+  "A": "first take",
+  "B": "selected",
+  "changed_lines": [
+    3,
+    5,
+    7
+  ],
+  "pitch_target_mae_semitones": [
+    2.801,
+    1.691
+  ],
+  "audience_size": 0
+}

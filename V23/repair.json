@@ -1,0 +1,10 @@
+{
+  "before": {
+    "flat_frames": 266,
+    "minimum_shot_contrast": 10.57
+  },
+  "after": {
+    "flat_frames": 0,
+    "minimum_shot_contrast": 25.71
+  }
+}
