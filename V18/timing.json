@@ -1,0 +1,7 @@
+{
+ "context":"Initial full-resolution controlled V17 station comparison, before production",
+ "seconds":{"Cycles":5.776948670599995,"Eevee":50.92894069400063,"Raster":0.6896320871999706},
+ "devices":[["INTEL XEON PLATINUM 8573C","CPU"]],
+ "maximum_seconds_per_cut":600,"qualifying":["Raster"],"choice":"Raster",
+ "cycles_samples":2,"eevee_samples":4,"cycles_frames":5,"eevee_frames":1,"raster_frames":5
+}

@@ -1,0 +1,8 @@
+{
+ "invariants":["editable perspective scene","geometry with volume","motion on every shot","no embedded video or audio in repository","no audience claims without viewer data"],
+ "keep":["test the physics substep, then the nearest photographed pose","spin the second label out of sight until the reveal","use a fast impact followed by a long readable hold","let the whole gondola settle under the load","change environments with the sound reflections","use rich color on the moving foreground and cooler or lighter depth layers"],
+ "avoid":["parcel crossing the envelope","focus shift away from the messenger at the end","bright pointer overlapping dial numerals","recycled departing-train ending"],
+ "retained_limits":{"price_width":0.535,"contact_mm":0.25,"drift_mm":0.25},
+ "v19":"Stage a conversational exchange with two agents. Preserve the eyeline across cuts and test speaker identification muted before lip sync.",
+ "audience":null
+}

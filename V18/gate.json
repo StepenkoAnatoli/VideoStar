@@ -1,0 +1,41 @@
+{
+  "Watch": {
+    "issues": [],
+    "attention_frames": [
+      138
+    ],
+    "lufs": "-15.42",
+    "peak": "-1.72",
+    "width": 0.5794
+  },
+  "Rain": {
+    "issues": [],
+    "attention_frames": [
+      138
+    ],
+    "lufs": "-15.14",
+    "peak": "-1.66",
+    "width": 0.5149
+  },
+  "Islands": {
+    "issues": [],
+    "attention_frames": [],
+    "lufs": "-14.98",
+    "peak": "-1.91",
+    "width": 0.4887
+  },
+  "Final": {
+    "issues": [],
+    "attention_frames": [],
+    "lufs": "-15.12",
+    "peak": "-1.72",
+    "width": 0.565
+  },
+  "Clean": {
+    "issues": [],
+    "attention_frames": [],
+    "lufs": "-15.12",
+    "peak": "-1.72",
+    "width": 0.565
+  }
+}

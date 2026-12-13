@@ -1,0 +1,30 @@
+1
+00:00:00,000 --> 00:00:02,250
+Too heavy to fly?
+A 6¢ job. A 10¢ limit.
+
+2
+00:00:02,250 --> 00:00:04,750
+It looks light.
+But the job needs a check.
+
+3
+00:00:04,750 --> 00:00:07,500
+One more cost.
+The check adds up to 5¢.
+
+4
+00:00:07,500 --> 00:00:09,500
+Too much.
+6¢ + 5¢ = 11¢ maximum.
+
+5
+00:00:09,500 --> 00:00:11,500
+Holdshort stops it.
+The limit is 10¢. No dispatch.
+
+6
+00:00:11,500 --> 00:00:15,000
+Still afloat.
+Pip keeps all 10¢.
+

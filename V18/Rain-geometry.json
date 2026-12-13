@@ -1,0 +1,36 @@
+{
+  "mesh_count": 342,
+  "travel_x": 0.6716153621673584,
+  "moving": 170,
+  "support_mm": {
+    "foot0": [
+      0.0,
+      0.0
+    ],
+    "foot1": [
+      0.0,
+      0.0
+    ],
+    "job": [
+      0.0,
+      0.0
+    ],
+    "review": [
+      -0.0,
+      -0.0
+    ]
+  },
+  "slip_mm": {
+    "foot0": 0.0,
+    "foot1": 0.0,
+    "job": 0.0,
+    "review": 0.0
+  },
+  "min_width": 0.5149,
+  "clip_frames": [],
+  "largest_world_step_frame": 138,
+  "largest_step_m": 0.10785622894763947,
+  "step_review": [
+    138
+  ]
+}
