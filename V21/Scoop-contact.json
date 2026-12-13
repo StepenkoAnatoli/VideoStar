@@ -1,0 +1,24 @@
+{
+  "count_min_max": {
+    "volume_error": [
+      360,
+      0.0,
+      0.0
+    ],
+    "clearance": [
+      360,
+      0.44,
+      6.860431
+    ],
+    "cherry_clearance": [
+      360,
+      3.720001,
+      7.59
+    ],
+    "landed_error": [
+      45,
+      0.0,
+      0.0
+    ]
+  }
+}

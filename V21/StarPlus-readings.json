@@ -1,0 +1,98 @@
+[
+  {
+    "line": "My star went out.",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.49915,
+      0.44902
+    ]
+  },
+  {
+    "line": "A new one costs eight.",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.44512,
+      0.35027
+    ]
+  },
+  {
+    "line": "We have ten!",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.50845,
+      0.47561
+    ]
+  },
+  {
+    "line": "Delivery adds three.",
+    "chosen": 0,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.33937,
+      0.40002
+    ]
+  },
+  {
+    "line": "So, no star?",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.32815,
+      0.26335
+    ]
+  },
+  {
+    "line": "Take mine.",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.4877,
+      0.48219
+    ]
+  },
+  {
+    "line": "But you'll be dark.",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.40513,
+      0.351
+    ]
+  },
+  {
+    "line": "Then sit closer.",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.31196,
+      0.25332
+    ]
+  }
+]

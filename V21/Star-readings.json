@@ -1,0 +1,86 @@
+[
+  {
+    "line": "My star went out.",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.49915,
+      0.44902
+    ]
+  },
+  {
+    "line": "A new one costs eight.",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.44512,
+      0.35027
+    ]
+  },
+  {
+    "line": "We have ten!",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.50845,
+      0.47561
+    ]
+  },
+  {
+    "line": "Delivery adds three.",
+    "chosen": 0,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.33937,
+      0.40002
+    ]
+  },
+  {
+    "line": "So, no star?",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.75695,
+      0.69215
+    ]
+  },
+  {
+    "line": "You can have mine.",
+    "chosen": 0,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.56491,
+      0.57544
+    ]
+  },
+  {
+    "line": "Thank you.",
+    "chosen": 1,
+    "rate": [
+      0.955,
+      0.885
+    ],
+    "cost": [
+      0.694,
+      0.6747
+    ]
+  }
+]

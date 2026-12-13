@@ -1,0 +1,32 @@
+1
+00:00:00,012 --> 00:00:01,458
+Pico: My star went out.
+
+2
+00:00:01,952 --> 00:00:03,613
+Vale: A new one costs eight.
+
+3
+00:00:04,112 --> 00:00:05,383
+Pico: We have ten!
+
+4
+00:00:05,862 --> 00:00:07,523
+Vale: Delivery adds three.
+
+5
+00:00:08,032 --> 00:00:09,351
+Pico: So, no star?
+
+6
+00:00:09,572 --> 00:00:10,758
+Vale: Take mine.
+
+7
+00:00:11,222 --> 00:00:12,672
+Pico: But you'll be dark.
+
+8
+00:00:13,042 --> 00:00:14,582
+Vale: Then sit closer.
+

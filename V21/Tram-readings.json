@@ -1,0 +1,86 @@
+[
+  {
+    "line": "Stop that tram!",
+    "chosen": 1,
+    "rate": [
+      1.045,
+      0.975
+    ],
+    "cost": [
+      0.24682,
+      0.223
+    ]
+  },
+  {
+    "line": "Ten cents to cross.",
+    "chosen": 0,
+    "rate": [
+      1.045,
+      0.975
+    ],
+    "cost": [
+      0.389,
+      0.39247
+    ]
+  },
+  {
+    "line": "The ticket costs seven.",
+    "chosen": 0,
+    "rate": [
+      1.045,
+      0.975
+    ],
+    "cost": [
+      0.20053,
+      0.20767
+    ]
+  },
+  {
+    "line": "But the toll adds four.",
+    "chosen": 0,
+    "rate": [
+      1.045,
+      0.975
+    ],
+    "cost": [
+      0.19907,
+      0.27937
+    ]
+  },
+  {
+    "line": "One cent too much.",
+    "chosen": 0,
+    "rate": [
+      1.045,
+      0.975
+    ],
+    "cost": [
+      0.50962,
+      0.55425
+    ]
+  },
+  {
+    "line": "The gate stays shut.",
+    "chosen": 0,
+    "rate": [
+      1.045,
+      0.975
+    ],
+    "cost": [
+      0.21241,
+      0.22879
+    ]
+  },
+  {
+    "line": "Nothing spent.",
+    "chosen": 1,
+    "rate": [
+      1.045,
+      0.975
+    ],
+    "cost": [
+      0.36633,
+      0.35913
+    ]
+  }
+]

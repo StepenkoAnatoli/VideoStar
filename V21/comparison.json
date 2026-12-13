@@ -1,0 +1,80 @@
+{
+  "Final-V20": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 4.42,
+    "lowest_shot_contrast": 43.08,
+    "LUFS": -16.7,
+    "dBTP": -1.92
+  },
+  "Tram-V21": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 5.53,
+    "lowest_shot_contrast": 26.14,
+    "LUFS": -16.36,
+    "dBTP": -1.94
+  },
+  "Scoop-V21": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 7,
+    "still_pairs": 0,
+    "within_shot_motion": 3.65,
+    "lowest_shot_contrast": 36.44,
+    "LUFS": -15.71,
+    "dBTP": -1.85
+  },
+  "Star-V21": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 7,
+    "still_pairs": 0,
+    "within_shot_motion": 3.48,
+    "lowest_shot_contrast": 43.17,
+    "LUFS": -16.66,
+    "dBTP": -1.94
+  },
+  "Final-V21": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 4.17,
+    "lowest_shot_contrast": 42.8,
+    "LUFS": -16.57,
+    "dBTP": -1.94
+  },
+  "Clean-V21": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 4.17,
+    "lowest_shot_contrast": 42.76,
+    "LUFS": -16.57,
+    "dBTP": -1.94
+  }
+}

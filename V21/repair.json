@@ -1,0 +1,7 @@
+{
+ "indexing":"zero based, 24 fps",
+ "first_StarPlus_cut":224, "missed_gift_centers":[219,220,221,222,223],
+ "action":"Move the cut to 219, rebuild the saved scene, recompute both Cycles anchors and replace plates 183 to 261 inclusive.",
+ "new_StarPlus_cut":219,"transfer_samples_in_frame":84,"transfer_samples":84,
+ "scope":"Projected center tests do not guarantee complete silhouettes or detect all occlusions."
+}
