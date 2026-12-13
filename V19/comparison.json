@@ -1,0 +1,80 @@
+{
+  "Final-V18": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 7,
+    "still_pairs": 0,
+    "within_shot_motion": 6.66,
+    "lowest_shot_contrast": 38.0,
+    "LUFS": -15.12,
+    "dBTP": -1.72
+  },
+  "Reef-V19": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 8,
+    "still_pairs": 0,
+    "within_shot_motion": 3.95,
+    "lowest_shot_contrast": 36.55,
+    "LUFS": -16.26,
+    "dBTP": -1.89
+  },
+  "Comet-V19": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 8,
+    "still_pairs": 0,
+    "within_shot_motion": 4.24,
+    "lowest_shot_contrast": 43.26,
+    "LUFS": -16.19,
+    "dBTP": -1.95
+  },
+  "Wish-V19": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 8,
+    "still_pairs": 0,
+    "within_shot_motion": 4.54,
+    "lowest_shot_contrast": 45.58,
+    "LUFS": -16.37,
+    "dBTP": -2.02
+  },
+  "Final-V19": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 5.65,
+    "lowest_shot_contrast": 46.55,
+    "LUFS": -15.98,
+    "dBTP": -1.91
+  },
+  "Clean-V19": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 5.64,
+    "lowest_shot_contrast": 46.53,
+    "LUFS": -15.98,
+    "dBTP": -1.91
+  }
+}

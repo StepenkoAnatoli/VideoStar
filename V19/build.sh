@@ -21,4 +21,5 @@ for n in Wish Comet Reef WishPlus; do
     fi
 done
 python -m unittest test_direction
+python comparison.py
 python guide.py
