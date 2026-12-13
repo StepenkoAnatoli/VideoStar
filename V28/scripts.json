@@ -1,0 +1,155 @@
+{
+  "Holdshort": {
+    "theme": "budget",
+    "length": 24,
+    "voice": "am_michael",
+    "speed": 1.01,
+    "lines": [
+      [
+        0.08,
+        "How can a $5 job break a $6 budget?",
+        "How can a five dollar job break a six dollar budget?"
+      ],
+      [
+        4.05,
+        "The coding agent quotes $5 for the change.",
+        "The coding agent quotes five dollars for the change."
+      ],
+      [
+        8.04,
+        "But checking the result could cost another $2.",
+        "But checking the result could cost another two dollars."
+      ],
+      [
+        12.03,
+        "That's $7. You're a dollar over.",
+        "That's seven dollars. You're a dollar over."
+      ],
+      [
+        16.03,
+        "Holdshort checks both costs before recommending a model.",
+        "Holdshort checks both costs before recommending a model."
+      ],
+      [
+        20.02,
+        "Try the local example on GitHub.",
+        "Try the local example on GitHub."
+      ]
+    ]
+  },
+  "Pocket": {
+    "theme": "hardware",
+    "length": 24,
+    "voice": "af_heart",
+    "speed": 0.99,
+    "lines": [
+      [
+        0.06,
+        "No signal. Which way back to camp?",
+        "No signal. Which way back to camp?"
+      ],
+      [
+        4.02,
+        "Imagine a pocket computer built for that moment.",
+        "Imagine a pocket computer built for that moment."
+      ],
+      [
+        8.02,
+        "Field One keeps the trail map on the device.",
+        "Field One keeps the trail map on the device."
+      ],
+      [
+        12.02,
+        "Turn the dial, even with gloves on.",
+        "Turn the dial, even with gloves on."
+      ],
+      [
+        16.02,
+        "Follow your saved route. Two point four kilometers to go.",
+        "Follow your saved route. Two point four kilometers to go."
+      ],
+      [
+        20.02,
+        "Would you carry one?",
+        "Would you carry one?"
+      ]
+    ]
+  },
+  "Invisible": {
+    "theme": "invoices",
+    "length": 24,
+    "voice": "af_bella",
+    "speed": 1.02,
+    "lines": [
+      [
+        0.08,
+        "One invoice. Two emails. Would you pay twice?",
+        "One invoice. Two emails. Would you pay twice?"
+      ],
+      [
+        4.02,
+        "The second copy has a different file name.",
+        "The second copy has a different file name."
+      ],
+      [
+        8.02,
+        "This workflow checks the supplier and invoice number.",
+        "This workflow checks the supplier and invoice number."
+      ],
+      [
+        12.02,
+        "Same amount, too. It flags the second copy.",
+        "Same amount, too. It flags the second copy."
+      ],
+      [
+        16.02,
+        "You review the match before anything gets paid.",
+        "You review the match before anything gets paid."
+      ],
+      [
+        20.02,
+        "Where does your team still copy and paste?",
+        "Where does your team still copy and paste?"
+      ]
+    ]
+  },
+  "FieldOne": {
+    "theme": "hardware",
+    "length": 24,
+    "voice": "af_heart",
+    "speed": 0.99,
+    "lines": [
+      [
+        0.06,
+        "No signal. Which way back to camp?",
+        "No signal. Which way back to camp?"
+      ],
+      [
+        4.02,
+        "Picture a trail map that fits in your palm.",
+        "Picture a trail map that fits in your palm."
+      ],
+      [
+        8.02,
+        "Save the route before you leave.",
+        "Save the route before you leave."
+      ],
+      [
+        12.02,
+        "Turn the dial to zoom in on the bend.",
+        "Turn the dial to zoom in on the bend."
+      ],
+      [
+        16.02,
+        "There’s the trail. Just 2.4 km to camp.",
+        "There's the trail. Just two point four kilometers to camp."
+      ],
+      [
+        20.02,
+        "Would you pack Field One for your next hike?",
+        "Would you pack Field One for your next hike?"
+      ]
+    ],
+    "revision": true
+  }
+}
