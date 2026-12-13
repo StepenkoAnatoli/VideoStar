@@ -1,0 +1,191 @@
+{
+  "chosen": [
+    3,
+    2,
+    1,
+    1,
+    0,
+    2,
+    2,
+    3
+  ],
+  "score": 0.0,
+  "alternatives": [
+    [
+      {
+        "loss": 76.05,
+        "crop": 6,
+        "occlusion": 0
+      },
+      {
+        "loss": 38.7,
+        "crop": 3,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 0.0,
+        "crop": 0,
+        "occlusion": 0
+      }
+    ],
+    [
+      {
+        "loss": 38.7,
+        "crop": 3,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 0.0,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      }
+    ],
+    [
+      {
+        "loss": 37.35,
+        "crop": 3,
+        "occlusion": 0
+      },
+      {
+        "loss": 0.0,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 2.7,
+        "crop": 0,
+        "occlusion": 0
+      }
+    ],
+    [
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 0.0,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 2.7,
+        "crop": 0,
+        "occlusion": 0
+      }
+    ],
+    [
+      {
+        "loss": 0.0,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 2.7,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 4.05,
+        "crop": 0,
+        "occlusion": 0
+      }
+    ],
+    [
+      {
+        "loss": 2.7,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 0.0,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      }
+    ],
+    [
+      {
+        "loss": 14.7,
+        "crop": 1,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 0.0,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      }
+    ],
+    [
+      {
+        "loss": 76.05,
+        "crop": 6,
+        "occlusion": 0
+      },
+      {
+        "loss": 14.7,
+        "crop": 1,
+        "occlusion": 0
+      },
+      {
+        "loss": 1.35,
+        "crop": 0,
+        "occlusion": 0
+      },
+      {
+        "loss": 0.0,
+        "crop": 0,
+        "occlusion": 0
+      }
+    ]
+  ]
+}

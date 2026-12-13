@@ -1,0 +1,32 @@
+1
+00:00:00,042 --> 00:00:01,505
+Pip: I'm scared of the dark.
+
+2
+00:00:01,852 --> 00:00:03,289
+Moss: Want a lantern?
+
+3
+00:00:03,342 --> 00:00:05,216
+Pip: Six cents. We've got ten.
+
+4
+00:00:05,562 --> 00:00:07,267
+Moss: Plus five for the check.
+
+5
+00:00:07,672 --> 00:00:08,952
+Pip: Eleven cents?
+
+6
+00:00:09,042 --> 00:00:10,697
+Moss: That's over our limit.
+
+7
+00:00:11,032 --> 00:00:12,267
+Pip: Stay with me?
+
+8
+00:00:12,442 --> 00:00:13,920
+Moss: I'm right here.
+

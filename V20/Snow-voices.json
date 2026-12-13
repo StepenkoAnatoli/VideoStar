@@ -1,0 +1,146 @@
+[
+  {
+    "text": "The music stopped!",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.99,
+        "seconds": 0.986,
+        "penalty": 0.2585,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.075,
+        "seconds": 0.931,
+        "penalty": 0.3591,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Hire a band?",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 1.02,
+        "seconds": 0.948,
+        "penalty": 0.1011,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.105,
+        "seconds": 0.843,
+        "penalty": 0.244,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Six cents. We've got ten.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.96,
+        "seconds": 1.564,
+        "penalty": 0.0436,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.045,
+        "seconds": 1.436,
+        "penalty": 0.174,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Plus five for the check.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.96,
+        "seconds": 1.351,
+        "penalty": 0.1775,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.045,
+        "seconds": 1.265,
+        "penalty": 0.2655,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Eleven?",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.88,
+        "seconds": 0.678,
+        "penalty": 0.1663,
+        "mix": 0.16
+      },
+      {
+        "rate": 0.965,
+        "seconds": 0.605,
+        "penalty": 0.201,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Holdshort stopped it.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.96,
+        "seconds": 1.3,
+        "penalty": 0.148,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.045,
+        "seconds": 1.14,
+        "penalty": 0.3101,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "No more music?",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.95,
+        "seconds": 0.957,
+        "penalty": 0.2351,
+        "mix": 0.16
+      },
+      {
+        "rate": 1.035,
+        "seconds": 0.849,
+        "penalty": 0.3366,
+        "mix": 0.36
+      }
+    ]
+  },
+  {
+    "text": "Try the bells.",
+    "selected": 0,
+    "variants": [
+      {
+        "rate": 0.91,
+        "seconds": 0.992,
+        "penalty": 0.4584,
+        "mix": 0.16
+      },
+      {
+        "rate": 0.995,
+        "seconds": 0.879,
+        "penalty": 0.5329,
+        "mix": 0.36
+      }
+    ]
+  }
+]

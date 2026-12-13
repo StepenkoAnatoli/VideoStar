@@ -1,0 +1,80 @@
+{
+  "Final-V19": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 5.65,
+    "lowest_shot_contrast": 46.55,
+    "LUFS": -15.98,
+    "dBTP": -1.91
+  },
+  "Glow-V20": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 8,
+    "still_pairs": 0,
+    "within_shot_motion": 5.27,
+    "lowest_shot_contrast": 49.4,
+    "LUFS": -16.83,
+    "dBTP": -1.92
+  },
+  "Fold-V20": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 8,
+    "still_pairs": 0,
+    "within_shot_motion": 4.89,
+    "lowest_shot_contrast": 39.29,
+    "LUFS": -16.55,
+    "dBTP": -1.91
+  },
+  "Snow-V20": {
+    "size": [
+      540,
+      960
+    ],
+    "frames": 360,
+    "shots": 8,
+    "still_pairs": 0,
+    "within_shot_motion": 5.88,
+    "lowest_shot_contrast": 57.83,
+    "LUFS": -16.76,
+    "dBTP": -1.99
+  },
+  "Final-V20": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 4.42,
+    "lowest_shot_contrast": 43.08,
+    "LUFS": -16.7,
+    "dBTP": -1.92
+  },
+  "Clean-V20": {
+    "size": [
+      1080,
+      1920
+    ],
+    "frames": 360,
+    "shots": 9,
+    "still_pairs": 0,
+    "within_shot_motion": 4.42,
+    "lowest_shot_contrast": 43.15,
+    "LUFS": -16.7,
+    "dBTP": -1.92
+  }
+}
