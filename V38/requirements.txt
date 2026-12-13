@@ -1,0 +1,2 @@
+numpy>=2.0
+# plus system ffmpeg/ffprobe with libx264 and drawtext

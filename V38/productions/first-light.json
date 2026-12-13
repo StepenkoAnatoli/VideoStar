@@ -1,0 +1,135 @@
+{
+  "title": "First Light (V38 rebuild)",
+  "logline": "A woman coaxes a butterfly onto her finger in a golden-hour garden and lets it go.",
+  "style": "photoreal",
+  "format": "cinematic",
+  "fps": 24,
+  "characters": [
+    {
+      "name": "lead",
+      "description": "a 26-year-old woman with shoulder-length wavy chestnut-brown hair, light freckles, hazel eyes",
+      "wardrobe": "a simple cream linen slip dress with thin straps"
+    }
+  ],
+  "environment": "an English cottage garden at golden hour with lavender, foxgloves and roses, low sun backlighting from behind-right, soft haze",
+  "props": [
+    "a single tall pale pink cosmos flower at her waist height on the right third",
+    "one small golden-yellow brimstone butterfly with plain wings and no black markings, resting on the cosmos"
+  ],
+  "shots": [
+    {
+      "id": "s01",
+      "duration": 8,
+      "camera": "a continuous, smooth, motivated dolly-in from the wide opening frame, reaching a medium close-up of her face, shoulders and raised hand by 4.5 seconds, ending on a close-up of her smiling face looking up after the butterfly",
+      "lens": "50mm, shallow depth of field, focus follows the butterfly then her eyes",
+      "lighting": "golden backlight with rim light in her hair, soft haze, natural motion blur",
+      "continuous": true,
+      "beats": [
+        {
+          "start": 0,
+          "end": 2,
+          "action": "she stands relaxed with arms at her sides breathing softly; her eyes find the butterfly first, then her head turns, then her shoulders follow; hands stay down",
+          "sound": [],
+          "emotion": "calm, noticing"
+        },
+        {
+          "start": 2,
+          "end": 3.2,
+          "action": "a gentle visible breath in; she slowly extends her right hand, index finger straight, other fingers loosely curled, resting the fingertip at the petal edge beside the butterfly",
+          "sound": [
+            "breath"
+          ],
+          "emotion": "curious"
+        },
+        {
+          "start": 3.2,
+          "end": 4,
+          "action": "the butterfly walks onto the tip of her extended index finger, legs touching her skin, wings folded upright",
+          "sound": [],
+          "emotion": "held breath"
+        },
+        {
+          "start": 4,
+          "end": 6.4,
+          "action": "it stays perched while she raises her hand on a smooth arc to just beside her cheek, the butterfly visible next to her face, not covering it; her expression warms into a soft natural smile with a natural blink",
+          "sound": [
+            "music_swell"
+          ],
+          "emotion": "curiosity to genuine delight"
+        },
+        {
+          "start": 6.4,
+          "end": 8,
+          "action": "the butterfly opens its wings and flies up and away to the upper right; her fingertip dips slightly from the release; her eyes track it first, then her head tilts up to follow, smile remaining",
+          "sound": [
+            "wing_flutter"
+          ],
+          "emotion": "quiet joy"
+        }
+      ]
+    }
+  ],
+  "constraints": [
+    "one continuous shot",
+    "no captions or on-screen text",
+    "consistent identity"
+  ],
+  "ambience": "garden",
+  "sound_cues": [
+    {
+      "t": 2,
+      "type": "breath",
+      "pan": -0.25,
+      "gain": 0.7
+    },
+    {
+      "t": 6.3,
+      "type": "wing_flutter",
+      "pan": 0,
+      "pan_to": 0.85,
+      "gain": 0.8
+    }
+  ],
+  "music": {
+    "chords": [
+      [
+        0,
+        [
+          "D3",
+          "A3",
+          "C#4",
+          "F#4"
+        ]
+      ],
+      [
+        3.6,
+        [
+          "G3",
+          "D4",
+          "F#4",
+          "A4"
+        ]
+      ],
+      [
+        6.2,
+        [
+          "B2",
+          "F#3",
+          "A3",
+          "D4"
+        ]
+      ]
+    ],
+    "swell_at": 4.4,
+    "motif": {
+      "t": 6.35,
+      "notes": [
+        "A5",
+        "B5",
+        "D6",
+        "F#6",
+        "A6"
+      ]
+    }
+  }
+}
