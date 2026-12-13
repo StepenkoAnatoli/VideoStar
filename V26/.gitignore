@@ -1,0 +1,8 @@
+*.mp4
+*.wav
+*.raw
+*.png
+*.jpg
+*.bin
+__pycache__/
+stage
