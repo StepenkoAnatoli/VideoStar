@@ -1,0 +1,219 @@
+{
+  "Indent": {
+    "case": "S16",
+    "style": 0,
+    "names": [
+      "reviewer",
+      "assistant"
+    ],
+    "voices": [
+      "am_michael",
+      "af_bella"
+    ],
+    "cuts": [
+      0,
+      2.65,
+      5.22,
+      7.73,
+      9.86,
+      12.76
+    ],
+    "lines": [
+      [
+        0.09,
+        1,
+        "Same code. Reuse the result?"
+      ],
+      [
+        2.75,
+        0,
+        "Wait. Run both with false."
+      ],
+      [
+        5.42,
+        1,
+        "First one, false."
+      ],
+      [
+        7.84,
+        1,
+        "Second one, true."
+      ],
+      [
+        10.12,
+        0,
+        "You moved the return four spaces."
+      ],
+      [
+        13.05,
+        0,
+        "Keep both versions separate."
+      ]
+    ]
+  },
+  "Encore": {
+    "case": "S12b",
+    "style": 1,
+    "names": [
+      "director",
+      "studio"
+    ],
+    "voices": [
+      "af_heart",
+      "bm_george"
+    ],
+    "cuts": [
+      0,
+      2.52,
+      4.9,
+      7.44,
+      10.44,
+      13.04
+    ],
+    "lines": [
+      [
+        0.05,
+        0,
+        "Where's the last shot?"
+      ],
+      [
+        2.56,
+        1,
+        "No confirmation. Render it again?"
+      ],
+      [
+        5.45,
+        0,
+        "What if we pay twice?"
+      ],
+      [
+        7.77,
+        1,
+        "Holdshort says unverified."
+      ],
+      [
+        10.45,
+        0,
+        "Check the original job."
+      ],
+      [
+        13.33,
+        0,
+        "There you are."
+      ]
+    ]
+  },
+  "Reprice": {
+    "case": "S15b",
+    "style": 2,
+    "names": [
+      "dispatcher",
+      "clerk"
+    ],
+    "voices": [
+      "bm_fable",
+      "bf_emma"
+    ],
+    "cuts": [
+      0,
+      2.96,
+      5.55,
+      8.27,
+      11.45,
+      13.72
+    ],
+    "lines": [
+      [
+        0.08,
+        0,
+        "Send the job. It fit yesterday."
+      ],
+      [
+        3.15,
+        1,
+        "That price just changed."
+      ],
+      [
+        5.7,
+        0,
+        "We have ten cents."
+      ],
+      [
+        8.37,
+        1,
+        "The job could cost twenty."
+      ],
+      [
+        11.52,
+        0,
+        "Holdshort blocked the dispatch."
+      ],
+      [
+        14.04,
+        0,
+        "Keep the change."
+      ]
+    ]
+  },
+  "Premiere": {
+    "case": "S12b",
+    "style": 1,
+    "names": [
+      "director",
+      "studio"
+    ],
+    "voices": [
+      "af_heart",
+      "bm_george"
+    ],
+    "cuts": [
+      0,
+      2.39,
+      4.96,
+      6.53,
+      8.59,
+      10.53,
+      12.44,
+      14.1,
+      14.94
+    ],
+    "lines": [
+      [
+        0.07,
+        0,
+        "Sixteen seconds to opening night!"
+      ],
+      [
+        2.55,
+        1,
+        "No reply. Render it again?"
+      ],
+      [
+        4.99,
+        0,
+        "And pay twice?"
+      ],
+      [
+        6.68,
+        1,
+        "Holdshort says unverified."
+      ],
+      [
+        9.38,
+        0,
+        "Check the original."
+      ],
+      [
+        11.81,
+        1,
+        "Found it. Already rendered."
+      ],
+      [
+        14.41,
+        0,
+        "Roll it."
+      ]
+    ],
+    "revision": true
+  }
+}
