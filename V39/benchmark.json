@@ -1,0 +1,275 @@
+{
+  "FetchProof": {
+    "FetchProof-V39.mp4": {
+      "file": "FetchProof-V39.mp4",
+      "sha256": "25956bbf885b827029dfacc79e69854c53ad87dc45d91359dd5659f1b9fe42d9",
+      "info": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 24.0,
+        "duration": 5.0,
+        "audio": true
+      },
+      "metrics": {
+        "frames": 120,
+        "flicker": 0.0026,
+        "track_samples": 119,
+        "gaze_samples": 0,
+        "prop_presence": 0.817,
+        "lufs": "-14.18",
+        "true_peak": "-1.28"
+      },
+      "issues": [],
+      "score": 100,
+      "manual_review": [
+        "identity and anatomy",
+        "story and readability",
+        "contact and chronology",
+        "eye direction"
+      ]
+    },
+    "fetchproof-short-5s.mp4": {
+      "file": "fetchproof-short-5s.mp4",
+      "sha256": "c1c274167a0d712dab0a8a04498d996a09b923deaa847d8abd040e39ca5e84bc",
+      "info": {
+        "width": 1056,
+        "height": 1920,
+        "fps": 24.0,
+        "duration": 5.041667,
+        "audio": true
+      },
+      "metrics": {
+        "frames": 121,
+        "flicker": 0.00293,
+        "track_samples": 120,
+        "gaze_samples": 0,
+        "prop_presence": 0.818,
+        "example_boxes_360px": [
+          [
+            93,
+            376,
+            206,
+            115
+          ],
+          [
+            164,
+            309,
+            149,
+            40
+          ]
+        ],
+        "lufs": "-22.04",
+        "true_peak": "-0.28"
+      },
+      "issues": [
+        {
+          "code": "size",
+          "intervals": [],
+          "penalty": 3,
+          "fix": "Deliver native 1080-pixel width if available."
+        },
+        {
+          "code": "extra_prop",
+          "intervals": [
+            [
+              3.5,
+              5.042
+            ]
+          ],
+          "penalty": 30,
+          "fix": "One rolled plan changes hands once. No second sheet on the ground."
+        },
+        {
+          "code": "mix",
+          "intervals": [],
+          "penalty": 6,
+          "fix": "Master the audio after editing."
+        }
+      ],
+      "score": 61,
+      "manual_review": [
+        "identity and anatomy",
+        "story and readability",
+        "contact and chronology",
+        "eye direction"
+      ]
+    },
+    "control.mp4": {
+      "file": "control.mp4",
+      "sha256": "7d7cede088a5458cc3a155daf653652a6f3f7c5b96e00d91a8ed6da1f6248338",
+      "info": {
+        "width": 1056,
+        "height": 1920,
+        "fps": 24.0,
+        "duration": 5.0,
+        "audio": true
+      },
+      "metrics": {
+        "frames": 120,
+        "flicker": 0.00147,
+        "track_samples": 119,
+        "gaze_samples": 0,
+        "prop_presence": 0.817,
+        "lufs": "-22.04",
+        "true_peak": "-0.28"
+      },
+      "issues": [
+        {
+          "code": "freeze",
+          "intervals": [
+            [
+              1.958,
+              4.958
+            ]
+          ],
+          "penalty": 51,
+          "fix": "Keep the subject alive with subtle motion through the ending."
+        },
+        {
+          "code": "size",
+          "intervals": [],
+          "penalty": 3,
+          "fix": "Deliver native 1080-pixel width if available."
+        },
+        {
+          "code": "mix",
+          "intervals": [],
+          "penalty": 6,
+          "fix": "Master the audio after editing."
+        }
+      ],
+      "score": 40,
+      "manual_review": [
+        "identity and anatomy",
+        "story and readability",
+        "contact and chronology",
+        "eye direction"
+      ]
+    }
+  },
+  "Holdshort": {
+    "Holdshort-V39.mp4": {
+      "file": "Holdshort-V39.mp4",
+      "sha256": "82fa05afc0d8c7eb7f6d9bca3d3ab5ddf81df25499495629495f4437e8fc4223",
+      "info": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 24.0,
+        "duration": 5.0,
+        "audio": true
+      },
+      "metrics": {
+        "frames": 120,
+        "flicker": 0.00165,
+        "track_samples": 119,
+        "gaze_samples": 0,
+        "signal_intervals": [
+          [
+            2.458,
+            5.0
+          ]
+        ],
+        "lufs": "-14.08",
+        "true_peak": "-5.23"
+      },
+      "issues": [],
+      "score": 100,
+      "manual_review": [
+        "identity and anatomy",
+        "story and readability",
+        "contact and chronology"
+      ]
+    },
+    "holdshort-short-5s.mp4": {
+      "file": "holdshort-short-5s.mp4",
+      "sha256": "370865f37d3c953727d099537a4c858fcf824783f2e592e1667922254222c949",
+      "info": {
+        "width": 1056,
+        "height": 1920,
+        "fps": 24.0,
+        "duration": 5.041667,
+        "audio": true
+      },
+      "metrics": {
+        "frames": 121,
+        "flicker": 0.00161,
+        "track_samples": 120,
+        "gaze_samples": 0,
+        "signal_intervals": [
+          [
+            2.417,
+            5.042
+          ]
+        ],
+        "lufs": "-19.25",
+        "true_peak": "-5.78"
+      },
+      "issues": [
+        {
+          "code": "size",
+          "intervals": [],
+          "penalty": 3,
+          "fix": "Deliver native 1080-pixel width if available."
+        },
+        {
+          "code": "mix",
+          "intervals": [],
+          "penalty": 6,
+          "fix": "Master the audio after editing."
+        }
+      ],
+      "score": 91,
+      "manual_review": [
+        "identity and anatomy",
+        "story and readability",
+        "contact and chronology"
+      ]
+    },
+    "control.mp4": {
+      "file": "control.mp4",
+      "sha256": "2233cab61911ac725fda20c59b57b49477b42252cc9254d6d900e935e8243dd5",
+      "info": {
+        "width": 1056,
+        "height": 1920,
+        "fps": 24.0,
+        "duration": 5.0,
+        "audio": true
+      },
+      "metrics": {
+        "frames": 120,
+        "flicker": 0.00221,
+        "track_samples": 119,
+        "gaze_samples": 0,
+        "signal_intervals": [],
+        "lufs": "-19.25",
+        "true_peak": "-5.78"
+      },
+      "issues": [
+        {
+          "code": "size",
+          "intervals": [],
+          "penalty": 3,
+          "fix": "Deliver native 1080-pixel width if available."
+        },
+        {
+          "code": "signal_timing",
+          "intervals": [],
+          "penalty": 20,
+          "fix": "One aircraft throughout. Hold position until the green light."
+        },
+        {
+          "code": "mix",
+          "intervals": [],
+          "penalty": 6,
+          "fix": "Master the audio after editing."
+        }
+      ],
+      "score": 71,
+      "manual_review": [
+        "identity and anatomy",
+        "story and readability",
+        "contact and chronology"
+      ]
+    }
+  }
+}

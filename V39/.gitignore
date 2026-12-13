@@ -1,0 +1,7 @@
+*
+!.gitignore
+!*.py
+!*.md
+!treatments.json
+!benchmark.json
+!requirements.txt

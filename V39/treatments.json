@@ -1,0 +1,162 @@
+[
+  {
+    "concept": "evidence delivery",
+    "terms": [
+      "research",
+      "sources",
+      "builder",
+      "unknowns",
+      "preflight",
+      "provenance",
+      "claims",
+      "contract"
+    ],
+    "minimum": 5,
+    "action": "A golden retriever brings exactly one rolled blueprint across a timber footbridge. At 3.3 seconds a gloved builder takes the roll and holds it. The dog sits, empty-mouthed. The ground stays clear.",
+    "takes": [
+      "Low tracking camera retreating at paw height, 35mm.",
+      "Side-on dolly beside the dog ending on the glove, 50mm.",
+      "Locked close view over the builder's shoulder, deep perspective on the bridge."
+    ],
+    "light": "Late amber backlight, thin mist and soft fill on the eyes.",
+    "materials": "Individual strands of fur, creased white paper with cool blue shadows, rough concrete, worn leather.",
+    "captions": [
+      [
+        0,
+        1.6,
+        "AI wrote the code.",
+        "Who checked the facts?"
+      ],
+      [
+        1.6,
+        3.4,
+        "Fetch the sources",
+        "before you build."
+      ],
+      [
+        3.4,
+        5,
+        "Research first.",
+        "Build second."
+      ]
+    ],
+    "design": {
+      "name": "FetchProof",
+      "accent": "FFCF61",
+      "background": "191612",
+      "notes": [
+        "D5",
+        "A5",
+        "E6"
+      ],
+      "crop": [
+        0.201,
+        0.746
+      ],
+      "closing_crop": [
+        0.202,
+        0.57
+      ],
+      "tagline": "Sources for coding agents"
+    },
+    "checks": {
+      "prop": {
+        "kind": "cool_paper",
+        "join_occlusions": true,
+        "name": "rolled plan",
+        "min_span": 0.16,
+        "max_count": 1,
+        "min_presence": 0.35,
+        "region": [
+          0.225,
+          1.0
+        ]
+      },
+      "gaze": "animal",
+      "continuity": "One rolled plan changes hands once. No second sheet on the ground."
+    }
+  },
+  {
+    "concept": "departure clearance",
+    "terms": [
+      "eligibility",
+      "permissions",
+      "routing",
+      "model",
+      "verification",
+      "budget",
+      "delegate",
+      "eligible"
+    ],
+    "minimum": 5,
+    "action": "A single white business jet taxis toward a yellow stop line on wet tarmac. It stops. Green lights come on at 2.7 seconds. Only then does it turn away.",
+    "takes": [
+      "Locked pavement-level camera exactly on the line, 28mm.",
+      "Slow lateral slide from landing gear to cockpit, 40mm.",
+      "Long lens across the holding point, reflection mirrored in the wet asphalt."
+    ],
+    "light": "Blue hour, sunset rim, mint runway lights reflected in puddles.",
+    "materials": "Brushed metal, tire tread, wet painted lines and polished white fuselage.",
+    "captions": [
+      [
+        0,
+        1.65,
+        "Your coding agent",
+        "wants to take off."
+      ],
+      [
+        1.65,
+        3.35,
+        "Can it do the job",
+        "within budget?"
+      ],
+      [
+        3.35,
+        5,
+        "Holdshort",
+        "Check first. Then route."
+      ]
+    ],
+    "design": {
+      "name": "Holdshort",
+      "accent": "62F2C5",
+      "background": "06152A",
+      "notes": [
+        "A4",
+        "E5",
+        "A5"
+      ],
+      "crop": [
+        0.215,
+        0.755
+      ],
+      "keep_upper": true,
+      "status": [
+        "MODEL ROUTING  /  STANDBY",
+        "ELIGIBILITY  /  CHECKING",
+        "ROUTE  /  CLEARED"
+      ],
+      "tagline": "Model routing for coding agents"
+    },
+    "checks": {
+      "signal": {
+        "name": "green light",
+        "hue": [
+          38,
+          95
+        ],
+        "region": [
+          0.32,
+          0.75
+        ],
+        "min_fraction": 0.0018,
+        "window": [
+          1.8,
+          3.7
+        ]
+      },
+      "gaze": "none",
+      "continuity": "One aircraft throughout. Hold position until the green light."
+    }
+  }
+]
