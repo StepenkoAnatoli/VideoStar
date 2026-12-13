@@ -1,0 +1,2 @@
+-r ../V38/requirements.txt
+Pillow>=10
