@@ -1,0 +1,6 @@
+{
+ "title":"The Uncooperative Moon",
+ "voices":{"Keeper":["bm_george","bm_fable"],"Moon":["af_nicole","bf_emma"]},
+ "lines":[[0.37,"Keeper","Up you get!","ˈʌp ju ɡˈɛt!",1.04],[3.55,"Moon","Five more minutes.","fˈIv mˈɔɹ mˈɪnəts.",0.84],[6.65,"Keeper","But the boats need a light!","bʌt ðə bˈOts nˈid ɐ lˈIt!",0.94],[10.34,"Moon","Use yours.","jˈuz jˈɔɹz.",0.88],[15.7,"Keeper","It's broken.","ɪts bɹˈOkən.",0.93],[18.38,"Moon","Oh, all right.","ˈO, ɔl ɹˈIt.",0.9],[25.07,"Keeper","Thank you!","θˈæŋk ju!",0.95],[27.28,"Moon","Good night.","ɡʊd nˈIt.",0.84]],
+ "intent":["eager","tired","surprise","tired","empty","warm","relief","hushed"]
+}

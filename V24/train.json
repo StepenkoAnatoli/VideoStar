@@ -1,0 +1,6 @@
+{
+"title":"The Last Train",
+"voices":{"Mio":["af_sky","af_heart"],"Mother":["bf_emma","af_bella"]},
+"lines":[[0.53,"Mio","I almost forgot her voice.","ˈI ˈɔlmOst fɚɡˈɑt hɚ vˈYs.",0.88],[4.26,"Mio","They say the last train","ðA sˈA ðə lˈæst tɹˈAn",0.93],[7.26,"Mio","carries the things we forget.","kˈæɹiz ðə θˈɪŋz wi fɚɡˈɛt.",0.9],[13.00,"Mother","Still folding birds, little one?","stˈɪl fˈOldɪŋ bˈɜɹdz, lˈɪtəl wˈʌn?",0.87],[16.83,"Mio","Mom?","mˈɑm?",0.77],[24.18,"Mio","Now I remember.","nˈW ˈI ɹɪmˈɛmbɚ.",0.90]],
+"intent":["hushed","empty","warm","warm","surprise","relief"]
+}

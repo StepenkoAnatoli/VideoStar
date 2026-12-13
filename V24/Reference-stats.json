@@ -1,0 +1,24 @@
+{
+  "size": [
+    1080,
+    1920
+  ],
+  "seconds": 15.0,
+  "frames": 360,
+  "LUFS": "-14.36",
+  "true_peak": "-1.94",
+  "mean_absolute_step": 4.94,
+  "low_steps": 0,
+  "median_luma": 50.33,
+  "edge": 5.98,
+  "sha256": "9746e298c6ed51e2fbe2f8e2e12d7786471d51ba030b6e832ae06da91442eedd",
+  "shots_first_last_softest_minContrast_maxStep": [
+    [
+      0,
+      359,
+      47,
+      29.54,
+      53.79
+    ]
+  ]
+}

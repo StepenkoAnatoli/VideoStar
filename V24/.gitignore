@@ -1,0 +1,14 @@
+work/
+models/
+__pycache__/
+*.wav
+*.mp4
+*.mov
+*.m4a
+*.webm
+*.mp3
+*.blend*
+*.png
+*.jpg
+*.zip
+*.pdf

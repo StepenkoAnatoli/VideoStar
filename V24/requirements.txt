@@ -1,0 +1,13 @@
+numpy
+scipy
+Pillow
+moderngl
+glcontext
+reportlab
+PyMuPDF
+onnx==1.23.2
+onnxruntime==1.32.0
+faster-whisper==1.2.1
+ctranslate2==4.9.3
+
+pycairo

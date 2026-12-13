@@ -1,0 +1,7 @@
+{
+ "rubric":["story","silent","acting","craft","novelty"],
+ "weights":[30,25,20,15,10],
+ "scores":{"V23 One ticket":[4,4,5,5,5],"Train":[5,4,4,5,5],"Clay":[4,4,5,4,5],"Watch":[4,5,2,4,5]},
+ "totals":{"V23 One ticket":89,"Train":91,"Clay":86,"Watch":79},
+ "winner":"Train","revised_score":null,"audience_n":0
+}

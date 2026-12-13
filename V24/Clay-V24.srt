@@ -1,0 +1,31 @@
+1
+00:00:00,370 --> 00:00:01,359
+Keeper: Up you get!
+
+2
+00:00:03,550 --> 00:00:05,086
+Moon: Five more minutes.
+
+3
+00:00:06,650 --> 00:00:08,618
+Keeper: But the boats need a light!
+
+4
+00:00:10,340 --> 00:00:11,493
+Moon: Use yours.
+
+5
+00:00:15,700 --> 00:00:16,822
+Keeper: It's broken.
+
+6
+00:00:18,380 --> 00:00:19,472
+Moon: Oh, all right.
+
+7
+00:00:25,070 --> 00:00:26,023
+Keeper: Thank you!
+
+8
+00:00:27,280 --> 00:00:28,421
+Moon: Good night.
