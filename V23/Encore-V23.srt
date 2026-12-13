@@ -1,0 +1,24 @@
+1
+00:00:00,000 --> 00:00:01,515
+Iris: My last show.
+
+2
+00:00:02,192 --> 00:00:04,126
+Iris: Not one ticket sold.
+
+3
+00:00:04,522 --> 00:00:05,722
+Pip: I bought one!
+
+4
+00:00:06,572 --> 00:00:07,872
+Iris: With what?
+
+5
+00:00:08,122 --> 00:00:09,434
+Pip: My best button.
+
+6
+00:00:10,172 --> 00:00:12,029
+Iris: Then this song is for you.
+

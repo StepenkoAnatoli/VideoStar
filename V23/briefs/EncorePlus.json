@@ -1,0 +1,101 @@
+{
+  "title": "The button duet",
+  "audience": "Family cinema",
+  "promise": "A single paying customer becomes a duet partner",
+  "set": "theatre",
+  "look": "velvet",
+  "sound": "stage",
+  "seed": 43,
+  "revision": true,
+  "cuts": [
+    0,
+    46,
+    94,
+    136,
+    170,
+    208,
+    245,
+    276,
+    313,
+    360
+  ],
+  "labels": [],
+  "voices": {
+    "Iris": [
+      "bf_emma",
+      "af_heart"
+    ],
+    "Pip": [
+      "am_fenrir",
+      "am_michael"
+    ]
+  },
+  "lines": [
+    [
+      0.09,
+      "Iris",
+      "My last show.",
+      "mI lˈæst ʃˈO.",
+      0.88
+    ],
+    [
+      2.08,
+      "Iris",
+      "Not one ticket sold.",
+      "nˈɑt wˈʌn tˈɪkət sˈOld.",
+      0.94
+    ],
+    [
+      4.06,
+      "Pip",
+      "One ticket, please!",
+      "wˈʌn tˈɪkət plˈiz!",
+      1.04
+    ],
+    [
+      5.86,
+      "Iris",
+      "A button?",
+      "ə bˈʌtən?",
+      0.94
+    ],
+    [
+      7.26,
+      "Pip",
+      "My best one.",
+      "mI bˈɛst wˈʌn.",
+      0.9
+    ],
+    [
+      8.85,
+      "Iris",
+      "Can you whistle?",
+      "kæn ju wˈɪsəl?",
+      0.98
+    ],
+    [
+      11.65,
+      "Iris",
+      "Together!",
+      "təɡˈɛðɚ!",
+      0.93
+    ]
+  ],
+  "intent": [
+    "tired",
+    "empty",
+    "eager",
+    "surprise",
+    "proud",
+    "warm",
+    "relief"
+  ],
+  "offscreen": [
+    {
+      "actor": "Iris",
+      "shot": 1,
+      "line": 1,
+      "why": "Reverse to empty seats under the unsold ticket line"
+    }
+  ]
+}

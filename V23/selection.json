@@ -1,0 +1,9 @@
+{
+ "weights":{"story":30,"silent":25,"acting":20,"craft":15,"novelty":10},
+ "Lumen":{"marks":[4,4,5,4,5],"total":86,"note":"Recorded V22 draft. Strong physical acting, but the reunion came by chance."},
+ "Deep":{"marks":[4,4,4,4,5],"total":82,"note":"A strong sense of scale and a convincing change of pace. The middle risks losing the calf against the water. The final two angles now separate the silhouettes."},
+ "Glaze":{"marks":[4,5,3,4,5],"total":83,"note":"The radial break and the flower are clear on mute. The pieces hover intentionally. A performance rubric limits this object study."},
+ "Encore":{"marks":[4,4,5,5,5],"total":89,"note":"An empty auditorium and a tiny button carry the reversal. The promise of a song is only partly met by an instrumental ending."},
+ "winner":"Encore","revision":"The button duet","revision_score":null,"audience_size":0,
+ "method":"Single editorial assessment of drafts on the V22 weights. Preview totals are weighted sums divided by five. No creative score is assigned to either revised master."
+}

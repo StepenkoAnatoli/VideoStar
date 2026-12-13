@@ -1,0 +1,71 @@
+{
+  "keyed_meshes": 3,
+  "measures": {
+    "morph_vertex_error": {
+      "n": 273,
+      "low": 0.0,
+      "high": 0.0,
+      "mean": 0.0
+    },
+    "smile": {
+      "n": 360,
+      "low": 0.0,
+      "high": 1.0,
+      "mean": 0.435278
+    },
+    "jaw": {
+      "n": 360,
+      "low": 0.0,
+      "high": 1.0,
+      "mean": 0.245103
+    },
+    "all_dialogue_visible": {
+      "n": 180,
+      "low": 0.0,
+      "high": 1.0,
+      "mean": 0.788889
+    },
+    "speaker_in_frame": {
+      "n": 142,
+      "low": 1.0,
+      "high": 1.0,
+      "mean": 1.0
+    },
+    "listener_aperture": {
+      "n": 180,
+      "low": 0.052,
+      "high": 0.13,
+      "mean": 0.110067
+    },
+    "closed_aperture": {
+      "n": 8,
+      "low": 0.052,
+      "high": 0.13,
+      "mean": 0.091
+    },
+    "offscreen_samples": {
+      "n": 38,
+      "low": 1.0,
+      "high": 1.0,
+      "mean": 1.0
+    },
+    "ticket_in_frame": {
+      "n": 18,
+      "low": 1.0,
+      "high": 1.0,
+      "mean": 1.0
+    },
+    "note_peak_Pip": {
+      "n": 7,
+      "low": 1.42873263,
+      "high": 1.48715806,
+      "mean": 1.465312
+    },
+    "note_peak_Iris": {
+      "n": 6,
+      "low": 1.24300504,
+      "high": 1.28786922,
+      "mean": 1.264405
+    }
+  }
+}
