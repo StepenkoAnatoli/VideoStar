@@ -1,0 +1,20 @@
+{
+  "brief":"Reveal a reusable bottle from a row of brass orbit rings on a walnut plinth. Show a loop in close-up.",
+  "asset":"bottle.glb","brand":"Orbit","upper":[0,1,4,5],
+  "script":[["How often do you refill?","One bottle."],["The top loop catches the light.","Loop"],["Follow the curve down.","Contour"],["Turn it once.","The other side"],["Back to the beginning.","Refill"],["What goes in your bag?","Orbit"]],
+  "shots":[
+    [[-19,7,6.3,1.47,48,0],[12,6,6.91,1.47,47,0]],
+    [[34,7,2.9,2.51,37,0],[13,9,3.23,2.36,39,0]],
+    [[0,19,3.5,2.34,44,0],[16,5,3.5,0.71,44,0]],
+    [[-30,13,5.42,1.36,44,0],[16,8,5.8,1.46,52,0]],
+    [[5,18,7.2,1.44,49,0],[0,12,6.8,1.36,49,0]],
+    [[0,12,6.8,1.36,49,0],[-5,10,7.2,1.4,49,0]]
+  ],
+  "palette":{"rim":["e1ab6d",0.84,0.29],"base":["133046",0.32,0.35]},
+  "objects":[
+    {"id":"base","shape":"disc","material":"base","dimensions":[1.09,0.16],"position":[[0,[0,0.08,0]]]},
+    {"id":"crown","shape":"hoop","material":"rim","dimensions":[1.05,0.022],"position":[[0,[0,0.157,0]]]},
+    {"id":"hero","shape":"asset","scale":[2.45,2.45,2.45],"position":[[0,[0,1.385,0]]],"rotation":[[0,[0,-38,0]],[11,[0,26,0]],[17,[0,244,0]],[24,[0,320,0]]]},
+    {"id":"halo","shape":"hoop","material":"rim","copies":3,"delay":0.34,"dimensions":[0.84,0.014],"position":[[0,[0,0.206,0]],[4,[0,2.31,0]],[11,[0,0.205,0]]],"rotation":[[0,[0,0,0]],[3,[24,0,0]],[10,[0,0,0]]]}
+  ]
+}

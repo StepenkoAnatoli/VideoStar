@@ -1,0 +1,12 @@
+*
+!.gitignore
+!*.py
+!*.sh
+!*.md
+!*.frag
+!*.vert
+!assets.sha256
+!requirements.txt
+!briefs.json
+!FirstLight.json
+!Bottle.json
