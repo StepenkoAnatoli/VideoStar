@@ -1,0 +1,43 @@
+{
+  "sha256": "a8e1c938285a5afdbb05d3a7c03afba736312fdfe587479a71267e435f2800c4",
+  "profile": "production",
+  "declared_source": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24
+  },
+  "size": [
+    1080,
+    1920
+  ],
+  "fps": 24.0,
+  "frames": 576,
+  "blockers": [
+    "repeated alternate frames in motion"
+  ],
+  "notes": [
+    "inspect holds, stutter and intended static shots"
+  ],
+  "near_static_fraction": 0.28,
+  "alternating_windows": [
+    174,
+    180,
+    222,
+    300,
+    312
+  ],
+  "possible_flashes": [],
+  "weakest_detail_frame": 1,
+  "highest_texture_frame": 0,
+  "biggest_changes": [
+    492,
+    174,
+    324,
+    391,
+    392,
+    393,
+    394,
+    390
+  ],
+  "status": "BLOCK"
+}

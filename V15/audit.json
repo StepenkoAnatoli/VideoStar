@@ -1,0 +1,73 @@
+{
+  "Gauge": {
+    "distinct": 526,
+    "lufs_and_peak": [
+      -15.5,
+      -6.3
+    ]
+  },
+  "Measure": {
+    "distinct": 576,
+    "lufs_and_peak": [
+      -15.5,
+      -6.3
+    ]
+  },
+  "Pip": {
+    "distinct": 576,
+    "lufs_and_peak": [
+      -15.5,
+      -6.3
+    ],
+    "prices": [
+      {
+        "flagged": 59,
+        "peak": 0.9288,
+        "frame": 392
+      },
+      {
+        "flagged": 10,
+        "peak": 0.8844,
+        "frame": 381
+      }
+    ]
+  },
+  "Final": {
+    "distinct": 576,
+    "lufs_and_peak": [
+      -15.5,
+      -6.3
+    ],
+    "prices": [
+      {
+        "flagged": 0,
+        "peak": 0.0,
+        "frame": 376
+      },
+      {
+        "flagged": 0,
+        "peak": 0.0,
+        "frame": 376
+      }
+    ]
+  },
+  "Clean": {
+    "distinct": 576,
+    "lufs_and_peak": [
+      -15.5,
+      -6.3
+    ],
+    "prices": [
+      {
+        "flagged": 0,
+        "peak": 0.0,
+        "frame": 376
+      },
+      {
+        "flagged": 0,
+        "peak": 0.0,
+        "frame": 376
+      }
+    ]
+  }
+}
