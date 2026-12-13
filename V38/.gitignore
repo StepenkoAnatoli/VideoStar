@@ -1,0 +1,21 @@
+# Keep media, models and work files out of Git
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.aac
+*.flac
+*.png
+*.jpg
+*.jpeg
+*.exr
+*.blend
+*.blend1
+*.safetensors
+*.ckpt
+*.glb
+work/
+media/
+__pycache__/

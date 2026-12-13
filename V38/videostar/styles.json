@@ -1,0 +1,55 @@
+{
+  "photoreal": {
+    "keywords": [
+      "photoreal",
+      "realistic",
+      "live-action",
+      "live action",
+      "cinematic human"
+    ],
+    "look": "Photorealistic live-action film footage shot on a large-format cinema camera, natural skin texture with pores and fine vellus hair, physically plausible light",
+    "keyframe": "Photorealistic cinematic film still, ARRI Alexa look, natural skin texture with pores, no retouching",
+    "grade": "eq=contrast=1.03:saturation=1.02,curves=preset=medium_contrast",
+    "backend": "grok_imagine"
+  },
+  "stylized3d": {
+    "keywords": [
+      "stylized",
+      "pixar",
+      "3d animation",
+      "animated movie",
+      "feature animation",
+      "cartoon"
+    ],
+    "look": "Premium stylized 3D feature animation, appealing proportions, expressive eyes, subsurface-scattered skin, sculpted hair groups, path-traced lighting",
+    "keyframe": "Premium stylized 3D feature-animation film still, high-end animated movie render",
+    "grade": "eq=saturation=1.04",
+    "backend": "grok_imagine"
+  },
+  "anime": {
+    "keywords": [
+      "anime",
+      "manga",
+      "cel",
+      "ghibli",
+      "2d animation"
+    ],
+    "look": "High-end theatrical anime animation, refined cel shading with soft gradient shadows, elegant linework, hand-painted backgrounds, full animation",
+    "keyframe": "High-end theatrical anime film still, hand-painted background, refined cel shading, detailed expressive eyes",
+    "grade": "eq=saturation=1.0",
+    "backend": "grok_imagine"
+  },
+  "explainer_short": {
+    "keywords": [
+      "short",
+      "explainer",
+      "tiktok",
+      "reel",
+      "vertical"
+    ],
+    "look": "Cinematic live-action vertical short, a real person physically doing the thing the story is about, story told through action and faces rather than text",
+    "keyframe": "Cinematic vertical film still, real person mid-action, practical light",
+    "grade": "eq=contrast=1.03",
+    "backend": "grok_imagine"
+  }
+}

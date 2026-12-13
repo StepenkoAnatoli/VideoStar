@@ -1,0 +1,842 @@
+[
+  {
+    "take": "V37 custom rasterizer (FirstLight-V37, re-rendered from main)",
+    "inspected_frames": 60,
+    "scores": {
+      "character_anatomy": 3,
+      "animation_naturalness": 3,
+      "facial_acting": 2,
+      "visual_realism": 2,
+      "physical_interaction": 4,
+      "cinematography": 3,
+      "lighting_rendering": 3,
+      "emotional_impact": 2,
+      "temporal_consistency": 7,
+      "sound_design": 5
+    },
+    "defects": [
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Helmet-like swept hair, plastic one-tone skin, painted curtain backdrop instead of a garden",
+        "severity": 3
+      },
+      {
+        "t": 6.5,
+        "category": "facial_acting",
+        "note": "Mouth smears sideways into a distorted pout during the 'smile' (6.5-8.0s)",
+        "severity": 3
+      },
+      {
+        "t": 3.5,
+        "category": "character_anatomy",
+        "note": "Faceted, mitten-like fingers; index finger bends from the wrong knuckle",
+        "severity": 3
+      },
+      {
+        "t": 0,
+        "category": "animation_naturalness",
+        "note": "Pose-to-pose interpolation with no weight shift; head turns on a rail",
+        "severity": 3
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "4:5 locked frame cuts off the arm; no depth of field motivation",
+        "severity": 3
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Raster GGX with filtered shadows; no GI, no subsurface, flat bounce",
+        "severity": 3
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "Delight never reads; expression stays neutral then distorts",
+        "severity": 3
+      },
+      {
+        "t": 3.75,
+        "category": "physical_interaction",
+        "note": "Butterfly is glued to a vertex: contact is constant but weightless",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Original procedural mix is fine but sparse",
+        "severity": 2
+      }
+    ]
+  },
+  {
+    "take": "Grok Imagine text-to-video benchmark (native audio)",
+    "inspected_frames": 48,
+    "scores": {
+      "character_anatomy": 6,
+      "animation_naturalness": 5,
+      "facial_acting": 6,
+      "visual_realism": 8,
+      "physical_interaction": 5,
+      "cinematography": 6,
+      "lighting_rendering": 8,
+      "emotional_impact": 6,
+      "temporal_consistency": 5,
+      "sound_design": 3
+    },
+    "defects": [
+      {
+        "t": 0.9,
+        "category": "animation_naturalness",
+        "note": "Unmotivated 180-degree head whip away from camera and back (0.9-1.8s)",
+        "severity": 3
+      },
+      {
+        "t": 0.9,
+        "category": "character_anatomy",
+        "note": "Head/neck rotation beyond plausible range during the whip",
+        "severity": 2
+      },
+      {
+        "t": 1.1,
+        "category": "temporal_consistency",
+        "note": "Hair clip appears from nowhere at 1.1s",
+        "severity": 2
+      },
+      {
+        "t": 2,
+        "category": "physical_interaction",
+        "note": "She pinches the zinnia instead of offering a finger; butterfly lands on fingers, not a fingertip",
+        "severity": 2
+      },
+      {
+        "t": 6,
+        "category": "facial_acting",
+        "note": "Butterfly ghosts across her face 6.0-6.7s and hides the smile",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "No garden staging from the brief: flower is not beside her, no motivated camera move",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Native audio about -38 LUFS: barely audible",
+        "severity": 3
+      }
+    ]
+  },
+  {
+    "take": "T1 photoreal v1 (keyframe + image-to-video)",
+    "inspected_frames": 54,
+    "scores": {
+      "character_anatomy": 7,
+      "animation_naturalness": 6,
+      "facial_acting": 6,
+      "visual_realism": 8,
+      "physical_interaction": 3,
+      "cinematography": 6,
+      "lighting_rendering": 8,
+      "emotional_impact": 5,
+      "temporal_consistency": 7,
+      "sound_design": 6
+    },
+    "defects": [
+      {
+        "t": 4,
+        "category": "physical_interaction",
+        "note": "Butterfly never lands: hovers beside then above the fingertip 4.0-5.5s",
+        "severity": 3
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "Face stays small until 6s; delight arrives late",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Requested dolly-in mostly ignored until the end",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "Pleasant but the key moment (contact) is missing",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "animation_naturalness",
+        "note": "Turn and reach are smooth but generic",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "No hand errors found; slightly long forearm at 5s",
+        "severity": 2
+      },
+      {
+        "t": 6.5,
+        "category": "temporal_consistency",
+        "note": "Butterfly scale grows as it nears camera",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Skin slightly retouched",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Haze glow slightly overexposed",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Designed procedural mix; birdsong sparse, no real Foley recordings",
+        "severity": 2
+      }
+    ]
+  },
+  {
+    "take": "T2 premium stylized 3D v1",
+    "inspected_frames": 54,
+    "scores": {
+      "character_anatomy": 7,
+      "animation_naturalness": 7,
+      "facial_acting": 7.5,
+      "visual_realism": 7,
+      "physical_interaction": 4,
+      "cinematography": 7,
+      "lighting_rendering": 8,
+      "emotional_impact": 7,
+      "temporal_consistency": 7,
+      "sound_design": 6
+    },
+    "defects": [
+      {
+        "t": 5.5,
+        "category": "physical_interaction",
+        "note": "Butterfly floats a body-length above the fingertip 5.5-6.0s",
+        "severity": 3
+      },
+      {
+        "t": 3.5,
+        "category": "physical_interaction",
+        "note": "Butterfly flies to the hand rather than stepping onto it",
+        "severity": 2
+      },
+      {
+        "t": 7,
+        "category": "temporal_consistency",
+        "note": "Butterfly wing pattern gains dark edges late in the shot",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "Appealing; thumb slightly short at 6s",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "animation_naturalness",
+        "note": "Floaty timing; no weight shift",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "Readable but generic 'feature animation' smile",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Hair is sculpted mass, no strand breakup",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Push-in good; flower crops awkwardly at 6-8s",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Bloom heavy",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "Charming but familiar",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Same procedural mix",
+        "severity": 1
+      }
+    ]
+  },
+  {
+    "take": "T3 high-end anime v1",
+    "inspected_frames": 54,
+    "scores": {
+      "character_anatomy": 7,
+      "animation_naturalness": 6,
+      "facial_acting": 7,
+      "visual_realism": 7,
+      "physical_interaction": 6,
+      "cinematography": 7,
+      "lighting_rendering": 7.5,
+      "emotional_impact": 7,
+      "temporal_consistency": 7,
+      "sound_design": 6
+    },
+    "defects": [
+      {
+        "t": 0,
+        "category": "animation_naturalness",
+        "note": "Motion is smooth interpolation, not anime key/inbetween timing; reads as 3D camera on a 2D painting",
+        "severity": 2
+      },
+      {
+        "t": 5.3,
+        "category": "physical_interaction",
+        "note": "Butterfly perches 4.0-5.0s, then drifts off the finger before take-off",
+        "severity": 2
+      },
+      {
+        "t": 6,
+        "category": "temporal_consistency",
+        "note": "Butterfly grows to face size near the end",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "Hand lineart simplifies to four visible fingers in places",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "Eyes expressive, mouth stiff",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Backgrounds painterly and rich",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Slow push, fine",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "God rays good; shading occasionally flat",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "Pleasant",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Same procedural mix",
+        "severity": 1
+      }
+    ]
+  },
+  {
+    "take": "Iteration 2: photoreal contact prompt",
+    "inspected_frames": 60,
+    "scores": {
+      "character_anatomy": 7,
+      "animation_naturalness": 6.5,
+      "facial_acting": 5,
+      "visual_realism": 8,
+      "physical_interaction": 6,
+      "cinematography": 5,
+      "lighting_rendering": 8,
+      "emotional_impact": 5,
+      "temporal_consistency": 7,
+      "sound_design": 6
+    },
+    "defects": [
+      {
+        "t": 3.25,
+        "category": "physical_interaction",
+        "note": "Contact holds 3.25-6.5s, but at this scale it cannot be read clearly",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Camera stays wide the whole shot",
+        "severity": 3
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "Face too small to read expression",
+        "severity": 3
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "No close moment",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "animation_naturalness",
+        "note": "Fine",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "Fine",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Fine",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Fine",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "temporal_consistency",
+        "note": "Fine",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Procedural",
+        "severity": 1
+      }
+    ]
+  },
+  {
+    "take": "Iteration 3a: keyframe-pinned (720p, upscaled)",
+    "inspected_frames": 48,
+    "scores": {
+      "character_anatomy": 7,
+      "animation_naturalness": 6,
+      "facial_acting": 6,
+      "visual_realism": 6.5,
+      "physical_interaction": 4,
+      "cinematography": 6,
+      "lighting_rendering": 8,
+      "emotional_impact": 6,
+      "temporal_consistency": 6,
+      "sound_design": 6
+    },
+    "defects": [
+      {
+        "t": 4,
+        "category": "physical_interaction",
+        "note": "Despite pinned contact keyframe the butterfly hovers 4.0-5.0s",
+        "severity": 3
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "720p limit with keyframes; upscale is soft",
+        "severity": 2
+      },
+      {
+        "t": 3.6,
+        "category": "temporal_consistency",
+        "note": "Visible morph into the pinned keyframes at 3.6s and 5.6s",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "Readable but soft",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Limited push",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "animation_naturalness",
+        "note": "Morph-y",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Procedural",
+        "severity": 1
+      }
+    ]
+  },
+  {
+    "take": "Iteration 3b: photoreal explicit camera push",
+    "inspected_frames": 64,
+    "scores": {
+      "character_anatomy": 7.5,
+      "animation_naturalness": 6.5,
+      "facial_acting": 7.5,
+      "visual_realism": 8,
+      "physical_interaction": 6.5,
+      "cinematography": 7.5,
+      "lighting_rendering": 8.5,
+      "emotional_impact": 7,
+      "temporal_consistency": 5,
+      "sound_design": 6
+    },
+    "defects": [
+      {
+        "t": 5.5,
+        "category": "temporal_consistency",
+        "note": "Yellow brimstone turns into an orange monarch-like butterfly 5.5-6.5s",
+        "severity": 3
+      },
+      {
+        "t": 1,
+        "category": "animation_naturalness",
+        "note": "Hand starts rising at 1.0s, before the head turn completes",
+        "severity": 2
+      },
+      {
+        "t": 3,
+        "category": "physical_interaction",
+        "note": "Perch holds 3.0-6.2s; landing is a flutter, not a step",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "Elegant hand; no errors found",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "Real-looking smile with eye crinkle at 6.25s",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Skin slightly beauty-retouched",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Push reads well",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Strong backlight",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "Good",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Procedural",
+        "severity": 1
+      }
+    ]
+  },
+  {
+    "take": "Iteration 4a: species lock and reaction order",
+    "inspected_frames": 64,
+    "scores": {
+      "character_anatomy": 7,
+      "animation_naturalness": 7,
+      "facial_acting": 6.5,
+      "visual_realism": 8,
+      "physical_interaction": 7,
+      "cinematography": 7.5,
+      "lighting_rendering": 8.5,
+      "emotional_impact": 6.5,
+      "temporal_consistency": 7.5,
+      "sound_design": 6
+    },
+    "defects": [
+      {
+        "t": 6.5,
+        "category": "character_anatomy",
+        "note": "Fingers curl into a loose fist around the perch at 6.5s",
+        "severity": 2
+      },
+      {
+        "t": 6.3,
+        "category": "facial_acting",
+        "note": "Butterfly crosses her face 6.3-6.7s, hiding the peak expression",
+        "severity": 2
+      },
+      {
+        "t": 3,
+        "category": "physical_interaction",
+        "note": "Butterfly walks onto the fingertip 3.0s and stays until 6.0s (best contact)",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "animation_naturalness",
+        "note": "Hands stay down until 2s as directed",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Retouched skin",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Good push",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Good",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "Peak hidden",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "temporal_consistency",
+        "note": "Butterfly identity held",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Procedural",
+        "severity": 1
+      }
+    ]
+  },
+  {
+    "take": "Iteration 4b: same prompt, second sample",
+    "inspected_frames": 48,
+    "scores": {
+      "character_anatomy": 7,
+      "animation_naturalness": 6.5,
+      "facial_acting": 6.5,
+      "visual_realism": 8,
+      "physical_interaction": 6,
+      "cinematography": 7.5,
+      "lighting_rendering": 8.5,
+      "emotional_impact": 6.5,
+      "temporal_consistency": 6.5,
+      "sound_design": 6
+    },
+    "defects": [
+      {
+        "t": 6.3,
+        "category": "facial_acting",
+        "note": "Butterfly crosses her face",
+        "severity": 2
+      },
+      {
+        "t": 4,
+        "category": "temporal_consistency",
+        "note": "Butterfly greenish-yellow, slight hue drift",
+        "severity": 2
+      },
+      {
+        "t": 4.5,
+        "category": "physical_interaction",
+        "note": "Brief hover 4.5-5.0s",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "animation_naturalness",
+        "note": "Reaches at 1.7s, early",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Procedural",
+        "severity": 1
+      }
+    ]
+  },
+  {
+    "take": "Iteration 5 FINAL: hand pose and flight path",
+    "inspected_frames": 80,
+    "scores": {
+      "character_anatomy": 7.5,
+      "animation_naturalness": 7,
+      "facial_acting": 7.5,
+      "visual_realism": 8,
+      "physical_interaction": 6.5,
+      "cinematography": 8,
+      "lighting_rendering": 8.5,
+      "emotional_impact": 7,
+      "temporal_consistency": 7.5,
+      "sound_design": 6
+    },
+    "defects": [
+      {
+        "t": 3.4,
+        "category": "physical_interaction",
+        "note": "Butterfly flutters across and hovers beside the fingertip 3.4-4.4s instead of walking; perched with legs on skin 4.4-6.2s",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Skin reads slightly beauty-retouched; pores visible only in close-up",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "animation_naturalness",
+        "note": "Turn and lift are smooth but the breath at 2s is not clearly visible",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "Index straight, other fingers relaxed; no extra digits found",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "Smile with cheek lift 5-8s; eyes track the departure",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Push from wide to close-up; reads partly like a zoom (little parallax)",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Backlit haze occasionally clips to white",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "Gentle and clear, but small",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "temporal_consistency",
+        "note": "Identity and butterfly color held across 8s",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Procedural original mix, -15 LUFS; synthetic birds, no real recorded Foley",
+        "severity": 2
+      }
+    ]
+  }
+]
