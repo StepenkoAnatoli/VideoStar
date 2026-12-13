@@ -1,0 +1,49 @@
+{
+  "commons-birds-garden": {
+    "title": "Birds singing in garden",
+    "author": "ezwa",
+    "license": "Public domain (Wikimedia Commons)",
+    "url": "https://commons.wikimedia.org/wiki/File:Birds_singing_in_garden.ogg",
+    "file": "commons-birds-singing-in-garden.ogg",
+    "note": "Original 128 kbps mono MP3 source per file page"
+  },
+  "commons-breeze-blackcap-chaffinch": {
+    "title": "Gentle breeze with a Blackcap and a Chaffinch singing",
+    "author": "ezwa",
+    "license": "Public domain (Wikimedia Commons)",
+    "url": "https://commons.wikimedia.org/wiki/File:Gentle_breeze_and_birds_singing.ogg",
+    "file": "commons-gentle-breeze-and-birds.ogg"
+  },
+  "fs751473": {
+    "title": "Soft Wind in the Trees - Leaves rustle",
+    "author": "Borgory",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/Borgory/sounds/751473/",
+    "file": "fs751473-borgory-soft-wind-leaves.mp3",
+    "note": "HQ preview (128 kbps MP3); the original WAV needs a Freesound login"
+  },
+  "fs575645": {
+    "title": "large leaves rustle in the wind sound effect",
+    "author": "Garuda1982",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/Garuda1982/sounds/575645/",
+    "file": "fs575645-garuda1982-large-leaves-rustle.mp3",
+    "note": "HQ preview"
+  },
+  "fs334219": {
+    "title": "Clothes Rustling 1",
+    "author": "WasabiWielder",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/WasabiWielder/sounds/334219/",
+    "file": "fs334219-wasabiwielder-clothes-rustling.mp3",
+    "note": "HQ preview"
+  },
+  "fs402781": {
+    "title": "Butterfly Wings Fluttering 1.wav",
+    "author": "FunWithSound",
+    "license": "CC0 1.0",
+    "url": "https://freesound.org/people/FunWithSound/sounds/402781/",
+    "file": "fs402781-funwithsound-butterfly-wings.mp3",
+    "note": "HQ preview"
+  }
+}
