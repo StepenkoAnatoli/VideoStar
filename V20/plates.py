@@ -12,7 +12,7 @@ for name in sys.argv[1:]:
     y,x=np.mgrid[-1:1:192j,-1:1:108j]
     mask=Image.fromarray(np.uint8(255*np.clip(1.07-.19*(x*x+y*y),.64,1))).resize(s.size,2).convert('RGB')
     t=time.time()
-    frames=json.loads(Path("pickup.json").read_text())["rerender"] if name=="GlowPlus" and Path("pickup.json").exists() else range(336 if name.endswith("Plus") else 360)
+    frames=json.loads(Path("pickup.json").read_text())["rerender"] if name=="GlowPlus" and Path("pickup.json").exists() and (d/"335.jpg").exists() else range(336 if name.endswith("Plus") else 360)
     for i in frames:
         im=s.draw(i)
         gain=settings[sum(i>=a for a in cuts)-1]['rgb']
