@@ -26,9 +26,9 @@ prompt ─▶ interpret ─▶ Production (data) ─▶ compile (+ lessons) ─�
 | Rigging, animation, physics | Delegated to the backend (the video model); described in beats | The 3D track is theoretical |
 | Rendering | Backend job specs (`compile.py`) | Grok Imagine executed. Others theoretical. |
 | Voice acting | Not yet | Planned: Piper/F5-TTS, then lip sync |
-| Music and sound effects | `audio.py`: cue-driven ambience, Foley, adaptive pad and motif | Implemented, procedural |
+| Music and sound effects | `audio.py` (procedural cues and music) and `mix.py` (licensed field-recording layers, licence gate, two-pass EBU R128 mastering) | Implemented |
 | Editing and finishing | `finish.py`: conform to the exact size and fps, grade, grain, mux, EBU R128, comparison grids | Implemented |
-| Quality evaluation | `qc.py` (technical) plus `rubric.py` (evidence-capped scores) | Implemented. Artistic judgment is still visual review by the agent. |
+| Quality evaluation | `qc.py` (technical), `autoscore.py` (candidate ranking: prop tracking, flapping, colour drift, homography parallax, face detail, seams) and `rubric.py` (evidence-capped scores) | Implemented. The ranker has no gaze or breath signal, so final selection is still visual review. |
 | Automatic correction and rerendering | `lessons.jsonl`, applied by `compile` when trigger words match | Implemented. Seven lessons were learned in V38. |
 | Learning from previous productions | `memory.py` | Implemented (rule memory, not model training) |
 
@@ -66,4 +66,5 @@ Session usage: 11 Grok Imagine videos and 6 images. No paid outside APIs were us
 | Frame-by-frame inspection, timestamped defects, rubric scores | MPFB, MB-Lab, VRM, Rigify, Rokoko, SMPL-X/MANO/FLAME licences | Blender MPFB character film |
 | Procedural sound design, loudness and spectrogram checks | Motion capture datasets, motion matching, MDM/MoMask | LLM director stage |
 | Blender 4.2.5 Cycles and EEVEE CPU timing benchmark | MMAudio, AudioCraft, Piper, F5-TTS, Freesound | Multi-shot editing |
-| `videostar` package with 16 passing tests; comparison videos | | |
+| `videostar` package with 23 passing tests; comparison videos | | |
+| v6 round: 20 candidates and 2 splice segments, auto-ranked; CC0 mix; masters at -14.2 and -16.1 LUFS | Neural CPU upscalers (not run) | Breath and gaze detectors for the auto-ranker |

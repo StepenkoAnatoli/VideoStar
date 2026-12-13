@@ -838,5 +838,395 @@
         "severity": 2
       }
     ]
+  },
+  {
+    "take": "Round 1 best (11): C2 walk-on, original keyframe",
+    "inspected_frames": 72,
+    "scores": {
+      "character_anatomy": 7.5,
+      "animation_naturalness": 7,
+      "facial_acting": 7.5,
+      "visual_realism": 8,
+      "physical_interaction": 7.5,
+      "cinematography": 7.5,
+      "lighting_rendering": 8.5,
+      "emotional_impact": 7,
+      "temporal_consistency": 7.5,
+      "sound_design": 7.5
+    },
+    "defects": [
+      {
+        "t": 2.9,
+        "category": "physical_interaction",
+        "note": "Her hand slides under the perched butterfly (2.9-3.2s): a scoop more than a clear walk",
+        "severity": 2
+      },
+      {
+        "t": 1.5,
+        "category": "animation_naturalness",
+        "note": "Breath at 1.5-2.6s is not visible in the shoulders",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "The push is mostly forward; parallax is modest (homography error 2.1 px)",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Skin still slightly smooth",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "temporal_consistency",
+        "note": "Butterfly hue varies slightly (hue drift 0.040)",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "Relaxed hand, no finger errors found",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "Gaze stays on the butterfly; soft smile",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Backlit haze occasionally clips",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "Gentle",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Real CC0/public-domain field recordings, Foley timed to the hand and wingbeats, mastered to -14.2 LUFS; but the sources are 128 kbps Freesound previews, the breath and music are synthetic",
+        "severity": 2
+      }
+    ]
+  },
+  {
+    "take": "Round 2 (12): A1 unretouched keyframe, strongest parallax",
+    "inspected_frames": 72,
+    "scores": {
+      "character_anatomy": 7.5,
+      "animation_naturalness": 7,
+      "facial_acting": 6,
+      "visual_realism": 8,
+      "physical_interaction": 8,
+      "cinematography": 8,
+      "lighting_rendering": 8.5,
+      "emotional_impact": 6.5,
+      "temporal_consistency": 7.5,
+      "sound_design": 7.5
+    },
+    "defects": [
+      {
+        "t": 4.75,
+        "category": "facial_acting",
+        "note": "She looks into the lens instead of at the butterfly during the carry (4.75-6.3s)",
+        "severity": 3
+      },
+      {
+        "t": 3.3,
+        "category": "physical_interaction",
+        "note": "Clear walk-on with folded wings (3.33-3.83s) onto her fingers",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Real lateral dolly with foreground flowers passing (homography error 3.1 px)",
+        "severity": 1
+      },
+      {
+        "t": 1.5,
+        "category": "animation_naturalness",
+        "note": "Breath not visible",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Slightly more skin texture than v5, still smooth",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "The peak is aimed at the camera, not the butterfly",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "temporal_consistency",
+        "note": "Butterfly shows small dark spots throughout (consistent)",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "No errors found",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Good",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Real CC0/public-domain field recordings, Foley timed to the hand and wingbeats, mastered to -14.2 LUFS; but the sources are 128 kbps Freesound previews, the breath and music are synthetic",
+        "severity": 2
+      }
+    ]
+  },
+  {
+    "take": "Round 3 (13): C1 Steadicam arc prompt",
+    "inspected_frames": 60,
+    "scores": {
+      "character_anatomy": 7.5,
+      "animation_naturalness": 7,
+      "facial_acting": 7,
+      "visual_realism": 8,
+      "physical_interaction": 6.5,
+      "cinematography": 7.5,
+      "lighting_rendering": 8.5,
+      "emotional_impact": 7,
+      "temporal_consistency": 7.5,
+      "sound_design": 7.5
+    },
+    "defects": [
+      {
+        "t": 3.83,
+        "category": "physical_interaction",
+        "note": "The butterfly hops with a wing flap (3.83-3.96s) instead of walking",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "The arc prompt produced only a modest arc",
+        "severity": 2
+      },
+      {
+        "t": 1.5,
+        "category": "animation_naturalness",
+        "note": "Breath not visible",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "Fine",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Smooth skin",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "OK",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "temporal_consistency",
+        "note": "OK",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "OK",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Real CC0/public-domain field recordings, Foley timed to the hand and wingbeats, mastered to -14.2 LUFS; but the sources are 128 kbps Freesound previews, the breath and music are synthetic",
+        "severity": 2
+      }
+    ]
+  },
+  {
+    "take": "Splice experiment (14): v5 with a first/last-frame landing segment",
+    "inspected_frames": 60,
+    "scores": {
+      "character_anatomy": 7.5,
+      "animation_naturalness": 6,
+      "facial_acting": 7.5,
+      "visual_realism": 7,
+      "physical_interaction": 5,
+      "cinematography": 7,
+      "lighting_rendering": 8.5,
+      "emotional_impact": 7,
+      "temporal_consistency": 6,
+      "sound_design": 7.5
+    },
+    "defects": [
+      {
+        "t": 2.75,
+        "category": "physical_interaction",
+        "note": "The generated segment ignored 'walk': the butterfly hovers with open wings beside the fingertip (2.75-4.25s)",
+        "severity": 3
+      },
+      {
+        "t": 2.5,
+        "category": "temporal_consistency",
+        "note": "Resolution seam: the 720p segment (2.5-5.5s) is softer than the 1080p body; the seam detector flags frame 60",
+        "severity": 2
+      },
+      {
+        "t": 2.5,
+        "category": "animation_naturalness",
+        "note": "Motion restarts slightly at the seam",
+        "severity": 3
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "720p section is soft",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Inherits v5's push",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "facial_acting",
+        "note": "As v5",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "As v5",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "As v5",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "As v5",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Real CC0/public-domain field recordings, Foley timed to the hand and wingbeats, mastered to -14.2 LUFS; but the sources are 128 kbps Freesound previews, the breath and music are synthetic",
+        "severity": 2
+      }
+    ]
+  },
+  {
+    "take": "Iteration 6 FINAL (15): round 2 C1 walk-on, CC0 mix, grade, CAS, grain",
+    "inspected_frames": 96,
+    "scores": {
+      "character_anatomy": 7.5,
+      "animation_naturalness": 7.5,
+      "facial_acting": 7.5,
+      "visual_realism": 8,
+      "physical_interaction": 8,
+      "cinematography": 7.5,
+      "lighting_rendering": 8.5,
+      "emotional_impact": 7.5,
+      "temporal_consistency": 8,
+      "sound_design": 7.5
+    },
+    "defects": [
+      {
+        "t": 3.33,
+        "category": "physical_interaction",
+        "note": "Walks onto the hand with wings folded (3.33-3.71s) and stays perched to 6.33s. It lands across the index and middle fingers, not the index tip",
+        "severity": 2
+      },
+      {
+        "t": 1.5,
+        "category": "animation_naturalness",
+        "note": "Breath at 1.5-2.6s is not visible in the shoulders or chest (camera move masks it); only audible",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "cinematography",
+        "note": "Mostly a forward push; parallax is lower than v5 (homography error 1.4 px against 2.0)",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "visual_realism",
+        "note": "Pores visible in close-up, but skin still slightly smooth; CAS sharpening adds crispness, not real texture",
+        "severity": 2
+      },
+      {
+        "t": 7,
+        "category": "facial_acting",
+        "note": "After take-off (7.0-7.5s) her eyes track slightly behind the butterfly's path",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "character_anatomy",
+        "note": "Relaxed fingers throughout; no extra or fused digits found",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "temporal_consistency",
+        "note": "Identity and butterfly colour held; small dark spots on the wings are present from the first frame",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "lighting_rendering",
+        "note": "Backlit haze occasionally clips",
+        "severity": 1
+      },
+      {
+        "t": 0,
+        "category": "emotional_impact",
+        "note": "Gentle, clear delight; still a small moment",
+        "severity": 2
+      },
+      {
+        "t": 0,
+        "category": "sound_design",
+        "note": "Real CC0/public-domain field recordings, Foley timed to the hand and wingbeats, mastered to -14.2 LUFS; but the sources are 128 kbps Freesound previews, the breath and music are synthetic",
+        "severity": 2
+      }
+    ]
   }
 ]

@@ -1,0 +1,138 @@
+{
+  "duration": 8,
+  "layers": [
+    {
+      "source": "commons-breeze-blackcap-chaffinch",
+      "src_start": 3,
+      "at": 0,
+      "length": 8,
+      "gain_db": 0,
+      "pan": -0.2,
+      "fade_in": 0.4,
+      "fade_out": 0.6,
+      "highpass": 120
+    },
+    {
+      "source": "commons-birds-garden",
+      "src_start": 12,
+      "at": 0,
+      "length": 8,
+      "gain_db": -7,
+      "pan": 0.5,
+      "fade_in": 0.6,
+      "fade_out": 0.6,
+      "highpass": 200
+    },
+    {
+      "source": "fs751473",
+      "src_start": 20,
+      "at": 0,
+      "length": 8,
+      "gain_db": -4,
+      "pan": 0,
+      "fade_in": 0.5,
+      "fade_out": 0.6,
+      "highpass": 80
+    },
+    {
+      "source": "fs575645",
+      "src_start": 6,
+      "at": 3.6,
+      "length": 2.6,
+      "gain_db": -10,
+      "pan": 0.4,
+      "fade_in": 0.8,
+      "fade_out": 0.8
+    },
+    {
+      "source": "fs334219",
+      "src_start": 0,
+      "at": 2.5,
+      "length": 0.64,
+      "gain_db": -9,
+      "pan": 0.15,
+      "fade_in": 0.05,
+      "fade_out": 0.2,
+      "highpass": 150
+    },
+    {
+      "source": "fs334219",
+      "src_start": 1.08,
+      "at": 4.6,
+      "length": 0.67,
+      "gain_db": -11,
+      "pan": 0.15,
+      "fade_in": 0.05,
+      "fade_out": 0.25,
+      "highpass": 150
+    },
+    {
+      "source": "fs402781",
+      "src_start": 0.16,
+      "at": 6.28,
+      "length": 1,
+      "gain_db": 2,
+      "pan": 0.1,
+      "pan_to": 0.75,
+      "fade_in": 0.02,
+      "fade_out": 0.4,
+      "highpass": 300
+    }
+  ],
+  "procedural": {
+    "cues": [
+      {
+        "t": 1.45,
+        "type": "breath",
+        "pan": -0.1,
+        "gain": 0.5
+      }
+    ],
+    "ambience": "",
+    "gain_db": -9,
+    "room": 0.05,
+    "music": {
+      "chords": [
+        [
+          0,
+          [
+            "D3",
+            "A3",
+            "C#4",
+            "F#4"
+          ]
+        ],
+        [
+          3.6,
+          [
+            "G3",
+            "D4",
+            "F#4",
+            "A4"
+          ]
+        ],
+        [
+          6.2,
+          [
+            "B2",
+            "F#3",
+            "A3",
+            "D4"
+          ]
+        ]
+      ],
+      "swell_at": 4.6,
+      "motif": {
+        "t": 6.32,
+        "notes": [
+          "A5",
+          "B5",
+          "D6",
+          "F#6",
+          "A6"
+        ]
+      }
+    }
+  },
+  "grain": 5
+}

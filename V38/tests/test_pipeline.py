@@ -92,7 +92,7 @@ class TestRubric(unittest.TestCase):
             self.assertEqual(e.validate(), [], d["take"])
             totals[d["take"]] = e.total
         self.assertLess(max(totals.values()), 8.0, "no take here is professional quality")
-        self.assertEqual(max(totals, key=totals.get)[:11], "Iteration 5")
+        self.assertEqual(max(totals, key=totals.get)[:11], "Iteration 6")
 
 
 class TestMemory(unittest.TestCase):

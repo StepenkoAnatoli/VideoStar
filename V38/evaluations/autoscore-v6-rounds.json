@@ -1,0 +1,233 @@
+{
+ "r3-C1": {
+  "presence": 1.0,
+  "hue_drift": 0.0416,
+  "contact": 1.0,
+  "flap": 0.0435,
+  "jitter": 0.002,
+  "parallax": 2.8152,
+  "detail": 2.5703,
+  "seams": 0,
+  "rank": 7.11
+ },
+ "r3-C2": {
+  "presence": 1.0,
+  "hue_drift": 0.0374,
+  "contact": 1.0,
+  "flap": 0.0708,
+  "jitter": 0.0227,
+  "parallax": 1.6346,
+  "detail": 2.7512,
+  "seams": 4,
+  "rank": 4.03
+ },
+ "r3-C3": {
+  "presence": 0.9896,
+  "hue_drift": 0.0436,
+  "contact": 1.0,
+  "flap": 0.0839,
+  "jitter": 0.0272,
+  "parallax": 2.0076,
+  "detail": 2.141,
+  "seams": 0,
+  "rank": 5.79
+ },
+ "r3-C4": {
+  "presence": 1.0,
+  "hue_drift": 0.0654,
+  "contact": 1.0,
+  "flap": 0.0453,
+  "jitter": 0.0021,
+  "parallax": 2.2462,
+  "detail": 1.751,
+  "seams": 0,
+  "rank": 6.65
+ },
+ "r3-C5": {
+  "presence": 0.9741,
+  "hue_drift": 0.0472,
+  "contact": 1.0,
+  "flap": 0.1383,
+  "jitter": 0.0068,
+  "parallax": 2.5688,
+  "detail": 0.1049,
+  "seams": 0,
+  "rank": 5.49
+ },
+ "r3-C6": {
+  "presence": 0.9948,
+  "hue_drift": 0.0392,
+  "contact": 1.0,
+  "flap": 0.0611,
+  "jitter": 0.0308,
+  "parallax": 1.9473,
+  "detail": 1.7562,
+  "seams": 0,
+  "rank": 6.14
+ },
+ "t1-photoreal-v5": {
+  "presence": 0.8808,
+  "hue_drift": 0.0362,
+  "contact": 1.0,
+  "flap": 0.0862,
+  "jitter": 0.0077,
+  "parallax": 2.0135,
+  "detail": 2.158,
+  "seams": 0,
+  "rank": 5.78
+ },
+ "r1-A1-unretouched": {
+  "presence": 1.0,
+  "hue_drift": 0.0317,
+  "contact": 1.0,
+  "flap": 0.0438,
+  "jitter": 0.0394,
+  "parallax": 2.9311,
+  "detail": 2.3592,
+  "seams": 5,
+  "rank": 5.09
+ },
+ "r1-A2-unretouched": {
+  "presence": 1.0,
+  "hue_drift": 0.0359,
+  "contact": 1.0,
+  "flap": 0.0576,
+  "jitter": 0.0232,
+  "parallax": 3.4358,
+  "detail": 1.0081,
+  "seams": 3,
+  "rank": 5.1
+ },
+ "r1-A3-unretouched": {
+  "presence": 1.0,
+  "hue_drift": 0.0264,
+  "contact": 1.0,
+  "flap": 0.075,
+  "jitter": 0.0649,
+  "parallax": 8.6952,
+  "detail": 4.4667,
+  "seams": 4,
+  "rank": 5.25
+ },
+ "r1-C1-origkf": {
+  "presence": 1.0,
+  "hue_drift": 0.0287,
+  "contact": 1.0,
+  "flap": 0.0203,
+  "jitter": 0.0013,
+  "parallax": 1.4548,
+  "detail": 2.2769,
+  "seams": 0,
+  "rank": 7.15
+ },
+ "r1-C2-origkf": {
+  "presence": 0.9689,
+  "hue_drift": 0.0401,
+  "contact": 1.0,
+  "flap": 0.0243,
+  "jitter": 0.0018,
+  "parallax": 2.1178,
+  "detail": 3.3452,
+  "seams": 0,
+  "rank": 7.52
+ },
+ "r1-C3-origkf": {
+  "presence": 1.0,
+  "hue_drift": 0.0384,
+  "contact": 1.0,
+  "flap": 0.0195,
+  "jitter": 0.0012,
+  "parallax": 4.9186,
+  "detail": 2.9742,
+  "seams": 1,
+  "rank": 7.76
+ },
+ "r1-B1-composite": {
+  "presence": 0.8854,
+  "hue_drift": 0.0313,
+  "contact": 1.0,
+  "flap": 0.06,
+  "jitter": 0.0036,
+  "parallax": 1.5498,
+  "detail": 2.4791,
+  "seams": 2,
+  "rank": 5.19
+ },
+ "r1-B2-composite": {
+  "presence": 0.8854,
+  "hue_drift": 0.0316,
+  "contact": 1.0,
+  "flap": 0.026,
+  "jitter": 0.001,
+  "parallax": 1.7249,
+  "detail": 2.1349,
+  "seams": 1,
+  "rank": 6.52
+ },
+ "r2-C1": {
+  "presence": 1.0,
+  "hue_drift": 0.0399,
+  "contact": 1.0,
+  "flap": 0.0154,
+  "jitter": 0.0017,
+  "parallax": 1.4416,
+  "detail": 1.6275,
+  "seams": 0,
+  "rank": 7.06
+ },
+ "r2-C2": {
+  "presence": 0.9793,
+  "hue_drift": 0.0582,
+  "contact": 1.0,
+  "flap": 0.0671,
+  "jitter": 0.0688,
+  "parallax": 3.0422,
+  "detail": 3.7418,
+  "seams": 0,
+  "rank": 6.9
+ },
+ "r2-C3": {
+  "presence": 1.0,
+  "hue_drift": 0.0485,
+  "contact": 1.0,
+  "flap": 0.053,
+  "jitter": 0.003,
+  "parallax": 1.3249,
+  "detail": 1.9129,
+  "seams": 0,
+  "rank": 6.15
+ },
+ "r2-A1": {
+  "presence": 1.0,
+  "hue_drift": 0.0363,
+  "contact": 1.0,
+  "flap": 0.0225,
+  "jitter": 0.0016,
+  "parallax": 3.0712,
+  "detail": 3.1128,
+  "seams": 0,
+  "rank": 7.87
+ },
+ "r2-A2": {
+  "presence": 0.9637,
+  "hue_drift": 0.038,
+  "contact": 1.0,
+  "flap": 0.044,
+  "jitter": 0.0233,
+  "parallax": 1.7744,
+  "detail": 2.2071,
+  "seams": 0,
+  "rank": 6.62
+ },
+ "r2-A3": {
+  "presence": 1.0,
+  "hue_drift": 0.0288,
+  "contact": 1.0,
+  "flap": 0.0241,
+  "jitter": 0.0014,
+  "parallax": 1.3394,
+  "detail": 1.8998,
+  "seams": 0,
+  "rank": 6.91
+ }
+}
