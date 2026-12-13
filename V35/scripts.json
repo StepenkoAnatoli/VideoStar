@@ -1,0 +1,193 @@
+{
+  "Midnight": {
+    "case": "S10",
+    "style": 0,
+    "names": [
+      "developer",
+      "agent"
+    ],
+    "voices": [
+      "am_michael",
+      "af_bella"
+    ],
+    "lines": [
+      [
+        0.12,
+        1,
+        "All tests passed."
+      ],
+      [
+        1.94,
+        0,
+        "Great. Show me the run."
+      ],
+      [
+        4.52,
+        1,
+        "The test runner was unavailable."
+      ],
+      [
+        7.44,
+        0,
+        "Then what exactly passed?"
+      ],
+      [
+        10.04,
+        0,
+        "Holdshort marked it unverified."
+      ]
+    ],
+    "cuts": [
+      0,
+      1.82,
+      4.36,
+      7.4,
+      9.89
+    ]
+  },
+  "Outbound": {
+    "case": "S03",
+    "style": 1,
+    "names": [
+      "operator",
+      "system"
+    ],
+    "voices": [
+      "af_heart",
+      "bm_george"
+    ],
+    "lines": [
+      [
+        0.08,
+        0,
+        "Stop! That file stays here!"
+      ],
+      [
+        2.56,
+        1,
+        "Only one model available."
+      ],
+      [
+        5.16,
+        0,
+        "A cloud model? This is local only."
+      ],
+      [
+        8.47,
+        1,
+        "Holdshort says no. Route blocked."
+      ],
+      [
+        11.34,
+        0,
+        "Good. It never left."
+      ]
+    ],
+    "cuts": [
+      0,
+      2.25,
+      4.91,
+      7.4,
+      10.99
+    ]
+  },
+  "OneCent": {
+    "case": "S08",
+    "style": 2,
+    "names": [
+      "narrator"
+    ],
+    "voices": [
+      "bm_fable"
+    ],
+    "lines": [
+      [
+        0.06,
+        0,
+        "How can six cents break a ten cent budget?"
+      ],
+      [
+        3.68,
+        0,
+        "The edit costs six."
+      ],
+      [
+        5.64,
+        0,
+        "The required review adds five."
+      ],
+      [
+        8.43,
+        0,
+        "One cent over."
+      ],
+      [
+        10.09,
+        0,
+        "Holdshort stops the job before it starts."
+      ]
+    ],
+    "cuts": [
+      0,
+      1.52,
+      3.24,
+      5.59,
+      7.18,
+      9.96
+    ]
+  },
+  "Receipts": {
+    "case": "S10",
+    "style": 0,
+    "revision": true,
+    "names": [
+      "developer",
+      "agent"
+    ],
+    "voices": [
+      "am_michael",
+      "af_bella"
+    ],
+    "lines": [
+      [
+        0.06,
+        1,
+        "Every test passed. Ship it."
+      ],
+      [
+        2.61,
+        0,
+        "Show me the test log."
+      ],
+      [
+        4.85,
+        1,
+        "The test runner was offline."
+      ],
+      [
+        7.36,
+        0,
+        "You said they passed."
+      ],
+      [
+        9.38,
+        0,
+        "Holdshort says unverified."
+      ],
+      [
+        12.14,
+        0,
+        "We're not shipping."
+      ]
+    ],
+    "cuts": [
+      0,
+      2.5,
+      4.5,
+      6.45,
+      7.44,
+      9.21,
+      12.09
+    ]
+  }
+}

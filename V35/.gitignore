@@ -1,0 +1,11 @@
+*
+!.gitignore
+!*.md
+!*.txt
+!*.py
+!*.sh
+!*.frag
+!*.vert
+!*.sha256
+!scripts.json
+!evidence.json
