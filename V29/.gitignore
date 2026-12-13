@@ -1,0 +1,11 @@
+*
+!.gitignore
+!*.py
+!*.sh
+!*.cpp
+!*.md
+!requirements.txt
+!field.json
+!cost.json
+!paper.json
+!revision.json
