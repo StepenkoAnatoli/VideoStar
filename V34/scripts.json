@@ -1,0 +1,248 @@
+{
+  "Knock": {
+    "prop": "egg",
+    "animals": [
+      "bear",
+      "chick"
+    ],
+    "voices": [
+      "bm_george",
+      "af_bella"
+    ],
+    "setting": "garden",
+    "lines": [
+      [
+        0.12,
+        0,
+        "One boiled egg, coming up!"
+      ],
+      [
+        3.05,
+        0,
+        "Did my breakfast just knock?"
+      ],
+      [
+        6.98,
+        1,
+        "Morning!"
+      ],
+      [
+        9.05,
+        0,
+        "Toast it is."
+      ]
+    ],
+    "gestures": [
+      [
+        2.53,
+        0,
+        "flinch"
+      ],
+      [
+        4.95,
+        0,
+        "tilt"
+      ],
+      [
+        6.72,
+        0,
+        "flinch"
+      ],
+      [
+        10.6,
+        0,
+        "smile"
+      ]
+    ]
+  },
+  "Shortcut": {
+    "prop": "ice",
+    "animals": [
+      "fox",
+      "bear"
+    ],
+    "voices": [
+      "af_heart",
+      "am_michael"
+    ],
+    "setting": "forest",
+    "snow": true,
+    "lines": [
+      [
+        0.1,
+        0,
+        "Race you across the lake!"
+      ],
+      [
+        2.45,
+        1,
+        "Wait! Will it hold us?"
+      ],
+      [
+        4.62,
+        0,
+        "Let's test it."
+      ],
+      [
+        8.45,
+        0,
+        "Race you around the lake."
+      ]
+    ],
+    "gestures": [
+      [
+        2.53,
+        0,
+        "tilt"
+      ],
+      [
+        6.17,
+        0,
+        "flinch"
+      ],
+      [
+        6.3,
+        1,
+        "flinch"
+      ],
+      [
+        9.5,
+        0,
+        "smile"
+      ],
+      [
+        10.9,
+        1,
+        "shake"
+      ]
+    ]
+  },
+  "Monster": {
+    "prop": "mouse",
+    "animals": [
+      "rabbit",
+      "mouse"
+    ],
+    "voices": [
+      "af_sky",
+      "bf_emma"
+    ],
+    "setting": "dome",
+    "lines": [
+      [
+        0.1,
+        0,
+        "There's a monster in my room!"
+      ],
+      [
+        3.01,
+        0,
+        "Where's that shadow coming from?"
+      ],
+      [
+        7.36,
+        1,
+        "Excuse me."
+      ],
+      [
+        9.15,
+        1,
+        "Are you going to eat that cheese?"
+      ]
+    ],
+    "gestures": [
+      [
+        0.37,
+        0,
+        "flinch"
+      ],
+      [
+        3.1,
+        0,
+        "tilt"
+      ],
+      [
+        7.49,
+        0,
+        "flinch"
+      ],
+      [
+        10.8,
+        0,
+        "smile"
+      ]
+    ]
+  },
+  "RoomService": {
+    "prop": "egg",
+    "animals": [
+      "bear",
+      "chick"
+    ],
+    "voices": [
+      "bm_george",
+      "af_bella"
+    ],
+    "setting": "garden",
+    "lines": [
+      [
+        0.67,
+        0,
+        "My egg just knocked."
+      ],
+      [
+        3.38,
+        0,
+        "Who's in there?"
+      ],
+      [
+        6.99,
+        1,
+        "Room service?"
+      ],
+      [
+        9.02,
+        1,
+        "I ordered toast."
+      ]
+    ],
+    "gestures": [
+      [
+        0.41,
+        0,
+        "flinch"
+      ],
+      [
+        1.93,
+        0,
+        "tilt"
+      ],
+      [
+        3.19,
+        0,
+        "nod"
+      ],
+      [
+        4.97,
+        0,
+        "tilt"
+      ],
+      [
+        6.46,
+        0,
+        "flinch"
+      ],
+      [
+        10.92,
+        0,
+        "smile"
+      ],
+      [
+        11.49,
+        0,
+        "wink"
+      ]
+    ],
+    "revision": true
+  }
+}

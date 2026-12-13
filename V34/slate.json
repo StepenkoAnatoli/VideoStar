@@ -1,0 +1,36 @@
+{
+  "brief_sha256": "f36df8737bced2209b621dde12dc3b9cca1de088952e27ab5bb9830049d4d2c3",
+  "source": {
+    "repository": "StepenkoAnatoli/Fetchproof",
+    "commit": "74b9885278fd05e63593b1149d6a713c2047d86c",
+    "path": "README.md",
+    "claim": "A declared blocking unknown should be investigated before building.",
+    "limit": "Passing the configured checks cannot establish that an assertion is true.",
+    "sha256": "1f805928a03fc133ffed1aee2ee2f45f3844c128df0d5b4fd99301f584f7f371"
+  },
+  "films": {
+    "Knock": [
+      "breakfast comedy",
+      "egg is food",
+      "listen for another knock",
+      "change the menu"
+    ],
+    "Shortcut": [
+      "winter jeopardy",
+      "crossing is safe",
+      "release a weight",
+      "take the long way"
+    ],
+    "Monster": [
+      "bedtime mystery",
+      "silhouette is dangerous",
+      "trace its source",
+      "hear a small request"
+    ]
+  },
+  "revision": {
+    "parent": "Knock",
+    "cut": "RoomService",
+    "test": "Do we see the chick receive what it asked for?"
+  }
+}
