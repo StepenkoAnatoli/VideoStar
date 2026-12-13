@@ -1,0 +1,19 @@
+{
+  "repository": "StepenkoAnatoli/Holdshort",
+  "revision": "b094c7a15221fd10bf256601d5266379f801f1d9",
+  "path": "tests/holdshort_decisions.py",
+  "S03": {
+    "route": "blocked",
+    "gate": 1
+  },
+  "S08": {
+    "route": "blocked",
+    "gate": 4,
+    "work": 6,
+    "review": 5,
+    "cap": 10
+  },
+  "S10": {
+    "status": "unverified"
+  }
+}
