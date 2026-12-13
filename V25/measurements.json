@@ -1,0 +1,30 @@
+{
+  "Train-V25.mp4": {
+    "frames": 360,
+    "min_contrast": 39.95,
+    "min_midtone_fraction": 0.972,
+    "max_step": 17.1,
+    "audio_peak": 0.39
+  },
+  "Moon-V25.mp4": {
+    "frames": 360,
+    "min_contrast": 33.45,
+    "min_midtone_fraction": 0.963,
+    "max_step": 16.66,
+    "audio_peak": 0.371
+  },
+  "Forest-V25.mp4": {
+    "frames": 360,
+    "min_contrast": 45.79,
+    "min_midtone_fraction": 0.966,
+    "max_step": 25.98,
+    "audio_peak": 0.409
+  },
+  "Sky-V25.mp4": {
+    "frames": 360,
+    "min_contrast": 39.5,
+    "min_midtone_fraction": 0.987,
+    "max_step": 10.29,
+    "audio_peak": 0.317
+  }
+}
