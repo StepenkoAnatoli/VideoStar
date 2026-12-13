@@ -1,0 +1,36 @@
+{
+  "repository": "StepenkoAnatoli/Holdshort",
+  "revision": "b094c7a15221fd10bf256601d5266379f801f1d9",
+  "path": "tests/holdshort_decisions.py",
+  "S16": {
+    "A": {
+      "lines": [
+        "def choose(flag):",
+        "    if flag:",
+        "        marker = 1",
+        "        return True",
+        "    return False"
+      ],
+      "answer": false
+    },
+    "B": {
+      "lines": [
+        "def choose(flag):",
+        "    if flag:",
+        "        marker = 1",
+        "    return True",
+        "    return False"
+      ],
+      "answer": true
+    }
+  },
+  "S12b": {
+    "status": "unverified"
+  },
+  "S15b": {
+    "route": "blocked",
+    "gate": 4,
+    "bound": 20,
+    "cap": 10
+  }
+}
