@@ -1,0 +1,6 @@
+{
+ "keep":["Animate actual perspective meshes throughout","Confirm camera side and speaker position","Close the listener's bill while the partner speaks","Check the encoded audio against the speech stem","Let the listener change the outcome"],
+ "watch":["Foreground instruments can hide bills","A projected bone inside frame can still be occluded","Comets need portrait-safe paths","Avoid an incidental rescue that looks like a successful send"],
+ "next":"Compare a spontaneous response with the scripted pause. Verify comprehension of the last shot before crediting any gain.",
+ "media_policy":"Local or external delivery only. Exclude all movie and audio files from the repository."
+}

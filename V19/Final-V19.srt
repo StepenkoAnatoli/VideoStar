@@ -1,0 +1,32 @@
+1
+00:00:00,102 --> 00:00:01,361
+Pip: It's my birthday!
+
+2
+00:00:01,542 --> 00:00:03,036
+Moss: Shall we order cake?
+
+3
+00:00:03,462 --> 00:00:05,256
+Pip: Six cents. We have ten.
+
+4
+00:00:05,692 --> 00:00:07,411
+Moss: The check adds five.
+
+5
+00:00:07,592 --> 00:00:08,650
+Pip: Eleven?
+
+6
+00:00:08,832 --> 00:00:10,707
+Moss: Holdshort blocked it.
+
+7
+00:00:10,972 --> 00:00:12,448
+Pip: No birthday cake?
+
+8
+00:00:12,852 --> 00:00:14,335
+Moss: Here. Half each.
+

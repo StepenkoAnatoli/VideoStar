@@ -1,0 +1,12 @@
+{
+  "stage": "One editorial review per candidate, using the V18 preview rubric before polishing",
+  "weights": {"story":30,"silent":25,"acting":20,"craft":15,"novelty":10},
+  "V18":{"marks":[5,4,5,4,5],"total":92,"note":"Inherited Floating Islands candidate score. A tipping ferry is a particularly strong physical analogy."},
+  "Reef":{"marks":[4,3,4,4,4],"total":75,"note":"The visitor arrives independently. A sound-off viewer might infer that the rejected ping went out."},
+  "Comet":{"marks":[3,3,4,4,4],"total":69,"note":"The opening has urgency but the comet exits the portrait crop. The last wish is carried by the words."},
+  "Wish":{"marks":[5,4,5,4,4],"total":90,"note":"Moss can solve Pip’s disappointment without dispatch. The cake is legible before the final line ends. The cast and register repeat across the tests."},
+  "winner":"Wish",
+  "refined_score":null,
+  "external_reviews":0,
+  "audience_tests":0
+}
