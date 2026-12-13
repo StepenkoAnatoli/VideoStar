@@ -1,0 +1,106 @@
+[
+  {
+    "frames": [
+      0,
+      48
+    ],
+    "fixed_samples": 3462,
+    "static_mae": 1.601,
+    "worst_motion_frame": 2,
+    "highest_compensated_mae": 6.79,
+    "low_detail": 23,
+    "detail_median": 9.666,
+    "range_p02_p98": 225.0
+  },
+  {
+    "frames": [
+      49,
+      99
+    ],
+    "fixed_samples": 1785,
+    "static_mae": 3.168,
+    "worst_motion_frame": 51,
+    "highest_compensated_mae": 13.72,
+    "low_detail": 91,
+    "detail_median": 10.303,
+    "range_p02_p98": 244.0
+  },
+  {
+    "frames": [
+      100,
+      157
+    ],
+    "fixed_samples": 1555,
+    "static_mae": 2.668,
+    "worst_motion_frame": 105,
+    "highest_compensated_mae": 11.09,
+    "low_detail": 139,
+    "detail_median": 10.726,
+    "range_p02_p98": 197.0
+  },
+  {
+    "frames": [
+      158,
+      195
+    ],
+    "fixed_samples": 620,
+    "static_mae": 2.902,
+    "worst_motion_frame": 160,
+    "highest_compensated_mae": 12.05,
+    "low_detail": 173,
+    "detail_median": 10.334,
+    "range_p02_p98": 240.0
+  },
+  {
+    "frames": [
+      196,
+      233
+    ],
+    "fixed_samples": 1444,
+    "static_mae": 2.221,
+    "worst_motion_frame": 223,
+    "highest_compensated_mae": 12.31,
+    "low_detail": 218,
+    "detail_median": 7.298,
+    "range_p02_p98": 202.5
+  },
+  {
+    "frames": [
+      234,
+      289
+    ],
+    "fixed_samples": 2952,
+    "static_mae": 1.9,
+    "worst_motion_frame": 249,
+    "highest_compensated_mae": 22.59,
+    "low_detail": 240,
+    "detail_median": 9.388,
+    "range_p02_p98": 200.5
+  },
+  {
+    "frames": [
+      290,
+      322
+    ],
+    "fixed_samples": 1353,
+    "static_mae": 2.733,
+    "worst_motion_frame": 322,
+    "highest_compensated_mae": 8.15,
+    "low_detail": 293,
+    "detail_median": 10.729,
+    "range_p02_p98": 221.0
+  },
+  {
+    "frames": [
+      323,
+      359
+    ],
+    "fixed_samples": 2891,
+    "static_mae": 2.227,
+    "worst_motion_frame": 344,
+    "highest_compensated_mae": 3.66,
+    "low_detail": 332,
+    "detail_median": 11.748,
+    "range_p02_p98": 188.0
+  }
+]

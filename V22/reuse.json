@@ -1,0 +1,23 @@
+{
+  "Coral": {
+    "geometry": "e84de05b645c9ea34441cf1a9a9cceef680b7260215063d21d53d71259e06f93",
+    "index": "89b99d88cb7696889b3790bd99026f325eb36cd598e2ccf253509ea570869f0c",
+    "poses": "45627116d7b5ca83c840cd8039a751bade7c4465ebb5ed5c90c0e20c85e5deba",
+    "materials": "0b4f00aa042a9795baeaa2266321b31fbc70f0677619e0afebf03decd97155b2",
+    "camera": "5540c1f4a65e61f866a217f74a3ef64e68c9e4644efb43e668ab9e63a77987b6"
+  },
+  "Seconds": {
+    "geometry": "e84de05b645c9ea34441cf1a9a9cceef680b7260215063d21d53d71259e06f93",
+    "index": "89b99d88cb7696889b3790bd99026f325eb36cd598e2ccf253509ea570869f0c",
+    "poses": "45627116d7b5ca83c840cd8039a751bade7c4465ebb5ed5c90c0e20c85e5deba",
+    "materials": "e2724e740793fd40bbe2ecc7bc8c9a30c0950b8efa3590c02dd672e1afd9a2c2",
+    "camera": "b730ba4eb46a729f282a3bd21299cba63d2c175f3da118f2a7a8e902f76e295c"
+  },
+  "equal": {
+    "geometry": true,
+    "index": true,
+    "poses": true,
+    "materials": false,
+    "camera": false
+  }
+}

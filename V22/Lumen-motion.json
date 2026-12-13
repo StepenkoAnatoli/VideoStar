@@ -1,0 +1,32 @@
+{
+  "clearance": {
+    "n": 720,
+    "minimum": 0.0,
+    "maximum": 0.253,
+    "mean": 0.01265
+  },
+  "joint_gap": {
+    "n": 1440,
+    "minimum": 0.0,
+    "maximum": 4e-07,
+    "mean": 1e-07
+  },
+  "planted_delta": {
+    "n": 646,
+    "minimum": 0.0,
+    "maximum": 0.0,
+    "mean": 0.0
+  },
+  "speaker_visible": {
+    "n": 139,
+    "minimum": 1.0,
+    "maximum": 1.0,
+    "mean": 1.0
+  },
+  "listener_aperture": {
+    "n": 139,
+    "minimum": 0.47,
+    "maximum": 0.5,
+    "mean": 0.4794964
+  }
+}

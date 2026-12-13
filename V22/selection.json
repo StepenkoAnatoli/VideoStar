@@ -1,0 +1,9 @@
+{
+ "weights":{"story":30,"silent":25,"acting":20,"craft":15,"novelty":10},
+ "Star":{"marks":[5,4,5,4,4],"total":90,"note":"V21 recorded preview. A costly gift has a strong consequence."},
+ "Moon":{"marks":[4,4,2,4,5],"total":74,"note":"The bite question resolves in one camera move. The orbit explanation needs narration. A performance rubric disadvantages science."},
+ "Coral":{"marks":[3,5,3,5,5],"total":80,"note":"A seamless flip makes the front and back one object. The mechanical rhythm is engaging, but the outcome is predictable."},
+ "Lumen":{"marks":[4,4,5,4,5],"total":86,"note":"Facial reaction, weighted walk and distinct silhouettes. The family arrives by luck and the insect crosses the mouth."},
+ "winner":"Lumen","revision":"Flash twice","revision_score":null,"audience_size":0,
+ "method":"Single editorial review, same V21 weights. Seconds is a reuse demonstration outside the competition."
+}

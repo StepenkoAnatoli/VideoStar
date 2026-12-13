@@ -1,0 +1,24 @@
+1
+00:00:00,112 --> 00:00:01,275
+Rue: Are you lost?
+
+2
+00:00:02,362 --> 00:00:03,801
+Pip: I lost my family.
+
+3
+00:00:04,632 --> 00:00:05,789
+Rue: Come with me.
+
+4
+00:00:07,272 --> 00:00:08,730
+Rue: Anyone out there?
+
+5
+00:00:09,492 --> 00:00:10,599
+Pip: There they are!
+
+6
+00:00:12,162 --> 00:00:13,807
+Rue: Good night, little light.
+
