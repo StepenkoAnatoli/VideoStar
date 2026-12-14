@@ -217,6 +217,20 @@ class TestLedger(unittest.TestCase):
         Ledger(self.path).record("check", tier="draft", defects=0)
         self.assertEqual(Ledger(self.path).budget, {"max_attempts_per_shot": 2})
 
+    def test_two_runs_on_one_ledger_lose_nothing(self):
+        # two cuts (or a cut and a check) on one work folder each hold their own Ledger
+        a, b = self.ledger(max_attempts_per_shot=2), self.ledger(max_attempts_per_shot=2)
+        a.record("render", shot="s", tier="draft", key="x", frames=10, cache="miss", seconds=1)
+        b.record("check", tier="draft", defects=0)
+        a.record("render", shot="s", tier="draft", key="y", frames=10, cache="miss", seconds=1)
+        a.checkpoint("cut", 1)
+        b.checkpoint("check", 2)
+        stored = Ledger(self.path)
+        self.assertEqual([e["stage"] for e in stored.data["entries"]], ["render", "check", "render"])
+        self.assertEqual(stored.data["checkpoints"], {"cut": 1, "check": 2})
+        with self.assertRaises(BudgetExceeded):          # b sees a's two attempts
+            b.allow("s", "draft", "z", 10)
+
     def test_resumes_from_file(self):
         lg = self.ledger()
         lg.record("render", shot="s", tier="draft", key="a", frames=10, cache="miss", seconds=5)

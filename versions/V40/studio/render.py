@@ -6,7 +6,7 @@ three.js version, the shot parameters, size, frame rate and frame count. Editing
 scene therefore re-renders only that shot; editing the shared library re-renders all.
 """
 from __future__ import annotations
-import hashlib, json, os, re, subprocess, time
+import hashlib, json, os, re, secrets, subprocess, time
 from . import ROOT, film as filmlib
 from .ledger import Ledger
 
@@ -87,26 +87,31 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
         ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="hit", seconds=0)
         return {**result, "cached": True}
     ledger.allow(shot["id"], tier, key, frames)
+    # Partial files are this render's own: another run may be rendering the same shot now.
+    run = f"{stem}.{secrets.token_hex(4)}"
     job = {"root": os.path.abspath(root), "routes": ROUTES, "scene": shot["scene"], "params": shot.get("params", {}),
            "width": w, "height": h, "fps": film["fps"], "scale": filmlib.TIERS[tier], "start_frame": 0,
-           "frames": frames, "crf": crf, "out": stem + ".partial.mp4", "telemetry": stem + ".partial.jsonl",
+           "frames": frames, "crf": crf, "out": run + ".partial.mp4", "telemetry": run + ".partial.jsonl",
            "frame_timeout_s": film.get("frame_timeout_s", FRAME_TIMEOUT_S)}
-    with open(stem + ".job.json", "w", encoding="utf-8") as f:
+    with open(run + ".job.json", "w", encoding="utf-8") as f:
         json.dump(job, f, indent=1)
     t0 = time.time()
     # The renderer limits each frame itself; this bounds whatever else could stall it.
     limit = 300 + frames * (job["frame_timeout_s"] + 5)
     try:
-        subprocess.run(["node", RENDERER, stem + ".job.json"], check=True, timeout=limit)
+        subprocess.run(["node", RENDERER, run + ".job.json"], check=True, timeout=limit)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
                       seconds=round(time.time() - t0, 3))
         raise
     secs = round(time.time() - t0, 3)
+    # the same key gives the same frames, so whichever run lands last leaves the same files
     os.replace(job["out"], result["video"])
     os.replace(job["telemetry"], result["telemetry"])
-    with open(stem + ".meta.json", "w", encoding="utf-8") as f:
+    os.remove(run + ".job.json")
+    with open(run + ".meta.json", "w", encoding="utf-8") as f:
         json.dump({"key": key, "seconds": secs, "frames": frames, "size": [w, h]}, f)
+    os.replace(run + ".meta.json", stem + ".meta.json")
     ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="miss", seconds=secs)
     return {**result, "cached": False, "seconds": secs}
 

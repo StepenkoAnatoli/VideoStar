@@ -3,14 +3,42 @@
 Every render, cache hit and check is recorded with its cost. Before a render the ledger
 refuses work that would exceed the attempts allowed per shot, the render-time allowance
 for the tier, or the deadline (estimated from the seconds per frame measured so far).
-The file is rewritten after each record, so an interrupted run resumes from it.
+The file is rewritten after each record, so an interrupted run resumes from it. Several runs
+may share one work folder (two cuts, or a cut and a check): each write re-reads the file under
+a lock and adds to it, and each budget check reads it first, so no run loses another's
+entries or spends attempts another run has already used.
 """
 from __future__ import annotations
-import json, os, time
+import contextlib, json, os, sys, time
+
+try:
+    import fcntl
+except ImportError:  # Windows: no lock between runs; one run per work folder
+    fcntl = None
 
 
 class BudgetExceeded(RuntimeError):
     pass
+
+
+@contextlib.contextmanager
+def locked(path: str, busy: str | None = None):
+    """Hold an exclusive lock on path (a lock file) for the block, waiting for any other
+    holder. busy, if given, is printed when the wait starts."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "a") as lock:
+        if fcntl:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if busy:
+                    print(busy, file=sys.stderr, flush=True)
+                fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if fcntl:
+                fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 class Ledger:
@@ -50,6 +78,7 @@ class Ledger:
         return sum(e["seconds"] for e in r) / frames if frames else None
 
     def allow(self, shot: str, tier: str, key: str, frames: int) -> None:
+        self._refresh()
         b = self.budget
         # The same render again (e.g. a deleted cache file) is not a new attempt, but it
         # still takes time, so the allowance and the deadline apply to it.
@@ -74,17 +103,35 @@ class Ledger:
 
     def record(self, stage: str, **fields) -> dict:
         e = {"stage": stage, "at": round(self.clock(), 3), **fields}
-        self.data["entries"].append(e)
-        self.save()
+        with self._locked():
+            self._refresh()
+            self.data["entries"].append(e)
+            self._write()
         return e
 
     def checkpoint(self, name: str, data) -> None:
-        self.data["checkpoints"][name] = data
-        self.save()
+        with self._locked():
+            self._refresh()
+            self.data["checkpoints"][name] = data
+            self._write()
 
     def save(self) -> None:
-        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
-        tmp = self.path + ".tmp"
+        with self._locked():
+            self._write()
+
+    def _locked(self):
+        return locked(self.path + ".lock")
+
+    def _refresh(self) -> None:
+        # the file holds every run's entries; it is replaced whole, so a read never sees half a write
+        if os.path.exists(self.path):
+            with open(self.path, encoding="utf-8") as f:
+                old = json.load(f)
+            self.data["entries"] = old.get("entries", [])
+            self.data["checkpoints"] = old.get("checkpoints", {})
+
+    def _write(self) -> None:
+        tmp = f"{self.path}.{os.getpid()}.{id(self)}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, indent=1)
         os.replace(tmp, self.path)

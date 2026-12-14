@@ -2,9 +2,9 @@
 
 Skipped unless node, ffmpeg and a playwright with Chromium are installed (see README).
 """
-import os, shutil, subprocess, tempfile, unittest
+import json, os, shutil, subprocess, tempfile, threading, unittest
 
-from studio import ROOT, perception, physics, render
+from studio import ROOT, cut, perception, physics, render
 from studio.ledger import Ledger
 
 
@@ -47,6 +47,43 @@ class TestProbeRender(unittest.TestCase):
         found = perception.watch(stepped["video"])["cadence"]
         self.assertTrue(found, "a square updating at 20 fps in a 30 fps film should be found")
         self.assertTrue(any(abs(c["effective_fps"] - 20) <= 2 for c in found), found)
+
+    def test_two_renders_of_one_shot_at_once(self):
+        # two cuts sharing a work folder render the same shot together; neither may clobber the other
+        path = os.path.join(self.work, "l.json")
+        out, errs = [], []
+        def go():
+            try:
+                out.append(render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, Ledger(path)))
+            except Exception as e:  # noqa: BLE001 - reported below
+                errs.append(e)
+        runs = [threading.Thread(target=go) for _ in range(2)]
+        for r in runs:
+            r.start()
+        for r in runs:
+            r.join()
+        self.assertEqual(errs, [])
+        self.assertEqual(len(render.load_telemetry(out[0]["telemetry"])), 60)
+        self.assertEqual(Ledger(path).summary()["renders"], {"preview": 2})
+
+    def test_two_cuts_of_one_tier_at_once(self):
+        film = os.path.join(self.work, "film.json")
+        with open(film, "w") as f:
+            json.dump({**FILM, "slug": "probe", "shots": [self.shot()]}, f)
+        out, errs = [], []
+        def go():
+            try:
+                out.append(cut.make(film, "preview", self.work))
+            except Exception as e:  # noqa: BLE001 - reported below
+                errs.append(e)
+        runs = [threading.Thread(target=go) for _ in range(2)]
+        for r in runs:
+            r.start()
+        for r in runs:
+            r.join()
+        self.assertEqual(errs, [])
+        # one cut rendered the shot; the other waited for it and reused it
+        self.assertEqual(sorted(len(r["rendered"]) for r in out), [0, 1])
 
     def test_a_scene_stuck_on_a_frame_fails_instead_of_hanging(self):
         lg = Ledger(os.path.join(self.work, "l.json"))

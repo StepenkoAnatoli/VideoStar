@@ -8,7 +8,7 @@ import importlib.util, json, os, subprocess
 import numpy as np
 from videostar import audio, mix
 from . import ROOT, film as filmlib, render
-from .ledger import Ledger
+from .ledger import Ledger, locked
 
 
 def concat(clips: list[str], out: str) -> None:
@@ -61,10 +61,17 @@ def make(film_path: str, tier: str, work: str, root: str = ROOT, lufs: float = -
     errs = filmlib.validate(film, root)
     if errs:
         raise ValueError("film spec: " + "; ".join(errs))
+    cut_dir = os.path.join(work, tier)
+    # The tier's folder holds one cut's mix, master and cut.json at a time: a second cut of the
+    # same tier waits for the first, then reuses the shots it rendered.
+    with locked(os.path.join(cut_dir, ".cut.lock"), f"another {tier} cut is running in {work}: waiting for it"):
+        return _make(film, tier, work, cut_dir, root, lufs)
+
+
+def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float) -> dict:
     ledger = Ledger(os.path.join(work, "ledger.json"), film.get("budget", {}))
     shots = [render.render_shot(root, film, s, tier, work, ledger) for s in film["shots"]]
     keys = "-".join(s["key"][:6] for s in shots)
-    cut_dir = os.path.join(work, tier)
     picture = os.path.join(cut_dir, f"picture-{keys}.mp4")
     if not os.path.exists(picture):
         concat([s["video"] for s in shots], picture + ".partial.mp4")
