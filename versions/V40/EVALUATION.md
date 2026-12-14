@@ -135,7 +135,7 @@ Round 2's worst three no longer appear in its notes as they stood:
 - It called the labels readable.
 - It criticised the end card's details, not its absence.
 
-Its worst three are new, and they are about production value:
+Its worst three are new. Two are about the 3D and the camera, and one about the end card:
 
 1. **The bottom third.** The dark glareshield reads as a void where the ground has been clipped, and the centreline seems to stop mid-frame.
 2. **The middle.** The framing barely changes for about 9 seconds, and the action is five small lights.
@@ -151,7 +151,7 @@ Its other notes:
 
 Two of these can be checked against telemetry. The judge put the label row at about 79% of the height; the plates are measured at 70 to 74.5%. COST runs from 828 to 1001 px of 1080. That is inside the film's safe area, which ends at 94% of the width. But the safe area is a rectangle, and the players' action buttons stand in a column at the right edge, so the judge's point stands. See the limits below.
 
-**The loop stops here, after three rounds.** The remaining notes are about the 3D's production value: surfaces, edge lights, the runway's placement and a camera that keeps moving. They are not quick fixes, and the score has stopped rising. One more round is the owner's call.
+**The loop stops here, after three rounds.** The remaining notes are of two kinds. Some ask for richer 3D: ground that stops two-thirds down the frame, a flat taxiway without edge lights, a runway far past the hold line, and nine seconds in which the camera hardly moves. The others are fixes that no round has made yet: a weak end card, labels in the players' button area that line up with their lights only once the aircraft stops, no caption at the clearance, and captions that break with orphans. The score has stopped rising at 6/10. One more round is the owner's call.
 
 ## 5. Faults in the studio itself
 
