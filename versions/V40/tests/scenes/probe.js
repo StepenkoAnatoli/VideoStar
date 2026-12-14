@@ -37,7 +37,8 @@ export default {
     scene.add(plate);
     const step = ctx.params.step_fps || 0;
     return {
-      render(t) {
+      render(t, frame) {
+        if (frame === ctx.params.hang_at) for (;;) {}   // a scene stuck on one frame
         const tq = step ? Math.floor(t * step + 1e-9) / step : t;
         sq.position.x = -0.8 + 1.6 * (tq / (ctx.params.duration || 1));
         r.render(scene, cam);

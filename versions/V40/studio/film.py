@@ -8,7 +8,8 @@
   "sound": "productions/x/sound.py",      # optional: design(film, telemetry, duration) -> (n, 2)
   "never": ["purple glow", "text that types itself"],
   "budget": {"max_attempts_per_shot": 3, "max_render_seconds": {"preview": 600, "final": 3600},
-             "deadline_hours": 6}
+             "deadline_hours": 6},
+  "frame_timeout_s": 60                   # optional: a frame that takes longer fails the render
 }
 Shots are joined by cuts. A shot's duration must be a whole number of frames.
 """
@@ -42,6 +43,9 @@ def validate(film: dict, root: str) -> list[str]:
     if not isinstance(fps, int) or not 12 <= fps <= 120:
         errs.append("fps must be an integer from 12 to 120")
         fps = None
+    ft = film.get("frame_timeout_s", 60)
+    if isinstance(ft, bool) or not isinstance(ft, (int, float)) or ft <= 0:
+        errs.append("frame_timeout_s must be a positive number of seconds")
     shots = film.get("shots") or []
     if not shots:
         errs.append("at least one shot is required")

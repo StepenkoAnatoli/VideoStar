@@ -245,6 +245,12 @@ class TestFilm(unittest.TestCase):
         self.assertEqual(len(errs), 1)
         self.assertIn("story clock", errs[0])
 
+    def test_frame_timeout_must_be_positive(self):
+        for bad in (0, -1, "60", True):
+            f = {**self.film, "frame_timeout_s": bad}
+            self.assertIn("frame_timeout_s must be a positive number of seconds", filmlib.validate(f, ROOT), bad)
+        self.assertEqual(filmlib.validate({**self.film, "frame_timeout_s": 90}, ROOT), [])
+
     def test_durations_are_whole_frames(self):
         f = copy.deepcopy(self.film)
         f["story_clock"] = False

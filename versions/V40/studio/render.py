@@ -14,6 +14,7 @@ ROUTES = {"/three/": "node_modules/three/build/", "/three-addons/": "node_module
           "/fonts/": "../V18/fonts/"}
 RENDERER = os.path.join(ROOT, "studio", "renderer.mjs")
 ALWAYS = ["library/vs.js", "library/base.css"]
+FRAME_TIMEOUT_S = 60   # the slowest final frame so far took about 1 s
 SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]""")
 
 
@@ -88,13 +89,16 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
     ledger.allow(shot["id"], tier, key, frames)
     job = {"root": os.path.abspath(root), "routes": ROUTES, "scene": shot["scene"], "params": shot.get("params", {}),
            "width": w, "height": h, "fps": film["fps"], "scale": filmlib.TIERS[tier], "start_frame": 0,
-           "frames": frames, "crf": crf, "out": stem + ".partial.mp4", "telemetry": stem + ".partial.jsonl"}
+           "frames": frames, "crf": crf, "out": stem + ".partial.mp4", "telemetry": stem + ".partial.jsonl",
+           "frame_timeout_s": film.get("frame_timeout_s", FRAME_TIMEOUT_S)}
     with open(stem + ".job.json", "w", encoding="utf-8") as f:
         json.dump(job, f, indent=1)
     t0 = time.time()
+    # The renderer limits each frame itself; this bounds whatever else could stall it.
+    limit = 300 + frames * (job["frame_timeout_s"] + 5)
     try:
-        subprocess.run(["node", RENDERER, stem + ".job.json"], check=True)
-    except subprocess.CalledProcessError:
+        subprocess.run(["node", RENDERER, stem + ".job.json"], check=True, timeout=limit)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
                       seconds=round(time.time() - t0, 3))
         raise

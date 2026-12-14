@@ -48,6 +48,13 @@ class TestProbeRender(unittest.TestCase):
         self.assertTrue(found, "a square updating at 20 fps in a 30 fps film should be found")
         self.assertTrue(any(abs(c["effective_fps"] - 20) <= 2 for c in found), found)
 
+    def test_a_scene_stuck_on_a_frame_fails_instead_of_hanging(self):
+        lg = Ledger(os.path.join(self.work, "l.json"))
+        shot = {**self.shot(), "params": {"duration": 2, "hang_at": 3}}
+        with self.assertRaises(subprocess.CalledProcessError):
+            render.render_shot(ROOT, {**FILM, "frame_timeout_s": 2}, shot, "preview", self.work, lg)
+        self.assertEqual(lg.summary()["failed"], {"preview": 1})
+
     def test_text_is_measured_where_it_is_drawn(self):
         shot = render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, Ledger(os.path.join(self.work, "l.json")))
         boxes = {o["id"]: o for o in render.load_telemetry(shot["telemetry"])[0]["overlay"]}

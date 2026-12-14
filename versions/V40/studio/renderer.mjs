@@ -59,6 +59,14 @@ function encoder(job) {
   return { ff, done };
 }
 
+// A page call that does not return in ms fails the render. A scene stuck in a loop blocks the
+// page, and without a limit the render, and every cut after it, would wait for ever.
+function within(ms, what, p) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} took longer than ${ms / 1000} s`)), ms); });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 async function write(stream, buf) {
   if (!stream.write(buf)) await new Promise(r => stream.once('drain', r));
 }
@@ -89,7 +97,8 @@ async function main() {
     // A module that fails to load or parse never reaches mount(), so poll for page errors
     // as well as for readiness instead of waiting out the whole timeout.
     const deadline = Date.now() + 120000;
-    while (!(await page.evaluate('window.VS_READY === true || typeof window.VS_ERROR === "string"'))) {
+    const ready = 'window.VS_READY === true || typeof window.VS_ERROR === "string"';
+    while (!(await within(Math.max(1000, deadline - Date.now()), 'scene setup', page.evaluate(ready)))) {
       if (errors.length) throw new Error(`scene failed to load:\n${errors.join('\n')}`);
       if (Date.now() > deadline) throw new Error('scene setup timed out after 120 s');
       await new Promise(r => setTimeout(r, 100));
@@ -101,19 +110,21 @@ async function main() {
     enc = encoder(job);
     const tel = fs.openSync(job.telemetry, 'w');
     const start = job.start_frame || 0;
+    const frameMs = (job.frame_timeout_s ?? 60) * 1000;
     for (let i = 0; i < job.frames; i++) {
       const frame = start + i;
       const t = frame / job.fps;
-      const record = await page.evaluate(([f, tt]) => window.VS.seek(f, tt), [frame, t]);
+      const record = await within(frameMs, `frame ${frame}`, page.evaluate(([f, tt]) => window.VS.seek(f, tt), [frame, t]));
       if (errors.length) throw new Error(`frame ${frame}: ${errors.join('\n')}`);
       fs.writeSync(tel, JSON.stringify(record) + '\n');
-      await write(enc.ff.stdin, await page.screenshot({ type: 'png' }));
+      await write(enc.ff.stdin, await page.screenshot({ type: 'png', timeout: frameMs }));
     }
     fs.closeSync(tel);
     enc.ff.stdin.end();
     await enc.done;
   } catch (e) {
-    if (enc) { enc.ff.stdin.destroy(); enc.ff.kill('SIGKILL'); }
+    // FFmpeg is killed here, so its exit is expected; report the cause, not the kill
+    if (enc) { enc.done.catch(() => {}); enc.ff.stdin.destroy(); enc.ff.kill('SIGKILL'); }
     throw e;
   } finally {
     await browser.close();
