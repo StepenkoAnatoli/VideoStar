@@ -1,0 +1,117 @@
+"""Blind review: judges compare anonymous versions and explain their preferences.
+
+pack() turns candidate videos into contact sheets named by random tokens, gives each
+judge its own letter order (so position does not favour one version), and seals the key:
+pack.json publishes only a SHA-256 commitment of key.json. A judge sees letters and
+frames, never file names or which version is new. tally() checks the key against the
+commitment, maps each ballot back to the candidates and aggregates the rankings.
+"""
+from __future__ import annotations
+import hashlib, json, os, secrets, subprocess
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from . import ROOT
+from videostar import qc
+
+FONT = os.path.join(os.path.dirname(ROOT), "V18", "fonts", "SpaceGrotesk_700Bold.ttf")
+LETTERS = "ABCDEFGH"
+
+
+def contact_sheet(video: str, out: str, n: int = 6, cols: int = 3, width: int = 360) -> list[float]:
+    info = qc.probe(video)
+    times = [round((i + 0.5) * info["duration"] / n, 3) for i in range(n)]
+    h = int(round(info["height"] * width / info["width"]))
+    tiles = []
+    for t in times:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t}", "-i", video, "-frames:v", "1", "-vf", f"scale={width}:{h}",
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+        tiles.append(Image.frombytes("RGB", (width, h), raw[: width * h * 3]))
+    rows = (n + cols - 1) // cols
+    pad = 8
+    sheet = Image.new("RGB", (cols * (width + pad) + pad, rows * (h + pad + 28) + pad), (16, 16, 18))
+    d = ImageDraw.Draw(sheet)
+    font = ImageFont.truetype(FONT, 18) if os.path.exists(FONT) else ImageFont.load_default()
+    for i, (tile, t) in enumerate(zip(tiles, times)):
+        x, y = pad + (i % cols) * (width + pad), pad + (i // cols) * (h + pad + 28)
+        sheet.paste(tile, (x, y + 28))
+        d.text((x, y + 4), f"{t:.2f} s", fill=(230, 230, 230), font=font)
+    sheet.save(out)
+    return times
+
+
+def _digest(obj) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
+
+
+def pack(candidates: dict[str, str], out_dir: str, judges: int = 3, question: str = "", frames: int = 6,
+         rng: np.random.Generator | None = None) -> dict:
+    if len(candidates) > len(LETTERS):
+        raise ValueError("too many candidates")
+    os.makedirs(out_dir, exist_ok=True)
+    rng = rng or np.random.default_rng(secrets.randbits(64))
+    salt = secrets.token_hex(16)
+    tokens = {c: hashlib.sha256(f"{salt}:{c}".encode()).hexdigest()[:10] for c in candidates}
+    for c, video in candidates.items():
+        contact_sheet(video, os.path.join(out_dir, f"sheet-{tokens[c]}.png"), n=frames)
+    orders = {f"j{i + 1}": [tokens[c] for c in rng.permutation(sorted(candidates))] for i in range(judges)}
+    key = {"salt": salt, "tokens": {t: c for c, t in tokens.items()}}
+    with open(os.path.join(out_dir, "key.json"), "w", encoding="utf-8") as f:
+        json.dump(key, f, indent=1, sort_keys=True)
+    public = {"question": question, "commitment": _digest(key),
+              "judges": {j: {LETTERS[i]: f"sheet-{t}.png" for i, t in enumerate(order)} for j, order in orders.items()}}
+    with open(os.path.join(out_dir, "pack.json"), "w", encoding="utf-8") as f:
+        json.dump(public, f, indent=1)
+    return public
+
+
+def tally(out_dir: str) -> dict:
+    with open(os.path.join(out_dir, "pack.json"), encoding="utf-8") as f:
+        public = json.load(f)
+    with open(os.path.join(out_dir, "key.json"), encoding="utf-8") as f:
+        key = json.load(f)
+    if _digest(key) != public["commitment"]:
+        raise ValueError("key.json does not match the sealed commitment")
+    cands = sorted(set(key["tokens"].values()))
+    n = len(cands)
+    borda = {c: 0 for c in cands}
+    firsts = {c: 0 for c in cands}
+    ranks = {c: [] for c in cands}
+    ballots = []
+    for j, letters in public["judges"].items():
+        path = os.path.join(out_dir, f"ballot-{j}.json")
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            b = json.load(f)
+        order = b["ranking"]
+        if sorted(order) != sorted(letters):
+            raise ValueError(f"{j}: ranking {order} must list each of {sorted(letters)} once")
+        for field in ("reasons", "looks"):
+            extra = set(b.get(field, {})) - set(letters)
+            if extra:
+                raise ValueError(f"{j}: {field} names letters {sorted(extra)} that this judge was not shown")
+        named = [key["tokens"][letters[L][len('sheet-'):-len('.png')]] for L in order]
+        for pos, c in enumerate(named):
+            borda[c] += n - 1 - pos
+            ranks[c].append(pos + 1)
+        firsts[named[0]] += 1
+        ballots.append({"judge": j, "ranking": named,
+                        "reasons": {key["tokens"][letters[L][6:-4]]: r for L, r in b.get("reasons", {}).items()},
+                        "looks": {key["tokens"][letters[L][6:-4]]: r for L, r in b.get("looks", {}).items()}})
+    m = len(ballots)
+    W = None
+    if m >= 2 and n >= 2:
+        R = np.array([sum(ranks[c]) for c in cands], dtype=float)
+        S = float(((R - R.mean()) ** 2).sum())
+        W = round(12 * S / (m * m * (n ** 3 - n)), 3)  # Kendall's coefficient of concordance
+    # The winner has the most Borda points, then the most first places; a tie on both is
+    # reported as a tie (winner None), never settled by name order.
+    best = max(((borda[c], firsts[c]) for c in cands), default=None) if m else None
+    tied = sorted(c for c in cands if m and (borda[c], firsts[c]) == best)
+    winner = tied[0] if len(tied) == 1 else None
+    result = {"judges": m, "borda": borda, "first_places": firsts, "tied": tied if len(tied) > 1 else [],
+              "mean_rank": {c: round(float(np.mean(r)), 2) if r else None for c, r in ranks.items()},
+              "kendall_w": W, "winner": winner, "ballots": ballots}
+    with open(os.path.join(out_dir, "tally.json"), "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=1)
+    return result

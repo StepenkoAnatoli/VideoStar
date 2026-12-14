@@ -1,0 +1,102 @@
+# V40 architecture
+
+```
+concept board ──► openings ──► blind review ──► film spec ──► cut (preview → draft → final)
+ 10 concepts      3 scenes,     contact sheets,   shots, story     │
+ shortlist 3      rendered and  per-judge order,  clock, rules,    ├─ render each shot (cached by content)
+ reasons          checked       sealed key,       budget, NEVER    ├─ join, design sound from telemetry, master −14 LUFS
+                  before        Borda + Kendall's list             ├─ watch the picture, check telemetry, check A/V sync
+                  judging       W, ties reported                   └─ checks.md: worst first, fix three, cut again
+```
+
+Everything a step needs is in files: the board (`concepts.json`), the film (`film.json`), the scenes, the sound module, the ballots and tally, the ledger, the cut record and the check report. A run that stops can resume from them, and nothing depends on memory of an earlier run.
+
+## The scene contract
+
+A scene is an ES module. Its default export is `{ setup(ctx) → { render(t, frame) → telemetry } }`.
+
+- `ctx` holds `width`, `height`, `fps`, `scale` (the tier), `params` (from the film spec), `stage` and `overlay` (DOM nodes for WebGL and for HTML type) and a seeded `rng`.
+- `t` is shot time in seconds. A film with `"story_clock": true` gives every shot `params.t0`, its start time in the film. Scenes then animate on `T = t0 + t`, so a cut never jumps the aircraft or the lights. `film.validate` refuses a film whose `t0` values do not match the timeline.
+- Determinism ([library/vs.js](library/vs.js)): before `setup`, `Math.random`, `Date.now` and `performance.now` are replaced with a seeded generator and the virtual clock, and fonts are loaded before frame 0. Frame N is a function of N alone. A test renders the probe scene twice and compares the telemetry, the random draws included.
+- The renderer ([studio/renderer.mjs](studio/renderer.mjs)) serves the V40 folder to a headless Chromium. For each frame it calls `VS.seek(frame, t)`, captures the viewport as PNG and pipes it into FFmpeg. It writes the returned telemetry as one JSON line per frame. A path that escapes its route is refused.
+
+## Telemetry
+
+Each frame reports what the scene knows exactly:
+
+| Field | Contents | Used by |
+|---|---|---|
+| `camera` | `pos`, `target`, `fov` | camera checks, screen projection, move flags |
+| `bodies.<id>` | `pos`, `yaw`, `speed`, `mass`, `limits.accel`, `grounded`, `wheels[]` (`contact`, `radius`, `angle`), `contacts[]` (`pos`, `planted`), `spheres[]`, named `points`, `flash` | physics checks |
+| `events[]` | `id`, `sound`, sub-frame `dt`, `label` | A/V sync, the sound design |
+| `handoff` | the connecting shape's `id` and screen `xy` | cut continuity |
+| `overlay[]` | added by the runtime for every `data-vs-text` element: text, the box of the text itself (not of its element), opacity, font size, outline. A scene adds text it draws in 3D (a label on a plane) as `world_text`, made with `worldTextBox`, and the runtime merges it in | typography, the NEVER list |
+
+## The cache and the budget
+
+A shot's cache key ([studio/render.py](studio/render.py)) is a SHA-256 over the scene file, every local module it imports (followed recursively, so editing `library/airfield.js` re-renders every shot that reaches it), the runtime, the renderer, the pinned three.js version, the shot parameters, size, frame rate and frame count. An import that leaves the V40 folder is refused.
+
+The ledger ([studio/ledger.py](studio/ledger.py)) records every render, cache hit, failure, cut and check, with seconds spent. It is rewritten after each record, so a stopped run resumes from it. Before each render it refuses work that would break the film's `budget`:
+
+- more attempts at one shot than `max_attempts_per_shot` (distinct finished renders plus every failed one);
+- more render seconds at a tier than `max_render_seconds`, failed renders included;
+- an estimate, from the seconds per frame measured so far, that would run past `deadline_hours`.
+
+## The checks
+
+`cut` runs all of these on every tier ([studio/checks.py](studio/checks.py)). Each problem has a time (film and shot), a severity (3 breaks the shot, 2 is noticeable, 1 is minor), a message and a fix.
+
+**Watching the picture** ([studio/perception.py](studio/perception.py)). The video is decoded at 160 px wide:
+
+- **Stutter (cadence):** per tile and per second, frames that hold between moving frames. Motion updated on 24 of 30 frames reads as 24 fps, which is the kind of fault Kundel's agent found in its piano shot.
+- **Stalls:** the whole picture holds while telemetry says something visible moved.
+- **Pops:** one-frame jumps that are not at a cut or a flashing light.
+- **Flicker:** brightness pumping.
+
+"Visible" is measured on screen. A 5×5 grid of rays from the camera meets the ground (or a point 1 km out), and those points, plus every body and named point, are projected through the previous and current cameras. A frame moves if any of them shifts half a pixel at 160 px. So a dolly over empty ground counts as motion, and a jet creeping toward a distant lens does not.
+
+**Checking the telemetry** ([studio/physics.py](studio/physics.py)):
+
+| Check | Rule |
+|---|---|
+| wheel slip | horizontal travel of each contact equals angle × radius |
+| planted contacts | a planted foot does not move until it lifts |
+| grounding | wheels of a grounded body touch the ground (3 cm) |
+| dynamics | acceleration within the body's limit (heavy: 3 m/s² by default) |
+| intersections | bounding spheres of different bodies never overlap |
+| barriers | the story's rule, e.g. the nose stays behind the hold line until clearance |
+| camera | above the ground, no one-frame jumps, no two large moves at once, and a hold of at least 0.3 s |
+| cut continuity | screen direction kept across a cut; the declared connecting shape lands within 8% of the frame |
+| typography | text inside the format's safe area and at least 1.8% of the frame height, HTML and 3D labels alike |
+| NEVER list | text that types itself, fat outlined captions, everything bouncing at once (from telemetry); purple glow (from pixels). The rest go to a person. |
+
+**Hearing the cut.** Every event marked `sound` needs an onset within 45 ms before or 125 ms after its frame (ITU-R BT.1359). An onset must also rise at least 10 dB within 5 ms, so the ripple of a steady bed cannot pass for it.
+
+What the checks cannot see: composition, taste, whether the story reads, and anything the scene does not report. Those go to the judges and to a person.
+
+## Sound
+
+A film names a sound module (`productions/holdshort/sound.py`). `design(film, tel, duration)` returns stereo samples built from the telemetry: tyre rumble follows the jet's speed, a thump sounds when the nose wheel crosses each 5 m slab joint, relays click on the frames where checks pass, and the chord resolves at clearance. V38's `videostar.audio` supplies the pieces, and V38's two-pass loudnorm masters to −14 LUFS.
+
+## Blind review
+
+`pack` ([studio/review.py](studio/review.py)) turns candidates into contact sheets named by random tokens and gives each judge its own letter order. It writes the key to `key.json` and publishes only the key's SHA-256 in `pack.json`. `tally` checks the key against that hash and refuses ballots that rank letters the judge was not shown. It maps the ballots back, scores Borda and first places, reports ties as ties and gives Kendall's W. For a stylised film the judges are asked "designed or AI-made?", the article's variant of the realism test.
+
+## Reference clips
+
+`reference` ([studio/reference.py](studio/reference.py)) breaks a clip into cuts, per-shot camera movement, holds, palette and sound hits. Pans and tilts come from phase correlation. Push-ins come from a scale search, fitted both ways (frame A to B and B to A) so the fit's own bias cancels. A frame holds only if it neither moves nor changes scale. Sound hits must clear the same 10 dB floor as the A/V check. The card describes how the clip moves, not what it shows.
+
+On the three-shot Holdshort film it recovered both cuts exactly (8.70 s and 10.50 s). Run on the one-shot film, it showed two faults, both since fixed:
+
+- It read the shot as a push-in that "holds still 14.97 s": still frames read a +0.046% zoom each, and zoom did not count as movement.
+- It found 60 sound hits, one every 130 ms: the ripple of the engine bed passed for hits.
+
+On the final film it reads a push-in that holds still for 5.87 s, from 3.17 to 9.03 s, and finds 14 sound hits: the five checks, clearance, the brakes and tyre thumps. The aircraft is stopped from 3.4 to 8.6 s. The last moments of braking and the first of the roll are slow enough to read as still.
+
+On the round-2 version of the same film it read a hold of 3.5 s. Two stop-bar lights going out read as small zooms and broke the hold, because the scale fit sees any change in the picture, not only the camera's.
+
+## What is executed, researched or left out
+
+- **Executed:** everything above, on one film, in this container (CPU only).
+- **Researched only:** HyperFrames, whose HTML-to-video model is close to this one ([RESEARCH.md](RESEARCH.md)); Blender. Neither is installed here.
+- **Left out:** generative video, and the hybrid route (a generated plate under code-drawn elements). The comparison films (FetchProof, 1Town2Hearts) were not made.

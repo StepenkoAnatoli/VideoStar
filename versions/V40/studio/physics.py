@@ -1,0 +1,406 @@
+"""Checks on scene telemetry: the ground truth a code-first render gives for free.
+
+A generated clip only has pixels. A scene written as code can report where every wheel,
+foot, body and camera is on every frame, so physical rules can be checked exactly:
+
+- contact: a wheel rolls without slipping (distance = angle x radius); a planted foot
+  stays where it landed; wheels touch the ground
+- dynamics: heavy bodies start and stop slowly (acceleration limit); no teleports
+- intersections: bodies do not pass through each other (bounding spheres)
+- barriers: a point stays behind a line until a given time (the story's rule)
+- camera: never below the ground, no pops, one move at a time and then a hold
+- cuts: screen direction kept across a cut; a declared connecting shape continues
+- type: visible text inside the safe area; the brief's NEVER list where it is detectable
+
+Each defect is {"check", "t", "severity" (3 breaks the shot, 2 noticeable, 1 minor),
+"message", "fix"}; "t" is seconds from the start of the shot.
+"""
+from __future__ import annotations
+import math
+import numpy as np
+
+UP = np.array([0.0, 1.0, 0.0])
+
+
+def _defect(check, t, severity, message, fix, **extra):
+    return {"check": check, "t": round(float(t), 3), "severity": severity, "message": message, "fix": fix, **extra}
+
+
+def _runs(flags: list[bool]) -> list[tuple[int, int]]:
+    out, i = [], 0
+    while i < len(flags):
+        if flags[i]:
+            j = i
+            while j < len(flags) and flags[j]:
+                j += 1
+            out.append((i, j))
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def wheel_slip(tel: list[dict], tol: float = 0.02, rel: float = 0.1) -> list[dict]:
+    """Rolling without slipping: horizontal travel of the contact point equals angle x radius."""
+    out = []
+    bodies = sorted({b for r in tel for b in r.get("bodies", {})})
+    for b in bodies:
+        wheels = {}
+        for k in range(1, len(tel)):
+            p, q = tel[k - 1].get("bodies", {}).get(b), tel[k].get("bodies", {}).get(b)
+            if not p or not q:
+                continue
+            for wp, wq in zip(p.get("wheels", []), q.get("wheels", [])):
+                ds = math.hypot(wq["contact"][0] - wp["contact"][0], wq["contact"][2] - wp["contact"][2])
+                roll = abs(wq["angle"] - wp["angle"]) * wq["radius"]
+                bad = abs(ds - roll) > max(tol, rel * max(ds, roll))
+                wheels.setdefault(wq["id"], []).append((k, bad, ds, roll))
+        for wid, rows in wheels.items():
+            flags = [r[1] for r in rows]
+            for i, j in _runs(flags):
+                seg = rows[i:j]
+                travel = sum(r[2] for r in seg)
+                roll = sum(r[3] for r in seg)
+                kind = "skids" if roll < travel else "spins"
+                out.append(_defect("wheel_slip", tel[seg[0][0]]["t"], 2 if j - i > 2 else 1,
+                                   f"{b} wheel {wid} {kind}: travels {travel:.2f} m but rolls {roll:.2f} m",
+                                   "drive the wheel angle from distance travelled (angle = s / r), not from time",
+                                   body=b, t_end=round(tel[seg[-1][0]]["t"], 3)))
+    return out
+
+
+def planted_contacts(tel: list[dict], tol: float = 0.005) -> list[dict]:
+    """A contact marked planted on consecutive frames must not move (sliding feet)."""
+    out = []
+    for k in range(1, len(tel)):
+        for b, q in tel[k].get("bodies", {}).items():
+            p = tel[k - 1].get("bodies", {}).get(b)
+            if not p:
+                continue
+            prev = {c["id"]: c for c in p.get("contacts", [])}
+            for c in q.get("contacts", []):
+                c0 = prev.get(c["id"])
+                if c0 and c0.get("planted") and c.get("planted"):
+                    d = float(np.linalg.norm(np.subtract(c["pos"], c0["pos"])))
+                    if d > tol:
+                        out.append(_defect("contact_slide", tel[k]["t"], 2, f"{b} {c['id']} slides {d * 100:.1f} cm while planted",
+                                           "keep a planted foot at the position where it landed until it lifts", body=b))
+    return out
+
+
+def grounding(tel: list[dict], ground: float = 0.0, tol: float = 0.03) -> list[dict]:
+    """Wheels of a grounded body touch the ground plane (first frame per wheel is reported)."""
+    out, seen = [], set()
+    for r in tel:
+        for b, q in r.get("bodies", {}).items():
+            if not q.get("grounded", bool(q.get("wheels"))):
+                continue
+            for w in q.get("wheels", []):
+                dy = w["contact"][1] - ground
+                if abs(dy) > tol and (b, w["id"]) not in seen:
+                    seen.add((b, w["id"]))
+                    out.append(_defect("grounding", r["t"], 2, f"{b} wheel {w['id']} {'floats' if dy > 0 else 'sinks'} {abs(dy) * 100:.0f} cm",
+                                       "put the gear on the ground plane", body=b))
+    return out
+
+
+def dynamics(tel: list[dict], fps: float, default_accel: dict | None = None) -> list[dict]:
+    """Acceleration within each body's limit; heavy bodies start and stop slowly."""
+    default_accel = default_accel or {"heavy": 3.0, "medium": 8.0, "light": 30.0}
+    out = []
+    bodies = sorted({b for r in tel for b in r.get("bodies", {})})
+    for b in bodies:
+        rows = [(r["t"], r["bodies"][b]) for r in tel if b in r.get("bodies", {})]
+        if len(rows) < 3:
+            continue
+        pos = np.array([q["pos"] for _, q in rows], dtype=float)
+        lim = rows[0][1].get("limits", {}).get("accel") or default_accel.get(rows[0][1].get("mass", "medium"), 8.0)
+        v = np.diff(pos, axis=0) * fps
+        a = np.linalg.norm(np.diff(v, axis=0), axis=1) * fps
+        for i, j in _runs(list(a > lim)):
+            peak = float(a[i:j].max())
+            kind = "jumps" if peak > 20 * lim else "accelerates too hard"
+            out.append(_defect("dynamics", rows[i + 1][0], 3 if peak > 4 * lim else 2,
+                               f"{b} {kind}: {peak:.1f} m/s² against a limit of {lim:.1f}",
+                               "ease the speed in and out (minimum-jerk ramps); a heavy body needs seconds to stop",
+                               body=b))
+    return out
+
+
+def intersections(tel: list[dict]) -> list[dict]:
+    """Bodies report bounding spheres [[x, y, z, r], ...] in world space; none may overlap."""
+    out, seen = [], set()
+    for r in tel:
+        items = [(b, np.array(q["spheres"], dtype=float)) for b, q in r.get("bodies", {}).items() if q.get("spheres")]
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                (b1, s1), (b2, s2) = items[i], items[j]
+                d = np.linalg.norm(s1[:, None, :3] - s2[None, :, :3], axis=2) - s1[:, None, 3] - s2[None, :, 3]
+                if d.min() < 0 and (b1, b2) not in seen:
+                    seen.add((b1, b2))
+                    out.append(_defect("intersection", r["t"], 3, f"{b1} passes through {b2} by {-d.min():.2f} m",
+                                       "separate the paths or delay one body", body=b1))
+    return out
+
+
+def barriers(tel: list[dict], rules: list[dict]) -> list[dict]:
+    """{"body", "point", "axis": "x"|"y"|"z", "limit", "side": +1|-1, "until": t}: the point
+    must stay on `side` of the limit until `until` (e.g. a nose behind the hold line)."""
+    out = []
+    ax = {"x": 0, "y": 1, "z": 2}
+    for rule in rules:
+        for r in tel:
+            if r["t"] >= rule.get("until", math.inf):
+                break
+            q = r.get("bodies", {}).get(rule["body"])
+            if not q:
+                continue
+            p = q.get("points", {}).get(rule["point"], q["pos"])
+            if (p[ax[rule["axis"]]] - rule["limit"]) * rule["side"] < 0:
+                out.append(_defect("barrier", r["t"], 3, f"{rule['body']} {rule['point']} crosses {rule.get('name', 'the line')} "
+                                   f"{abs(p[ax[rule['axis']]] - rule['limit']):.2f} m before {rule['until']:.2f}s",
+                                   "stop earlier or move the clearance earlier", body=rule["body"]))
+                break
+    return out
+
+
+def _view(cam: dict) -> np.ndarray:
+    d = np.subtract(cam["target"], cam["pos"]).astype(float)
+    return d / (np.linalg.norm(d) + 1e-12)
+
+
+def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0.3,
+           move_speed: float = 0.15, turn_rate: float = 1.0, zoom_rate: float = 0.5) -> list[dict]:
+    """Camera above ground, no pops, one move at a time and then a hold.
+
+    A frame's move components are translation (m/s), turning of the view direction (deg/s)
+    and zoom (fov deg/s). Two large components together are a compound move (minor);
+    a shot whose camera never holds still for `hold` seconds is noted (minor).
+    """
+    rows = [r for r in tel if "camera" in r]
+    out = []
+    if len(rows) < 3:
+        return out
+    pos = np.array([r["camera"]["pos"] for r in rows], dtype=float)
+    view = np.array([_view(r["camera"]) for r in rows])
+    fov = np.array([r["camera"].get("fov", 0.0) for r in rows], dtype=float)
+    low = [i for i, r in enumerate(rows) if pos[i, 1] < min_height]
+    if low:
+        out.append(_defect("camera_ground", rows[low[0]]["t"], 3, f"camera {pos[low[0], 1]:.2f} m high, below the ground",
+                           "raise the camera above the ground plane"))
+    sp = np.linalg.norm(np.diff(pos, axis=0), axis=1) * fps
+    turn = np.degrees(np.arccos(np.clip((view[1:] * view[:-1]).sum(1), -1, 1))) * fps
+    zoom = np.abs(np.diff(fov)) * fps
+    # pops: a speed spike against its neighbours
+    for series, name, unit in ((sp, "position", "m/s"), (turn, "direction", "deg/s")):
+        for i in range(1, len(series) - 1):
+            nb = np.concatenate([series[max(0, i - 4):i], series[i + 1:i + 5]])
+            if series[i] > max(4 * np.median(nb), 3 * (move_speed if name == "position" else turn_rate)):
+                out.append(_defect("camera_pop", rows[i + 1]["t"], 3, f"camera {name} jumps ({series[i]:.1f} {unit} for one frame)",
+                                   "interpolate the camera continuously across this frame"))
+                break
+    active = np.stack([sp > move_speed, turn > turn_rate, zoom > zoom_rate], 1)
+    compound = active.sum(1) >= 2
+    big = np.stack([sp > 4 * move_speed, turn > 4 * turn_rate, zoom > 4 * zoom_rate], 1).sum(1) >= 2
+    for i, j in _runs(list(compound & big)):
+        if (j - i) / fps >= 0.25:
+            out.append(_defect("camera_compound", rows[i + 1]["t"], 1,
+                               f"camera combines {', '.join(n for n, a in zip(['travel', 'turn', 'zoom'], active[i]) if a)} for {(j - i) / fps:.1f}s",
+                               "one camera move at a time, then hold still", t_end=round(rows[j]["t"], 3)))
+    still = [not a.any() for a in active]
+    longest = max((j - i for i, j in _runs(still)), default=0) / fps
+    if longest < hold and (len(rows) - 1) / fps >= 2 * hold:
+        out.append(_defect("camera_no_hold", rows[0]["t"], 1, f"camera never holds still for {hold}s (longest {longest:.2f}s)",
+                           "end the move and hold, so the viewer can read the frame"))
+    return out
+
+
+def project(cam: dict, p, aspect: float) -> tuple[float, float, float]:
+    """World point -> normalized screen (x right, y down, 0..1) and depth in front of the camera."""
+    f = _view(cam)
+    right = np.cross(f, UP)
+    right /= np.linalg.norm(right) + 1e-12
+    up = np.cross(right, f)
+    d = np.subtract(p, cam["pos"]).astype(float)
+    z = float(d @ f)
+    if z <= 1e-6:
+        return math.nan, math.nan, z
+    th = math.tan(math.radians(cam["fov"]) / 2)
+    x = float(d @ right) / (z * th * aspect)
+    y = float(d @ up) / (z * th)
+    return 0.5 + 0.5 * x, 0.5 - 0.5 * y, z
+
+
+def screen_motion(tel: list[dict], body: str, aspect: float, end: bool, n: int = 4) -> float | None:
+    """Horizontal screen velocity (frame widths per frame) of a body at a shot's start or end."""
+    rows = tel[-n:] if end else tel[:n]
+    xs = []
+    for r in rows:
+        q = r.get("bodies", {}).get(body)
+        if not q or "camera" not in r:
+            return None
+        x, _, z = project(r["camera"], q["pos"], aspect)
+        if z <= 0:
+            return None
+        xs.append(x)
+    return (xs[-1] - xs[0]) / (len(xs) - 1) if len(xs) >= 2 else None
+
+
+def cut_continuity(a: list[dict], b: list[dict], subject: str | None, aspect: float, connect: bool = False,
+                   min_speed: float = 0.002, tol: float = 0.08) -> list[dict]:
+    """Checks at one cut from shot a to shot b. t is seconds from the start of shot b."""
+    out = []
+    if subject:
+        va, vb = screen_motion(a, subject, aspect, True), screen_motion(b, subject, aspect, False)
+        if va is not None and vb is not None and abs(va) > min_speed and abs(vb) > min_speed and va * vb < 0:
+            out.append(_defect("screen_direction", 0.0, 2, f"{subject} moves {'right' if va > 0 else 'left'} before the cut "
+                               f"and {'right' if vb > 0 else 'left'} after it",
+                               "keep the camera on one side of the line of action, or show the turn"))
+    ha, hb = a[-1].get("handoff"), b[0].get("handoff")
+    if ha and hb:
+        d = math.dist(ha["xy"], hb["xy"])
+        if d > tol:
+            out.append(_defect("connection", 0.0, 2, f"connecting shape '{hb.get('id', '')}' jumps {d:.2f} of the frame across the cut",
+                               "end the outgoing shot where the incoming shot's shape begins"))
+    elif connect:
+        out.append(_defect("connection", 0.0, 1, "no connecting shape or movement declared across this cut",
+                           "let a shape or movement at the end of one shot start the next"))
+    return out
+
+
+def typography(tel: list[dict], safe: tuple[float, float, float, float] = (0.06, 0.08, 0.94, 0.78),
+               min_font: float = 0.018, frame_h: int | None = None) -> list[dict]:
+    """Visible text inside the safe area (x0, y0, x1, y1) and large enough to read on a phone."""
+    out, seen = [], set()
+    for r in tel:
+        for o in r.get("overlay", []):
+            if o["opacity"] < 0.05 or not o["text"]:
+                continue
+            x0, y0, x1, y1 = safe
+            if (o["x"] < x0 - 1e-3 or o["y"] < y0 - 1e-3 or o["x"] + o["w"] > x1 + 1e-3 or o["y"] + o["h"] > y1 + 1e-3) \
+                    and ("safe", o["id"]) not in seen:
+                seen.add(("safe", o["id"]))
+                out.append(_defect("safe_area", r["t"], 2, f"text '{o['text'][:40]}' leaves the safe area",
+                                   "keep type inside the area the player's buttons and captions do not cover"))
+            if frame_h and o["font_px"] < min_font * frame_h and ("size", o["id"]) not in seen:
+                seen.add(("size", o["id"]))
+                out.append(_defect("type_size", r["t"], 1, f"text '{o['text'][:40]}' is {o['font_px']:.0f}px, small on a phone",
+                                   f"use at least {min_font * frame_h:.0f}px"))
+    return out
+
+
+NEVER_DETECTORS = ("text that types itself", "fat outlined captions", "everything bouncing at once")
+
+
+def never_list(tel: list[dict], never: list[str]) -> tuple[list[dict], list[str]]:
+    """Detect the brief's NEVER items that telemetry can see. Returns (defects, items left to a person)."""
+    out, manual = [], []
+    wanted = {n.lower().strip() for n in never}
+    if "text that types itself" in wanted:
+        grow = {}
+        for r in tel:
+            for o in r.get("overlay", []):
+                if o["opacity"] < 0.05:
+                    continue
+                prev = grow.get(o["id"])
+                if prev is not None and o["text"] != prev[0] and o["text"].startswith(prev[0]) and len(o["text"]) - len(prev[0]) <= 3:
+                    grow[o["id"]] = (o["text"], prev[1] + 1, prev[2])
+                elif prev is None or o["text"] != prev[0]:
+                    grow[o["id"]] = (o["text"], 0, r["t"])
+        for oid, (text, steps, t0) in grow.items():
+            if steps >= 3:
+                out.append(_defect("never", t0, 2, f"text '{text[:40]}' types itself", "set the line whole; reveal it with a cut or a fade"))
+    if "fat outlined captions" in wanted:
+        for r in tel:
+            hit = [o for o in r.get("overlay", []) if o["opacity"] > 0.05 and o["stroke_px"] >= max(2.0, 0.05 * o["font_px"])]
+            if hit:
+                out.append(_defect("never", r["t"], 2, f"outlined caption '{hit[0]['text'][:40]}'", "drop the outline; place type on a calm area"))
+                break
+    if "everything bouncing at once" in wanted:
+        for k in range(1, len(tel)):
+            prev = {o["id"]: o for o in tel[k - 1].get("overlay", [])}
+            moving = [o for o in tel[k].get("overlay", []) if o["id"] in prev and o["opacity"] > 0.05
+                      and math.dist((o["x"], o["y"]), (prev[o["id"]]["x"], prev[o["id"]]["y"])) > 1e-3]
+            if len(moving) >= 4:
+                out.append(_defect("never", tel[k]["t"], 2, f"{len(moving)} text elements move at once", "move one thing at a time"))
+                break
+    for n in never:
+        if n.lower().strip() not in NEVER_DETECTORS and n.lower().strip() != "purple glow":
+            manual.append(n)
+    return out, manual
+
+
+def _world_probes(cam: dict, aspect: float, n: int = 5, far: float = 1000.0) -> list[np.ndarray]:
+    f = _view(cam)
+    right = np.cross(f, UP)
+    right /= np.linalg.norm(right) + 1e-12
+    up = np.cross(right, f)
+    th = math.tan(math.radians(cam["fov"]) / 2)
+    o = np.asarray(cam["pos"], dtype=float)
+    out = []
+    for i in range(n):
+        for j in range(n):
+            sx, sy = (i + 0.5) / n * 2 - 1, (j + 0.5) / n * 2 - 1
+            d = f + right * sx * th * aspect - up * sy * th
+            d /= np.linalg.norm(d)
+            t = -o[1] / d[1] if d[1] < -1e-6 else math.inf
+            out.append(o + d * min(t, far))
+    return out
+
+
+def flash_frames(tel: list[dict], level: float = 0.3) -> set[int]:
+    """Frames where a body reports a flashing light (beacon, strobe) at or above `level`.
+    The picture checks expect a brightness jump into and out of such a frame."""
+    out = set()
+    for k, r in enumerate(tel):
+        if any(q.get("flash", 0) >= level for q in r.get("bodies", {}).values()):
+            out |= {k, k + 1}
+    return out
+
+
+def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None, width_px: int | None = None,
+                 min_px: float = 0.5) -> list[bool]:
+    """Per frame: did anything move since the previous frame?
+
+    With aspect and width_px (the width the picture checks decode at), "moved" means a
+    visible move: some probe shifts at least min_px pixels on screen. Probes are each
+    body's position and named points, and fixed world points where a grid of rays from the
+    previous camera meets the ground or the far distance (dollies and turns). A jet creeping toward a distant lens moves in the world but not
+    in the picture, so a held picture there is expected, not a stall. Without them, any
+    move above eps metres counts.
+    """
+    flags = [False]
+    for k in range(1, len(tel)):
+        a, b = tel[k - 1], tel[k]
+        if aspect is None or width_px is None or "camera" not in a or "camera" not in b:
+            moved = False
+            if "camera" in a and "camera" in b:
+                moved |= math.dist(a["camera"]["pos"], b["camera"]["pos"]) > eps or math.dist(a["camera"]["target"], b["camera"]["target"]) > eps
+            for bid, q in b.get("bodies", {}).items():
+                p = a.get("bodies", {}).get(bid)
+                if p and math.dist(p["pos"], q["pos"]) > eps:
+                    moved = True
+            flags.append(bool(moved))
+            continue
+        ca, cb = a["camera"], b["camera"]
+        # the static world: where a 5x5 grid of rays from the previous camera meets the
+        # ground (or 1 km out, for sky); a dolly moves these even when it moves no body
+        pairs = [(w, w) for w in _world_probes(ca, aspect)]
+        for bid, q in b.get("bodies", {}).items():
+            p = a.get("bodies", {}).get(bid)
+            if not p:
+                continue
+            pairs.append((p["pos"], q["pos"]))
+            for name, xyz in q.get("points", {}).items():
+                if name in p.get("points", {}):
+                    pairs.append((p["points"][name], xyz))
+        height_px = width_px / aspect
+        shift = 0.0
+        for pa, pb in pairs:
+            xa, ya, za = project(ca, pa, aspect)
+            xb, yb, zb = project(cb, pb, aspect)
+            if za <= 0 or zb <= 0 or math.isnan(xa) or math.isnan(xb):
+                continue
+            shift = max(shift, math.hypot((xb - xa) * width_px, (yb - ya) * height_px))
+        flags.append(shift >= min_px)
+    return flags

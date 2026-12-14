@@ -1,0 +1,8 @@
+@font-face { font-family: "Space Grotesk"; src: url(/fonts/SpaceGrotesk_700Bold.ttf); font-weight: 700; }
+@font-face { font-family: "Fraunces"; src: url(/fonts/Fraunces_700Bold.ttf); font-weight: 700; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+/* 1rem is 1% of the frame height, so a layout scales with the render tier. */
+html { font-size: 1vh; }
+#stage, #overlay { position: absolute; inset: 0; }
+#stage canvas { display: block; width: 100%; height: 100%; }
+#overlay { pointer-events: none; font-family: "Space Grotesk", sans-serif; font-weight: 700; color: #f3efe6; }

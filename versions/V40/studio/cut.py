@@ -1,0 +1,92 @@
+"""Make a cut: render every shot (cached), join them, design and master the sound, mux.
+
+The preview tier is a quarter of the final size at the final frame rate, so the whole
+film, with sound, can be watched and checked before anything is rendered at full size.
+"""
+from __future__ import annotations
+import importlib.util, json, os, subprocess
+import numpy as np
+from videostar import audio, mix
+from . import ROOT, film as filmlib, render
+from .ledger import Ledger
+
+
+def concat(clips: list[str], out: str) -> None:
+    lst = out + ".txt"
+    with open(lst, "w", encoding="utf-8") as f:
+        for c in clips:
+            f.write(f"file '{os.path.abspath(c)}'\n")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out], check=True)
+    os.remove(lst)
+
+
+def film_telemetry(film: dict, shots: list[dict]) -> list[dict]:
+    """Every frame of the film with film time, shot id and shot time."""
+    out = []
+    for tl, res in zip(filmlib.timeline(film), shots):
+        for r in render.load_telemetry(res["telemetry"]):
+            out.append({**r, "shot": tl["id"], "t_shot": r["t"], "t": round(tl["start_t"] + r["t"], 6),
+                        "frame": tl["start_frame"] + r["frame"]})
+    return out
+
+
+def design_sound(root: str, film: dict, tel: list[dict], duration: float) -> np.ndarray | None:
+    if not film.get("sound"):
+        return None
+    path = os.path.join(root, film["sound"])
+    spec = importlib.util.spec_from_file_location("production_sound", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    x = mod.design(film, tel, duration)
+    n = int(round(duration * audio.SR))
+    if x.shape != (n, 2):
+        raise ValueError(f"{film['sound']} returned {x.shape}, expected ({n}, 2)")
+    return x
+
+
+def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", grain: int = 0) -> None:
+    vf = [f for f in (grade, f"noise=alls={grain}:allf=t" if grain else "", "format=yuv420p") if f]
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", video]
+    if wav:
+        cmd += ["-i", wav]
+    cmd += ["-map", "0:v:0"] + (["-map", "1:a:0", "-c:a", "aac", "-b:a", "256k", "-ar", "48000"] if wav else [])
+    cmd += ["-vf", ",".join(vf), "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
+            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart",
+            "-shortest", out]
+    subprocess.run(cmd, check=True)
+
+
+def make(film_path: str, tier: str, work: str, root: str = ROOT, lufs: float = -14.0) -> dict:
+    film = filmlib.load(film_path)
+    errs = filmlib.validate(film, root)
+    if errs:
+        raise ValueError("film spec: " + "; ".join(errs))
+    ledger = Ledger(os.path.join(work, "ledger.json"), film.get("budget", {}))
+    shots = [render.render_shot(root, film, s, tier, work, ledger) for s in film["shots"]]
+    keys = "-".join(s["key"][:6] for s in shots)
+    cut_dir = os.path.join(work, tier)
+    picture = os.path.join(cut_dir, f"picture-{keys}.mp4")
+    if not os.path.exists(picture):
+        concat([s["video"] for s in shots], picture + ".partial.mp4")
+        os.replace(picture + ".partial.mp4", picture)
+    tel = film_telemetry(film, shots)
+    duration = filmlib.total_frames(film) / film["fps"]
+    x = design_sound(root, film, tel, duration)
+    wav = None
+    loud = None
+    if x is not None:
+        raw = os.path.join(cut_dir, "mix.wav")
+        audio.write_wav(raw, x, peak_db=-1.0)
+        wav = os.path.join(cut_dir, "mix-master.wav")
+        loud = mix.master(raw, wav, lufs=lufs)
+    master = os.path.join(cut_dir, f"{film.get('slug', 'film')}-{tier}.mp4")
+    look = film.get("finish", {})
+    mux(picture, wav, master, grade=look.get("grade", ""), grain=look.get("grain", 0) if tier == "final" else 0)
+    result = {"tier": tier, "master": master, "picture": picture, "shots": shots,
+              "rendered": [s["shot"] for s in shots if not s["cached"]],
+              "reused": [s["shot"] for s in shots if s["cached"]],
+              "loudness": loud and {k: loud[k] for k in ("input_i", "input_tp")}}
+    ledger.record("cut", tier=tier, master=os.path.basename(master), rendered=result["rendered"], reused=result["reused"])
+    with open(os.path.join(cut_dir, "cut.json"), "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=1)
+    return result

@@ -1,0 +1,83 @@
+// Runtime contract between a scene module and the renderer.
+//
+// A scene's default export is {setup(ctx) -> {render(t, frame) -> telemetry}}. mount() replaces
+// Math.random, Date.now and performance.now with deterministic versions driven by the virtual
+// clock, so a scene cannot depend on wall time or unseeded randomness by accident.
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const FONTS = ['700 10px "Space Grotesk"', '700 10px "Fraunces"'];
+
+function opacityOf(el) {
+  let o = 1;
+  for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+    const s = getComputedStyle(e);
+    if (s.display === 'none' || s.visibility === 'hidden') return 0;
+    o *= parseFloat(s.opacity);
+  }
+  return o;
+}
+
+// Every element marked data-vs-text is reported each frame, so the checks can see where
+// text sits, whether it is visible, what it says and how it is styled. The box is the text's
+// own extent, not its element's: a long word that cannot wrap runs out of its box, and the
+// element's box stayed inside the margins while the Holdshort URL reached the frame's edge.
+export function overlayBoxes() {
+  const W = innerWidth, H = innerHeight;
+  return [...document.querySelectorAll('[data-vs-text]')].map(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const r = el.textContent.trim() ? range.getBoundingClientRect() : el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    return {
+      id: el.dataset.vsText, text: el.textContent.trim(),
+      x: r.left / W, y: r.top / H, w: r.width / W, h: r.height / H,
+      opacity: +opacityOf(el).toFixed(3),
+      font_px: parseFloat(s.fontSize), stroke_px: parseFloat(s.webkitTextStrokeWidth || '0') || 0,
+    };
+  });
+}
+
+// Text drawn in the 3D scene, such as a label on a textured plane, reported like HTML text so
+// the same safe-area and type-size checks apply to it. corners: the plane's four corners in
+// world space; glyph: the font size as a fraction of the plane's height on its texture.
+export function worldTextBox({ id, text, corners, camera, glyph = 1, opacity = 1 }) {
+  const xs = [], ys = [];
+  for (const c of corners) {
+    const p = c.clone().project(camera);
+    xs.push((p.x + 1) / 2); ys.push((1 - p.y) / 2);
+  }
+  const x = Math.min(...xs), y = Math.min(...ys), h = Math.max(...ys) - y;
+  return { id, text, x, y, w: Math.max(...xs) - x, h, opacity, font_px: h * glyph * innerHeight, stroke_px: 0 };
+}
+
+export async function mount(scene, params, ctx) {
+  let now = 0;
+  const rng = mulberry32(params.seed ?? 1);
+  Math.random = rng;
+  Date.now = () => now;
+  performance.now = () => now;
+  await Promise.all(FONTS.map(f => document.fonts.load(f)));
+  const api = await scene.setup({
+    ...ctx, params, rng,
+    stage: document.getElementById('stage'),
+    overlay: document.getElementById('overlay'),
+  });
+  await document.fonts.ready;
+  window.VS = {
+    seek(frame, t) {
+      now = t * 1000;
+      const { world_text = [], ...tel } = api.render(t, frame) || {};
+      return { frame, t: +t.toFixed(6), ...tel, overlay: [...overlayBoxes(), ...world_text] };
+    },
+  };
+  window.VS_READY = true;
+}

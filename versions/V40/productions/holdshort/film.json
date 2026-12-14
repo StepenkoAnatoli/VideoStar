@@ -1,0 +1,18 @@
+{
+ "title": "Holdshort: check first",
+ "slug": "holdshort",
+ "format": "short",
+ "fps": 30,
+ "story_clock": true,
+ "subject": "jet",
+ "connect_cuts": true,
+ "never": ["purple glow", "glass cards", "floating particles", "spinning logos", "fat outlined captions", "text that types itself", "everything bouncing at once"],
+ "rules": [
+  {"name": "the holding position", "body": "jet", "point": "nose", "axis": "z", "limit": 0.0, "side": 1, "until": 7.4}
+ ],
+ "budget": {"max_attempts_per_shot": 8, "max_render_seconds": {"preview": 900, "draft": 2400, "final": 5400}, "deadline_hours": 24},
+ "sound": "productions/holdshort/sound.py",
+ "shots": [
+  {"id": "deck", "scene": "productions/holdshort/scenes/deck.js", "duration": 15.0, "params": {"t0": 0}}
+ ]
+}

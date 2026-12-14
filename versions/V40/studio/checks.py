@@ -1,0 +1,198 @@
+"""Watch a cut and list its problems with timestamps, worst first.
+
+Combines the picture checks (perception), the telemetry checks (physics, camera, type,
+cut continuity, the NEVER list) and sound-to-picture sync, and maps every defect to its
+shot and film time. `worst(report, 3)` gives the three problems to fix first.
+"""
+from __future__ import annotations
+import json, os, subprocess
+import numpy as np
+from videostar import qc
+from . import film as filmlib, perception, physics
+
+SAFE = {"short": (0.06, 0.08, 0.94, 0.78), "portrait": (0.06, 0.06, 0.94, 0.86),
+        "cinematic": (0.05, 0.05, 0.95, 0.9), "square": (0.06, 0.06, 0.94, 0.9)}
+
+
+def purple_glow(path: str, width: int = 96, hue=(255, 300), sat: float = 0.45, val: float = 0.35,
+                limit: float = 0.015) -> dict | None:
+    """Largest share of strongly purple pixels in any frame; None when under the limit."""
+    info = qc.probe(path)
+    h = int(round(info["height"] * width / info["width"] / 2) * 2)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", f"scale={width}:{h}", "-f", "rawvideo",
+                          "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    rgb = np.frombuffer(raw, np.uint8).reshape(-1, h, width, 3).astype(np.float32) / 255
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    c = mx - mn
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        hp = np.where(mx == r, ((g - b) / c) % 6, np.where(mx == g, (b - r) / c + 2, (r - g) / c + 4)) * 60
+        s = np.where(mx > 0, c / mx, 0)
+    purple = (hp >= hue[0]) & (hp <= hue[1]) & (s > sat) & (mx > val) & (c > 0)
+    frac = purple.reshape(len(rgb), -1).mean(1)
+    i = int(frac.argmax())
+    return {"t": round(i / info["fps"], 3), "fraction": round(float(frac[i]), 4)} if frac[i] > limit else None
+
+
+def audio_onsets(path: str, sr: int = 48000, hop: float = 0.005) -> tuple[np.ndarray, float]:
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32).astype(np.float64)
+    x = np.diff(x, prepend=0.0)  # emphasise transients over beds and pads
+    n = int(sr * hop)
+    e = (x[: len(x) // n * n].reshape(-1, n) ** 2).mean(1)
+    le = np.log10(e + 1e-10)
+    return np.maximum(0, np.diff(le, prepend=le[0])), hop
+
+
+def _event_name(ev: dict) -> str:
+    return ev.get("label") or ev.get("id") or ev.get("type") or f"event at {ev['t']:.2f}s"
+
+
+# The smallest rise in log10 energy between 5 ms hops that counts as a sound starting: 1.0 is a
+# 10 dB jump. The Holdshort draft's events rise 2.0 to 3.3 and its steady bed at most 0.65.
+MIN_RISE = 1.0
+
+
+def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.125, search: float = 0.2,
+            min_rise: float = MIN_RISE) -> list[dict]:
+    """Each event that should sound ({"t", "label"}) needs an audio onset near it.
+
+    Offsets are audio minus picture. Sound may trail by up to `lag` and lead by up to
+    `lead` (the detectability limits in ITU-R BT.1359). An onset is the strongest rise in
+    the window that also clears `min_rise` (log10 energy between 5 ms hops; 1.0 is a 10 dB
+    jump). The floor matters: in a mix with a steady bed half the hops do not rise, so the
+    median and spread of the rises are near zero, and without it any ripple of the bed
+    would pass for the event's sound.
+    """
+    if not events:
+        return []
+    flux, hop = audio_onsets(path)
+    med = float(np.median(flux))
+    mad = float(np.median(np.abs(flux - med))) + 1e-6
+    out = []
+    for ev in events:
+        i0, i1 = max(0, int((ev["t"] - search) / hop)), min(len(flux), int((ev["t"] + search) / hop) + 1)
+        if i1 <= i0:
+            continue
+        k = i0 + int(flux[i0:i1].argmax())
+        if flux[k] < max(min_rise, med + 8 * mad):
+            out.append({"check": "av_sync", "t": ev["t"], "severity": 2, "message": f"no sound for '{_event_name(ev)}'",
+                        "fix": "add the sound on the frame of the event"})
+            continue
+        off = k * hop - ev["t"]
+        if off < -lead or off > lag:
+            out.append({"check": "av_sync", "t": ev["t"], "severity": 2,
+                        "message": f"sound for '{_event_name(ev)}' is {abs(off) * 1000:.0f} ms {'early' if off < 0 else 'late'}",
+                        "fix": "place the sound from the event's frame time", "offset": round(off, 3)})
+    return out
+
+
+def _locate(defect: dict, tl: list[dict], fps: int, shot: str | None = None, film_time: bool = False) -> dict:
+    if shot is not None:
+        start = next(x["start_t"] for x in tl if x["id"] == shot)
+        t_shot = defect["t"] - start if film_time else defect["t"]
+        return {**defect, "shot": shot, "t_shot": round(t_shot, 3), "t": round(start + t_shot, 3)}
+    t = defect["t"]
+    sid = next((x["id"] for x in tl if x["start_t"] <= t + 1e-9 < x["start_t"] + x["frames"] / fps), tl[-1]["id"])
+    return _locate(defect, tl, fps, sid, film_time=True)
+
+
+def run(film: dict, cut: dict, tel: list[dict]) -> dict:
+    """film: the spec; cut: cut.make's result; tel: cut.film_telemetry's result."""
+    fps = film["fps"]
+    tl = filmlib.timeline(film)
+    cuts = {x["start_frame"] for x in tl[1:]}
+    w, h = filmlib.size(film, cut["tier"])
+    defects = []
+    _, manual = physics.never_list([], film.get("never", []))
+
+    seen = perception.watch(cut["picture"], cut_frames=cuts,
+                            moving=physics.moving_flags(tel, aspect=w / h, width_px=perception.ANALYSIS_WIDTH),
+                            flashes=physics.flash_frames(tel))
+    # At preview size thin lines and far lights alias, stepping a whole pixel on some frames and
+    # none on others; that can read as stutter which the same scene at draft size does not have.
+    preview_note = " (preview tier: thin lines alias at this size, so confirm at draft before fixing)"
+    for c in seen["cadence"]:
+        # a few tiles (distant point lights stepping a pixel at a time) are minor; a moving
+        # subject updating at a low rate covers more of the picture
+        defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
+                                "message": f"{c['tiles']} picture tiles update at about {c['effective_fps']:.0f} fps in a {fps} fps film",
+                                "fix": "animate from the frame clock; do not quantize time or reuse stale poses"
+                                       + (preview_note if cut["tier"] == "preview" else ""),
+                                "t_end": c["t1"]}, tl, fps))
+    for s in seen["stalls"]:
+        defects.append(_locate({"check": "stall", "t": s["t0"], "severity": 3,
+                                "message": f"picture holds {s['frames']} frames while the scene moves",
+                                "fix": "render each frame after the scene update; check frame capture"}, tl, fps))
+    for p in seen["pops"]:
+        defects.append(_locate({"check": "pop", "t": p["t"], "severity": 2,
+                                "message": f"picture jumps (change {p['change']} against {p['local']} around it)",
+                                "fix": "find the value that snaps on this frame and ease it"}, tl, fps))
+    if seen["flicker"] > 0.01:
+        defects.append(_locate({"check": "flicker", "t": 0.0, "severity": 2, "message": f"brightness pumping {seen['flicker']}",
+                                "fix": "smooth exposure and light intensities"}, tl, fps))
+
+    by_shot = {x["id"]: [r for r in tel if r["shot"] == x["id"]] for x in tl}
+    for sid, rows in by_shot.items():
+        local = [{**r, "t": r["t_shot"]} for r in rows]
+        for d in (physics.wheel_slip(local) + physics.planted_contacts(local) + physics.grounding(local)
+                  + physics.dynamics(local, fps) + physics.intersections(local) + physics.camera(local, fps)
+                  + physics.typography(local, SAFE[film["format"]], frame_h=h)):
+            defects.append(_locate(d, tl, fps, sid))
+        defects += [_locate(d, tl, fps, sid) for d in physics.never_list(local, film.get("never", []))[0]]
+    for d in physics.barriers(tel, film.get("rules", [])):
+        defects.append(_locate(d, tl, fps))
+    for a, b in zip(tl, tl[1:]):
+        for d in physics.cut_continuity(by_shot[a["id"]], by_shot[b["id"]], film.get("subject"), w / h,
+                                        connect=film.get("connect_cuts", False)):
+            defects.append(_locate({**d, "message": f"cut {a['id']}→{b['id']}: {d['message']}"}, tl, fps, b["id"]))
+    if any(n.lower().strip() == "purple glow" for n in film.get("never", [])):
+        pg = purple_glow(cut["picture"])
+        if pg:
+            defects.append(_locate({"check": "never", "t": pg["t"], "severity": 2,
+                                    "message": f"purple glow covers {pg['fraction'] * 100:.1f}% of the frame",
+                                    "fix": "take the purple out of the palette"}, tl, fps))
+    # An event sounds at its frame's time, plus an optional sub-frame offset "dt".
+    events = [{**e, "t": r["t"] + e.get("dt", 0.0)} for r in tel for e in r.get("events", []) if e.get("sound")]
+    for d in av_sync(cut["master"], events):
+        defects.append(_locate(d, tl, fps))
+
+    defects.sort(key=lambda d: (-d["severity"], d["t"]))
+    return {"tier": cut["tier"], "master": os.path.basename(cut["master"]), "fps": fps, "frames": seen["frames"],
+            "flicker": seen["flicker"], "defects": defects, "worst": worst({"defects": defects}),
+            "not_checked_automatically": manual, "sound_events": len(events)}
+
+
+def worst(report: dict, k: int = 3) -> list[dict]:
+    """The k most severe problems, one per (check, shot), earliest first within a severity."""
+    out, seen = [], set()
+    for d in sorted(report["defects"], key=lambda d: (-d["severity"], d["t"])):
+        key = (d["check"], d.get("shot"))
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+        if len(out) == k:
+            break
+    return out
+
+
+def markdown(report: dict, title: str) -> str:
+    lines = [f"# Checks: {title} ({report['tier']})", "",
+             f"{len(report['defects'])} problems. Worst first. Times are film seconds (shot seconds in brackets).", ""]
+    lines += ["| Severity | Time | Shot | Check | Problem | Fix |", "|---|---|---|---|---|---|"]
+    for d in report["defects"]:
+        lines.append(f"| {d['severity']} | {d['t']:.2f} ({d['t_shot']:.2f}) | {d['shot']} | {d['check']} | {d['message']} | {d['fix']} |")
+    if report.get("not_checked_automatically"):
+        lines += ["", "Not checked automatically (needs a person or a judge): " + ", ".join(report["not_checked_automatically"])]
+    return "\n".join(lines) + "\n"
+
+
+def save(report: dict, out_dir: str, title: str) -> tuple[str, str]:
+    os.makedirs(out_dir, exist_ok=True)
+    j, m = os.path.join(out_dir, "checks.json"), os.path.join(out_dir, "checks.md")
+    with open(j, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=1)
+    with open(m, "w", encoding="utf-8") as f:
+        f.write(markdown(report, title))
+    return j, m

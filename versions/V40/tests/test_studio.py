@@ -1,0 +1,449 @@
+"""Unit tests for the V40 studio. Run from versions/V40: python -m unittest -v
+
+Pure tests run anywhere with numpy and Pillow; tests that decode or write media skip
+without FFmpeg, and the JS maths test skips without Node.
+"""
+import copy, json, math, os, shutil, subprocess, tempfile, unittest
+import numpy as np
+
+from studio import ROOT, physics, perception, checks, concepts, render
+from studio import film as filmlib
+from studio import review, reference
+from studio.ledger import Ledger, BudgetExceeded
+
+HAVE_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
+HAVE_NODE = shutil.which("node") is not None
+FILM = os.path.join(ROOT, "productions", "holdshort", "film.json")
+BOARD = os.path.join(ROOT, "productions", "holdshort", "concepts.json")
+
+
+def drift(n=90, fps=30, step_fps=None, size=64):
+    """A sine grating drifting right; with step_fps its position updates at that rate only."""
+    x = np.arange(size)[None, :]
+    out = []
+    for k in range(n):
+        t = k / fps
+        if step_fps:
+            t = math.floor(t * step_fps + 1e-9) / step_fps
+        out.append(np.repeat(0.5 + 0.4 * np.sin(2 * np.pi * (x - 16 * t) / 16), size, axis=0))
+    return np.array(out, dtype=np.float32)
+
+
+class TestPerception(unittest.TestCase):
+    def test_smooth_motion_has_no_cadence_fault(self):
+        self.assertEqual(perception.cadence(drift(), 30), [])
+
+    def test_24fps_motion_in_30fps_video_is_found(self):
+        found = perception.cadence(drift(step_fps=24), 30)
+        self.assertTrue(found)
+        self.assertTrue(all(abs(c["effective_fps"] - 24) <= 1 for c in found), found)
+        self.assertGreaterEqual(max(c["tiles"] for c in found), 32)
+
+    def test_stall_only_counts_when_something_moved(self):
+        fr = drift()
+        fr[11:16] = fr[10]
+        self.assertEqual([s["frames"] for s in perception.stalls(fr, 30, [True] * len(fr))], [5])
+        self.assertEqual(perception.stalls(fr, 30, [False] * len(fr)), [])
+
+    def test_pop_found_and_excused_at_cut_or_flash(self):
+        fr = drift()
+        fr[40] = np.clip(fr[40] + 0.3, 0, 1)
+        self.assertIn(40, [p["frame"] for p in perception.pops(fr, 30)])
+        self.assertEqual(perception.pops(fr, 30, {40}), [])
+
+
+def row(t, bodies=None, camera=None, **extra):
+    r = {"t": t, "bodies": bodies or {}}
+    if camera:
+        r["camera"] = camera
+    r.update(extra)
+    return r
+
+
+CAM = {"pos": [0.0, 1.5, 0.0], "target": [0.0, 1.5, -10.0], "fov": 50.0}
+
+
+class TestPhysics(unittest.TestCase):
+    def wheel_rows(self, roll=True, y=0.0):
+        rows = []
+        for k in range(10):
+            s = 0.1 * k
+            rows.append(row(k / 30, {"car": {"pos": [0, 0, -s], "wheels": [
+                {"id": "w", "contact": [0, y, -s], "radius": 0.5, "angle": (s / 0.5) if roll else 0.0}]}}))
+        return rows
+
+    def test_rolling_wheel_passes_and_skid_is_found(self):
+        self.assertEqual(physics.wheel_slip(self.wheel_rows()), [])
+        d = physics.wheel_slip(self.wheel_rows(roll=False))
+        self.assertEqual(len(d), 1)
+        self.assertIn("skids", d[0]["message"])
+
+    def test_grounding(self):
+        self.assertEqual(physics.grounding(self.wheel_rows(y=0.02)), [])
+        d = physics.grounding(self.wheel_rows(y=0.05))
+        self.assertIn("floats 5 cm", d[0]["message"])
+
+    def test_barrier(self):
+        rule = {"body": "jet", "point": "nose", "axis": "z", "limit": 0.0, "side": 1, "until": 2.0}
+        early = [row(k / 10, {"jet": {"pos": [0, 0, 0], "points": {"nose": [0, 3, 5 - 4 * k / 10]}}}) for k in range(30)]
+        self.assertEqual(physics.barriers(early, [rule])[0]["check"], "barrier")
+        late = [row(k / 10, {"jet": {"pos": [0, 0, 0], "points": {"nose": [0, 3, 5 - 2 * k / 10]}}}) for k in range(30)]
+        self.assertEqual(physics.barriers(late, [rule]), [])
+
+    def test_camera_hold_and_ground(self):
+        still = [row(k / 30, camera=CAM) for k in range(30)]
+        self.assertEqual(physics.camera(still, 30), [])
+        moving = [row(k / 30, camera={**CAM, "pos": [0, 1.5, -k / 30], "target": [0, 1.5, -10 - k / 30]}) for k in range(30)]
+        self.assertIn("camera_no_hold", [d["check"] for d in physics.camera(moving, 30)])
+        low = [row(k / 30, camera={**CAM, "pos": [0, -0.5, 0]}) for k in range(30)]
+        self.assertIn("camera_ground", [d["check"] for d in physics.camera(low, 30)])
+
+    def test_moving_flags_are_screen_space(self):
+        def rows(z, step):
+            return [row(k / 30, {"b": {"pos": [0, 1, z - step * k]}}, camera=CAM) for k in range(3)]
+        far = rows(-200, 0.001)      # 1 mm a frame at 200 m: no pixel moves at 160 px
+        self.assertEqual(physics.moving_flags(far, aspect=9 / 16, width_px=160), [False, False, False])
+        self.assertEqual(physics.moving_flags(far), [False, True, True])        # world-space fallback
+        near = [row(k / 30, {"b": {"pos": [0.1 * k, 1, -5]}}, camera=CAM) for k in range(3)]
+        self.assertEqual(physics.moving_flags(near, aspect=9 / 16, width_px=160), [False, True, True])
+        dolly = [row(k / 30, camera={**CAM, "pos": [0, 1.5, -0.2 * k], "target": [0, 1.5, -10 - 0.2 * k]}) for k in range(3)]
+        self.assertEqual(physics.moving_flags(dolly, aspect=9 / 16, width_px=160), [False, True, True])
+
+    def test_flash_frames(self):
+        tel = [row(k / 30, {"jet": {"pos": [0, 0, 0], "flash": 1.0 if k == 3 else 0.0}}) for k in range(6)]
+        self.assertEqual(physics.flash_frames(tel), {3, 4})
+
+    def test_cut_connection(self):
+        a = [row(0, handoff={"id": "bar", "xy": [0.5, 0.6]})]
+        self.assertEqual(physics.cut_continuity(a, [row(0, handoff={"id": "bar", "xy": [0.52, 0.62]})], None, 0.56), [])
+        d = physics.cut_continuity(a, [row(0, handoff={"id": "bar", "xy": [0.5, 0.75]})], None, 0.56)
+        self.assertEqual(d[0]["check"], "connection")
+        d = physics.cut_continuity([row(0)], [row(0)], None, 0.56, connect=True)
+        self.assertEqual((d[0]["check"], d[0]["severity"]), ("connection", 1))
+
+    def test_typography_and_never_list(self):
+        o = {"id": "c", "text": "Hello", "opacity": 1, "x": 0.02, "y": 0.1, "w": 0.5, "h": 0.05, "font_px": 60, "stroke_px": 0}
+        self.assertEqual(physics.typography([row(0, overlay=[o])])[0]["check"], "safe_area")
+        typing = [row(k / 30, overlay=[{**o, "x": 0.1, "text": "Hello"[:k + 1]}]) for k in range(5)]
+        found, manual = physics.never_list(typing, ["text that types itself", "glass cards", "purple glow"])
+        self.assertEqual([d["check"] for d in found], ["never"])
+        self.assertEqual(manual, ["glass cards"])
+
+
+class TestLedger(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, "ledger.json")
+        self.now = [0.0]
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def ledger(self, **budget):
+        return Ledger(self.path, budget, clock=lambda: self.now[0])
+
+    def test_attempt_cap_and_same_key_is_not_a_new_attempt(self):
+        lg = self.ledger(max_attempts_per_shot=2)
+        for k in ("a", "b"):
+            lg.allow("s", "draft", k, 10)
+            lg.record("render", shot="s", tier="draft", key=k, frames=10, cache="miss", seconds=1)
+        lg.allow("s", "draft", "a", 10)             # re-render of a known key: allowed
+        lg.allow("t", "draft", "c", 10)             # another shot: its own count
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("s", "draft", "c", 10)
+
+    def test_failed_renders_use_attempts_and_time(self):
+        lg = self.ledger(max_attempts_per_shot=2, max_render_seconds={"draft": 100})
+        for _ in range(2):
+            lg.record("render", shot="s", tier="draft", key="a", frames=10, cache="failed", seconds=30)
+        self.assertEqual(lg.attempts("s", "draft"), 2)
+        self.assertEqual(lg.render_seconds("draft"), 60)
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("s", "draft", "a", 10)
+        self.assertEqual(lg.summary()["failed"], {"draft": 2})
+        self.assertEqual(lg.summary()["cache_hits"], {})
+
+    def test_render_time_allowance_and_deadline(self):
+        lg = self.ledger(max_render_seconds={"final": 100})
+        lg.record("render", shot="s", tier="final", key="a", frames=10, cache="miss", seconds=100)
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("t", "final", "b", 10)
+        lg = Ledger(os.path.join(self.dir, "l2.json"), {"deadline_hours": 1}, clock=lambda: self.now[0])
+        lg.record("render", shot="s", tier="final", key="a", frames=10, cache="miss", seconds=100)  # 10 s a frame
+        self.now[0] = 3500                                       # 100 s left
+        lg.allow("t", "final", "b", 9)
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("t", "final", "c", 20)
+
+    def test_opening_without_a_budget_keeps_the_stored_one(self):
+        Ledger(self.path, {"max_attempts_per_shot": 2}).record("cut", tier="draft")
+        Ledger(self.path).record("check", tier="draft", defects=0)
+        self.assertEqual(Ledger(self.path).budget, {"max_attempts_per_shot": 2})
+
+    def test_resumes_from_file(self):
+        lg = self.ledger()
+        lg.record("render", shot="s", tier="draft", key="a", frames=10, cache="miss", seconds=5)
+        lg.checkpoint("cut", {"ok": True})
+        again = self.ledger()
+        self.assertEqual(again.render_seconds("draft"), 5)
+        self.assertEqual(again.data["checkpoints"]["cut"], {"ok": True})
+
+
+class TestFilm(unittest.TestCase):
+    def setUp(self):
+        self.film = filmlib.load(FILM)
+
+    def test_holdshort_film_is_valid(self):
+        self.assertEqual(filmlib.validate(self.film, ROOT), [])
+        self.assertEqual(filmlib.total_frames(self.film), 450)
+
+    def test_story_clock_must_match_the_timeline(self):
+        f = copy.deepcopy(self.film)
+        first = {**f["shots"][0], "id": "a", "duration": 8.7, "params": {"t0": 0}}
+        f["shots"] = [first, {**first, "id": "b", "duration": 6.3, "params": {"t0": 8.7}}]
+        self.assertEqual(filmlib.validate(f, ROOT), [])
+        self.assertEqual([x["start_t"] for x in filmlib.timeline(f)], [0.0, 8.7])
+        f["shots"][1]["params"]["t0"] = 9.0
+        errs = filmlib.validate(f, ROOT)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("story clock", errs[0])
+
+    def test_durations_are_whole_frames(self):
+        f = copy.deepcopy(self.film)
+        f["story_clock"] = False
+        f["shots"][0]["duration"] = 14.99
+        self.assertTrue(any("whole number of frames" in e for e in filmlib.validate(f, ROOT)))
+
+    def test_tier_sizes(self):
+        self.assertEqual([filmlib.size(self.film, t) for t in ("preview", "draft", "final")],
+                         [(270, 480), (540, 960), (1080, 1920)])
+
+
+class TestConcepts(unittest.TestCase):
+    def test_board(self):
+        board = concepts.load(BOARD)
+        self.assertEqual(concepts.validate(board, ROOT), [])
+        b = copy.deepcopy(board)
+        b["concepts"] = b["concepts"][:9]
+        self.assertTrue(any("at least 10" in e for e in concepts.validate(b, ROOT)))
+        b = copy.deepcopy(board)
+        b["chosen"]["id"] = next(c["id"] for c in board["concepts"] if c["id"] not in {s["id"] for s in board["shortlist"]})
+        self.assertIn("chosen concept must come from the shortlist", concepts.validate(b, ROOT))
+
+
+class TestOpeningsBudget(unittest.TestCase):
+    def test_the_board_budget_bounds_the_openings(self):
+        from studio.__main__ import main
+        board = concepts.load(BOARD)
+        board["budget"] = {"max_attempts_per_shot": 0}
+        work = tempfile.mkdtemp()
+        try:
+            path = os.path.join(work, "board.json")
+            with open(path, "w") as f:
+                json.dump(board, f)
+            with self.assertRaises(BudgetExceeded):   # refused before any rendering
+                main(["openings", path, "--work", work])
+        finally:
+            shutil.rmtree(work)
+
+
+class TestReviewTally(unittest.TestCase):
+    """Ballots map back to candidates through the sealed key; tampering and bad ballots fail."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.key = {"salt": "x", "tokens": {"t1": "old", "t2": "new", "t3": "hybrid"}}
+        orders = {"j1": ["t1", "t2", "t3"], "j2": ["t3", "t1", "t2"], "j3": ["t2", "t3", "t1"]}
+        self.public = {"question": "q", "commitment": review._digest(self.key),
+                       "judges": {j: {review.LETTERS[i]: f"sheet-{t}.png" for i, t in enumerate(o)} for j, o in orders.items()}}
+        self.write("key.json", self.key)
+        self.write("pack.json", self.public)
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def write(self, name, obj):
+        with open(os.path.join(self.dir, name), "w") as f:
+            json.dump(obj, f)
+
+    def letter(self, judge, cand):
+        tok = next(t for t, c in self.key["tokens"].items() if c == cand)
+        return next(L for L, s in self.public["judges"][judge].items() if s == f"sheet-{tok}.png")
+
+    def ballot(self, judge, ranking, **extra):
+        self.write(f"ballot-{judge}.json", {"ranking": [self.letter(judge, c) for c in ranking], **extra})
+
+    def test_winner_and_agreement(self):
+        for j in ("j1", "j2", "j3"):
+            self.ballot(j, ["new", "hybrid", "old"])
+        r = review.tally(self.dir)
+        self.assertEqual(r["winner"], "new")
+        self.assertEqual(r["borda"], {"hybrid": 3, "new": 6, "old": 0})
+        self.assertEqual(r["kendall_w"], 1.0)
+
+    def test_tie_is_reported_not_broken_by_name(self):
+        self.ballot("j1", ["new", "old", "hybrid"])
+        self.ballot("j2", ["old", "new", "hybrid"])
+        r = review.tally(self.dir)
+        self.assertIsNone(r["winner"])
+        self.assertEqual(r["tied"], ["new", "old"])
+
+    def test_tampered_key_is_refused(self):
+        self.ballot("j1", ["new", "old", "hybrid"])
+        self.write("key.json", {**self.key, "tokens": {"t1": "new", "t2": "old", "t3": "hybrid"}})
+        with self.assertRaises(ValueError):
+            review.tally(self.dir)
+
+    def test_bad_ballots_are_refused(self):
+        self.write("ballot-j1.json", {"ranking": ["A", "B"]})
+        with self.assertRaises(ValueError):
+            review.tally(self.dir)
+        self.write("ballot-j1.json", {"ranking": ["A", "B", "C"], "reasons": {"D": "not shown"}})
+        with self.assertRaises(ValueError):
+            review.tally(self.dir)
+
+
+@unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+class TestMedia(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def test_pack_hides_names_and_seals_the_key(self):
+        vids = {}
+        for name, src in (("old", "testsrc"), ("new", "smptebars")):
+            p = os.path.join(self.dir, f"{name}-render.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"{src}=size=160x120:rate=10:duration=1",
+                            "-pix_fmt", "yuv420p", p], check=True)
+            vids[name] = p
+        out = os.path.join(self.dir, "pack")
+        pub = review.pack(vids, out, judges=2, frames=2, rng=np.random.default_rng(1))
+        with open(os.path.join(out, "pack.json")) as f:
+            text = f.read()
+        self.assertNotIn("old", text)
+        self.assertNotIn("new", text)
+        with open(os.path.join(out, "key.json")) as f:
+            self.assertEqual(review._digest(json.load(f)), pub["commitment"])
+        for letters in pub["judges"].values():
+            self.assertEqual(sorted(letters), ["A", "B"])
+            for sheet in letters.values():
+                self.assertTrue(os.path.exists(os.path.join(out, sheet)))
+
+    def test_av_sync(self):
+        from videostar import audio
+        x = np.zeros((int(2.0 * audio.SR), 2))
+        for t in (0.5, 1.0):
+            audio.place(x, audio.click(seed=1), t, gain=0.8)
+        x += np.random.default_rng(0).standard_normal(x.shape) * 1e-4
+        wav = os.path.join(self.dir, "a.wav")
+        audio.write_wav(wav, x)
+        self.assertEqual(checks.av_sync(wav, [{"t": 0.5, "id": "a"}, {"t": 1.0, "id": "b"}]), [])
+        late = checks.av_sync(wav, [{"t": 0.85, "id": "b"}])
+        self.assertEqual(len(late), 1)
+        self.assertIn("'b' is 150 ms late", late[0]["message"])
+        # nothing but a faint noise bed near 1.6 s: its ripples must not pass for a sound
+        self.assertIn("no sound for 'c'", checks.av_sync(wav, [{"t": 1.6, "id": "c"}])[0]["message"])
+        # the reference card hears the two clicks and nothing of the bed
+        self.assertEqual([round(h, 1) for h in reference.sound_hits(wav)], [0.5, 1.0])
+
+
+class TestRenderKeys(unittest.TestCase):
+    """The shot cache key follows every local import, and nothing else."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        files = {
+            "node_modules/three/package.json": '{"version": "0.187.0"}',
+            "library/vs.js": "export const v = 1;", "library/base.css": "body{}",
+            "library/x.js": "export const x = 1;",
+            "scenes/lib.js": "import * as THREE from 'three';\nimport { x } from '/library/x.js';\nimport '/three-addons/a.js';\nexport const y = x;",
+            "scenes/a.js": "import { y } from './lib.js';\nexport default {};",
+            "scenes/other.js": "export default {};",
+        }
+        for rel, src in files.items():
+            os.makedirs(os.path.join(self.root, os.path.dirname(rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write(src)
+        self.film = {"format": "square", "fps": 30}
+        self.shot = {"id": "a", "scene": "scenes/a.js", "duration": 1, "params": {"t0": 0}}
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+
+    def edit(self, rel, src):
+        with open(os.path.join(self.root, rel), "w") as f:
+            f.write(src)
+
+    def test_dependencies(self):
+        self.assertEqual(render.dependencies(self.root, "scenes/a.js"),
+                         ["library/base.css", "library/vs.js", "library/x.js", "scenes/a.js", "scenes/lib.js"])
+
+    def test_key_changes_with_a_dependency_or_params_only(self):
+        k0 = render.shot_key(self.root, self.film, self.shot, "draft")
+        self.edit("scenes/other.js", "export default { changed: true };")
+        self.assertEqual(render.shot_key(self.root, self.film, self.shot, "draft"), k0)
+        self.edit("library/x.js", "export const x = 2;")
+        k1 = render.shot_key(self.root, self.film, self.shot, "draft")
+        self.assertNotEqual(k1, k0)
+        self.assertNotEqual(render.shot_key(self.root, self.film, {**self.shot, "params": {"t0": 1}}, "draft"), k1)
+        self.assertNotEqual(render.shot_key(self.root, self.film, self.shot, "final"), k1)
+
+    def test_imports_outside_root_or_missing_are_refused(self):
+        self.edit("scenes/a.js", "import '../../escape.js';")
+        with self.assertRaises(ValueError):
+            render.dependencies(self.root, "scenes/a.js")
+        self.edit("scenes/a.js", "import './gone.js';")
+        with self.assertRaises(FileNotFoundError):
+            render.dependencies(self.root, "scenes/a.js")
+
+
+class TestWorst(unittest.TestCase):
+    def test_one_per_check_and_shot(self):
+        d = [{"check": "grounding", "shot": "a", "severity": 2, "t": 1}, {"check": "grounding", "shot": "a", "severity": 2, "t": 2},
+             {"check": "stall", "shot": "a", "severity": 3, "t": 5}, {"check": "grounding", "shot": "b", "severity": 2, "t": 3},
+             {"check": "stutter", "shot": "a", "severity": 1, "t": 0}]
+        self.assertEqual([(x["check"], x["shot"], x["t"]) for x in checks.worst({"defects": d})],
+                         [("stall", "a", 5), ("grounding", "a", 1), ("grounding", "b", 3)])
+
+
+def lights(h=285, w=160, n=60, seed=1):
+    """Soft point lights on black, like the film's night frames at analysis size."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[0:h, 0:w]
+    img = np.zeros((h, w))
+    for y, x in rng.uniform([0, 0], [h, w], size=(n, 2)):
+        img += np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * 1.5 ** 2))
+    return img / img.max()
+
+
+class TestReference(unittest.TestCase):
+    def test_still_frames_have_no_zoom(self):
+        img = lights()
+        self.assertAlmostEqual(reference.scale_change(img, img), 1.0, places=6)
+
+    def test_zoom_is_measured_not_shrunk(self):
+        img = lights()
+        for true in (1.002, 1.005, 0.996):
+            est = reference.scale_change(img, reference._scaled(img, true))
+            self.assertLess(abs((est - 1) - (true - 1)), 0.25 * abs(true - 1), (true, est))
+
+    def test_a_push_in_is_not_a_hold(self):
+        n = 60
+        cam = reference.classify(np.zeros(n), np.zeros(n), np.full(n, 1.002), 30, 160)
+        self.assertEqual((cam["move"], cam["longest_hold_s"]), ("push-in", 0))
+        still = reference.classify(np.zeros(n), np.zeros(n), np.ones(n), 30, 160)
+        self.assertEqual((still["move"], still["longest_hold_s"]), ("static", 2.0))
+
+
+@unittest.skipUnless(HAVE_NODE, "needs node")
+class TestJsMaths(unittest.TestCase):
+    def test_motion_and_path(self):
+        r = subprocess.run(["node", os.path.join(ROOT, "tests", "js_maths.mjs")], capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.strip(), "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()

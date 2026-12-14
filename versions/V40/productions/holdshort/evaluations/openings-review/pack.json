@@ -1,0 +1,21 @@
+{
+ "question": "Each sheet shows six frames, in time order, from the first 4.5 seconds of a 15-second vertical film for developers on phones. Rank the openings from best to worst on one question: which one makes you most want to keep watching AND sets up the film's idea most clearly? For each sheet also say whether it looks like footage that was really filmed, like something a person designed, or like something an AI generated, and name its most visible flaw.",
+ "commitment": "c77eb8603e3c4eebbb2206a9895f52be5862ffdba554438739c6b662013fae06",
+ "judges": {
+  "j1": {
+   "A": "sheet-001a0ad758.png",
+   "B": "sheet-f6afdeaf36.png",
+   "C": "sheet-e58d492258.png"
+  },
+  "j2": {
+   "A": "sheet-f6afdeaf36.png",
+   "B": "sheet-e58d492258.png",
+   "C": "sheet-001a0ad758.png"
+  },
+  "j3": {
+   "A": "sheet-001a0ad758.png",
+   "B": "sheet-e58d492258.png",
+   "C": "sheet-f6afdeaf36.png"
+  }
+ }
+}

@@ -1,0 +1,131 @@
+"""Watch the rendered film, not single frames.
+
+Every frame can look right while the motion still feels wrong. These checks read the
+encoded video:
+
+- cadence: in each tile of the picture, how often the content actually changes. Motion
+  that updates on only 24 of 60 frames (the stutter Kundel's agent caught in a piano
+  shot) shows a regular pattern of held frames inside moving material.
+- stalls: the whole picture holds while the telemetry says something moved, which means
+  a frame was captured before the scene finished drawing.
+- pops: a single-frame jump in picture change that is not at a cut.
+- flicker: global brightness pumping (V38's measure).
+
+Thresholds are relative to each tile's own motion, so slow and fast material are judged
+on the same terms. Times are in seconds from the start of the video.
+"""
+from __future__ import annotations
+import numpy as np
+from videostar import qc
+
+
+def tile_diffs(fr: np.ndarray, grid: tuple[int, int]) -> np.ndarray:
+    """Mean absolute difference between consecutive frames per tile: (n-1, gy, gx)."""
+    n, h, w = fr.shape
+    gy, gx = grid
+    hh, ww = h // gy * gy, w // gx * gx
+    d = np.abs(np.diff(fr[:, :hh, :ww], axis=0))
+    return d.reshape(n - 1, gy, hh // gy, gx, ww // gx).mean(axis=(2, 4))
+
+
+def cadence(fr: np.ndarray, fps: float, grid: tuple[int, int] | None = None, hold_ratio: float = 0.2,
+            min_motion: float = 0.004, window: float = 1.0, min_hold_fraction: float = 0.15,
+            cut_frames: set[int] | None = None) -> list[dict]:
+    """Find moving regions whose picture updates at a lower rate than the video.
+
+    In each tile and window, a frame "moves" when its change exceeds half the tile's typical
+    moving change, and is "held" when its change is below hold_ratio x that typical change.
+    Only holds with movement on both sides (within two frames) count, so an object that
+    stops, or a light that switches once, is not stepping. With h interleaved holds and m
+    moving frames, the effective update rate is fps x m / (m + h): motion updated on 24 of
+    60 frames reads 24 fps; 24 of 30 frames reads 24 fps (held fraction 0.2).
+    """
+    if grid is None:
+        grid = (max(1, int(round(8 * fr.shape[1] / fr.shape[2]))), 8)
+    dif = tile_diffs(fr, grid)
+    n = len(dif)
+    win = max(4, int(round(window * fps)))
+    cut_frames = cut_frames or set()
+    out = []
+    for s in range(0, n - win // 2, win):
+        idx = [i for i in range(s, min(n, s + win)) if (i + 1) not in cut_frames]
+        if len(idx) < 4:
+            continue
+        seg = dif[idx]
+        hits = []
+        for y in range(seg.shape[1]):
+            for x in range(seg.shape[2]):
+                v = seg[:, y, x]
+                active = v[v > min_motion]
+                if len(active) < max(3, len(v) // 4):
+                    continue
+                typical = float(np.median(active))
+                mov = v > max(min_motion, 0.5 * typical)
+                hold = v < hold_ratio * typical
+                inter = [i for i in range(len(v)) if hold[i] and mov[max(0, i - 2):i].any() and mov[i + 1:i + 3].any()]
+                m = int(mov.sum())
+                frac = len(inter) / (len(inter) + m) if m else 0.0
+                if frac >= min_hold_fraction:
+                    hits.append((frac, y, x))
+        if hits:
+            held = float(np.median([h[0] for h in hits]))
+            out.append({"t0": round(idx[0] / fps, 3), "t1": round((idx[-1] + 1) / fps, 3), "tiles": len(hits),
+                        "held_fraction": round(held, 3), "effective_fps": round(fps * (1 - held), 1),
+                        "where": [[int(h[2]), int(h[1])] for h in sorted(hits, reverse=True)[:6]]})
+    return out
+
+
+def stalls(fr: np.ndarray, fps: float, moving: list[bool] | None = None, eps: float = 2e-4,
+           min_frames: int = 2) -> list[dict]:
+    """Runs of whole-picture holds. With telemetry, report only runs where something moved."""
+    d = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2))
+    held = d < eps
+    out, i = [], 0
+    while i < len(held):
+        if held[i]:
+            j = i
+            while j < len(held) and held[j]:
+                j += 1
+            if j - i >= min_frames and (moving is None or any(moving[k + 1] for k in range(i, j) if k + 1 < len(moving))):
+                out.append({"t0": round((i + 1) / fps, 3), "frames": j - i})
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def pops(fr: np.ndarray, fps: float, cut_frames: set[int] | None = None, z: float = 8.0,
+         min_jump: float = 0.02) -> list[dict]:
+    """Single-frame spikes in picture change that are not at an intended cut."""
+    d = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2))
+    if len(d) < 5:
+        return []
+    cut_frames = cut_frames or set()
+    out = []
+    for i in range(len(d)):
+        f = i + 1
+        if f in cut_frames or (f - 1) in cut_frames or (f + 1) in cut_frames:
+            continue
+        lo, hi = max(0, i - 6), min(len(d), i + 7)
+        nb = np.concatenate([d[lo:i], d[i + 1:hi]])
+        med = float(np.median(nb))
+        mad = float(np.median(np.abs(nb - med))) + 1e-4
+        if d[i] > max(min_jump, med + z * mad) and d[i] > 3 * med:
+            out.append({"t": round(f / fps, 3), "frame": f, "change": round(float(d[i]), 4), "local": round(med, 4)})
+    return out
+
+
+ANALYSIS_WIDTH = 160   # the width watch() decodes at; telemetry move flags use the same scale
+
+
+def watch(path: str, cut_frames: set[int] | None = None, moving: list[bool] | None = None,
+          width: int = ANALYSIS_WIDTH, flashes: set[int] | None = None) -> dict:
+    """flashes: frames where telemetry reports a flashing light; jumps there are expected."""
+    info = qc.probe(path)
+    fr = qc.frames(path, width=width)
+    fps = info["fps"]
+    return {"info": info, "frames": int(len(fr)),
+            "cadence": cadence(fr, fps, cut_frames=cut_frames),
+            "stalls": stalls(fr, fps, moving),
+            "pops": pops(fr, fps, (cut_frames or set()) | (flashes or set())),
+            "flicker": round(qc.flicker(fr), 5)}

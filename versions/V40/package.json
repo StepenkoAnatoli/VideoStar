@@ -1,0 +1,10 @@
+{
+  "name": "videostar-v40",
+  "private": true,
+  "type": "module",
+  "description": "VideoStar V40 code-first scenes. Playwright and Chromium are not dependencies: use an installed playwright (see README).",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "three": "0.187.0"
+  }
+}

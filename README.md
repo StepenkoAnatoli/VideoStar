@@ -4,7 +4,7 @@ Software for video production. VideoStar plans a short film from a brief or a re
 
 ## Start here
 
-- **Latest version: [V39 · Repository shorts](versions/V39/README.md).** It plans five-second shorts from a repository README, ranks takes, checks continuity and finishes supplied video. It runs on the `videostar` Python package in [versions/V38](versions/V38/README.md).
+- **Latest version: [V40 · Code-first studio](versions/V40/README.md).** Films are written as Three.js code and rendered frame by frame in headless Chromium, with no video model. The studio checks motion and physics from per-frame telemetry, watches the picture for stutter and pops, designs the sound from the same telemetry, has judges compare versions blind, and re-renders only the shots that change. It reuses V38's `videostar` package.
 - **Every version, oldest first:** [versions/README.md](versions/README.md)
 
 ## Layout
