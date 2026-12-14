@@ -2,9 +2,10 @@
 
 Skipped unless node, ffmpeg and a playwright with Chromium are installed (see README).
 """
-import json, os, shutil, subprocess, tempfile, threading, unittest
+import fcntl, json, os, shutil, subprocess, tempfile, threading, unittest
 
-from studio import ROOT, cut, perception, physics, render
+from studio import ROOT, checks, cut, perception, physics, render
+from studio.__main__ import main as studio_main
 from studio.ledger import Ledger
 
 
@@ -86,6 +87,29 @@ class TestProbeRender(unittest.TestCase):
         self.assertEqual(errs, [])
         # one cut rendered the shot; the other waited for it and reused it
         self.assertEqual(sorted(len(r["rendered"]) for r in out), [0, 1])
+
+    def test_the_cut_command_holds_its_tier_until_the_report_is_written(self):
+        # another cut of the tier must not replace the master while this one is being checked
+        film = os.path.join(self.work, "film.json")
+        with open(film, "w") as f:
+            json.dump({**FILM, "slug": "probe", "shots": [self.shot()]}, f)
+        held = []
+        real = checks.run
+        def probing(*args, **kw):
+            with open(os.path.join(self.work, "preview", ".cut.lock"), "a") as lk:
+                try:
+                    fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(lk, fcntl.LOCK_UN)
+                    held.append(False)
+                except BlockingIOError:
+                    held.append(True)
+            return real(*args, **kw)
+        checks.run = probing
+        try:
+            self.assertEqual(studio_main(["cut", film, "--tier", "preview", "--work", self.work]), 0)
+        finally:
+            checks.run = real
+        self.assertEqual(held, [True])
 
     def test_a_scene_stuck_on_a_frame_fails_instead_of_hanging(self):
         lg = Ledger(os.path.join(self.work, "l.json"))

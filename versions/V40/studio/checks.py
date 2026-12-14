@@ -210,8 +210,9 @@ def markdown(report: dict, title: str) -> str:
 def save(report: dict, out_dir: str, title: str) -> tuple[str, str]:
     os.makedirs(out_dir, exist_ok=True)
     j, m = os.path.join(out_dir, "checks.json"), os.path.join(out_dir, "checks.md")
-    with open(j, "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=1)
-    with open(m, "w", encoding="utf-8") as f:
-        f.write(markdown(report, title))
+    for path, text in ((j, json.dumps(report, indent=1)), (m, markdown(report, title))):
+        tmp = f"{path}.{os.getpid()}.tmp"   # whole or not at all: a reader never sees half a report
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
     return j, m

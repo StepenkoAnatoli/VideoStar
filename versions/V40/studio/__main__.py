@@ -71,12 +71,15 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "cut":
         f = filmlib.load(a.film)
-        res = cut.make(a.film, a.tier, a.work)
-        tel = cut.film_telemetry(f, res["shots"])
-        rep = checks.run(f, res, tel)
-        j, m = checks.save(rep, os.path.join(a.work, a.tier), f["title"])
-        Ledger(os.path.join(a.work, "ledger.json")).record("check", tier=a.tier, defects=len(rep["defects"]),
-                                                          worst=[d["check"] for d in rep["worst"]])
+        # One lock from the render to the report, so another cut of the tier cannot replace
+        # the master while this one is being checked.
+        with cut.tier_lock(a.work, a.tier):
+            res = cut.make(a.film, a.tier, a.work, lock=False)
+            tel = cut.film_telemetry(f, res["shots"])
+            rep = checks.run(f, res, tel)
+            j, m = checks.save(rep, os.path.join(a.work, a.tier), f["title"])
+            Ledger(os.path.join(a.work, "ledger.json")).record("check", tier=a.tier, defects=len(rep["defects"]),
+                                                              worst=[d["check"] for d in rep["worst"]])
         L = res["loudness"]
         sound = (f"{L['integrated_lufs']} LUFS, range {L['lra_lu']} LU, true peak {L['true_peak_dbtp']} dBTP" if L
                  else "no sound")

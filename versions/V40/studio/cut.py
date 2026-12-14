@@ -71,16 +71,31 @@ def loudness(path: str) -> dict:
     return {"integrated_lufs": num("I"), "lra_lu": num("LRA"), "true_peak_dbtp": num("Peak")}
 
 
-def make(film_path: str, tier: str, work: str, root: str = ROOT, lufs: float = -14.0) -> dict:
+def make(film_path: str, tier: str, work: str, root: str = ROOT, lufs: float = -14.0, lock: bool = True) -> dict:
     film = filmlib.load(film_path)
     errs = filmlib.validate(film, root)
     if errs:
         raise ValueError("film spec: " + "; ".join(errs))
     cut_dir = os.path.join(work, tier)
-    # The tier's folder holds one cut's mix, master and cut.json at a time: a second cut of the
-    # same tier waits for the first, then reuses the shots it rendered.
-    with locked(os.path.join(cut_dir, ".cut.lock"), f"another {tier} cut is running in {work}: waiting for it"):
+    if not lock:
         return _make(film, tier, work, cut_dir, root, lufs)
+    with tier_lock(work, tier):
+        return _make(film, tier, work, cut_dir, root, lufs)
+
+
+def tier_lock(work: str, tier: str):
+    """The tier's folder holds one cut's mix, master, cut.json and check report at a time: a
+    second cut of the same tier waits for the first, then reuses the shots it rendered. The
+    CLI holds this lock from the render until the check report is written."""
+    return locked(os.path.join(work, tier, ".cut.lock"), f"another {tier} cut is running in {work}: waiting for it")
+
+
+def _publish(path: str, text: str) -> None:
+    """Write a file whole or not at all: a reader never sees half of it."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
 
 
 def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float) -> dict:
@@ -103,12 +118,12 @@ def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float
         loud = mix.master(raw, wav, lufs=lufs)
     master = os.path.join(cut_dir, f"{film.get('slug', 'film')}-{tier}.mp4")
     look = film.get("finish", {})
-    mux(picture, wav, master, grade=look.get("grade", ""), grain=look.get("grain", 0) if tier == "final" else 0)
+    mux(picture, wav, master + ".partial.mp4", grade=look.get("grade", ""), grain=look.get("grain", 0) if tier == "final" else 0)
+    os.replace(master + ".partial.mp4", master)
     result = {"tier": tier, "master": master, "picture": picture, "shots": shots,
               "rendered": [s["shot"] for s in shots if not s["cached"]],
               "reused": [s["shot"] for s in shots if s["cached"]],
               "loudness": loud and {**loudness(master), "loudnorm_reads_master_wav": float(loud["input_i"])}}
     ledger.record("cut", tier=tier, master=os.path.basename(master), rendered=result["rendered"], reused=result["reused"])
-    with open(os.path.join(cut_dir, "cut.json"), "w", encoding="utf-8") as f:
-        json.dump(result, f, indent=1)
+    _publish(os.path.join(cut_dir, "cut.json"), json.dumps(result, indent=1))
     return result
