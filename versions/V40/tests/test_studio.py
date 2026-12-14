@@ -505,6 +505,25 @@ class TestMedia(unittest.TestCase):
         # the reference card hears the two clicks and nothing of the bed
         self.assertEqual([round(h, 1) for h in reference.sound_hits(wav)], [0.5, 1.0])
 
+    def test_av_sync_matches_each_event_to_a_sound_of_its_own(self):
+        from videostar import audio
+        x = np.zeros((int(2.0 * audio.SR), 2))
+        audio.place(x, audio.click(seed=1), 0.5, gain=0.3)
+        audio.place(x, audio.click(seed=2), 0.65, gain=0.9)   # louder, 150 ms later: another sound
+        x += np.random.default_rng(0).standard_normal(x.shape) * 1e-4
+        wav = os.path.join(self.dir, "b.wav")
+        audio.write_wav(wav, x, peak_db=-3.0)
+        # the quiet sound on time is the event's, not the louder one late in the window
+        self.assertEqual(checks.av_sync(wav, [{"t": 0.5, "id": "a"}]), [])
+        # one sound cannot serve two events 60 ms apart; two at the same instant are one sound
+        self.assertEqual([d["message"] for d in checks.av_sync(wav, [{"t": 0.5, "id": "a"}, {"t": 0.56, "id": "b"},
+                                                                     {"t": 0.65, "id": "c"}])],
+                         ["no sound for 'b'"])
+        self.assertEqual(checks.av_sync(wav, [{"t": 0.5, "id": "a"}, {"t": 0.502, "id": "a2"}]), [])
+        # an event after the sound track ends is reported, not skipped
+        self.assertEqual([d["message"] for d in checks.av_sync(wav, [{"t": 2.5, "id": "late"}])],
+                         ["no sound for 'late': the sound track ends at 2.00 s"])
+
     def test_av_sync_without_a_sound_track(self):
         # a film with no sound module is muxed picture-only: each sounding event is reported, not a crash
         mp4 = os.path.join(self.dir, "silent.mp4")

@@ -72,7 +72,7 @@ Runs may share a work folder. Each ledger write re-reads the file under a lock a
 | typography | text inside the format's safe area and at least 1.8% of the frame height, HTML and 3D labels alike |
 | NEVER list | text that types itself, fat outlined captions, everything bouncing at once (from telemetry); purple glow (from pixels). The rest go to a person. |
 
-**Hearing the cut.** Every event marked `sound` needs an onset within 45 ms before or 125 ms after its frame (ITU-R BT.1359). An onset must also rise at least 10 dB within 5 ms, so the ripple of a steady bed cannot pass for it.
+**Hearing the cut.** Every event marked `sound` needs an onset within 45 ms before or 125 ms after its frame (ITU-R BT.1359). An onset must also rise at least 10 dB within 5 ms, so the ripple of a steady bed cannot pass for it. Each sound answers one event: sounds within the limits are matched first, nearest pairs first, so a louder sound later in the window cannot displace the one on time. An event left over is reported early or late against the nearest free sound within 200 ms, or as having no sound, including an event after the sound track ends. Events less than 10 ms apart sound as one and share a sound.
 
 What the checks cannot see: composition, taste, whether the story reads, and anything the scene does not report. Those go to the judges and to a person.
 

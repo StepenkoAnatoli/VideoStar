@@ -60,16 +60,51 @@ def _event_name(ev: dict) -> str:
 MIN_RISE = 1.0
 
 
+def _onsets(flux: np.ndarray, floor: float) -> list[int]:
+    """Hops where a sound starts. A sound's attack can rise over several 5 ms hops, so a run of
+    hops above the floor is one sound, placed at its steepest rise."""
+    out, i = [], 0
+    above = flux >= floor
+    while i < len(flux):
+        if above[i]:
+            j = i
+            while j < len(flux) and above[j]:
+                j += 1
+            out.append(i + int(flux[i:j].argmax()))
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def _pair(want: list[tuple[int, float]], onsets: list[int], hop: float, lo: float, hi: float,
+          free: set[int]) -> dict[int, int]:
+    """Give each wanted time the nearest free onset with an offset in [lo, hi], nearest pairs
+    first, so a sound is never counted for two events."""
+    pairs = sorted((abs(o * hop - t), g, o) for g, t in want for o in onsets if o in free and lo <= o * hop - t <= hi)
+    got = {}
+    for _, g, o in pairs:
+        if g not in got and o in free:
+            got[g] = o
+            free.discard(o)
+    return got
+
+
 def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.125, search: float = 0.2,
             min_rise: float = MIN_RISE) -> list[dict]:
-    """Each event that should sound ({"t", "label"}) needs an audio onset near it.
+    """Each event that should sound ({"t", "label"}) needs a sound of its own near it.
 
     Offsets are audio minus picture. Sound may trail by up to `lag` and lead by up to
-    `lead` (the detectability limits in ITU-R BT.1359). An onset is the strongest rise in
-    the window that also clears `min_rise` (log10 energy between 5 ms hops; 1.0 is a 10 dB
-    jump). The floor matters: in a mix with a steady bed half the hops do not rise, so the
-    median and spread of the rises are near zero, and without it any ripple of the bed
-    would pass for the event's sound.
+    `lead` (the detectability limits in ITU-R BT.1359). A sound starts where log10 energy
+    between 5 ms hops rises by at least `min_rise` (1.0 is a 10 dB jump). The floor matters:
+    in a mix with a steady bed half the hops do not rise, so the median and spread of the
+    rises are near zero, and without it any ripple of the bed would pass for the event's sound.
+
+    Each sound answers one event. Sounds inside the limits are matched first, nearest pairs
+    first, so a louder sound elsewhere in the window cannot displace the one on time; an event
+    left over is then matched to the nearest free sound within `search` and reported early or
+    late, or reported as having no sound. Events less than two hops (10 ms) apart sound as one
+    and share a sound.
     """
     if not events:
         return []
@@ -80,21 +115,32 @@ def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.1
     flux, hop = audio_onsets(path)
     med = float(np.median(flux))
     mad = float(np.median(np.abs(flux - med))) + 1e-6
+    onsets = _onsets(flux, max(min_rise, med + 8 * mad))
+    groups: list[list[dict]] = []
+    for ev in sorted(events, key=lambda e: e["t"]):
+        if groups and ev["t"] - groups[-1][0]["t"] < 2 * hop:
+            groups[-1].append(ev)
+        else:
+            groups.append([ev])
+    want = [(g, grp[0]["t"]) for g, grp in enumerate(groups)]
+    free = set(onsets)
+    on_time = _pair(want, onsets, hop, -lead, lag, free)
+    off_time = _pair([w for w in want if w[0] not in on_time], onsets, hop, -search, search, free)
+    end = len(flux) * hop
     out = []
-    for ev in events:
-        i0, i1 = max(0, int((ev["t"] - search) / hop)), min(len(flux), int((ev["t"] + search) / hop) + 1)
-        if i1 <= i0:
-            continue
-        k = i0 + int(flux[i0:i1].argmax())
-        if flux[k] < max(min_rise, med + 8 * mad):
-            out.append({"check": "av_sync", "t": ev["t"], "severity": 2, "message": f"no sound for '{_event_name(ev)}'",
-                        "fix": "add the sound on the frame of the event"})
-            continue
-        off = k * hop - ev["t"]
-        if off < -lead or off > lag:
-            out.append({"check": "av_sync", "t": ev["t"], "severity": 2,
-                        "message": f"sound for '{_event_name(ev)}' is {abs(off) * 1000:.0f} ms {'early' if off < 0 else 'late'}",
-                        "fix": "place the sound from the event's frame time", "offset": round(off, 3)})
+    for g, grp in enumerate(groups):
+        for ev in grp:
+            if g in on_time:
+                continue
+            if g in off_time:
+                off = off_time[g] * hop - grp[0]["t"]
+                out.append({"check": "av_sync", "t": ev["t"], "severity": 2,
+                            "message": f"sound for '{_event_name(ev)}' is {abs(off) * 1000:.0f} ms {'early' if off < 0 else 'late'}",
+                            "fix": "place the sound from the event's frame time", "offset": round(off, 3)})
+            else:
+                after = f": the sound track ends at {end:.2f} s" if ev["t"] - lead > end else ""
+                out.append({"check": "av_sync", "t": ev["t"], "severity": 2,
+                            "message": f"no sound for '{_event_name(ev)}'{after}", "fix": "add the sound on the frame of the event"})
     return out
 
 
