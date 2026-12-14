@@ -56,7 +56,8 @@ def main(argv=None) -> int:
             faults = {"pops": len(seen["pops"]), "stalls": len(seen["stalls"]), "flicker": seen["flicker"],
                       "stutter_windows": len(seen["cadence"])}
             out[cid] = {"video": r["video"], "faults": faults}
-            print(f"{cid}: {r['video']} ({'reused' if r['cached'] else f'{r['seconds']}s'}) {faults}")
+            took = "reused" if r["cached"] else f"{r['seconds']}s"
+            print(f"{cid}: {r['video']} ({took}) {faults}")
         with open(os.path.join(a.work, "openings", "openings.json"), "w", encoding="utf-8") as fh:
             json.dump(out, fh, indent=1)
         return 0

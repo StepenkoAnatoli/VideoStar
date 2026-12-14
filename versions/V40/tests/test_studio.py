@@ -437,6 +437,17 @@ class TestReference(unittest.TestCase):
         self.assertEqual((still["move"], still["longest_hold_s"]), ("static", 2.0))
 
 
+@unittest.skipUnless(shutil.which("python3.11"), "needs python3.11, the oldest Python the README supports")
+class TestOldestPython(unittest.TestCase):
+    def test_every_module_compiles_on_3_11(self):
+        # ast.parse(feature_version=...) does not reject 3.12-only f-string syntax; only 3.11 itself does.
+        files = [os.path.join(d, f) for top in ("studio", "tests", "productions")
+                 for d, _, fs in os.walk(os.path.join(ROOT, top)) for f in fs if f.endswith(".py")]
+        code = "import sys\nfor f in sys.argv[1:]:\n    compile(open(f, encoding='utf-8').read(), f, 'exec')"
+        r = subprocess.run([shutil.which("python3.11"), "-c", code, *files], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-800:])
+
+
 @unittest.skipUnless(HAVE_NODE, "needs node")
 class TestJsMaths(unittest.TestCase):
     def test_motion_and_path(self):
