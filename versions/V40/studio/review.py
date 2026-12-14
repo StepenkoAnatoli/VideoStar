@@ -1,10 +1,16 @@
 """Blind review: judges compare anonymous versions and explain their preferences.
 
 pack() turns candidate videos into contact sheets named by random tokens, gives each
-judge its own letter order (so position does not favour one version), and seals the key:
-pack.json publishes only a SHA-256 commitment of key.json. A judge sees letters and
-frames, never file names or which version is new. tally() checks the key against the
-commitment, maps each ballot back to the candidates and aggregates the rankings.
+judge its own letter order (so position does not favour one version), and seals the pack:
+pack.json publishes the question, each judge's letters, each sheet's SHA-256 and a SHA-256
+commitment over all of that and key.json, whose random salt keeps the names hidden. Its
+first 12 characters are the pack id, which every ballot names. A judge sees letters and
+frames, never file names or which version is new. tally() checks the key, the letters and
+the sheets against the commitment, checks each judge was shown every sheet once and each
+ballot names this pack, maps the ballots back to the candidates and aggregates them.
+
+A pack made before version 2 sealed only the key and its ballots name no pack; tally()
+still checks it that way, and still checks its letters.
 """
 from __future__ import annotations
 import hashlib, json, os, secrets, subprocess
@@ -43,6 +49,18 @@ def _digest(obj) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
 
 
+def _sha(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def seal(key: dict, public: dict) -> str:
+    """The commitment of a pack: the key and everything public except the commitment and id."""
+    if public.get("version", 1) < 2:
+        return _digest(key)
+    return _digest({"key": key, "pack": {k: v for k, v in public.items() if k not in ("commitment", "pack")}})
+
+
 def pack(candidates: dict[str, str], out_dir: str, judges: int = 3, question: str = "", frames: int = 6,
          rng: np.random.Generator | None = None) -> dict:
     if len(candidates) > len(LETTERS):
@@ -64,8 +82,11 @@ def pack(candidates: dict[str, str], out_dir: str, judges: int = 3, question: st
     key = {"salt": salt, "tokens": {t: c for c, t in tokens.items()}}
     with open(os.path.join(out_dir, "key.json"), "w", encoding="utf-8") as f:
         json.dump(key, f, indent=1, sort_keys=True)
-    public = {"question": question, "commitment": _digest(key),
+    public = {"version": 2, "question": question,
+              "sheets": {f"sheet-{t}.png": _sha(os.path.join(out_dir, f"sheet-{t}.png")) for t in tokens.values()},
               "judges": {j: {LETTERS[i]: f"sheet-{t}.png" for i, t in enumerate(order)} for j, order in orders.items()}}
+    public["commitment"] = seal(key, public)
+    public["pack"] = public["commitment"][:12]
     with open(os.path.join(out_dir, "pack.json"), "w", encoding="utf-8") as f:
         json.dump(public, f, indent=1)
     return public
@@ -76,10 +97,24 @@ def tally(out_dir: str) -> dict:
         public = json.load(f)
     with open(os.path.join(out_dir, "key.json"), encoding="utf-8") as f:
         key = json.load(f)
-    if _digest(key) != public["commitment"]:
-        raise ValueError("key.json does not match the sealed commitment")
+    if seal(key, public) != public["commitment"]:
+        raise ValueError("pack.json and key.json do not match the sealed commitment")
+    v2 = public.get("version", 1) >= 2
+    if v2 and public.get("pack") != public["commitment"][:12]:
+        raise ValueError("pack.json's pack id is not its commitment's")
     cands = sorted(set(key["tokens"].values()))
     n = len(cands)
+    sheets = sorted(f"sheet-{t}.png" for t in key["tokens"])
+    for j, letters in public["judges"].items():
+        if sorted(letters) != list(LETTERS[:n]) or sorted(letters.values()) != sheets:
+            raise ValueError(f"{j} was not shown each sheet exactly once: {letters}")
+    if v2:
+        if sorted(public["sheets"]) != sheets:
+            raise ValueError("pack.json's sheets are not the key's")
+        for name, digest in public["sheets"].items():
+            path = os.path.join(out_dir, name)
+            if os.path.exists(path) and _sha(path) != digest:   # sheets stay outside Git, so may be absent
+                raise ValueError(f"{name} changed after the pack was sealed")
     borda = {c: 0 for c in cands}
     firsts = {c: 0 for c in cands}
     ranks = {c: [] for c in cands}
@@ -90,6 +125,8 @@ def tally(out_dir: str) -> dict:
             continue
         with open(path, encoding="utf-8") as f:
             b = json.load(f)
+        if v2 and b.get("pack") != public["pack"]:
+            raise ValueError(f"{j}: the ballot names pack {b.get('pack')!r}, not this pack {public['pack']!r}")
         order = b["ranking"]
         if sorted(order) != sorted(letters):
             raise ValueError(f"{j}: ranking {order} must list each of {sorted(letters)} once")

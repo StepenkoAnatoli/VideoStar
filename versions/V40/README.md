@@ -26,7 +26,8 @@ python -m unittest -v                          # 56 tests; media and render test
 python -m studio concepts productions/holdshort/concepts.json            # the board: 10 concepts, shortlist, reasons
 python -m studio openings productions/holdshort/concepts.json --tier draft   # within the board's budget
 python -m studio pack work/review c01=… c06=… c10=…                      # blind contact sheets, sealed key
-python -m studio tally work/review                                       # after the judges write ballot-jN.json
+python -m studio tally work/review                                       # after the judges write ballot-jN.json:
+                                                                         # {"pack": "<pack id>", "ranking": ["B", "A", "C"], ...}
 python -m studio cut productions/holdshort/film.json --tier preview      # then draft, then final
 python -m studio watch VIDEO                                             # picture checks on any video
 python -m studio reference VIDEO -o card.json                            # break a clip into cuts, moves, palette, sound hits

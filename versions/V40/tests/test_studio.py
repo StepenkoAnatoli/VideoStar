@@ -383,6 +383,22 @@ class TestReviewTally(unittest.TestCase):
         with self.assertRaises(ValueError):
             review.tally(self.dir)
 
+    def test_a_judge_must_be_shown_each_sheet_once(self):
+        # an old pack seals only the key, so its letter map can be edited without breaking the seal
+        self.public["judges"]["j1"] = {"A": "sheet-t1.png", "B": "sheet-t1.png", "C": "sheet-t3.png"}
+        self.write("pack.json", self.public)
+        self.write("ballot-j1.json", {"ranking": ["A", "B", "C"]})
+        with self.assertRaisesRegex(ValueError, "j1 was not shown each sheet exactly once"):
+            review.tally(self.dir)
+
+    def test_the_stored_openings_review_still_tallies(self):
+        src = os.path.join(ROOT, "productions", "holdshort", "evaluations", "openings-review")
+        for name in os.listdir(src):
+            if name != "tally.json":
+                shutil.copy(os.path.join(src, name), self.dir)
+        with open(os.path.join(src, "tally.json")) as f:
+            self.assertEqual(review.tally(self.dir), json.load(f))
+
     def test_bad_ballots_are_refused(self):
         self.write("ballot-j1.json", {"ranking": ["A", "B"]})
         with self.assertRaises(ValueError):
@@ -414,11 +430,43 @@ class TestMedia(unittest.TestCase):
         self.assertNotIn("old", text)
         self.assertNotIn("new", text)
         with open(os.path.join(out, "key.json")) as f:
-            self.assertEqual(review._digest(json.load(f)), pub["commitment"])
+            self.assertEqual(review.seal(json.load(f), pub), pub["commitment"])
         for letters in pub["judges"].values():
             self.assertEqual(sorted(letters), ["A", "B"])
             for sheet in letters.values():
                 self.assertTrue(os.path.exists(os.path.join(out, sheet)))
+
+    def test_pack_seals_the_letters_and_sheets_and_ballots_name_it(self):
+        vids = {}
+        for name, src in (("old", "testsrc"), ("new", "smptebars")):
+            p = os.path.join(self.dir, f"{name}.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"{src}=size=160x120:rate=10:duration=1",
+                            "-pix_fmt", "yuv420p", p], check=True)
+            vids[name] = p
+        out = os.path.join(self.dir, "pack")
+        pub = review.pack(vids, out, judges=2, frames=2, rng=np.random.default_rng(1))
+        def write(name, obj):
+            with open(os.path.join(out, name), "w") as f:
+                json.dump(obj, f)
+        write("ballot-j1.json", {"pack": pub["pack"], "ranking": ["A", "B"]})
+        self.assertEqual(review.tally(out)["judges"], 1)
+        # a ballot cast for another pack, or naming none
+        for other in ({"pack": "0" * 12}, {}):
+            write("ballot-j1.json", {**other, "ranking": ["A", "B"]})
+            with self.assertRaisesRegex(ValueError, "j1: the ballot"):
+                review.tally(out)
+        write("ballot-j1.json", {"pack": pub["pack"], "ranking": ["A", "B"]})
+        # the letters a judge was shown, swapped after the ballots came in
+        j1 = pub["judges"]["j1"]
+        write("pack.json", {**pub, "judges": {**pub["judges"], "j1": {"A": j1["B"], "B": j1["A"]}}})
+        with self.assertRaisesRegex(ValueError, "sealed commitment"):
+            review.tally(out)
+        write("pack.json", pub)
+        # a sheet replaced after the pack was sealed
+        with open(os.path.join(out, j1["A"]), "ab") as f:
+            f.write(b"x")
+        with self.assertRaisesRegex(ValueError, "changed after the pack was sealed"):
+            review.tally(out)
 
     def test_pack_refuses_a_folder_that_holds_an_earlier_pack(self):
         # re-packing would give new letter orders to ballots cast under the old ones

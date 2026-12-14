@@ -82,7 +82,7 @@ A film names a sound module (`productions/holdshort/sound.py`). `design(film, te
 
 ## Blind review
 
-`pack` ([studio/review.py](studio/review.py)) turns candidates into contact sheets named by random tokens and gives each judge its own letter order. It writes the key to `key.json` and publishes only the key's SHA-256 in `pack.json`. `tally` checks the key against that hash and refuses ballots that rank letters the judge was not shown. It maps the ballots back, scores Borda and first places, reports ties as ties and gives Kendall's W. For a stylised film the judges are asked "designed or AI-made?", the article's variant of the realism test.
+`pack` ([studio/review.py](studio/review.py)) turns candidates into contact sheets named by random tokens and gives each judge its own letter order. It writes the key to `key.json`. `pack.json` publishes the question, each judge's letters, each sheet's SHA-256, and a SHA-256 commitment over all of those and the key (whose random salt keeps the names hidden); the commitment's first 12 characters are the pack id, which every ballot must name. `tally` checks the key, the letters and the sheets present against the commitment, checks that each judge was shown every sheet exactly once, and refuses a ballot for another pack or one that ranks letters the judge was not shown. The stored openings review predates this: its commitment covers the key only and its ballots name no pack, and `tally` still checks it that way, letters included. It maps the ballots back, scores Borda and first places, reports ties as ties and gives Kendall's W. For a stylised film the judges are asked "designed or AI-made?", the article's variant of the realism test.
 
 ## Reference clips
 
