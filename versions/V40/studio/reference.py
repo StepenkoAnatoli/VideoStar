@@ -76,7 +76,11 @@ def scale_change(a: np.ndarray, b: np.ndarray, steps=(0.97, 0.98, 0.99, 1.0, 1.0
 
 
 def cut_frames(fr: np.ndarray, fps: float) -> list[int]:
-    """Cuts from luma-histogram jumps or isolated picture-change spikes."""
+    """Cuts from luma-histogram jumps or isolated picture-change spikes.
+
+    A single odd frame (a flash, a frame of white) jumps in and out again, which reads as
+    cuts on two neighbouring frames. If the picture after it matches the one before, it was
+    a flash and is no cut; otherwise it is one cut, where the new picture starts."""
     hist = {int(round(t * fps)) for t in qc.cut_times(fr, fps)}
     d = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2))
     out = set(hist)
@@ -84,6 +88,13 @@ def cut_frames(fr: np.ndarray, fps: float) -> list[int]:
         nb = np.concatenate([d[max(0, i - 8):i], d[i + 1:i + 9]])
         if len(nb) >= 4 and d[i] > max(0.03, 6 * np.median(nb) + 1e-4):
             out.add(i + 1)
+    for k in sorted(out):
+        if 0 < k and k in out and k + 1 in out and k + 1 < len(fr):
+            out.discard(k)
+            nb = np.concatenate([d[max(0, k - 9):k - 1], d[k + 1:k + 9]])
+            # two frames apart, a moving shot changes about twice as much as in one frame
+            if np.abs(fr[k + 1] - fr[k - 1]).mean() <= max(0.03, 4 * float(np.median(nb)) if len(nb) else 0.03):
+                out.discard(k + 1)
     return sorted(f for f in out if 0 < f < len(fr))
 
 

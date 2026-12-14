@@ -734,6 +734,17 @@ def lights(h=285, w=160, n=60, seed=1):
 
 
 class TestReference(unittest.TestCase):
+    def test_a_flash_frame_is_not_two_cuts(self):
+        fr = drift()
+        fr[40] = 1.0                                            # one white frame in a moving shot
+        self.assertEqual(reference.cut_frames(fr, 30), [])
+        cut = fr.copy()
+        cut[41:] = 0.2 + 0.1 * cut[41:]                          # through a white frame into another picture
+        self.assertEqual(reference.cut_frames(cut, 30), [41])
+        plain = drift()
+        plain[45:] = 0.2 + 0.1 * plain[45:]
+        self.assertEqual(reference.cut_frames(plain, 30), [45])
+
     def test_still_frames_have_no_zoom(self):
         img = lights()
         self.assertAlmostEqual(reference.scale_change(img, img), 1.0, places=6)
