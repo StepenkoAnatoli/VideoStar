@@ -1,10 +1,12 @@
 // Runtime contract between a scene module and the renderer.
 //
-// A scene's default export is {setup(ctx) -> {render(t, frame) -> telemetry}}. mount() replaces
+// A scene's default export is {setup(ctx) -> {render(t, frame) -> telemetry}}. install() replaces
 // Math.random, Date.now and performance.now with deterministic versions driven by the virtual
-// clock, so a scene cannot depend on wall time or unseeded randomness by accident. The draws and
-// any state the scene keeps carry over between seeks: frame N repeats on a run that seeks the
-// same frames in the same order, not on a seek to frame N alone.
+// clock, so a scene cannot depend on wall time or unseeded randomness by accident. The renderer
+// installs them before it imports the scene, so code a scene's modules run as they load is
+// covered too; mount() then sets the scene up. The draws and any state the scene keeps carry
+// over between seeks: frame N repeats on a run that seeks the same frames in the same order,
+// not on a seek to frame N alone.
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -82,12 +84,16 @@ export function worldTextBox({ id, text, corners, camera, glyph = 1, opacity = 1
            font_px: h * glyph * innerHeight, stroke_px: 0, world: true };
 }
 
-export async function mount(scene, params, ctx) {
-  let now = 0;
-  const rng = mulberry32(params.seed ?? 1);
-  Math.random = rng;
-  Date.now = () => now;
-  performance.now = () => now;
+export function install(params) {
+  const clock = { now: 0, rng: mulberry32(params.seed ?? 1) };
+  Math.random = clock.rng;
+  Date.now = () => clock.now;
+  performance.now = () => clock.now;
+  return clock;
+}
+
+export async function mount(scene, params, ctx, clock = install(params)) {
+  const rng = clock.rng;
   await Promise.all(FONTS.map(f => document.fonts.load(f)));
   const api = await scene.setup({
     ...ctx, params, rng,
@@ -97,7 +103,7 @@ export async function mount(scene, params, ctx) {
   await document.fonts.ready;
   window.VS = {
     seek(frame, t) {
-      now = t * 1000;
+      clock.now = t * 1000;
       const { world_text = [], ...tel } = api.render(t, frame) || {};
       return { frame, t: +t.toFixed(6), ...tel, overlay: [...overlayBoxes(), ...world_text] };
     },

@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import { worldTextBox } from '/library/vs.js';
 
+// drawn as the module loads, before setup: the seeded generator must already be in place
+const MODULE_RAND = Math.random();
+
 export default {
   async setup(ctx) {
     const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -44,7 +47,7 @@ export default {
         r.render(scene, cam);
         const corners = [[-0.2, -0.05], [0.2, -0.05], [0.2, 0.05], [-0.2, 0.05]]
           .map(([x, y]) => plate.localToWorld(new THREE.Vector3(x, y, 0)));
-        return { bodies: { square: { pos: [sq.position.x, 0, 0] } }, rand: Math.random(),
+        return { bodies: { square: { pos: [sq.position.x, 0, 0] } }, rand: Math.random(), module_rand: MODULE_RAND,
                  world_text: [worldTextBox({ id: 'plate', text: 'PLATE', corners, camera: cam, glyph: 0.5 })] };
       },
     };

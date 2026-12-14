@@ -369,6 +369,8 @@ class TestProbeRender(unittest.TestCase):
         b = render.render_shot(ROOT, FILM, self.shot(), "preview", os.path.join(self.work, "b"), Ledger(os.path.join(self.work, "lb.json")))
         ta, tb = render.load_telemetry(a["telemetry"]), render.load_telemetry(b["telemetry"])
         self.assertEqual([r.get("rand") for r in ta], [r.get("rand") for r in tb])   # Math.random is seeded
+        # even where the scene's module draws as it loads, before setup
+        self.assertEqual(ta[0]["module_rand"], tb[0]["module_rand"])
         self.assertEqual([r["bodies"] for r in ta], [r["bodies"] for r in tb])
 
 

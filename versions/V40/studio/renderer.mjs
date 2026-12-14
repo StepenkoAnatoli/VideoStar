@@ -40,9 +40,12 @@ function shell(job) {
 <link rel="stylesheet" href="/library/base.css"></head>
 <body><div id="stage"></div><div id="overlay"></div>
 <script type="module">
-import { mount } from '/library/vs.js';
-import scene from '/${job.scene}';
-mount(scene, ${JSON.stringify(job.params || {})}, ${JSON.stringify(ctx)})
+import { install, mount } from '/library/vs.js';
+// the seeded clock and generator first, then the scene: its modules may draw as they load
+const params = ${JSON.stringify(job.params || {})};
+const clock = install(params);
+import('/${job.scene}')
+  .then(m => mount(m.default, params, ${JSON.stringify(ctx)}, clock))
   .catch(e => { window.VS_ERROR = String((e && e.stack) || e); });
 </script></body></html>`;
 }
