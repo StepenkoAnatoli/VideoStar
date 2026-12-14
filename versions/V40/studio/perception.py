@@ -122,10 +122,24 @@ def watch(path: str, cut_frames: set[int] | None = None, moving: list[bool] | No
           width: int = ANALYSIS_WIDTH, flashes: set[int] | None = None) -> dict:
     """flashes: frames where telemetry reports a flashing light; jumps there are expected."""
     info = qc.probe(path)
-    fr = qc.frames(path, width=width)
-    fps = info["fps"]
-    return {"info": info, "frames": int(len(fr)),
+    return {"info": info, **watch_frames(qc.frames(path, width=width), info["fps"], cut_frames, moving, flashes)}
+
+
+def flicker(fr: np.ndarray, cut_frames: set[int] | None = None) -> float:
+    """Brightness pumping: the spread of the second difference of mean brightness, taken
+    inside each shot only. Across a cut the brightness may change at once, and that is a
+    cut, not flicker (V38's qc.flicker measures the whole video as one shot)."""
+    m = fr.reshape(len(fr), -1).mean(1)
+    edges = [0] + sorted(c for c in (cut_frames or set()) if 0 < c < len(m)) + [len(m)]
+    d2 = [np.diff(m[a:b], 2) for a, b in zip(edges, edges[1:]) if b - a > 3]
+    d2 = np.concatenate(d2) if d2 else np.zeros(0)
+    return float(np.std(d2)) if len(d2) else 0.0
+
+
+def watch_frames(fr: np.ndarray, fps: float, cut_frames: set[int] | None = None, moving: list[bool] | None = None,
+                 flashes: set[int] | None = None) -> dict:
+    return {"frames": int(len(fr)),
             "cadence": cadence(fr, fps, cut_frames=cut_frames),
             "stalls": stalls(fr, fps, moving),
             "pops": pops(fr, fps, (cut_frames or set()) | (flashes or set())),
-            "flicker": round(qc.flicker(fr), 5)}
+            "flicker": round(flicker(fr, cut_frames), 5)}

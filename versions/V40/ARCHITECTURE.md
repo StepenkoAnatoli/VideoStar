@@ -53,7 +53,7 @@ Runs may share a work folder. Each ledger write re-reads the file under a lock a
 - **Stutter (cadence):** per tile and per second, frames that hold between moving frames. Motion updated on 24 of 30 frames reads as 24 fps, which is the kind of fault Kundel's agent found in its piano shot.
 - **Stalls:** the whole picture holds while telemetry says something visible moved.
 - **Pops:** one-frame jumps that are not at a cut or a flashing light.
-- **Flicker:** brightness pumping.
+- **Flicker:** brightness pumping, measured inside each shot: a cut may change the brightness at once.
 
 "Visible" is measured on screen. A 5×5 grid of rays from the camera meets the ground (or a point 1 km out), and those points, plus every body and named point, are projected through the previous and current cameras. A frame moves if any of them shifts half a pixel at 160 px. So a dolly over empty ground counts as motion, and a jet creeping toward a distant lens does not.
 

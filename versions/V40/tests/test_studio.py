@@ -51,6 +51,14 @@ class TestPerception(unittest.TestCase):
         self.assertIn(40, [p["frame"] for p in perception.pops(fr, 30)])
         self.assertEqual(perception.pops(fr, 30, {40}), [])
 
+    def test_a_cut_is_not_flicker_but_pumping_inside_a_shot_is(self):
+        # a dark shot cut to a bright one: brightness changes once, at the cut
+        fr = drift()
+        fr[:45] *= 0.5
+        self.assertEqual(perception.watch_frames(fr, 30, cut_frames={45})["flicker"], 0.0)
+        pumping = fr * (1 + 0.2 * (np.arange(len(fr)) % 2))[:, None, None]
+        self.assertGreater(perception.watch_frames(pumping, 30, cut_frames={45})["flicker"], 0.01)
+
 
 def row(t, bodies=None, camera=None, **extra):
     r = {"t": t, "bodies": bodies or {}}
