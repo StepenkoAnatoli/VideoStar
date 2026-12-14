@@ -15,6 +15,7 @@ Thresholds are relative to each tile's own motion, so slow and fast material are
 on the same terms. Times are in seconds from the start of the video.
 """
 from __future__ import annotations
+import subprocess
 import numpy as np
 from videostar import qc
 
@@ -123,6 +124,34 @@ def watch(path: str, cut_frames: set[int] | None = None, moving: list[bool] | No
     """flashes: frames where telemetry reports a flashing light; jumps there are expected."""
     info = qc.probe(path)
     return {"info": info, **watch_frames(qc.frames(path, width=width), info["fps"], cut_frames, moving, flashes)}
+
+
+def graded(picture: str, grade: str, out: str, width: int = ANALYSIS_WIDTH) -> str:
+    """The picture through the film's grade, without the final tier's grain, at the analysis
+    width: what the master shows, for judging timing. A grade can hold frames (fps=15,fps=30
+    keeps the frame count and rate and shows each picture twice), and grain changes every
+    pixel on every frame, which would hide those holds in the master itself."""
+    vf = ",".join(f for f in (grade, f"scale={width}:-2", "format=gray") if f)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-vf", vf, "-c:v", "ffv1", out], check=True)
+    return out
+
+
+def frame_times(path: str) -> list[float]:
+    """The presentation times of the first video stream's frames, in order."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",
+                        "-of", "csv=p=0", path], capture_output=True, text=True, check=True)
+    return sorted(float(x) for x in r.stdout.split() if x.strip(",") not in ("", "N/A"))
+
+
+def uneven(times: list[float], fps: float, tol: float = 0.25) -> dict | None:
+    """The first frame that does not come one frame (within tol of a frame) after the one
+    before it: a master whose frames are spaced unevenly does not line up with the telemetry,
+    whatever its frame count and nominal rate say."""
+    for i, (a, b) in enumerate(zip(times, times[1:])):
+        step = (b - a) * fps
+        if abs(step - 1) > tol:
+            return {"frame": i + 1, "t": round(b - times[0], 3), "step": round(step, 3)}
+    return None
 
 
 def flicker(fr: np.ndarray, cut_frames: set[int] | None = None) -> float:

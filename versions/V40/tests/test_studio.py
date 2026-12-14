@@ -606,6 +606,46 @@ class TestMedia(unittest.TestCase):
                 if d["check"] == "frames"]
         self.assertEqual([d["message"] for d in lost], ["the master has 89 frames at 30 fps; the film has 90 at 30 fps"])
 
+    def encode(self, fr, name):
+        path = os.path.join(self.dir, name)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x64", "-r", "30", "-i", "-",
+                        "-c:v", "libx264", "-crf", "1", "-pix_fmt", "yuv420p", path],
+                       input=(np.stack(fr) * 255).astype(np.uint8).tobytes(), check=True)
+        return path
+
+    def test_a_grade_that_holds_frames_is_found_under_the_grain(self):
+        # fps=15,fps=30 keeps 90 frames at 30 fps but shows each picture twice; the final tier's
+        # grain changes every pixel of the master and would hide the holds there
+        picture = self.encode(drift(), "picture.mp4")
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        found = {}
+        for name, grade in (("clean", ""), ("held", "fps=15,fps=30")):
+            film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade, "grain": 30},
+                    "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+            master = os.path.join(self.dir, f"{name}.mp4")
+            cut.mux(picture, None, master, crf=1, grade=grade, grain=30)
+            rep = checks.run(film, {"tier": "final", "picture": picture, "master": master}, tel)
+            found[name] = [d for d in rep["defects"] if d["check"] == "stutter"]
+        self.assertEqual(found["clean"], [])
+        self.assertTrue(found["held"], "a grade that halves the frame rate should read as stutter")
+        self.assertTrue(all(abs(float(d["message"].split("about ")[1].split(" fps")[0]) - 15) <= 2 for d in found["held"]),
+                        found["held"])
+
+    def test_a_master_with_uneven_frame_times_is_reported(self):
+        # 90 frames, but the 46th comes half a frame late: what the telemetry says at a frame is
+        # no longer what is on screen then
+        picture = self.encode(drift(), "picture.mp4")
+        master = os.path.join(self.dir, "vfr.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-vf", "setpts=PTS+eq(N\\,45)*0.5/30/TB",
+                        "-fps_mode", "vfr", "-enc_time_base", "1/15360", "-c:v", "libx264", "-crf", "1", master], check=True)
+        self.assertEqual(perception.uneven(perception.frame_times(picture), 30), None)
+        self.assertEqual(perception.uneven(perception.frame_times(master), 30), {"frame": 45, "t": 1.517, "step": 1.5})
+        film = {"title": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        rep = checks.run(film, {"tier": "draft", "picture": picture, "master": master}, tel)
+        self.assertIn("the master's frame 45 comes 1.5 frames after the one before it, at 1.52 s",
+                      [d["message"] for d in rep["defects"] if d["check"] == "frames"])
+
     def test_loudness_is_read_by_the_ebu_meter(self):
         # a 997 Hz sine at -20 dBFS peak in both channels is -20 LUFS by definition (EBU Tech 3341)
         from videostar import audio

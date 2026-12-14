@@ -5,7 +5,7 @@ cut continuity, the NEVER list) and sound-to-picture sync, and maps every defect
 shot and film time. `worst(report, 3)` gives the three problems to fix first.
 """
 from __future__ import annotations
-import json, os, subprocess
+import json, os, subprocess, tempfile
 import numpy as np
 from videostar import qc
 from . import film as filmlib, perception, physics
@@ -166,17 +166,28 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     moving = physics.moving_flags(tel, aspect=w / h, width_px=perception.ANALYSIS_WIDTH)
     flashes = physics.flash_frames(tel)
     # The viewer gets the master, so what a grade can change (jumps, brightness, colour) is judged
-    # there. Timing is judged on the picture as rendered: the final tier's grain changes every
-    # pixel on every frame and would hide a hold. The two only agree if their frames line up.
-    timing = perception.watch(cut["picture"], cut_frames=cuts, moving=moving, flashes=flashes)
+    # there. Timing is judged on the picture through the same grade without the final tier's
+    # grain, which changes every pixel on every frame and would hide a hold; a grade can hold
+    # frames itself. The master's frame count, rate and timestamps must then line up with it.
+    grade = (film.get("finish") or {}).get("grade", "")
+    with tempfile.TemporaryDirectory() as tmp:
+        view = perception.graded(cut["picture"], grade, os.path.join(tmp, "graded.nut")) if grade else cut["picture"]
+        timing = perception.watch(view, cut_frames=cuts, moving=moving, flashes=flashes)
     seen = perception.watch(cut["master"], cut_frames=cuts, moving=moving, flashes=flashes)
     want = filmlib.total_frames(film)
-    for name, got in (("picture", timing), ("master", seen)):
+    lost = "cut again; a frame was lost or added between the renders and the master"
+    for name, got in (("graded picture" if grade else "picture", timing), ("master", seen)):
         n, rate = got["frames"], got["info"]["fps"]
         if n != want or abs(rate - fps) > 1e-3:
             defects.append({"check": "frames", "t": 0.0, "shot": tl[0]["id"], "t_shot": 0.0, "severity": 3,
                             "message": f"the {name} has {n} frames at {rate:g} fps; the film has {want} at {fps:g} fps",
-                            "fix": "cut again; a frame was lost or added between the renders and the master"})
+                            "fix": lost})
+    gap = perception.uneven(perception.frame_times(cut["master"]), fps)
+    if gap:
+        defects.append(_locate({"check": "frames", "t": gap["t"], "severity": 3,
+                                "message": f"the master's frame {gap['frame']} comes {gap['step']:g} frames after the one "
+                                           f"before it, at {gap['t']:.2f} s",
+                                "fix": "mux at a constant frame rate; a grade must not move frames in time"}, tl, fps))
     # At preview size thin lines and far lights alias, stepping a whole pixel on some frames and
     # none on others; that can read as stutter which the same scene at draft size does not have.
     preview_note = " (preview tier: thin lines alias at this size, so confirm at draft before fixing)"
