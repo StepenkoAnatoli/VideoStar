@@ -3,8 +3,10 @@
 // Usage: node studio/renderer.mjs job.json
 //
 // The scene is an ES module whose default export has setup(ctx) -> {render(t) -> telemetry}.
-// Time is virtual: the page never advances a clock of its own, so frame N is the same
-// image on every run. Each frame: VS.seek(t) renders, then the viewport is captured as PNG
+// Time is virtual: the page never advances a clock of its own. A render starts a fresh page
+// and draws frames in order from start_frame (the studio always uses 0), so frame N is the same
+// image on every run. It is not a function of N alone: random draws and scene state carry over
+// from frame to frame, so a render that starts later need not reproduce it. Each frame: VS.seek(t) renders, then the viewport is captured as PNG
 // and piped into FFmpeg. Per-frame telemetry (camera, bodies, events, overlay boxes) is
 // written as JSON lines for the physics and continuity checks.
 import { createRequire } from 'node:module';

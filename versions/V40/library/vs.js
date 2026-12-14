@@ -2,7 +2,9 @@
 //
 // A scene's default export is {setup(ctx) -> {render(t, frame) -> telemetry}}. mount() replaces
 // Math.random, Date.now and performance.now with deterministic versions driven by the virtual
-// clock, so a scene cannot depend on wall time or unseeded randomness by accident.
+// clock, so a scene cannot depend on wall time or unseeded randomness by accident. The draws and
+// any state the scene keeps carry over between seeks: frame N repeats on a run that seeks the
+// same frames in the same order, not on a seek to frame N alone.
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
