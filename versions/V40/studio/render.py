@@ -1,8 +1,8 @@
 """Render shots through the headless-browser renderer, with a content-addressed shot cache.
 
-A shot's cache key hashes everything that can change its pixels: the scene file and every
-local module it imports, the runtime and what it imports, the stylesheet and the fonts it
-loads (all followed recursively), the renderer, the pinned three.js version, the
+A shot's cache key hashes everything that can change its pixels: the scene's path, the scene
+file and every local module it imports, the runtime and what it imports, the stylesheet and
+the fonts it loads (all followed recursively), the renderer, the pinned three.js version, the
 Playwright version, the browser's version as it reports it when launched (and, for a
 VS_CHROMIUM browser, its binary), the encoder quality (crf), the shot parameters, size, frame
 rate and frame count. Editing one scene therefore re-renders only that shot; editing the shared
@@ -14,7 +14,7 @@ files, so a file edited during a render cannot end up cached under the key of it
 A file the snapshot lacks is not served at all.
 """
 from __future__ import annotations
-import functools, hashlib, json, os, re, secrets, shutil, signal, subprocess, time
+import functools, hashlib, json, os, posixpath, re, secrets, shutil, signal, subprocess, time
 from . import ROOT, film as filmlib
 from .ledger import Ledger
 
@@ -131,7 +131,9 @@ def shot_key(root: str, film: dict, shot: dict, tier: str, files: dict[str, byte
     for rel in sorted(files):
         h_.update(rel.encode() + b"\0")
         h_.update(files[rel] + b"\0")
-    meta = {"three": three_version(root), "browser": browser_version(), "crf": crf, "params": shot.get("params", {}), "w": w, "h": h,
+    # the entry point too: two scenes that import each other reach the same files
+    meta = {"scene": posixpath.normpath(shot["scene"]), "three": three_version(root), "browser": browser_version(),
+            "crf": crf, "params": shot.get("params", {}), "w": w, "h": h,
             "fps": film["fps"], "frames": filmlib.frames_of(shot["duration"], film["fps"])}
     h_.update(json.dumps(meta, sort_keys=True).encode())
     return h_.hexdigest()

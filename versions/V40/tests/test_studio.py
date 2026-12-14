@@ -689,6 +689,17 @@ class TestRenderKeys(unittest.TestCase):
         self.assertNotEqual(render.shot_key(self.root, self.film, {**self.shot, "params": {"t0": 1}}, "draft"), k1)
         self.assertNotEqual(render.shot_key(self.root, self.film, self.shot, "final"), k1)
 
+    def test_two_scenes_that_import_each_other_have_their_own_keys(self):
+        # Both reach the same files, so only the entry point tells them apart.
+        self.edit("scenes/a.js", "import './b.js';\nexport default { name: 'a' };")
+        self.edit("scenes/b.js", "import './a.js';\nexport default { name: 'b' };")
+        self.assertEqual(render.dependencies(self.root, "scenes/a.js"), render.dependencies(self.root, "scenes/b.js"))
+        ka = render.shot_key(self.root, self.film, self.shot, "draft")
+        kb = render.shot_key(self.root, self.film, {**self.shot, "scene": "scenes/b.js"}, "draft")
+        self.assertNotEqual(ka, kb)
+        # the same file spelled another way is the same scene
+        self.assertEqual(render.shot_key(self.root, self.film, {**self.shot, "scene": "scenes/./a.js"}, "draft"), ka)
+
     def test_imports_outside_root_or_missing_are_refused(self):
         self.edit("scenes/a.js", "import '../../escape.js';")
         with self.assertRaises(ValueError):
