@@ -39,7 +39,7 @@ V34, V35 and V36 were merged into each other's release branches (`release/v33` �
 
 ## How the folders depend on each other
 
-- **V13–V16** scripts run from the folder that holds the version folders, which is now `versions/`. Run their commands from here, for example `python V14/edit.py proof`. Where their START guides or script docstrings say "repository root" or "project root", read that as `versions/`. V12 runs from its own folder, after one input step from here.
+- **V13–V16** scripts run from the folder that holds the version folders, which is now `versions/`. Run their commands from here, for example `python V14/edit.py proof`. Where their START guides or script docstrings say "repository root" or "project root", read that as `versions/`. V11's packaged `measure.py` also runs from here (see [V11/README.md](V11/README.md)). V12 runs from its own folder, after one input step from here.
 - **V17 onward** run from inside their own folder and reach earlier versions with `../Vnn/`. For example, V19–V24 read `../V18/fonts`, and V29–V33 reuse V28's voice tools in `../V28`.
 - **Guide PDFs** are cumulative. Each version's `guide.py` writes its `Studio-VN.pdf` and `Complete-VN.pdf` into its own folder and reads the previous `Complete-V(N-1).pdf` from that version's folder.
 - **V10–V12 packages.** `V11/assemble_v11.py` first rebuilds the V10 kit with `V10/assemble.py`, then writes `V11/VideoStar-V11.zip`. `V12/inputs.py` reads that zip.
