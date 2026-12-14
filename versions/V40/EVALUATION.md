@@ -155,7 +155,7 @@ Two of these can be checked against telemetry. The judge put the label row at ab
 
 ## 5. Faults in the studio itself
 
-Making the film exposed faults in the studio's own code. Each one below is fixed. Each named test was also run against the old code and failed there, except the two `TestPerception` tests (false stalls, false jumps), which were not checked that way.
+Making the film exposed faults in the studio's own code. Each one below is fixed. Each named test was also run against the old code and failed there, except the tests for false stalls and false jumps, which were not checked that way.
 
 | Fault | How it showed | Fix | Test |
 |---|---|---|---|
@@ -163,8 +163,8 @@ Making the film exposed faults in the studio's own code. Each one below is fixed
 | The ledger did not count failed renders | Failed renders added no attempts and no seconds, and `summary()` counted them as cache hits | Failed renders count toward attempts and render time, and have their own bucket | `TestLedger` |
 | The ledger lost its budget | Opening a ledger only to read or record, with no budget, erased the stored budget | The stored budget is kept | `TestLedger` |
 | V40's tests were not discovered | V38, on `sys.path`, also has a `tests` package, which shadowed V40's | V38 is appended to the path, not prepended | the suite itself |
-| False stalls | A jet creeping to a stop moved less than a pixel at analysis size, and was flagged as a stall | "Moving" means expected on-screen motion of at least half a pixel, computed from telemetry (world probes and points on the body) | `TestPerception` |
-| False jumps | The anti-collision beacon's flash was flagged as a jump | The aircraft reports a `flash` level, and the jump check skips flashing frames as it skips cuts | `TestPerception` |
+| False stalls | A jet creeping to a stop moved less than a pixel at analysis size, and was flagged as a stall | "Moving" means expected on-screen motion of at least half a pixel, computed from telemetry (world probes and points on the body) | `TestPhysics.test_moving_flags_are_screen_space` |
+| False jumps | The anti-collision beacon's flash was flagged as a jump | The aircraft reports a `flash` level, and the jump check skips flashing frames as it skips cuts | `TestPhysics.test_flash_frames`, `TestPerception.test_pop_found_and_excused_at_cut_or_flash`, and end to end `TestMedia.test_a_flash_excuses_its_jump_from_telemetry_to_the_report` |
 | Sparkle and flicker | Distant lamps shrank below a pixel and sparkled. One lamp's brightest pixel sat on the bloom threshold and flickered between plain and haloed | Lamps keep a minimum on-screen size, and the bloom has a soft knee | found by the stutter and flicker checks on the openings |
 | Text measured by its box | The URL ran out of its box to the frame's edge while its box stayed inside the margins (found by the round-2 judge) | The runtime measures the text's own extent | `test_text_is_measured_where_it_is_drawn` (render) |
 | 3D text unseen | Labels drawn on planes in the scene were invisible to the typography check, and sat below the safe area (found by the round-2 judge) | `worldTextBox` reports them in screen space beside HTML text | the same render test |
