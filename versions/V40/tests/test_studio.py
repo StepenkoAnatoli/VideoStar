@@ -447,7 +447,7 @@ class TestReviewTally(unittest.TestCase):
     def test_winner_and_agreement(self):
         for j in ("j1", "j2", "j3"):
             self.ballot(j, ["new", "hybrid", "old"])
-        r = review.tally(self.dir)
+        r = review.tally(self.dir, legacy=True)
         self.assertEqual(r["winner"], "new")
         self.assertEqual(r["borda"], {"hybrid": 3, "new": 6, "old": 0})
         self.assertEqual(r["kendall_w"], 1.0)
@@ -455,7 +455,7 @@ class TestReviewTally(unittest.TestCase):
     def test_tie_is_reported_not_broken_by_name(self):
         self.ballot("j1", ["new", "old", "hybrid"])
         self.ballot("j2", ["old", "new", "hybrid"])
-        r = review.tally(self.dir)
+        r = review.tally(self.dir, legacy=True)
         self.assertIsNone(r["winner"])
         self.assertEqual(r["tied"], ["new", "old"])
 
@@ -463,7 +463,7 @@ class TestReviewTally(unittest.TestCase):
         self.ballot("j1", ["new", "old", "hybrid"])
         self.write("key.json", {**self.key, "tokens": {"t1": "new", "t2": "old", "t3": "hybrid"}})
         with self.assertRaises(ValueError):
-            review.tally(self.dir)
+            review.tally(self.dir, legacy=True)
 
     def test_a_judge_must_be_shown_each_sheet_once(self):
         # an old pack seals only the key, so its letter map can be edited without breaking the seal
@@ -471,7 +471,7 @@ class TestReviewTally(unittest.TestCase):
         self.write("pack.json", self.public)
         self.write("ballot-j1.json", {"ranking": ["A", "B", "C"]})
         with self.assertRaisesRegex(ValueError, "j1 was not shown each sheet exactly once"):
-            review.tally(self.dir)
+            review.tally(self.dir, legacy=True)
 
     def test_the_stored_openings_review_still_tallies(self):
         src = os.path.join(ROOT, "productions", "holdshort", "evaluations", "openings-review")
@@ -479,15 +479,42 @@ class TestReviewTally(unittest.TestCase):
             if name != "tally.json":
                 shutil.copy(os.path.join(src, name), self.dir)
         with open(os.path.join(src, "tally.json")) as f:
-            self.assertEqual(review.tally(self.dir), json.load(f))
+            # its commitment, as recorded in EVALUATION.md
+            self.assertEqual(review.tally(self.dir, commitment="c77eb8603e3c", legacy=True), json.load(f))
+
+    def test_an_old_pack_is_tallied_only_when_asked_for(self):
+        # a version 1 pack seals only the key and its ballots name no pack: a version 2 pack
+        # rewritten as one would lose both checks, so the old rules apply only on request
+        self.ballot("j1", ["new", "old", "hybrid"])
+        with self.assertRaisesRegex(ValueError, "version 1 pack"):
+            review.tally(self.dir)
+        self.assertEqual(review.tally(self.dir, legacy=True)["winner"], "new")
+
+    def test_a_pack_resealed_with_another_key_fails_the_recorded_commitment(self):
+        # whoever can rewrite the folder can seal a new key; only a commitment recorded
+        # elsewhere when the pack was made tells the two apart
+        recorded = self.public["commitment"]
+        swapped = {**self.key, "tokens": {"t1": "new", "t2": "old", "t3": "hybrid"}}
+        self.write("key.json", swapped)
+        self.write("pack.json", {**self.public, "commitment": review._digest(swapped)})
+        self.ballot("j1", ["new", "old", "hybrid"])
+        review.tally(self.dir, legacy=True)                     # consistent with itself
+        for anchor in (recorded, recorded[:12]):
+            with self.assertRaisesRegex(ValueError, "not the commitment recorded"):
+                review.tally(self.dir, commitment=anchor, legacy=True)
+        with self.assertRaisesRegex(ValueError, "at least 12"):
+            review.tally(self.dir, commitment=recorded[:6], legacy=True)
+        self.write("key.json", self.key)
+        self.write("pack.json", self.public)
+        review.tally(self.dir, commitment=recorded[:12], legacy=True)
 
     def test_bad_ballots_are_refused(self):
         self.write("ballot-j1.json", {"ranking": ["A", "B"]})
         with self.assertRaises(ValueError):
-            review.tally(self.dir)
+            review.tally(self.dir, legacy=True)
         self.write("ballot-j1.json", {"ranking": ["A", "B", "C"], "reasons": {"D": "not shown"}})
         with self.assertRaises(ValueError):
-            review.tally(self.dir)
+            review.tally(self.dir, legacy=True)
 
 
 @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")

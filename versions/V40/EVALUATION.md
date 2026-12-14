@@ -6,7 +6,7 @@ This is what happened when the studio made its first film, *Holdshort: check fir
 
 Ten concepts were written first, each as a first frame, a twist and a last frame ([concepts.json](productions/holdshort/concepts.json); `python -m studio concepts` validates the board). Three were shortlisted, and each of the seven rejected has a stated reason. The shortlisted three, c01 *Five lights*, c06 *Over the nose* and c10 *Lineup*, each had a 4.5-second opening written and rendered at draft (540×960).
 
-Three judges ranked the openings blind. Each judge was a fresh subagent that saw only contact sheets: six frames per opening, under letters shuffled separately for each judge. The letter key was sealed with a SHA-256 commitment before any ballot was read. The result is in [openings-review/tally.json](productions/holdshort/evaluations/openings-review/tally.json):
+Three judges ranked the openings blind. Each judge was a fresh subagent that saw only contact sheets: six frames per opening, under letters shuffled separately for each judge. The letter key was sealed with a SHA-256 commitment before any ballot was read. That commitment begins `c77eb8603e3c` (tally it with `--commitment c77eb8603e3c --legacy`). It was not recorded outside the folder before the ballots were read: the pack and the ballots entered Git in the same commit, so only the folder vouches for it. The result is in [openings-review/tally.json](productions/holdshort/evaluations/openings-review/tally.json):
 
 | Opening | Borda | First places | Mean rank |
 |---|---|---|---|

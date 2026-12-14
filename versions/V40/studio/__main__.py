@@ -3,7 +3,8 @@
   python -m studio concepts BOARD                     validate a concept board
   python -m studio openings BOARD [--tier T]          render each shortlisted opening
   python -m studio pack OUT NAME=VIDEO ... [--judges 3] [--question TEXT]
-  python -m studio tally OUT                          unblind the judges' ballots
+  python -m studio tally OUT [--commitment ID] [--legacy]
+                                                      unblind the judges' ballots
   python -m studio cut FILM [--tier preview|draft|final] [--work DIR]
                                                       render (cached), join, sound, master, check
   python -m studio watch VIDEO                        picture checks on any video
@@ -25,6 +26,8 @@ def main(argv=None) -> int:
     p = sub.add_parser("pack"); p.add_argument("out"); p.add_argument("candidates", nargs="+")
     p.add_argument("--judges", type=int, default=3); p.add_argument("--question", default=""); p.add_argument("--frames", type=int, default=6)
     p = sub.add_parser("tally"); p.add_argument("out")
+    p.add_argument("--commitment", help="the pack id or commitment recorded when the pack was made")
+    p.add_argument("--legacy", action="store_true", help="tally a pack made before version 2")
     p = sub.add_parser("cut"); p.add_argument("film"); p.add_argument("--tier", default="preview"); p.add_argument("--work", default="work")
     p = sub.add_parser("watch"); p.add_argument("video")
     p = sub.add_parser("reference"); p.add_argument("video"); p.add_argument("-o", "--out")
@@ -67,7 +70,9 @@ def main(argv=None) -> int:
         print(json.dumps(pub, indent=1))
         return 0
     if a.cmd == "tally":
-        print(json.dumps(review.tally(a.out), indent=1))
+        if not a.commitment:
+            print("no --commitment given: the pack is checked against itself only", file=sys.stderr)
+        print(json.dumps(review.tally(a.out, commitment=a.commitment, legacy=a.legacy), indent=1))
         return 0
     if a.cmd == "cut":
         # One lock from the render to the report, so another cut of the tier cannot replace

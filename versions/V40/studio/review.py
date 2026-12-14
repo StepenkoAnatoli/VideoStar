@@ -9,8 +9,13 @@ frames, never file names or which version is new. tally() checks the key, the le
 the sheets against the commitment, checks each judge was shown every sheet once and each
 ballot names this pack, maps the ballots back to the candidates and aggregates them.
 
-A pack made before version 2 sealed only the key and its ballots name no pack; tally()
-still checks it that way, and still checks its letters.
+The commitment only proves the folder agrees with itself: whoever can rewrite the folder can
+seal a new key. Record the commitment (or the pack id) somewhere else when the pack is made,
+and give it to tally(), which then refuses a pack sealed with anything else.
+
+A pack made before version 2 sealed only the key and its ballots name no pack. tally()
+checks it that way, letters included, only when asked to (legacy=True): a version 2 pack
+rewritten as version 1 would otherwise lose its sheet and ballot checks unnoticed.
 """
 from __future__ import annotations
 import hashlib, json, os, secrets, subprocess
@@ -92,14 +97,25 @@ def pack(candidates: dict[str, str], out_dir: str, judges: int = 3, question: st
     return public
 
 
-def tally(out_dir: str) -> dict:
+def tally(out_dir: str, commitment: str | None = None, legacy: bool = False) -> dict:
+    """commitment: the pack's commitment, or at least its first 12 characters (the pack id), as
+    recorded outside the folder when the pack was made. legacy: tally a pack made before
+    version 2 by its own, weaker rules."""
     with open(os.path.join(out_dir, "pack.json"), encoding="utf-8") as f:
         public = json.load(f)
     with open(os.path.join(out_dir, "key.json"), encoding="utf-8") as f:
         key = json.load(f)
+    if commitment is not None:
+        if len(commitment) < 12:
+            raise ValueError("give the recorded commitment: at least 12 characters, the pack id")
+        if not public["commitment"].startswith(commitment):
+            raise ValueError(f"pack.json's commitment {public['commitment'][:12]} is not the commitment recorded, {commitment[:12]}")
     if seal(key, public) != public["commitment"]:
         raise ValueError("pack.json and key.json do not match the sealed commitment")
     v2 = public.get("version", 1) >= 2
+    if not v2 and not legacy:
+        raise ValueError("pack.json is a version 1 pack: it seals only the key and its ballots name no pack. "
+                         "Tally it with legacy=True (--legacy) only if it is known to predate version 2")
     if v2 and public.get("pack") != public["commitment"][:12]:
         raise ValueError("pack.json's pack id is not its commitment's")
     cands = sorted(set(key["tokens"].values()))
