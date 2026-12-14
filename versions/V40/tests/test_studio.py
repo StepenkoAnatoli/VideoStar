@@ -433,10 +433,13 @@ class TestRenderKeys(unittest.TestCase):
     """The shot cache key follows every local import, and nothing else."""
 
     def setUp(self):
-        self.root = tempfile.mkdtemp()
+        self.base = tempfile.mkdtemp()
+        self.root = os.path.join(self.base, "V40")   # fonts are served from the sibling V18
         files = {
             "node_modules/three/package.json": '{"version": "0.187.0"}',
-            "library/vs.js": "export const v = 1;", "library/base.css": "body{}",
+            "library/vs.js": "import './vsdep.js';\nexport const v = 1;", "library/vsdep.js": "export const d = 1;",
+            "library/base.css": "@font-face { src: url(/fonts/F.ttf); }\nbody { background: url('data:image/png;base64,AA'); }",
+            "../V18/fonts/F.ttf": "font",
             "library/x.js": "export const x = 1;",
             "scenes/lib.js": "import * as THREE from 'three';\nimport { x } from '/library/x.js';\nimport '/three-addons/a.js';\nexport const y = x;",
             "scenes/a.js": "import { y } from './lib.js';\nexport default {};",
@@ -450,7 +453,7 @@ class TestRenderKeys(unittest.TestCase):
         self.shot = {"id": "a", "scene": "scenes/a.js", "duration": 1, "params": {"t0": 0}}
 
     def tearDown(self):
-        shutil.rmtree(self.root)
+        shutil.rmtree(self.base)
 
     def edit(self, rel, src):
         with open(os.path.join(self.root, rel), "w") as f:
@@ -458,7 +461,22 @@ class TestRenderKeys(unittest.TestCase):
 
     def test_dependencies(self):
         self.assertEqual(render.dependencies(self.root, "scenes/a.js"),
-                         ["library/base.css", "library/vs.js", "library/x.js", "scenes/a.js", "scenes/lib.js"])
+                         ["../V18/fonts/F.ttf", "library/base.css", "library/vs.js", "library/vsdep.js", "library/x.js",
+                          "scenes/a.js", "scenes/lib.js"])
+
+    def test_key_covers_fonts_the_runtime_and_the_browser(self):
+        k0 = render.shot_key(self.root, self.film, self.shot, "draft")
+        self.edit("../V18/fonts/F.ttf", "another font")
+        k1 = render.shot_key(self.root, self.film, self.shot, "draft")
+        self.edit("library/vsdep.js", "export const d = 2;")
+        k2 = render.shot_key(self.root, self.film, self.shot, "draft")
+        real = render.browser_version
+        render.browser_version = lambda: "playwright 9.9.9; chromium bundled"
+        try:
+            k3 = render.shot_key(self.root, self.film, self.shot, "draft")
+        finally:
+            render.browser_version = real
+        self.assertEqual(len({k0, k1, k2, k3}), 4)
 
     def test_key_changes_with_a_dependency_or_params_only(self):
         k0 = render.shot_key(self.root, self.film, self.shot, "draft")

@@ -1,12 +1,15 @@
 """Render shots through the headless-browser renderer, with a content-addressed shot cache.
 
 A shot's cache key hashes everything that can change its pixels: the scene file and every
-local module it imports (followed recursively), the runtime, the renderer, the pinned
-three.js version, the shot parameters, size, frame rate and frame count. Editing one
-scene therefore re-renders only that shot; editing the shared library re-renders all.
+local module it imports, the runtime and what it imports, the stylesheet and the fonts it
+loads (all followed recursively), the renderer, the pinned three.js version, the
+Playwright version and any VS_CHROMIUM browser, the shot parameters, size, frame rate and
+frame count. Editing one scene therefore re-renders only that shot; editing the shared
+library re-renders all. A file a scene loads some other way (fetch, a FontFace built in
+code) is not followed: load assets through an import or the stylesheet.
 """
 from __future__ import annotations
-import hashlib, json, os, re, secrets, subprocess, time
+import functools, hashlib, json, os, re, secrets, subprocess, time
 from . import ROOT, film as filmlib
 from .ledger import Ledger
 
@@ -16,27 +19,33 @@ RENDERER = os.path.join(ROOT, "studio", "renderer.mjs")
 ALWAYS = ["library/vs.js", "library/base.css"]
 FRAME_TIMEOUT_S = 60   # the slowest final frame so far took about 1 s
 SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]""")
+CSS_SPEC = re.compile(r"""url\(\s*['"]?([^'")\s]+)['"]?\s*\)|@import\s+['"]([^'"]+)['"]""")
+PINNED = ("/three/", "/three-addons/")   # covered by the three.js version
 
 
 def _local(spec: str, importer: str, root: str) -> str | None:
-    """Map an import specifier to a file under root, or None for bare and three.js imports."""
+    """Map an import or url() to a file: under root, or under a route's folder (the fonts).
+    None for bare imports, three.js, data: and web URLs."""
+    if spec.startswith(PINNED) or spec.startswith(("data:", "http:", "https:", "//")):
+        return None
     if spec.startswith("/"):
-        if any(spec.startswith(p) for p in ROUTES):
-            return None  # pinned dependency, covered by the three.js version
-        path = os.path.normpath(os.path.join(root, spec.lstrip("/")))
-    elif spec.startswith("."):
-        path = os.path.normpath(os.path.join(os.path.dirname(importer), spec))
+        route = next((p for p in sorted(ROUTES, key=len, reverse=True) if spec.startswith(p)), None)
+        base = os.path.normpath(os.path.join(root, ROUTES[route])) if route else os.path.abspath(root)
+        path = os.path.normpath(os.path.join(base, spec[len(route):] if route else spec.lstrip("/")))
+    elif spec.startswith(".") or importer.endswith(".css"):
+        path, base = os.path.normpath(os.path.join(os.path.dirname(importer), spec)), os.path.abspath(root)
     else:
         return None
-    if not path.startswith(os.path.abspath(root) + os.sep):
-        raise ValueError(f"{importer} imports {spec}, outside {root}")
+    if not path.startswith(base + os.sep):
+        raise ValueError(f"{importer} imports {spec}, outside {base}")
     return path
 
 
 def dependencies(root: str, scene: str) -> list[str]:
-    """The scene and every local module it reaches, as paths relative to root."""
+    """The scene, the runtime files and every local file they reach, as paths relative to root
+    (a font served from V18 is ../V18/fonts/...)."""
     root = os.path.abspath(root)
-    todo, seen = [os.path.join(root, scene)], set()
+    todo, seen = [os.path.join(root, f) for f in [scene] + ALWAYS], set()
     while todo:
         f = os.path.normpath(todo.pop())
         if f in seen:
@@ -44,19 +53,38 @@ def dependencies(root: str, scene: str) -> list[str]:
         if not os.path.isfile(f):
             raise FileNotFoundError(f"{os.path.relpath(f, root)} is imported but missing")
         seen.add(f)
-        with open(f, encoding="utf-8") as fh:
-            src = fh.read()
-        for spec in SPEC.findall(src):
+        if f.endswith(".css"):
+            with open(f, encoding="utf-8") as fh:
+                specs = [a or b for a, b in CSS_SPEC.findall(fh.read())]
+        elif f.endswith((".js", ".mjs")):
+            with open(f, encoding="utf-8") as fh:
+                specs = SPEC.findall(fh.read())
+        else:
+            continue   # a font or an image: hashed, not parsed
+        for spec in specs:
             p = _local(spec, f, root)
             if p:
                 todo.append(p)
-    rel = {os.path.relpath(f, root) for f in seen} | set(ALWAYS)
-    return sorted(rel)
+    return sorted(os.path.relpath(f, root) for f in seen)
 
 
 def three_version(root: str = ROOT) -> str:
     with open(os.path.join(root, "node_modules", "three", "package.json"), encoding="utf-8") as f:
         return json.load(f)["version"]
+
+
+@functools.lru_cache(maxsize=None)
+def browser_version() -> str:
+    """The Playwright version pins the Chromium build that draws the frames, unless
+    VS_CHROMIUM names another browser."""
+    probe = ("import { createRequire } from 'node:module';"
+             f"console.log(createRequire({RENDERER!r})('playwright/package.json').version);")
+    try:
+        r = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True, timeout=60)
+        pw = r.stdout.strip() if r.returncode == 0 else "unknown"
+    except (OSError, subprocess.TimeoutExpired):
+        pw = "unknown"
+    return f"playwright {pw}; chromium {os.environ.get('VS_CHROMIUM') or 'bundled'}"
 
 
 def shot_key(root: str, film: dict, shot: dict, tier: str) -> str:
@@ -66,7 +94,7 @@ def shot_key(root: str, film: dict, shot: dict, tier: str) -> str:
         h_.update(rel.encode() + b"\0")
         with open(os.path.join(root, rel), "rb") as f:
             h_.update(f.read() + b"\0")
-    meta = {"three": three_version(root), "params": shot.get("params", {}), "w": w, "h": h,
+    meta = {"three": three_version(root), "browser": browser_version(), "params": shot.get("params", {}), "w": w, "h": h,
             "fps": film["fps"], "frames": filmlib.frames_of(shot["duration"], film["fps"])}
     h_.update(json.dumps(meta, sort_keys=True).encode())
     return h_.hexdigest()
