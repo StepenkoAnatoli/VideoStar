@@ -77,7 +77,10 @@ def main(argv=None) -> int:
         j, m = checks.save(rep, os.path.join(a.work, a.tier), f["title"])
         Ledger(os.path.join(a.work, "ledger.json")).record("check", tier=a.tier, defects=len(rep["defects"]),
                                                           worst=[d["check"] for d in rep["worst"]])
-        print(f"master: {res['master']}\nrendered: {res['rendered']}  reused: {res['reused']}  loudness: {res['loudness']}")
+        L = res["loudness"]
+        sound = (f"{L['integrated_lufs']} LUFS, range {L['lra_lu']} LU, true peak {L['true_peak_dbtp']} dBTP" if L
+                 else "no sound")
+        print(f"master: {res['master']}\nrendered: {res['rendered']}  reused: {res['reused']}\nsound: {sound}")
         print(f"{len(rep['defects'])} problems ({m}); worst three:")
         for d in rep["worst"]:
             print(f"  [{d['severity']}] {d['t']:.2f}s {d['shot']} {d['check']}: {d['message']}")

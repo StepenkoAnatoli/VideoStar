@@ -8,7 +8,7 @@ import numpy as np
 
 from studio import ROOT, physics, perception, checks, concepts, render
 from studio import film as filmlib
-from studio import review, reference
+from studio import cut, review, reference
 from studio.ledger import Ledger, BudgetExceeded
 
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
@@ -419,6 +419,18 @@ class TestMedia(unittest.TestCase):
             return [d["t"] for d in checks.run(film, cut, tel)["defects"] if d["check"] == "pop"]
         self.assertTrue(any(abs(t - 40 / 30) < 0.05 for t in pops(None)), pops(None))
         self.assertEqual(pops(40), [])
+
+    def test_loudness_is_read_by_the_ebu_meter(self):
+        # a 997 Hz sine at -20 dBFS peak in both channels is -20 LUFS by definition (EBU Tech 3341)
+        from videostar import audio
+        path = os.path.join(self.dir, "tone.wav")
+        t = np.arange(audio.SR * 6) / audio.SR
+        x = np.sin(2 * np.pi * 997 * t)
+        audio.write_wav(path, np.stack([x, x], axis=1), peak_db=-20.0)
+        m = cut.loudness(path)
+        self.assertAlmostEqual(m["integrated_lufs"], -20.0, delta=0.15)
+        self.assertAlmostEqual(m["true_peak_dbtp"], -20.0, delta=0.2)
+        self.assertLess(m["lra_lu"], 0.5)
 
     def test_av_sync(self):
         from videostar import audio

@@ -4,7 +4,7 @@ The preview tier is a quarter of the final size at the final frame rate, so the 
 film, with sound, can be watched and checked before anything is rendered at full size.
 """
 from __future__ import annotations
-import importlib.util, json, os, subprocess
+import importlib.util, json, os, re, subprocess
 import numpy as np
 from videostar import audio, mix
 from . import ROOT, film as filmlib, render
@@ -56,6 +56,21 @@ def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", g
     subprocess.run(cmd, check=True)
 
 
+def loudness(path: str) -> dict:
+    """Integrated loudness (LUFS), loudness range (LU) and true peak (dBTP) of a file's first
+    sound track, by FFmpeg's ebur128 meter. This is the film's loudness. loudnorm, which masters
+    the mix, has its own meter and can read the same file differently: the Holdshort master WAV
+    reads -13.6 LUFS to loudnorm and -14.1 here."""
+    r = subprocess.run(["ffmpeg", "-nostats", "-i", path, "-map", "0:a:0", "-af", "ebur128=peak=true", "-f", "null", "-"],
+                       capture_output=True, text=True, check=True)
+    summary = r.stderr[r.stderr.rfind("Summary:"):]
+
+    def num(label: str) -> float | None:
+        m = re.search(rf"^\s*{label}:\s+(-?[\d.]+|-inf)", summary, re.M)
+        return float(m.group(1)) if m else None
+    return {"integrated_lufs": num("I"), "lra_lu": num("LRA"), "true_peak_dbtp": num("Peak")}
+
+
 def make(film_path: str, tier: str, work: str, root: str = ROOT, lufs: float = -14.0) -> dict:
     film = filmlib.load(film_path)
     errs = filmlib.validate(film, root)
@@ -92,7 +107,7 @@ def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float
     result = {"tier": tier, "master": master, "picture": picture, "shots": shots,
               "rendered": [s["shot"] for s in shots if not s["cached"]],
               "reused": [s["shot"] for s in shots if s["cached"]],
-              "loudness": loud and {k: loud[k] for k in ("input_i", "input_tp")}}
+              "loudness": loud and {**loudness(master), "loudnorm_reads_master_wav": float(loud["input_i"])}}
     ledger.record("cut", tier=tier, master=os.path.basename(master), rendered=result["rendered"], reused=result["reused"])
     with open(os.path.join(cut_dir, "cut.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, indent=1)
