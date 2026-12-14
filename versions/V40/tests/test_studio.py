@@ -403,6 +403,23 @@ class TestMedia(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             review.pack(vids, out, judges=2, frames=2, rng=np.random.default_rng(7))
 
+    def test_a_flash_excuses_its_jump_from_telemetry_to_the_report(self):
+        # checks.run -> physics.flash_frames -> perception.watch -> pops: a beacon frame's jump is expected
+        fr = drift()
+        fr[40] = np.clip(fr[40] + 0.3, 0, 1)
+        path = os.path.join(self.dir, "pop.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x64", "-r", "30", "-i", "-",
+                        "-c:v", "libx264", "-crf", "1", "-pix_fmt", "yuv420p", path],
+                       input=(np.stack(fr) * 255).astype(np.uint8).tobytes(), check=True)
+        film = {"title": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+        cut = {"tier": "preview", "picture": path, "master": path}
+        def pops(flash_at):
+            tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a",
+                    "bodies": {"jet": {"pos": [0.1 * k, 0, 0], "flash": 1.0 if k == flash_at else 0.0}}} for k in range(90)]
+            return [d["t"] for d in checks.run(film, cut, tel)["defects"] if d["check"] == "pop"]
+        self.assertTrue(any(abs(t - 40 / 30) < 0.05 for t in pops(None)), pops(None))
+        self.assertEqual(pops(40), [])
+
     def test_av_sync(self):
         from videostar import audio
         x = np.zeros((int(2.0 * audio.SR), 2))
