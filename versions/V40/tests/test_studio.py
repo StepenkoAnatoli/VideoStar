@@ -694,6 +694,23 @@ class TestMedia(unittest.TestCase):
         self.assertEqual([d["message"] for d in checks.av_sync(wav, [{"t": 2.5, "id": "late"}])],
                          ["no sound for 'late': the sound track ends at 2.00 s"])
 
+    def test_av_sync_pairs_as_many_events_as_it_can(self):
+        # sounds at 1.075 and 1.2 s for events at 1.0 and 1.1 s: both are in sync (75 and 100 ms
+        # late), but the nearest pair (1.075 to the event at 1.1) would leave 1.0 without one
+        from videostar import audio
+        x = np.zeros((int(2.0 * audio.SR), 2))
+        for t in (1.075, 1.2):
+            audio.place(x, audio.click(seed=1), t, gain=0.8)
+        x += np.random.default_rng(0).standard_normal(x.shape) * 1e-4
+        wav = os.path.join(self.dir, "c.wav")
+        audio.write_wav(wav, x)
+        self.assertEqual(checks.av_sync(wav, [{"t": 1.0, "id": "a"}, {"t": 1.1, "id": "b"}]), [])
+        # of the pairings with the most events in sync, the one closest in time
+        self.assertEqual(checks._pair([(0, 1.0), (1, 1.1)], [215, 240], 0.005, -0.045, 0.125), {0: 215, 1: 240})
+        self.assertEqual(checks._pair([(0, 1.0), (1, 1.1)], [200, 210, 220], 0.005, -0.045, 0.125), {0: 200, 1: 220})
+        self.assertEqual(checks._pair([(0, 1.0), (1, 1.2)], [205, 215], 0.005, -0.045, 0.125), {0: 205})
+        self.assertEqual(checks._pair([(0, 1.0)], [200, 210], 0.005, -0.045, 0.125), {0: 200})
+
     def test_av_sync_without_a_sound_track(self):
         # a film with no sound module is muxed picture-only: each sounding event is reported, not a crash
         mp4 = os.path.join(self.dir, "silent.mp4")

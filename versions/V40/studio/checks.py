@@ -77,16 +77,38 @@ def _onsets(flux: np.ndarray, floor: float) -> list[int]:
     return out
 
 
-def _pair(want: list[tuple[int, float]], onsets: list[int], hop: float, lo: float, hi: float,
-          free: set[int]) -> dict[int, int]:
-    """Give each wanted time the nearest free onset with an offset in [lo, hi], nearest pairs
-    first, so a sound is never counted for two events."""
-    pairs = sorted((abs(o * hop - t), g, o) for g, t in want for o in onsets if o in free and lo <= o * hop - t <= hi)
-    got = {}
-    for _, g, o in pairs:
-        if g not in got and o in free:
-            got[g] = o
-            free.discard(o)
+def _pair(want: list[tuple[int, float]], onsets: list[int], hop: float, lo: float, hi: float) -> dict[int, int]:
+    """Pair wanted times with onsets whose offset (sound minus picture) is in [lo, hi], each
+    onset to one time: as many pairs as possible, and of those the smallest total offset.
+    Every window is the same length, so a best pairing that keeps both lists in time order
+    exists (swapping two crossed pairs keeps both in their windows and costs no more), and
+    one pass over the two sorted lists finds it."""
+    want, ons = sorted(want, key=lambda w: w[1]), sorted(onsets)
+    n, m = len(want), len(ons)
+    best = [[(0, 0.0)] * (m + 1) for _ in range(n + 1)]   # (pairs, minus total offset)
+    step = [[0] * (m + 1) for _ in range(n + 1)]          # 1: skip the time, 2: skip the onset, 3: pair them
+    for i in range(1, n + 1):
+        t = want[i - 1][1]
+        for k in range(1, m + 1):
+            choice, s = 1, best[i - 1][k]
+            if best[i][k - 1] > s:
+                choice, s = 2, best[i][k - 1]
+            off = ons[k - 1] * hop - t
+            if lo <= off <= hi:
+                p = best[i - 1][k - 1]
+                p = (p[0] + 1, p[1] - abs(off))
+                if p > s:
+                    choice, s = 3, p
+            best[i][k], step[i][k] = s, choice
+    got, i, k = {}, n, m
+    while i and k:
+        if step[i][k] == 3:
+            got[want[i - 1][0]] = ons[k - 1]
+            i, k = i - 1, k - 1
+        elif step[i][k] == 2:
+            k -= 1
+        else:
+            i -= 1
     return got
 
 
@@ -100,10 +122,11 @@ def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.1
     in a mix with a steady bed half the hops do not rise, so the median and spread of the
     rises are near zero, and without it any ripple of the bed would pass for the event's sound.
 
-    Each sound answers one event. Sounds inside the limits are matched first, nearest pairs
-    first, so a louder sound elsewhere in the window cannot displace the one on time; an event
-    left over is then matched to the nearest free sound within `search` and reported early or
-    late, or reported as having no sound. Events less than two hops (10 ms) apart sound as one
+    Each sound answers one event. Sounds inside the limits are matched first, as many events as
+    can be in sync and then the closest in time, so a louder sound elsewhere in the window
+    cannot displace the one on time and a near pair cannot leave another event without its
+    sound; the events left over are then matched to free sounds within `search` the same way
+    and reported early or late, or reported as having no sound. Events less than two hops (10 ms) apart sound as one
     and share a sound.
     """
     if not events:
@@ -123,9 +146,9 @@ def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.1
         else:
             groups.append([ev])
     want = [(g, grp[0]["t"]) for g, grp in enumerate(groups)]
-    free = set(onsets)
-    on_time = _pair(want, onsets, hop, -lead, lag, free)
-    off_time = _pair([w for w in want if w[0] not in on_time], onsets, hop, -search, search, free)
+    on_time = _pair(want, onsets, hop, -lead, lag)
+    used = set(on_time.values())
+    off_time = _pair([w for w in want if w[0] not in on_time], [o for o in onsets if o not in used], hop, -search, search)
     end = len(flux) * hop
     out = []
     for g, grp in enumerate(groups):
