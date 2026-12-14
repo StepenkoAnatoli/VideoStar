@@ -12,7 +12,7 @@ The estimates stay beside the tiles. The last cent arrives on an unobstructed tr
 
 ## Rebuild
 
-Run in a disposable checkout from the repository root. Use the V12 Python dependencies, FFmpeg with libx264, EGL and 6 GB of free space. For Git, obtain V12 inputs as described in START-V12.md. The private kit already contains the necessary V12 inputs. To recreate the PDF files also install reportlab and pymupdf. The studies are silent.
+Run in a disposable checkout from the repository root. Use the V12 Python dependencies, FFmpeg with libx264, EGL and 6 GB of free space. For Git, obtain V12 inputs as described in [START-V12.md](../V12/START-V12.md). The private kit already contains the necessary V12 inputs. To recreate the PDF files also install reportlab and pymupdf. The studies are silent.
 
     python V12/src/sound.py
     python V12/src/outer.py

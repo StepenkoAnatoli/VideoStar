@@ -18,7 +18,7 @@ Three silent motion studies cover frames 288–335 at half resolution. Pairs kee
 
 ## Rebuild from repository root
 
-Follow START-V12.md for inputs and dependencies. The private kit already has the V12 inputs. Work in a disposable directory.
+Follow [START-V12.md](../V12/START-V12.md) for inputs and dependencies. The private kit already has the V12 inputs. Work in a disposable directory.
 
     python V12/src/sound.py
     python V12/src/outer.py

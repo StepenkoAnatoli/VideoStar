@@ -24,7 +24,7 @@ The revision moves the signal behind the parcels and enlarges the two prices in 
 
 ## Rebuild from the repository root
 
-Use a disposable copy. The private kit contains the required V12 renderer, font notices and voice. For Git, follow START-V12.md to prepare those inputs. Use Python 3.12, V12 requirements, FFmpeg and ffprobe with libx264, EGL and roughly 6 GB free. Install reportlab and pymupdf for the guide. The input voice stays local.
+Use a disposable copy. The private kit contains the required V12 renderer, font notices and voice. For Git, follow [START-V12.md](../V12/START-V12.md) to prepare those inputs. Use Python 3.12, V12 requirements, FFmpeg and ffprobe with libx264, EGL and roughly 6 GB free. Install reportlab and pymupdf for the guide. The input voice stays local.
 
     mkdir -p V15/work V15/frames
     python V15/gauge.py

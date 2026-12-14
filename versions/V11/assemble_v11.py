@@ -1,6 +1,7 @@
 """Assemble the portable V11 studio, including V10 comparison material, offline.
 
-Run from anywhere: python versions/V11/assemble_v11.py. Paths are relative to this
+It changes into its own folder first, so it works from any directory. From the
+repository root: python versions/V11/assemble_v11.py. Paths below are relative to this
 folder; the V10 kit comes from ../V10. Archive names inside VideoStar-V11.zip are unchanged."""
 from hashlib import sha256
 from pathlib import Path
