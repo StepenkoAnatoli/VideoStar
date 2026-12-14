@@ -70,11 +70,12 @@ def main(argv=None) -> int:
         print(json.dumps(review.tally(a.out), indent=1))
         return 0
     if a.cmd == "cut":
-        f = filmlib.load(a.film)
         # One lock from the render to the report, so another cut of the tier cannot replace
-        # the master while this one is being checked.
+        # the master while this one is being checked. The spec is read once the lock is held,
+        # and the cut, its telemetry and its check all use that one reading.
         with cut.tier_lock(a.work, a.tier):
-            res = cut.make(a.film, a.tier, a.work, lock=False)
+            f = cut.load(a.film)
+            res = cut.make(f, a.tier, a.work, lock=False)
             tel = cut.film_telemetry(f, res["shots"])
             rep = checks.run(f, res, tel)
             j, m = checks.save(rep, os.path.join(a.work, a.tier), f["title"])

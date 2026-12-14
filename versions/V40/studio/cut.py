@@ -71,16 +71,25 @@ def loudness(path: str) -> dict:
     return {"integrated_lufs": num("I"), "lra_lu": num("LRA"), "true_peak_dbtp": num("Peak")}
 
 
-def make(film_path: str, tier: str, work: str, root: str = ROOT, lufs: float = -14.0, lock: bool = True) -> dict:
+def load(film_path: str, root: str = ROOT) -> dict:
+    """Read and validate a film spec."""
     film = filmlib.load(film_path)
     errs = filmlib.validate(film, root)
     if errs:
         raise ValueError("film spec: " + "; ".join(errs))
+    return film
+
+
+def make(film: str | dict, tier: str, work: str, root: str = ROOT, lufs: float = -14.0, lock: bool = True) -> dict:
+    """film: a spec as load() returns it, or the path of one, read once this cut has the tier, so
+    an edit made while it waits for another cut is the one it cuts. A caller that holds the
+    tier lock itself (lock=False) reads the spec once it has it, and passes it here and on to
+    the telemetry and the checks, so all three use the same spec."""
     cut_dir = os.path.join(work, tier)
     if not lock:
-        return _make(film, tier, work, cut_dir, root, lufs)
+        return _make(load(film, root) if isinstance(film, str) else film, tier, work, cut_dir, root, lufs)
     with tier_lock(work, tier):
-        return _make(film, tier, work, cut_dir, root, lufs)
+        return _make(load(film, root) if isinstance(film, str) else film, tier, work, cut_dir, root, lufs)
 
 
 def tier_lock(work: str, tier: str):

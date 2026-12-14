@@ -148,6 +148,31 @@ class TestProbeRender(unittest.TestCase):
             checks.run = real
         self.assertEqual(held, [True])
 
+    def test_the_cut_command_reads_the_film_once_it_has_its_tier(self):
+        # the film is edited while the cut waits for another cut of the tier: the cut, its
+        # telemetry and its check must all use the spec as it is when the cut gets the tier
+        film = os.path.join(self.work, "film.json")
+        with open(film, "w") as f:
+            json.dump({**FILM, "slug": "probe", "shots": [self.shot()]}, f)
+        os.makedirs(os.path.join(self.work, "preview"))
+        codes = []
+        with open(os.path.join(self.work, "preview", ".cut.lock"), "a") as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            run = threading.Thread(target=lambda: codes.append(
+                studio_main(["cut", film, "--tier", "preview", "--work", self.work])))
+            run.start()
+            time.sleep(1.0)                                   # the cut is waiting for the tier
+            with open(film, "w") as f:
+                json.dump({**FILM, "slug": "probe", "shots": [{**self.shot(), "duration": 1,
+                                                               "params": {"duration": 1, "step_fps": 0}}]}, f)
+            fcntl.flock(lk, fcntl.LOCK_UN)
+        run.join()
+        self.assertEqual(codes, [0])
+        with open(os.path.join(self.work, "preview", "checks.json")) as f:
+            rep = json.load(f)
+        self.assertEqual(rep["frames"], 30)
+        self.assertEqual([d["message"] for d in rep["defects"] if d["check"] == "frames"], [])
+
     def test_a_work_folder_given_relative_renders(self):
         # the command line passes --work work, relative to the current folder
         res = render.render_shot(ROOT, FILM, self.shot(), "preview", os.path.relpath(self.work),
