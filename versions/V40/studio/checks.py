@@ -117,13 +117,24 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     defects = []
     _, manual = physics.never_list([], film.get("never", []))
 
-    seen = perception.watch(cut["picture"], cut_frames=cuts,
-                            moving=physics.moving_flags(tel, aspect=w / h, width_px=perception.ANALYSIS_WIDTH),
-                            flashes=physics.flash_frames(tel))
+    moving = physics.moving_flags(tel, aspect=w / h, width_px=perception.ANALYSIS_WIDTH)
+    flashes = physics.flash_frames(tel)
+    # The viewer gets the master, so what a grade can change (jumps, brightness, colour) is judged
+    # there. Timing is judged on the picture as rendered: the final tier's grain changes every
+    # pixel on every frame and would hide a hold. The two only agree if their frames line up.
+    timing = perception.watch(cut["picture"], cut_frames=cuts, moving=moving, flashes=flashes)
+    seen = perception.watch(cut["master"], cut_frames=cuts, moving=moving, flashes=flashes)
+    want = filmlib.total_frames(film)
+    for name, got in (("picture", timing), ("master", seen)):
+        n, rate = got["frames"], got["info"]["fps"]
+        if n != want or abs(rate - fps) > 1e-3:
+            defects.append({"check": "frames", "t": 0.0, "shot": tl[0]["id"], "t_shot": 0.0, "severity": 3,
+                            "message": f"the {name} has {n} frames at {rate:g} fps; the film has {want} at {fps:g} fps",
+                            "fix": "cut again; a frame was lost or added between the renders and the master"})
     # At preview size thin lines and far lights alias, stepping a whole pixel on some frames and
     # none on others; that can read as stutter which the same scene at draft size does not have.
     preview_note = " (preview tier: thin lines alias at this size, so confirm at draft before fixing)"
-    for c in seen["cadence"]:
+    for c in timing["cadence"]:
         # a few tiles (distant point lights stepping a pixel at a time) are minor; a moving
         # subject updating at a low rate covers more of the picture
         defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
@@ -131,7 +142,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                                 "fix": "animate from the frame clock; do not quantize time or reuse stale poses"
                                        + (preview_note if cut["tier"] == "preview" else ""),
                                 "t_end": c["t1"]}, tl, fps))
-    for s in seen["stalls"]:
+    for s in timing["stalls"]:
         defects.append(_locate({"check": "stall", "t": s["t0"], "severity": 3,
                                 "message": f"picture holds {s['frames']} frames while the scene moves",
                                 "fix": "render each frame after the scene update; check frame capture"}, tl, fps))
@@ -158,7 +169,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                                         connect=film.get("connect_cuts", False)):
             defects.append(_locate({**d, "message": f"cut {a['id']}→{b['id']}: {d['message']}"}, tl, fps, b["id"]))
     if any(n.lower().strip() == "purple glow" for n in film.get("never", [])):
-        pg = purple_glow(cut["picture"])
+        pg = purple_glow(cut["master"])
         if pg:
             defects.append(_locate({"check": "never", "t": pg["t"], "severity": 2,
                                     "message": f"purple glow covers {pg['fraction'] * 100:.1f}% of the frame",

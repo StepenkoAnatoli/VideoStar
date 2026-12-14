@@ -48,7 +48,7 @@ Runs may share a work folder. Each ledger write re-reads the file under a lock a
 
 `cut` runs all of these on every tier ([studio/checks.py](studio/checks.py)). Each problem has a time (film and shot), a severity (3 breaks the shot, 2 is noticeable, 1 is minor), a message and a fix.
 
-**Watching the picture** ([studio/perception.py](studio/perception.py)). The video is decoded at 160 px wide:
+**Watching the picture** ([studio/perception.py](studio/perception.py)). The video is decoded at 160 px wide. Stutter and stalls are judged on the joined renders, before the grade, because the final tier's grain changes every pixel on every frame and would hide a hold. Pops, flicker and the purple-glow rule are judged on the master the viewer gets, grade and grain included. Both must have the film's frame count at its frame rate, or the cut reports the frames lost or added on the way out.
 
 - **Stutter (cadence):** per tile and per second, frames that hold between moving frames. Motion updated on 24 of 30 frames reads as 24 fps, which is the kind of fault Kundel's agent found in its piano shot.
 - **Stalls:** the whole picture holds while telemetry says something visible moved.

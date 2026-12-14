@@ -452,6 +452,30 @@ class TestMedia(unittest.TestCase):
         self.assertTrue(any(abs(t - 40 / 30) < 0.05 for t in pops(None)), pops(None))
         self.assertEqual(pops(40), [])
 
+    def test_the_picture_checks_judge_the_master_as_graded(self):
+        # the rendered picture is clean; the film's grade tints it purple and pumps its brightness
+        fr = drift()
+        picture = os.path.join(self.dir, "picture.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x64", "-r", "30", "-i", "-",
+                        "-c:v", "libx264", "-crf", "1", "-pix_fmt", "yuv420p", picture],
+                       input=(np.stack(fr) * 255).astype(np.uint8).tobytes(), check=True)
+        master = os.path.join(self.dir, "master.mp4")
+        cut.mux(picture, None, master, crf=1,
+                grade="colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,eq=brightness='0.12*sin(2*PI*t*5)':eval=frame")
+        film = {"title": "t", "format": "square", "fps": 30, "never": ["purple glow"],
+                "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        found = {d["check"] for d in checks.run(film, {"tier": "draft", "picture": picture, "master": master}, tel)["defects"]}
+        self.assertEqual(found, {"flicker", "never"})
+        self.assertEqual(checks.run(film, {"tier": "draft", "picture": picture, "master": picture}, tel)["defects"], [])
+        # a master that lost frames on the way out no longer lines up with the telemetry
+        short = os.path.join(self.dir, "short.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-vf", "select='not(eq(n,40))',setpts=N/30/TB",
+                        "-r", "30", "-pix_fmt", "yuv420p", short], check=True)
+        lost = [d for d in checks.run(film, {"tier": "draft", "picture": picture, "master": short}, tel)["defects"]
+                if d["check"] == "frames"]
+        self.assertEqual([d["message"] for d in lost], ["the master has 89 frames at 30 fps; the film has 90 at 30 fps"])
+
     def test_loudness_is_read_by_the_ebu_meter(self):
         # a 997 Hz sine at -20 dBFS peak in both channels is -20 LUFS by definition (EBU Tech 3341)
         from videostar import audio
