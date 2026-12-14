@@ -257,9 +257,11 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
         for f in (job["out"], job["telemetry"], run + ".job.json"):
             if os.path.exists(f):
                 os.remove(f)
-        if isinstance(e, (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError)):
-            ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
-                          seconds=round(time.time() - t0, 3))
+        # Every render that started is counted, a stopped one too (Ctrl+C, or SIGTERM, which
+        # the command line turns into an exit): its time was spent and it used an attempt.
+        why = {} if isinstance(e, Exception) else {"reason": "interrupted"}
+        ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
+                      seconds=round(time.time() - t0, 3), **why)
         raise
     secs = round(time.time() - t0, 3)
     # the same key gives the same frames, so whichever run lands last leaves the same files

@@ -2,7 +2,7 @@
 
 Skipped unless node, ffmpeg and a playwright with Chromium are installed (see README).
 """
-import fcntl, json, os, re, shutil, subprocess, tempfile, threading, time, unittest
+import fcntl, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, unittest
 
 from studio import ROOT, checks, cut, perception, physics, render
 from studio.__main__ import main as studio_main
@@ -277,6 +277,38 @@ class TestProbeRender(unittest.TestCase):
         self.assertEqual(processes(self.work), [])          # the renderer and FFmpeg
         self.assertEqual(lg.summary()["failed"], {"preview": 1})
         self.assertEqual(self.leftovers(), [])
+
+    def test_a_cut_stopped_by_ctrl_c_or_sigterm_records_the_render_it_stopped(self):
+        # the time spent and the attempt count against the budget, and nothing is left running
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            work = os.path.join(self.work, sig.name)
+            os.makedirs(work)
+            film = os.path.join(work, "film.json")
+            with open(film, "w") as f:
+                json.dump({**FILM, "slug": "probe", "frame_timeout_s": 600,
+                           "shots": [{**self.shot(), "params": {"duration": 2, "hang_at": 3}}]}, f)
+            browsers = len(processes("remote-debugging-pipe"))
+            shots = os.path.join(work, "preview", "shots")
+            proc = subprocess.Popen([sys.executable, "-m", "studio", "cut", film, "--tier", "preview", "--work", work],
+                                    cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                end = time.time() + 60
+                while time.time() < end and not (os.path.isdir(shots) and any(f.endswith(".job.json") for f in os.listdir(shots))):
+                    time.sleep(0.1)
+                time.sleep(2)                                   # the browser is up and the scene is stuck
+                proc.send_signal(sig)
+                proc.wait(timeout=60)
+                with open(os.path.join(work, "ledger.json")) as f:
+                    failed = [e for e in json.load(f)["entries"] if e.get("cache") == "failed"]
+                self.assertEqual([(e["shot"], e.get("reason")) for e in failed], [("probe0", "interrupted")], sig.name)
+                self.assertGreater(failed[0]["seconds"], 1.5)
+                self.assertEqual(processes(work), [], sig.name)   # the renderer and FFmpeg
+                self.assertEqual(settle("remote-debugging-pipe", browsers), [], sig.name)
+                self.assertEqual(sorted(f for f in os.listdir(shots) if ".partial." in f or f.endswith((".job.json", ".src"))), [])
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                subprocess.run(["pkill", "-9", "-f", work])        # the old code leaves the renderer running
 
     def test_a_custom_browser_is_named_by_its_version_and_binary(self):
         probe = ("import { createRequire } from 'node:module';"

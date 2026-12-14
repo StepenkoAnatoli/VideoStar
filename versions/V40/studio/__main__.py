@@ -11,7 +11,7 @@
   python -m studio ledger WORK                        what was rendered, reused and spent
 """
 from __future__ import annotations
-import argparse, json, os, sys
+import argparse, json, os, signal, sys
 from . import ROOT, checks, concepts, cut, film as filmlib, perception, physics, reference, render, review
 from .ledger import Ledger
 
@@ -107,5 +107,11 @@ def main(argv=None) -> int:
     return 2
 
 
+def _exit_on_sigterm(signum, frame):
+    # unwind like Ctrl+C, so a render in progress is stopped, cleaned up and recorded
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _exit_on_sigterm)
     sys.exit(main())
