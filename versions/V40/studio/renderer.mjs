@@ -52,11 +52,17 @@ function encoder(job) {
     '-c:v', 'libx264', '-preset', job.preset || 'medium', '-crf', String(job.crf ?? 12), '-pix_fmt', 'yuv420p',
     '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-r', String(job.fps), job.out];
   const ff = spawn('ffmpeg', args, { stdio: ['pipe', 'inherit', 'inherit'] });
-  const done = new Promise((resolve, reject) => {
+  const enc = { ff, error: null };
+  enc.done = new Promise((resolve, reject) => {
     ff.on('error', reject);
     ff.on('close', code => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with ${code}`))));
   });
-  return { ff, done };
+  // FFmpeg can fail between frames, before anything awaits it: note the failure at once (an
+  // unhandled rejection or pipe error would end the process before the browser is closed),
+  // and let the next frame report it.
+  enc.done.catch(e => { enc.error = enc.error || e; });
+  ff.stdin.on('error', e => { enc.error = enc.error || new Error(`ffmpeg stopped reading frames: ${e.message}`); });
+  return enc;
 }
 
 // A page call that does not return in ms fails the render. A scene stuck in a loop blocks the
@@ -67,8 +73,11 @@ function within(ms, what, p) {
   return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
 
-async function write(stream, buf) {
-  if (!stream.write(buf)) await new Promise(r => stream.once('drain', r));
+async function write(enc, buf) {
+  if (enc.error) throw enc.error;
+  // a dead FFmpeg never drains, so wait for whichever comes first
+  if (!enc.ff.stdin.write(buf)) await Promise.race([new Promise(r => enc.ff.stdin.once('drain', r)), enc.done]);
+  if (enc.error) throw enc.error;
 }
 
 async function main() {
@@ -117,14 +126,14 @@ async function main() {
       const record = await within(frameMs, `frame ${frame}`, page.evaluate(([f, tt]) => window.VS.seek(f, tt), [frame, t]));
       if (errors.length) throw new Error(`frame ${frame}: ${errors.join('\n')}`);
       fs.writeSync(tel, JSON.stringify(record) + '\n');
-      await write(enc.ff.stdin, await page.screenshot({ type: 'png', timeout: frameMs }));
+      await write(enc, await page.screenshot({ type: 'png', timeout: frameMs }));
     }
     fs.closeSync(tel);
     enc.ff.stdin.end();
     await enc.done;
   } catch (e) {
     // FFmpeg is killed here, so its exit is expected; report the cause, not the kill
-    if (enc) { enc.done.catch(() => {}); enc.ff.stdin.destroy(); enc.ff.kill('SIGKILL'); }
+    if (enc) { enc.ff.stdin.destroy(); enc.ff.kill('SIGKILL'); }
     throw e;
   } finally {
     await browser.close();

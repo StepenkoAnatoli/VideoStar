@@ -13,7 +13,7 @@ files, so a file edited during a render cannot end up cached under the key of it
 A file the snapshot lacks is not served at all.
 """
 from __future__ import annotations
-import functools, hashlib, json, os, re, secrets, shutil, subprocess, time
+import functools, hashlib, json, os, re, secrets, shutil, signal, subprocess, time
 from . import ROOT, film as filmlib
 from .ledger import Ledger
 
@@ -159,6 +159,54 @@ def _snapshot(root: str, files: dict[str, bytes], dest: str) -> tuple[str, dict]
     return os.path.join(dest, os.path.relpath(root, base)), routes
 
 
+def _outer_limit(frames: int, frame_timeout_s: float) -> float:
+    """The renderer limits each frame itself; this bounds whatever else could stall it."""
+    return 300 + frames * (frame_timeout_s + 5)
+
+
+def _signal(pgid: int, sig: int) -> None:
+    try:
+        os.killpg(pgid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def _stop(proc: subprocess.Popen, grace: float = 10) -> None:
+    """Stop a renderer and everything it started. Node and FFmpeg share the renderer's process
+    group; Playwright starts Chromium in a group of its own and closes it when node gets
+    SIGTERM or exits, but not when node is killed. So: note Chromium's group, ask the
+    renderer's group to stop, then kill both."""
+    groups = {proc.pid}
+    try:
+        kids = subprocess.run(["pgrep", "-P", str(proc.pid)], capture_output=True, text=True).stdout.split()
+    except OSError:
+        kids = []
+    for k in kids:
+        try:
+            groups.add(os.getpgid(int(k)))
+        except (ProcessLookupError, ValueError):
+            pass
+    _signal(proc.pid, signal.SIGTERM)
+    try:
+        proc.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        pass
+    for g in groups:
+        _signal(g, signal.SIGKILL)
+    proc.wait()
+
+
+def _node(job_path: str, limit: float) -> None:
+    proc = subprocess.Popen(["node", RENDERER, job_path], start_new_session=True)
+    try:
+        code = proc.wait(timeout=limit)
+    except BaseException:   # the time limit, or the user interrupting the cut
+        _stop(proc)
+        raise
+    if code:
+        raise subprocess.CalledProcessError(code, proc.args)
+
+
 def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf, files, renderer) -> dict:
     # Partial files are this render's own: another run may be rendering the same shot now.
     run = f"{stem}.{secrets.token_hex(4)}"
@@ -177,15 +225,17 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
     with open(run + ".job.json", "w", encoding="utf-8") as f:
         json.dump(job, f, indent=1)
     t0 = time.time()
-    # The renderer limits each frame itself; this bounds whatever else could stall it.
-    limit = 300 + frames * (job["frame_timeout_s"] + 5)
     try:
-        subprocess.run(["node", RENDERER, run + ".job.json"], check=True, timeout=limit)
+        _node(run + ".job.json", _outer_limit(frames, job["frame_timeout_s"]))
         if _read(RENDERER) != renderer:   # node loaded whatever was there when it started
             raise RuntimeError(f"{RENDERER} changed during the render of {shot['id']}: render it again")
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError):
-        ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
-                      seconds=round(time.time() - t0, 3))
+    except BaseException as e:
+        for f in (job["out"], job["telemetry"], run + ".job.json"):
+            if os.path.exists(f):
+                os.remove(f)
+        if isinstance(e, (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError)):
+            ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
+                          seconds=round(time.time() - t0, 3))
         raise
     secs = round(time.time() - t0, 3)
     # the same key gives the same frames, so whichever run lands last leaves the same files

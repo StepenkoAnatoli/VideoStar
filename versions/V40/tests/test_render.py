@@ -20,6 +20,20 @@ def _can_render() -> bool:
 FILM = {"title": "probe", "format": "square", "fps": 30}
 
 
+def processes(word: str) -> list[str]:
+    """Command lines of running processes that contain word."""
+    r = subprocess.run(["pgrep", "-af", word], capture_output=True, text=True)
+    return [l for l in r.stdout.splitlines() if "pgrep" not in l]
+
+
+def settle(word: str, before: int, seconds: float = 5) -> list[str]:
+    """Wait for processes containing word to fall back to `before`; return any left over."""
+    end = time.time() + seconds
+    while len(processes(word)) > before and time.time() < end:
+        time.sleep(0.2)
+    return processes(word)[before:]
+
+
 @unittest.skipUnless(_can_render(), "needs node, ffmpeg and playwright with Chromium")
 class TestProbeRender(unittest.TestCase):
     def setUp(self):
@@ -169,6 +183,46 @@ class TestProbeRender(unittest.TestCase):
         self.assertIsInstance(res, RuntimeError)
         self.assertEqual([e.get("cache") for e in lg.data["entries"]], ["failed"])
         self.assertEqual([f for f in os.listdir(os.path.join(self.work, "preview", "shots")) if f.endswith(".meta.json")], [])
+
+    def leftovers(self):
+        return sorted(f for f in os.listdir(os.path.join(self.work, "preview", "shots"))
+                      if ".partial." in f or f.endswith((".job.json", ".src")))
+
+    def test_an_encoder_that_dies_fails_the_render_and_leaves_nothing_behind(self):
+        fake = os.path.join(self.work, "bin")
+        os.makedirs(fake)
+        with open(os.path.join(fake, "ffmpeg"), "w") as f:
+            f.write("#!/bin/sh\nhead -c 20000 > /dev/null\nexit 1\n")   # reads a frame or so, then fails
+        os.chmod(os.path.join(fake, "ffmpeg"), 0o755)
+        browsers = len(processes("remote-debugging-pipe"))
+        lg = Ledger(os.path.join(self.work, "l.json"))
+        path = os.environ["PATH"]
+        os.environ["PATH"] = fake + os.pathsep + path
+        try:
+            with self.assertRaises(subprocess.CalledProcessError):
+                render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg)
+        finally:
+            os.environ["PATH"] = path
+        self.assertEqual(lg.summary()["failed"], {"preview": 1})
+        self.assertEqual(self.leftovers(), [])
+        self.assertEqual(settle("remote-debugging-pipe", browsers), [])
+
+    def test_the_time_limit_stops_the_browser_and_the_encoder_too(self):
+        browsers = len(processes("remote-debugging-pipe"))
+        lg = Ledger(os.path.join(self.work, "l.json"))
+        shot = {**self.shot(), "params": {"duration": 2, "hang_at": 3}}
+        real, render._outer_limit = render._outer_limit, lambda frames, ft: 6
+        try:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                render.render_shot(ROOT, {**FILM, "frame_timeout_s": 600}, shot, "preview", self.work, lg)
+        finally:
+            render._outer_limit = real
+        # Stopped before the call returns. Left alone, the browser and FFmpeg notice their pipes
+        # closing and exit about half a second later, while the next shot is already starting.
+        self.assertEqual(processes("remote-debugging-pipe")[browsers:], [])
+        self.assertEqual(processes(self.work), [])          # the renderer and FFmpeg
+        self.assertEqual(lg.summary()["failed"], {"preview": 1})
+        self.assertEqual(self.leftovers(), [])
 
     def test_a_scene_stuck_on_a_frame_fails_instead_of_hanging(self):
         lg = Ledger(os.path.join(self.work, "l.json"))
