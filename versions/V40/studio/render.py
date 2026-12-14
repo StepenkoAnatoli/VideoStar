@@ -3,8 +3,9 @@
 A shot's cache key hashes everything that can change its pixels: the scene file and every
 local module it imports, the runtime and what it imports, the stylesheet and the fonts it
 loads (all followed recursively), the renderer, the pinned three.js version, the
-Playwright version and any VS_CHROMIUM browser, the shot parameters, size, frame rate and
-frame count. Editing one scene therefore re-renders only that shot; editing the shared
+Playwright version, the browser's version as it reports it when launched (and, for a
+VS_CHROMIUM browser, its binary), the encoder quality (crf), the shot parameters, size, frame
+rate and frame count. Editing one scene therefore re-renders only that shot; editing the shared
 library re-renders all. A file a scene loads some other way (fetch, a FontFace built in
 code) is not followed: load assets through an import or the stylesheet.
 
@@ -81,18 +82,37 @@ def three_version(root: str = ROOT) -> str:
         return json.load(f)["version"]
 
 
-@functools.lru_cache(maxsize=None)
 def browser_version() -> str:
-    """The Playwright version pins the Chromium build that draws the frames, unless
-    VS_CHROMIUM names another browser."""
+    """The browser that draws the frames: the version it reports when launched as the renderer
+    launches it, and the Playwright that drives it. A VS_CHROMIUM browser is also named by its
+    binary (resolved path, size, modification time): Chrome and Playwright's headless shell can
+    report the same version and draw differently."""
+    custom = os.environ.get("VS_CHROMIUM") or ""
+    binary = "bundled"
+    if custom:
+        try:
+            real = os.path.realpath(custom)
+            st = os.stat(real)
+            binary = f"{real} {st.st_size} bytes, modified {st.st_mtime_ns}"
+        except OSError:
+            binary = f"{custom} (missing)"
+    return f"{_launched(custom)}; {binary}"
+
+
+@functools.lru_cache(maxsize=None)
+def _launched(custom: str) -> str:
     probe = ("import { createRequire } from 'node:module';"
-             f"console.log(createRequire({RENDERER!r})('playwright/package.json').version);")
+             f"const require = createRequire({RENDERER!r});"
+             "const pw = require('playwright/package.json').version;"
+             "const b = await require('playwright').chromium.launch(process.env.VS_CHROMIUM ? "
+             "{ executablePath: process.env.VS_CHROMIUM } : {});"
+             "console.log(`playwright ${pw}; chromium ${b.version()}`); await b.close();")
     try:
-        r = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True, timeout=60)
-        pw = r.stdout.strip() if r.returncode == 0 else "unknown"
+        r = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True, timeout=120,
+                           env={**os.environ, "VS_CHROMIUM": custom})
+        return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else "playwright unknown; chromium unknown"
     except (OSError, subprocess.TimeoutExpired):
-        pw = "unknown"
-    return f"playwright {pw}; chromium {os.environ.get('VS_CHROMIUM') or 'bundled'}"
+        return "playwright unknown; chromium unknown"
 
 
 def _read(path: str) -> bytes:
@@ -101,7 +121,7 @@ def _read(path: str) -> bytes:
 
 
 def shot_key(root: str, film: dict, shot: dict, tier: str, files: dict[str, bytes] | None = None,
-             renderer: bytes | None = None) -> str:
+             renderer: bytes | None = None, crf: int = 12) -> str:
     """files and renderer, when given, are the bytes to hash (as sources() and _read() return
     them); otherwise they are read now."""
     w, h = filmlib.size(film, tier)
@@ -111,7 +131,7 @@ def shot_key(root: str, film: dict, shot: dict, tier: str, files: dict[str, byte
     for rel in sorted(files):
         h_.update(rel.encode() + b"\0")
         h_.update(files[rel] + b"\0")
-    meta = {"three": three_version(root), "browser": browser_version(), "params": shot.get("params", {}), "w": w, "h": h,
+    meta = {"three": three_version(root), "browser": browser_version(), "crf": crf, "params": shot.get("params", {}), "w": w, "h": h,
             "fps": film["fps"], "frames": filmlib.frames_of(shot["duration"], film["fps"])}
     h_.update(json.dumps(meta, sort_keys=True).encode())
     return h_.hexdigest()
@@ -121,7 +141,7 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
                 crf: int = 12) -> dict:
     """Render one shot, or reuse the cached render with the same key."""
     files, renderer = sources(root, shot["scene"]), _read(RENDERER)
-    key = shot_key(root, film, shot, tier, files, renderer)
+    key = shot_key(root, film, shot, tier, files, renderer, crf)
     w, h = filmlib.size(film, tier)
     frames = filmlib.frames_of(shot["duration"], film["fps"])
     out_dir = os.path.join(work, tier, "shots")

@@ -659,6 +659,10 @@ class TestRenderKeys(unittest.TestCase):
             render.browser_version = real
         self.assertEqual(len({k0, k1, k2, k3}), 4)
 
+    def test_key_covers_the_encoder_quality(self):
+        self.assertNotEqual(render.shot_key(self.root, self.film, self.shot, "draft", crf=12),
+                            render.shot_key(self.root, self.film, self.shot, "draft", crf=20))
+
     def test_key_changes_with_a_dependency_or_params_only(self):
         k0 = render.shot_key(self.root, self.film, self.shot, "draft")
         self.edit("scenes/other.js", "export default { changed: true };")

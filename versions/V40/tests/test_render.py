@@ -2,7 +2,7 @@
 
 Skipped unless node, ffmpeg and a playwright with Chromium are installed (see README).
 """
-import fcntl, json, os, shutil, subprocess, tempfile, threading, time, unittest
+import fcntl, json, os, re, shutil, subprocess, tempfile, threading, time, unittest
 
 from studio import ROOT, checks, cut, perception, physics, render
 from studio.__main__ import main as studio_main
@@ -223,6 +223,25 @@ class TestProbeRender(unittest.TestCase):
         self.assertEqual(processes(self.work), [])          # the renderer and FFmpeg
         self.assertEqual(lg.summary()["failed"], {"preview": 1})
         self.assertEqual(self.leftovers(), [])
+
+    def test_a_custom_browser_is_named_by_its_version_and_binary(self):
+        probe = ("import { createRequire } from 'node:module';"
+                 f"console.log(createRequire({render.RENDERER!r})('playwright').chromium.executablePath());")
+        exe = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True, check=True).stdout.strip()
+        one, two = os.path.join(self.work, "one"), os.path.join(self.work, "two")
+        os.symlink(exe, one)
+        os.symlink(exe, two)
+        old = os.environ.get("VS_CHROMIUM")
+        try:
+            os.environ["VS_CHROMIUM"] = one
+            a = render.browser_version()
+            os.environ["VS_CHROMIUM"] = two
+            b = render.browser_version()
+        finally:
+            os.environ.pop("VS_CHROMIUM") if old is None else os.environ.__setitem__("VS_CHROMIUM", old)
+        self.assertEqual(a, b)                                  # two names for one binary
+        self.assertRegex(a, r"chromium \d+\.\d+\.\d+\.\d+; " + re.escape(os.path.realpath(exe)))
+        self.assertNotEqual(a, render.browser_version())        # the bundled headless shell is another binary
 
     def test_a_scene_stuck_on_a_frame_fails_instead_of_hanging(self):
         lg = Ledger(os.path.join(self.work, "l.json"))
