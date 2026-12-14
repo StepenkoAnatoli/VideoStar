@@ -2,7 +2,7 @@
 
 Skipped unless node, ffmpeg and a playwright with Chromium are installed (see README).
 """
-import fcntl, json, os, shutil, subprocess, tempfile, threading, unittest
+import fcntl, json, os, shutil, subprocess, tempfile, threading, time, unittest
 
 from studio import ROOT, checks, cut, perception, physics, render
 from studio.__main__ import main as studio_main
@@ -110,6 +110,65 @@ class TestProbeRender(unittest.TestCase):
         finally:
             checks.run = real
         self.assertEqual(held, [True])
+
+    def late_scene(self):
+        """A copy of the studio's layout, with a scene that loads a module two seconds into its setup."""
+        base = tempfile.mkdtemp(dir=self.work)
+        root = os.path.join(base, "V40")
+        shutil.copytree(os.path.join(ROOT, "library"), os.path.join(root, "library"))
+        os.symlink(os.path.join(ROOT, "node_modules"), os.path.join(root, "node_modules"))
+        os.symlink(os.path.join(os.path.dirname(ROOT), "V18"), os.path.join(base, "V18"))
+        os.makedirs(os.path.join(root, "scenes"))
+        with open(os.path.join(root, "scenes", "late.js"), "w") as f:
+            f.write("export default { async setup() {\n"
+                    "  await new Promise(r => setTimeout(r, 2000));\n"
+                    "  const { COLOR } = await import('./color.js');\n"
+                    "  return { render() { return { color: COLOR }; } };\n} };\n")
+        with open(os.path.join(root, "scenes", "color.js"), "w") as f:
+            f.write("export const COLOR = 'red';\n")
+        return root, {"id": "late", "scene": "scenes/late.js", "duration": 0.1}
+
+    def render_while(self, root, shot, ledger, edit):
+        """Render in a thread and call edit() once the key is taken and the browser is loading."""
+        out = []
+        def go():
+            try:
+                out.append(render.render_shot(root, FILM, shot, "preview", self.work, ledger))
+            except Exception as e:
+                out.append(e)
+        run = threading.Thread(target=go)
+        run.start()
+        time.sleep(0.8)
+        edit()
+        run.join()
+        return out[0]
+
+    def test_a_file_edited_during_a_render_is_not_cached_under_the_old_key(self):
+        root, shot = self.late_scene()
+        def edit():
+            with open(os.path.join(root, "scenes", "color.js"), "w") as f:
+                f.write("export const COLOR = 'blue';\n")
+        res = self.render_while(root, shot, Ledger(os.path.join(self.work, "l.json")), edit)
+        self.assertEqual(render.load_telemetry(res["telemetry"])[0]["color"], "red")
+        self.assertNotEqual(render.shot_key(root, FILM, shot, "preview"), res["key"])
+        self.assertEqual([f for f in os.listdir(os.path.dirname(res["video"])) if ".src" in f], [])
+
+    def test_a_renderer_edited_during_a_render_fails_it(self):
+        root, shot = self.late_scene()
+        copy = os.path.join(self.work, "renderer.mjs")
+        shutil.copy(render.RENDERER, copy)
+        def edit():
+            with open(copy, "a") as f:
+                f.write("// edited\n")
+        real, render.RENDERER = render.RENDERER, copy
+        try:
+            lg = Ledger(os.path.join(self.work, "l.json"))
+            res = self.render_while(root, shot, lg, edit)
+        finally:
+            render.RENDERER = real
+        self.assertIsInstance(res, RuntimeError)
+        self.assertEqual([e.get("cache") for e in lg.data["entries"]], ["failed"])
+        self.assertEqual([f for f in os.listdir(os.path.join(self.work, "preview", "shots")) if f.endswith(".meta.json")], [])
 
     def test_a_scene_stuck_on_a_frame_fails_instead_of_hanging(self):
         lg = Ledger(os.path.join(self.work, "l.json"))

@@ -7,9 +7,13 @@ Playwright version and any VS_CHROMIUM browser, the shot parameters, size, frame
 frame count. Editing one scene therefore re-renders only that shot; editing the shared
 library re-renders all. A file a scene loads some other way (fetch, a FontFace built in
 code) is not followed: load assets through an import or the stylesheet.
+
+The browser renders from a snapshot of exactly the bytes that were hashed, not from the live
+files, so a file edited during a render cannot end up cached under the key of its old text.
+A file the snapshot lacks is not served at all.
 """
 from __future__ import annotations
-import functools, hashlib, json, os, re, secrets, subprocess, time
+import functools, hashlib, json, os, re, secrets, shutil, subprocess, time
 from . import ROOT, film as filmlib
 from .ledger import Ledger
 
@@ -41,31 +45,35 @@ def _local(spec: str, importer: str, root: str) -> str | None:
     return path
 
 
-def dependencies(root: str, scene: str) -> list[str]:
-    """The scene, the runtime files and every local file they reach, as paths relative to root
-    (a font served from V18 is ../V18/fonts/...)."""
+def sources(root: str, scene: str) -> dict[str, bytes]:
+    """The scene, the runtime files and every local file they reach, keyed by their path
+    relative to root (a font served from V18 is ../V18/fonts/...). Each file is read once,
+    and its imports are found in the bytes returned, so they are what the key describes."""
     root = os.path.abspath(root)
-    todo, seen = [os.path.join(root, f) for f in [scene] + ALWAYS], set()
+    todo, seen = [os.path.join(root, f) for f in [scene] + ALWAYS], {}
     while todo:
         f = os.path.normpath(todo.pop())
         if f in seen:
             continue
         if not os.path.isfile(f):
             raise FileNotFoundError(f"{os.path.relpath(f, root)} is imported but missing")
-        seen.add(f)
+        with open(f, "rb") as fh:
+            seen[f] = data = fh.read()
         if f.endswith(".css"):
-            with open(f, encoding="utf-8") as fh:
-                specs = [a or b for a, b in CSS_SPEC.findall(fh.read())]
+            specs = [a or b for a, b in CSS_SPEC.findall(data.decode("utf-8"))]
         elif f.endswith((".js", ".mjs")):
-            with open(f, encoding="utf-8") as fh:
-                specs = SPEC.findall(fh.read())
+            specs = SPEC.findall(data.decode("utf-8"))
         else:
             continue   # a font or an image: hashed, not parsed
         for spec in specs:
             p = _local(spec, f, root)
             if p:
                 todo.append(p)
-    return sorted(os.path.relpath(f, root) for f in seen)
+    return {os.path.relpath(f, root): data for f, data in seen.items()}
+
+
+def dependencies(root: str, scene: str) -> list[str]:
+    return sorted(sources(root, scene))
 
 
 def three_version(root: str = ROOT) -> str:
@@ -87,13 +95,22 @@ def browser_version() -> str:
     return f"playwright {pw}; chromium {os.environ.get('VS_CHROMIUM') or 'bundled'}"
 
 
-def shot_key(root: str, film: dict, shot: dict, tier: str) -> str:
+def _read(path: str) -> bytes:
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def shot_key(root: str, film: dict, shot: dict, tier: str, files: dict[str, bytes] | None = None,
+             renderer: bytes | None = None) -> str:
+    """files and renderer, when given, are the bytes to hash (as sources() and _read() return
+    them); otherwise they are read now."""
     w, h = filmlib.size(film, tier)
+    files = dict(sources(root, shot["scene"]) if files is None else files)
+    files[os.path.relpath(RENDERER, root)] = _read(RENDERER) if renderer is None else renderer
     h_ = hashlib.sha256()
-    for rel in dependencies(root, shot["scene"]) + [os.path.relpath(RENDERER, root)]:
+    for rel in sorted(files):
         h_.update(rel.encode() + b"\0")
-        with open(os.path.join(root, rel), "rb") as f:
-            h_.update(f.read() + b"\0")
+        h_.update(files[rel] + b"\0")
     meta = {"three": three_version(root), "browser": browser_version(), "params": shot.get("params", {}), "w": w, "h": h,
             "fps": film["fps"], "frames": filmlib.frames_of(shot["duration"], film["fps"])}
     h_.update(json.dumps(meta, sort_keys=True).encode())
@@ -103,7 +120,8 @@ def shot_key(root: str, film: dict, shot: dict, tier: str) -> str:
 def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger: Ledger,
                 crf: int = 12) -> dict:
     """Render one shot, or reuse the cached render with the same key."""
-    key = shot_key(root, film, shot, tier)
+    files, renderer = sources(root, shot["scene"]), _read(RENDERER)
+    key = shot_key(root, film, shot, tier, files, renderer)
     w, h = filmlib.size(film, tier)
     frames = filmlib.frames_of(shot["duration"], film["fps"])
     out_dir = os.path.join(work, tier, "shots")
@@ -122,13 +140,37 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
     with ledger.reserve(shot["id"], tier, key, frames):
         if cached():   # another run rendered it while this one waited
             return {**result, "cached": True}
-        return {**result, **_render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf), "cached": False}
+        return {**result, **_render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf, files, renderer),
+                "cached": False}
 
 
-def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf) -> dict:
+def _snapshot(root: str, files: dict[str, bytes], dest: str) -> tuple[str, dict]:
+    """Write files under dest with their layout around root kept (so ../V18/fonts stays beside
+    it), and return the snapshot's root and routes. three.js stays live: its version is keyed."""
+    root = os.path.abspath(root)
+    paths = {rel: os.path.normpath(os.path.join(root, rel)) for rel in files}
+    base = os.path.commonpath([root] + list(paths.values()))
+    for rel, path in paths.items():
+        out = os.path.join(dest, os.path.relpath(path, base))
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "wb") as f:
+            f.write(files[rel])
+    routes = {p: (os.path.join(root, d) if p in PINNED else d) for p, d in ROUTES.items()}
+    return os.path.join(dest, os.path.relpath(root, base)), routes
+
+
+def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf, files, renderer) -> dict:
     # Partial files are this render's own: another run may be rendering the same shot now.
     run = f"{stem}.{secrets.token_hex(4)}"
-    job = {"root": os.path.abspath(root), "routes": ROUTES, "scene": shot["scene"], "params": shot.get("params", {}),
+    snap_root, routes = _snapshot(root, files, run + ".src")
+    try:
+        return _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, renderer)
+    finally:
+        shutil.rmtree(run + ".src", ignore_errors=True)
+
+
+def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, renderer) -> dict:
+    job = {"root": snap_root, "routes": routes, "scene": shot["scene"], "params": shot.get("params", {}),
            "width": w, "height": h, "fps": film["fps"], "scale": filmlib.TIERS[tier], "start_frame": 0,
            "frames": frames, "crf": crf, "out": run + ".partial.mp4", "telemetry": run + ".partial.jsonl",
            "frame_timeout_s": film.get("frame_timeout_s", FRAME_TIMEOUT_S)}
@@ -139,7 +181,9 @@ def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf) -> dic
     limit = 300 + frames * (job["frame_timeout_s"] + 5)
     try:
         subprocess.run(["node", RENDERER, run + ".job.json"], check=True, timeout=limit)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        if _read(RENDERER) != renderer:   # node loaded whatever was there when it started
+            raise RuntimeError(f"{RENDERER} changed during the render of {shot['id']}: render it again")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError):
         ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
                       seconds=round(time.time() - t0, 3))
         raise
