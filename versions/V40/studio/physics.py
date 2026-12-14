@@ -337,9 +337,13 @@ def never_list(tel: list[dict], never: list[str]) -> tuple[list[dict], list[str]
     wanted = {n.lower().strip() for n in never}
     if "text that types itself" in wanted:
         # Each caption's current run of growing text; a run is reported when it ends, so a
-        # caption that types one line and then shows another is still caught.
+        # caption that types one line and then shows another is still caught. A run ends when
+        # its caption is gone or hidden: a line set whole each time it appears is not typing.
         grow, typed = {}, []
         for r in tel:
+            shown = {o["id"] for o in r.get("overlay", []) if o["opacity"] >= 0.05}
+            for gone in [i for i in grow if i not in shown]:
+                typed.append(grow.pop(gone))
             for o in r.get("overlay", []):
                 if o["opacity"] < 0.05:
                     continue

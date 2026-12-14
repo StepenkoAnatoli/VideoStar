@@ -72,7 +72,7 @@ Runs may share a work folder. Each ledger write re-reads the file under a lock a
 | camera | above the ground, no one-frame jumps, no two large moves at once, and a hold of at least 0.3 s |
 | cut continuity | screen direction kept across a cut; the declared connecting shape lands within 8% of the frame |
 | typography | text inside the format's safe area and at least 1.8% of the frame height, HTML and 3D labels alike |
-| NEVER list | text that types itself, fat outlined captions, everything bouncing at once (from telemetry); purple glow (from pixels). The rest go to a person. |
+| NEVER list | text that types itself (a caption growing a few characters a frame, three times or more while it stays on screen), fat outlined captions, everything bouncing at once (from telemetry); purple glow (from pixels). The rest go to a person. |
 
 **Hearing the cut.** Every event marked `sound` needs an onset within 45 ms before or 125 ms after its frame (ITU-R BT.1359). An onset must also rise at least 10 dB within 5 ms, so the ripple of a steady bed cannot pass for it. Each sound answers one event: sounds within the limits are matched first, pairing as many events as can be in sync and, of those pairings, the one closest in time, so a louder sound later in the window cannot displace the one on time and a near pair cannot leave another event without its sound. Every window is the same length, so a best pairing that keeps events and sounds in time order exists, and one pass over both lists finds it. The events left over are matched to free sounds within 200 ms the same way and reported early or late, or reported as having no sound, including an event after the sound track ends. Events less than 10 ms apart sound as one and share a sound.
 

@@ -192,6 +192,18 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual([d["message"] for d in found], ["text 'HELLO' types itself", "text 'GOOD' types itself"])
         self.assertEqual([d["t"] for d in found], [0.0, 0.2])
 
+    def test_a_caption_shown_whole_each_time_it_appears_does_not_type(self):
+        # A, gone, AB, gone, ABC, hidden, ABCD: each line is set whole when it appears
+        o = {"id": "c", "opacity": 1, "x": 0.1, "y": 0.1, "w": 0.5, "h": 0.05, "font_px": 60, "stroke_px": 0}
+        frames = [[{**o, "text": "A"}], [], [{**o, "text": "AB"}], [], [{**o, "text": "ABC"}],
+                  [{**o, "text": "ABC", "opacity": 0.0}], [{**o, "text": "ABCD"}]]
+        found, _ = physics.never_list([row(k / 30, overlay=f) for k, f in enumerate(frames)], ["text that types itself"])
+        self.assertEqual(found, [])
+        # without the gaps it types
+        found, _ = physics.never_list([row(k / 30, overlay=[{**o, "text": t}]) for k, t in enumerate(["A", "AB", "ABC", "ABCD"])],
+                                      ["text that types itself"])
+        self.assertEqual([d["message"] for d in found], ["text 'ABCD' types itself"])
+
     def test_a_camera_move_is_not_everything_bouncing(self):
         never = ["everything bouncing at once"]
         cam = lambda z: {"pos": [0, 0, z], "target": [0, 0, z - 10], "fov": 40}
