@@ -61,8 +61,8 @@ Runs may share a work folder. Each ledger write re-reads the file under a lock a
 
 | Check | Rule |
 |---|---|
-| wheel slip | horizontal travel of each contact equals angle × radius |
-| planted contacts | a planted foot does not move until it lifts |
+| wheel slip | horizontal travel of each contact equals angle × radius, summed over the last 0.5 s, so a slow skid is caught at any frame rate |
+| planted contacts | a planted foot stays within 5 mm of where it landed until it lifts (measured from the landing, not frame to frame) |
 | grounding | wheels of a grounded body touch the ground (3 cm) |
 | dynamics | acceleration within the body's limit (heavy: 3 m/s² by default) |
 | intersections | bounding spheres of different bodies never overlap |

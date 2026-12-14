@@ -40,8 +40,16 @@ def _runs(flags: list[bool]) -> list[tuple[int, int]]:
     return out
 
 
-def wheel_slip(tel: list[dict], tol: float = 0.02, rel: float = 0.1) -> list[dict]:
-    """Rolling without slipping: horizontal travel of the contact point equals angle x radius."""
+SLIP_WINDOW = 0.5   # seconds over which a wheel's travel and roll are compared
+
+
+def wheel_slip(tel: list[dict], tol: float = 0.02, rel: float = 0.1, window: float = SLIP_WINDOW) -> list[dict]:
+    """Rolling without slipping: horizontal travel of the contact point equals angle x radius.
+
+    Travel and roll are summed over the last `window` seconds, not compared frame by frame:
+    a per-frame tolerance lets a slow skid through, and lets more through the higher the
+    frame rate. A frame slips when the sums differ by more than `tol` metres and `rel` of the
+    larger."""
     out = []
     bodies = sorted({b for r in tel for b in r.get("bodies", {})})
     for b in bodies:
@@ -53,38 +61,59 @@ def wheel_slip(tel: list[dict], tol: float = 0.02, rel: float = 0.1) -> list[dic
             for wp, wq in zip(p.get("wheels", []), q.get("wheels", [])):
                 ds = math.hypot(wq["contact"][0] - wp["contact"][0], wq["contact"][2] - wp["contact"][2])
                 roll = abs(wq["angle"] - wp["angle"]) * wq["radius"]
-                bad = abs(ds - roll) > max(tol, rel * max(ds, roll))
-                wheels.setdefault(wq["id"], []).append((k, bad, ds, roll))
+                wheels.setdefault(wq["id"], []).append((k, tel[k]["t"], ds, roll))
         for wid, rows in wheels.items():
-            flags = [r[1] for r in rows]
+            travel = np.concatenate([[0.0], np.cumsum([r[2] for r in rows])])
+            rolled = np.concatenate([[0.0], np.cumsum([r[3] for r in rows])])
+            flags, starts, lo = [], [], 0
+            for i, r in enumerate(rows):
+                while r[1] - rows[lo][1] >= window - 1e-9:
+                    lo += 1
+                ds, roll = travel[i + 1] - travel[lo], rolled[i + 1] - rolled[lo]
+                flags.append(abs(ds - roll) > max(tol, rel * max(ds, roll)))
+                starts.append(lo)
             for i, j in _runs(flags):
-                seg = rows[i:j]
-                travel = sum(r[2] for r in seg)
-                roll = sum(r[3] for r in seg)
-                kind = "skids" if roll < travel else "spins"
-                out.append(_defect("wheel_slip", tel[seg[0][0]]["t"], 2 if j - i > 2 else 1,
-                                   f"{b} wheel {wid} {kind}: travels {travel:.2f} m but rolls {roll:.2f} m",
+                a = starts[i]
+                ds, roll = travel[j] - travel[a], rolled[j] - rolled[a]
+                kind = "skids" if roll < ds else "spins"
+                out.append(_defect("wheel_slip", tel[rows[i][0]]["t"], 2 if abs(ds - roll) >= 5 * tol else 1,
+                                   f"{b} wheel {wid} {kind}: travels {ds:.2f} m but rolls {roll:.2f} m",
                                    "drive the wheel angle from distance travelled (angle = s / r), not from time",
-                                   body=b, t_end=round(tel[seg[-1][0]]["t"], 3)))
+                                   body=b, t_end=round(tel[rows[j - 1][0]]["t"], 3)))
     return out
 
 
 def planted_contacts(tel: list[dict], tol: float = 0.005) -> list[dict]:
-    """A contact marked planted on consecutive frames must not move (sliding feet)."""
-    out = []
-    for k in range(1, len(tel)):
-        for b, q in tel[k].get("bodies", {}).items():
-            p = tel[k - 1].get("bodies", {}).get(b)
-            if not p:
-                continue
-            prev = {c["id"]: c for c in p.get("contacts", [])}
+    """A contact marked planted must stay where it landed until it lifts (sliding feet).
+
+    Each frame is measured from the landing position, not from the frame before, so a slow
+    slide cannot hide under the tolerance at any frame rate. One problem per planted spell."""
+    out, spells = [], {}
+
+    def close(key, sp):
+        if sp["t"] is not None:
+            out.append(_defect("contact_slide", sp["t"], 2,
+                               f"{key[0]} {key[1]} slides {sp['d'] * 100:.1f} cm from where it landed while planted",
+                               "keep a planted foot at the position where it landed until it lifts",
+                               body=key[0], t_end=round(sp["t_end"], 3)))
+
+    for r in tel:
+        live = set()
+        for b, q in r.get("bodies", {}).items():
             for c in q.get("contacts", []):
-                c0 = prev.get(c["id"])
-                if c0 and c0.get("planted") and c.get("planted"):
-                    d = float(np.linalg.norm(np.subtract(c["pos"], c0["pos"])))
-                    if d > tol:
-                        out.append(_defect("contact_slide", tel[k]["t"], 2, f"{b} {c['id']} slides {d * 100:.1f} cm while planted",
-                                           "keep a planted foot at the position where it landed until it lifts", body=b))
+                if not c.get("planted"):
+                    continue
+                key = (b, c["id"])
+                live.add(key)
+                sp = spells.setdefault(key, {"at": c["pos"], "t": None, "d": 0.0, "t_end": None})
+                d = float(np.linalg.norm(np.subtract(c["pos"], sp["at"])))
+                if d > tol:
+                    sp["t"] = r["t"] if sp["t"] is None else sp["t"]
+                    sp["d"], sp["t_end"] = max(sp["d"], d), r["t"]
+        for key in [k for k in spells if k not in live]:
+            close(key, spells.pop(key))
+    for key, sp in spells.items():
+        close(key, sp)
     return out
 
 

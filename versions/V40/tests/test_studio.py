@@ -78,6 +78,35 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual(len(d), 1)
         self.assertIn("skids", d[0]["message"])
 
+    def test_a_slow_skid_is_found_at_any_frame_rate(self):
+        # 0.3 m/s without turning: 5 to 12.5 mm a frame, under the 2 cm tolerance on every frame
+        for fps in (24, 30, 60):
+            def rows(roll):
+                out = []
+                for k in range(2 * fps + 1):
+                    s = 0.3 * k / fps
+                    out.append(row(k / fps, {"car": {"pos": [0, 0, -s], "wheels": [
+                        {"id": "w", "contact": [0, 0, -s], "radius": 0.5, "angle": s / 0.5 if roll else 0.0}]}}))
+                return out
+            self.assertEqual(physics.wheel_slip(rows(True)), [], fps)
+            d = physics.wheel_slip(rows(False))
+            self.assertEqual([x["message"] for x in d], ["car wheel w skids: travels 0.60 m but rolls 0.00 m"], fps)
+
+    def test_a_slow_slide_of_a_planted_foot_is_found_at_any_frame_rate(self):
+        # 10 cm/s while planted: 1.7 to 4.2 mm a frame, under the 5 mm tolerance on every frame
+        for fps in (24, 30, 60):
+            def rows(speed, jitter=0.0):
+                return [row(k / fps, {"bot": {"pos": [0, 0, 0], "contacts": [
+                    {"id": "foot", "planted": True, "pos": [speed * k / fps + jitter * (-1) ** k, 0, 0]}]}})
+                        for k in range(fps + 1)]
+            self.assertEqual(physics.planted_contacts(rows(0.0, jitter=0.001)), [], fps)
+            d = physics.planted_contacts(rows(0.1))
+            self.assertEqual([x["message"] for x in d], ["bot foot slides 10.0 cm from where it landed while planted"], fps)
+        # a foot that lifts and lands somewhere else starts again from its new landing
+        step = [row(k / 30, {"bot": {"pos": [0, 0, 0], "contacts": [
+            {"id": "foot", "planted": k != 10, "pos": [0.0 if k < 10 else 0.3, 0, 0]}]}}) for k in range(20)]
+        self.assertEqual(physics.planted_contacts(step), [])
+
     def test_grounding(self):
         self.assertEqual(physics.grounding(self.wheel_rows(y=0.02)), [])
         d = physics.grounding(self.wheel_rows(y=0.05))
