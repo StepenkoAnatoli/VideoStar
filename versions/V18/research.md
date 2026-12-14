@@ -1,6 +1,6 @@
 # V18 research notebook | A cent too heavy
 
-**Question.** Can viewers feel the difference between a six-cent job and an eleven-cent commitment before reading the sum? All three films reuse the [V17 simulated Holdshort limit](../START-V17.md). The maximum work is 6¢. A mandatory review can add 5¢. The total exceeds 10¢, so the route is refused before dispatch. A missed delivery, a jammed mechanism and extra weight are visual analogies. No real payment or model call was attempted.
+**Question.** Can viewers feel the difference between a six-cent job and an eleven-cent commitment before reading the sum? All three films reuse the [V17 simulated Holdshort limit](../V17/START-V17.md). The maximum work is 6¢. A mandatory review can add 5¢. The total exceeds 10¢, so the route is refused before dispatch. A missed delivery, a jammed mechanism and extra weight are visual analogies. No real payment or model call was attempted.
 
 ## 1. Choosing a renderer
 

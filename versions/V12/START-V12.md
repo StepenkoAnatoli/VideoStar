@@ -4,7 +4,7 @@ Read Studio-V12.pdf for the study or Complete-V12.pdf for the 90-page history. T
 
 ## Rebuild
 
-Use a fresh working copy. For the Git version only, extract the existing V11 package with python assemble_v11.py from the repository root, then run python V12/inputs.py. This copies only the supplied V11 fonts, notices and synthetic voice from VideoStar-V11.zip. Skip this step in the private package.
+Use a fresh working copy. For the Git version only, extract the existing V11 package with python V11/assemble_v11.py from the versions/ folder, then run python V12/inputs.py. This copies only the supplied V11 fonts, notices and synthetic voice from VideoStar-V11.zip. Skip this step in the private package.
 
 Use Python 3.12, a virtual environment, FFmpeg and ffprobe with libx264, EGL with OpenGL 3.3, and 5 GB free. Run from V12.
 
@@ -31,6 +31,6 @@ The supplied Foundry voice was identified as Piper en_US-ljspeech-medium in the 
 
 ## First exposure
 
-Use page 8 of Studio-V12.pdf. Score one row per anonymous consenting viewer. Use a unique code, V11 or V12 and on or mute. Binary fields record mention of the required review, the 10¢ limit and 11¢ maximum together, awareness that work never began, belief a charge occurred and any player obstruction. Write 1 for yes, 0 for no. Keep raw responses private. Run python ../video-art-direction/scripts/first_view.py responses.csv in V12. Do not reuse someone after showing a comparison.
+Use page 8 of Studio-V12.pdf. Score one row per anonymous consenting viewer. Use a unique code, V11 or V12 and on or mute. Binary fields record mention of the required review, the 10¢ limit and 11¢ maximum together, awareness that work never began, belief a charge occurred and any player obstruction. Write 1 for yes, 0 for no. Keep raw responses private. Run python video-art-direction/scripts/first_view.py responses.csv in V12. Do not reuse someone after showing a comparison.
 
 Direction-V12.zip contains the complete portable art direction workflow, including the new physical-proof reference and screening script. Extract it in its own directory for other projects.

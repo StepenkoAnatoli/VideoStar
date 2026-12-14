@@ -1,4 +1,4 @@
-"""Run from V23 with the previous Complete-V22.pdf in the parent folder."""
+"""Run from V23 with the previous Complete-V22.pdf in ../V22/."""
 from pathlib import Path
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import HexColor
@@ -10,7 +10,7 @@ from io import BytesIO
 from reportlab.lib.utils import ImageReader
 import fitz,json
 for k,f in [('F','Fraunces'),('G','SpaceGrotesk')]:pdfmetrics.registerFont(TTFont(k,'../V18/fonts/'+f+'_700Bold.ttf'))
-c=Canvas('../Studio-V23.pdf',pagesize=(600,820));c.setTitle('VideoStar 23 | The button duet')
+c=Canvas('Studio-V23.pdf',pagesize=(600,820));c.setTitle('VideoStar 23 | The button duet')
 iv='#fff5dc';gold='#ffd080';mint='#8ad8cb';soft='#c5d3df'
 def text(x,y,t,sz=12,font='Helvetica',color=iv):
     c.setFillColor(HexColor(color));c.setFont(font,sz);c.drawString(x,820-y,t)
@@ -82,8 +82,8 @@ block(569,'04    Ask a listener','Play both orders of the voice comparison to di
 text(43,731,'RESEARCH NOTES AND REFERENCES',11,'G',mint)
 c.linkURL('https://github.com/StepenkoAnatoli/VideoStar/blob/release/v23/V23/research.md',(43,79,359,104),relative=0)
 c.save()
-oldpath=Path('../Complete-V22.pdf')
+oldpath=Path('../V22/Complete-V22.pdf')
 if oldpath.exists():
-    out=fitz.open('../Studio-V23.pdf');old=fitz.open(oldpath);out.insert_pdf(old)
+    out=fitz.open('Studio-V23.pdf');old=fitz.open(oldpath);out.insert_pdf(old)
     out.set_toc([[1,'V23   The button duet',1]]+[[level,title,num+8] for level,title,num in old.get_toc()])
-    out.save('../Complete-V23.pdf',garbage=3,deflate=True)
+    out.save('Complete-V23.pdf',garbage=3,deflate=True)

@@ -1,12 +1,14 @@
 # VideoStar 16 · The post office
 
-[Eight-page study](Studio-V16.pdf) · [Complete guide through V16](Complete-V16.pdf) · [Research and sources](V16/research.md) · [Selection](V16/selection.json)
+> Since the December 2026 reorganisation this guide lives in `versions/V16/`. Commands below that begin with a version folder (such as `V16/`) or mention the repository root run from the `versions/` folder.
+
+[Eight-page study](Studio-V16.pdf) · [Complete guide through V16](Complete-V16.pdf) · [Research and sources](research.md) · [Selection](selection.json)
 
 The same 24-second Holdshort simulation has three original miniature sets. Gauge uses a brass dial, Measure stacks eleven keys and Pip checks two parcels. The goal is to show why a required review counts against the budget before the work begins. The 94/94 credit describes historical tests on b094c7a. All prices represent simulated maximum costs.
 
 ## Decision
 
-The [brief](V16/brief.json) sets weights and minimums. [Editorial observations](V16/reviews.json) give Pip 92, Measure 83 and Gauge 72. Measure has the clearest silent arithmetic. Pip wins on acting and story. No audience or retention data was collected. The final revision follows Pip. The 68 mm insert enlarges the cards, the wing leads the signal and a second impact sound reinforces the landing. See [projected widths and clearance](V16/insert.json).
+The [brief](brief.json) sets weights and minimums. [Editorial observations](reviews.json) give Pip 92, Measure 83 and Gauge 72. Measure has the clearest silent arithmetic. Pip wins on acting and story. No audience or retention data was collected. The final revision follows Pip. The 68 mm insert enlarges the cards, the wing leads the signal and a second impact sound reinforces the landing. See [projected widths and clearance](insert.json).
 
 ## Delivery and limitations
 

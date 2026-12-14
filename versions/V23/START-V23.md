@@ -1,8 +1,10 @@
 # VideoStar V23 · The button duet
 
+> Since the December 2026 reorganisation this guide lives in `versions/V23/`. Commands below that begin with a version folder (such as `V23/`) or mention the repository root run from the `versions/` folder.
+
 Iris is about to perform her last show to an empty theatre. A mouse offers his best button for a ticket. When Iris asks if he can whistle, the customer becomes her duet partner.
 
-[Research and limitations](V23/research.md) · [Production briefs](V23/briefs) · [Selection](V23/selection.json) · [Saved scene checks](V23/EncorePlus-checks.json) · [Audio](V23/audition.json) · [Light integration](V23/fusion.json) · [Export comparison](V23/comparison.json)
+[Research and limitations](research.md) · [Production briefs](briefs) · [Selection](selection.json) · [Saved scene checks](EncorePlus-checks.json) · [Audio](audition.json) · [Light integration](fusion.json) · [Export comparison](comparison.json)
 
 ## Direction
 
@@ -26,7 +28,7 @@ The full master uses hardware-independent OpenGL geometry at output size and a s
 
 ## Reproduction
 
-Use a fresh Linux checkout with Blender 4.3.2, Python 3.12, EGL and OpenGL 3.3, FFmpeg and ffprobe with libx264 and AAC, curl and V18/fonts. Install the dependencies in V23/requirements.txt. From the root run `bash V23/build.sh`. Optional Complete-V22.pdf beside this guide allows the cumulative PDF to rebuild. The model downloader verifies hashes, with VOICE_DIR available for a local cache. There are no paid calls or keys. Use the source-only kit for rebuilding. The production kit already contains work folders.
+Use a fresh Linux checkout with Blender 4.3.2, Python 3.12, EGL and OpenGL 3.3, FFmpeg and ffprobe with libx264 and AAC, curl and V18/fonts. Install the dependencies in V23/requirements.txt. From the root run `bash V23/build.sh`. Optional Complete-V22.pdf in ../V22/ allows the cumulative PDF to rebuild. The model downloader verifies hashes, with VOICE_DIR available for a local cache. There are no paid calls or keys. Use the source-only kit for rebuilding. The production kit already contains work folders.
 
 For one film, from V23 run the following commands in order.
 

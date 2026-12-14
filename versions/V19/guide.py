@@ -1,4 +1,4 @@
-"""Run from V19 with the previous Complete-V18.pdf in the parent folder."""
+"""Run from V19 with the previous Complete-V18.pdf in ../V18/."""
 from pathlib import Path
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import HexColor
@@ -10,7 +10,7 @@ from io import BytesIO
 from reportlab.lib.utils import ImageReader
 import fitz,json
 for k,f in [('F','Fraunces'),('G','SpaceGrotesk')]:pdfmetrics.registerFont(TTFont(k,'../V18/fonts/'+f+'_700Bold.ttf'))
-c=Canvas('../Studio-V19.pdf',pagesize=(600,820));c.setTitle('VideoStar 19 | Half each')
+c=Canvas('Studio-V19.pdf',pagesize=(600,820));c.setTitle('VideoStar 19 | Half each')
 iv='#fff5dc';gold='#ffd080';mint='#8ad8cb';soft='#c5d3df'
 def text(x,y,t,sz=12,font='Helvetica',color=iv):
     c.setFillColor(HexColor(color));c.setFont(font,sz);c.drawString(x,820-y,t)
@@ -97,8 +97,8 @@ block(410,'Keep the checks','Read back the animated joints. Test each speaker ag
 block(542,'Keep the tradeoffs visible','The V18 ferry explains cost through weight. V19 lets the listener resolve the conflict. Dialogue is synthesized, the action is scripted and the checks cover selected failure modes. The strongest draft remains below the V18 editorial benchmark.')
 block(685,'Next experiment','Randomize the two cuts. Ask whether money was spent, why the order stopped and how Pip got cake. Keep the answers separate from editorial ratings.')
 c.save()
-oldpath=Path('../Complete-V18.pdf')
+oldpath=Path('../V18/Complete-V18.pdf')
 if oldpath.exists():
-    out=fitz.open('../Studio-V19.pdf');old=fitz.open(oldpath);out.insert_pdf(old)
+    out=fitz.open('Studio-V19.pdf');old=fitz.open(oldpath);out.insert_pdf(old)
     out.set_toc([[1,'V19   Half each',1]]+[[level,title,num+8] for level,title,num in old.get_toc()])
-    out.save('../Complete-V19.pdf',garbage=3,deflate=True)
+    out.save('Complete-V19.pdf',garbage=3,deflate=True)

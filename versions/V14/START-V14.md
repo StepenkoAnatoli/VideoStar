@@ -1,5 +1,7 @@
 # VideoStar V14 • Keep the track clear
 
+> Since the December 2026 reorganisation this guide lives in `versions/V14/`. Commands below that begin with a version folder (such as `V14/`) or mention the repository root run from the `versions/` folder.
+
 The estimates stay beside the tiles. The last cent arrives on an unobstructed track. The 11¢ maximum and 10¢ limit stay in place across the cut to the brake. The final card gives viewers a repository name they can search. The unchanged 24-second synthetic narration describes a simulation. The historical 94/94 result comes from 57 fixtures at Holdshort b094c7a. This iteration did not run Holdshort.
 
 ## Why these edits

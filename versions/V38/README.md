@@ -18,7 +18,7 @@ V38 replaces the V37 production method. V37 drew a MakeHuman mesh with a custom 
 Requires Python 3.11+, NumPy and FFmpeg.
 
 ```bash
-cd V38
+cd versions/V38
 python -m unittest -v                                         # 23 tests (autoscore tests need opencv-python-headless<5)
 python -m videostar plan "<one sentence>" -o plan.json        # prompt -> shot plan
 python -m videostar compile productions/first-light.json      # plan + lessons -> backend jobs

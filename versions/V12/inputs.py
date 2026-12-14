@@ -3,7 +3,7 @@ from zipfile import ZipFile
 from pathlib import Path
 import hashlib
 here=Path(__file__).resolve().parent
-with ZipFile(here.parent/'VideoStar-V11.zip') as z:
+with ZipFile(here.parent/'V11/VideoStar-V11.zip') as z:
  for line in (here/'inputs.sha256').read_text().splitlines():
   digest,name=line.split('  ',1)
   target=here/name

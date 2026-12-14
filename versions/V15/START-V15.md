@@ -1,6 +1,8 @@
 # VideoStar 15 • The postmaster’s decision
 
-[Study](Studio-V15.pdf) · [Complete guide](Complete-V15.pdf) · [Scoring inputs](V15/judgment.json) · [Rendered evidence](V15/audit.json)
+> Since the December 2026 reorganisation this guide lives in `versions/V15/`. Commands below that begin with a version folder (such as `V15/`) or mention the repository root run from the `versions/` folder.
+
+[Study](Studio-V15.pdf) · [Complete guide](Complete-V15.pdf) · [Scoring inputs](judgment.json) · [Rendered evidence](audit.json)
 
 A 24-second mobile short asks why Holdshort stops a job estimated at up to 6¢ with 10¢ available. Required verification adds up to 5¢. The 11¢ ceiling blocks the route before launch. The [historical test file](https://github.com/StepenkoAnatoli/Holdshort/blob/b094c7a15221fd10bf256601d5266379f801f1d9/tests/holdshort_decisions.py) belongs to the earlier 94/94 result across 57 IDs. No new Holdshort job ran.
 

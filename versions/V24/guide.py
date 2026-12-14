@@ -8,7 +8,7 @@ from PIL import Image
 from pathlib import Path
 from io import BytesIO
 for n,f in [('F','Fraunces'),('G','SpaceGrotesk')]:pdfmetrics.registerFont(TTFont(n,'../V18/fonts/'+f+'_700Bold.ttf'))
-c=Canvas('../Studio-V24.pdf',pagesize=(600,800));c.setTitle('VideoStar 24 | A change of medium')
+c=Canvas('Studio-V24.pdf',pagesize=(600,800));c.setTitle('VideoStar 24 | A change of medium')
 ink='#17182a';red='#b53824';paper='#fff6e7'
 def text(x,y,t,sz=13,font='Helvetica',color=ink):
  c.setFillColor(HexColor(color));c.setFont(font,sz);c.drawString(x,800-y,t)
@@ -56,10 +56,10 @@ para(473,'02   Use a production method the brief can support','The planner has t
 para(617,'03   Verify the result','Use the editor to combine supplied clips. Check their frame counts, framing, dialogue, ambient sound and ending. Read research.md for sources and qa.md for limitations, including one ambiguous automated transcription. The film files remain outside the repository.')
 text(38,763,'VIDEOSTAR   /   PRODUCTION NOTES     +     VERSION 24',10,'G',red)
 c.save()
-doc=fitz.open('../Studio-V24.pdf');sheet=Image.new('RGB',(900,800))
+doc=fitz.open('Studio-V24.pdf');sheet=Image.new('RGB',(900,800))
 for j,p in enumerate(doc):
  pix=p.get_pixmap(matrix=fitz.Matrix(.5,.5));sheet.paste(Image.frombytes('RGB',(300,400),pix.samples),(300*(j%3),400*(j//3)))
 sheet.save('work/pages.png')
-if Path('../Complete-V23.pdf').exists():
- old=fitz.open('../Complete-V23.pdf');old.insert_pdf(doc);old.set_toc(old.get_toc()+[[1,'V24 | A change of medium',len(old)-5]])
- old.save('../Complete-V24.pdf',garbage=3,deflate=True);print(len(old))
+if Path('../V23/Complete-V23.pdf').exists():
+ old=fitz.open('../V23/Complete-V23.pdf');old.insert_pdf(doc);old.set_toc(old.get_toc()+[[1,'V24 | A change of medium',len(old)-5]])
+ old.save('Complete-V24.pdf',garbage=3,deflate=True);print(len(old))

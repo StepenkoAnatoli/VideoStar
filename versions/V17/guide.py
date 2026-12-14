@@ -1,4 +1,4 @@
-"""Run from V17 with the previous Complete-V16.pdf in the parent folder."""
+"""Run from V17 with the previous Complete-V16.pdf in ../V16/."""
 from pathlib import Path
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import HexColor
@@ -10,7 +10,7 @@ from io import BytesIO
 from reportlab.lib.utils import ImageReader
 import fitz,json
 for k,f in [('F','Fraunces'),('G','SpaceGrotesk')]:pdfmetrics.registerFont(TTFont(k,'fonts/'+f+'_700Bold.ttf'))
-c=Canvas('../Studio-V17.pdf',pagesize=(600,820));c.setTitle('VideoStar 17 | Last train')
+c=Canvas('Studio-V17.pdf',pagesize=(600,820));c.setTitle('VideoStar 17 | Last train')
 iv='#fff5dc';gold='#ffd080';mint='#8ad8cb';soft='#c5d3df'
 def text(x,y,t,sz=12,font='Helvetica',color=iv):
     c.setFillColor(HexColor(color));c.setFont(font,sz);c.drawString(x,820-y,t)
@@ -80,6 +80,6 @@ block(306,'What the comparison supports','The V16 winner scored 92 on its origin
 block(466,'Next test','Randomize one cut per viewer. Play it once muted. Ask what stopped, which amounts mattered and whether any money was spent. Keep responses separate from watch time. Check small-screen reading and stereo playback before release.')
 block(607,'Where to look','See research.md for linked references across eight disciplines, selection.json for marks, the geometry reports for contact and the film reports for decoded shot measurements. The media package adds scenes, previews, sound stems and Cycles comparisons.')
 c.save()
-out=fitz.open('../Studio-V17.pdf');old=fitz.open('../Complete-V16.pdf');out.insert_pdf(old)
+out=fitz.open('Studio-V17.pdf');old=fitz.open('../V16/Complete-V16.pdf');out.insert_pdf(old)
 out.set_toc([[1,'V17   The last train',1],[1,'V16 and earlier studies',9]])
-out.save('../Complete-V17.pdf',garbage=3,deflate=True)
+out.save('Complete-V17.pdf',garbage=3,deflate=True)

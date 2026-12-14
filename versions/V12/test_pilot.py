@@ -1,6 +1,6 @@
 import sys,io
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'video-art-direction/scripts'))
+sys.path.insert(0,str(Path(__file__).resolve().parent/'video-art-direction/scripts'))
 from first_view import summarize,fields
 def run(s):return summarize(io.StringIO(','.join(fields)+'\n'+s))
 assert run('')['status']=='pending'

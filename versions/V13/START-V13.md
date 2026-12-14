@@ -1,5 +1,7 @@
 # VideoStar V13 • One tile outside
 
+> Since the December 2026 reorganisation this guide lives in `versions/V13/`. Commands below that begin with a version folder (such as `V13/`) or mention the repository root run from the `versions/` folder.
+
 A 24-second portrait simulation asks why a job estimated at up to 6¢ can be stopped with 10¢ available. Required review adds up to 5¢. The 11¢ ceiling fails the preflight decision. The work never starts. V12 supplies the opening, closing, sound and historical test evidence at Holdshort b094c7a. No new job or payment was made.
 
 ## Direction

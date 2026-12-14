@@ -13,6 +13,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify the release files
+        working-directory: versions/V10
         run: |
           cat parts/kit.??? > Video-Art-Direction-Portable-Kit-V10.zip
           sha256sum -c SHA256SUMS
@@ -22,7 +23,7 @@ jobs:
           name: VideoStar-V10
           compression-level: 0
           path: |
-            Video-Art-Direction-Portable-Kit-V10.zip
-            Complete-V10.pdf
-            Studio-V10.pdf
-            SHA256SUMS
+            versions/V10/Video-Art-Direction-Portable-Kit-V10.zip
+            versions/V10/Complete-V10.pdf
+            versions/V10/Studio-V10.pdf
+            versions/V10/SHA256SUMS

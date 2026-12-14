@@ -1,8 +1,10 @@
 # VideoStar V19 · Half each
 
+> Since the December 2026 reorganisation this guide lives in `versions/V19/`. Commands below that begin with a version folder (such as `V19/`) or mention the repository root run from the `versions/` folder.
+
 Pip has ten cents and wants birthday cake. A six-cent order needs a check costing up to five more. Holdshort blocks the simulated order. Moss shares a cake instead. The example uses fictional amounts. No real service was invoked or charged.
 
-[Research](V19/research.md) · [Editorial comparison](V19/selection.json) · [Acting checks](V19/WishPlus-performance.json) · [Decoded final](V19/Final-V19.json) · [Caption timing](V19/Final-V19.srt) · [Tests](V19/test_direction.py)
+[Research](research.md) · [Editorial comparison](selection.json) · [Acting checks](WishPlus-performance.json) · [Decoded final](Final-V19.json) · [Caption timing](Final-V19.srt) · [Tests](test_direction.py)
 
 ## What changed
 
@@ -29,10 +31,10 @@ One director evaluated the previews separately under V18's weighted rubric. Ther
 
 Run `bash V19/build.sh` in a fresh Linux checkout containing V18/fonts. The script refuses to overwrite an existing V19/work directory. Save the kit's work directory separately before rebuilding. The caption and performance tests read generated files. Run `cd V19 && python -m unittest test_direction` after building.
 
-This run used Python 3.12 with NumPy, SciPy, Pillow, moderngl, glcontext, ReportLab and PyMuPDF, Blender 4.3.2, OpenGL 3.3 via EGL, FFmpeg and ffprobe with libx264 and AAC, and the Linux Flite shared libraries libflite.so.1, libflite_cmu_us_slt.so.1 and libflite_cmu_us_rms.so.1. The V18 font files and license texts stay in their existing location. The illustrated V19 study is generated locally. Placing Complete-V18.pdf in the checkout root also enables the cumulative edition.
+This run used Python 3.12 with NumPy, SciPy, Pillow, moderngl, glcontext, ReportLab and PyMuPDF, Blender 4.3.2, OpenGL 3.3 via EGL, FFmpeg and ffprobe with libx264 and AAC, and the Linux Flite shared libraries libflite.so.1, libflite_cmu_us_slt.so.1 and libflite_cmu_us_rms.so.1. The V18 font files and license texts stay in their existing location. The illustrated V19 study is generated locally. Placing Complete-V18.pdf in ../V18/ also enables the cumulative edition.
 
 The audio can sound synthetic. A useful follow-up is a blind listening comparison with consenting performers, coupled with a muted test of the budget arithmetic. No external model, hosted synthesizer or paid API is required.
 
 ## Technical comparison
 
-[Decoded V18 and V19 summary](V19/comparison.json) uses the same central band of 144 × 256 decoded samples, excluding differences across edits. Motion is the mean absolute change per adjacent frame within each shot, weighted by the number of frame pairs. Contrast is the lowest spatial standard deviation in the band. These values can change with framing, the amount of lettering and subject size. Higher values do not establish better direction. V18 is read from the existing V18/Final-V18.json report.
+[Decoded V18 and V19 summary](comparison.json) uses the same central band of 144 × 256 decoded samples, excluding differences across edits. Motion is the mean absolute change per adjacent frame within each shot, weighted by the number of frame pairs. Contrast is the lowest spatial standard deviation in the band. These values can change with framing, the amount of lettering and subject size. Higher values do not establish better direction. V18 is read from the existing V18/Final-V18.json report.

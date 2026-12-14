@@ -1,4 +1,4 @@
-"""Run at project root after sample.py writes frames to V15/frames/."""
+"""Run from versions/ (the project root before the reorganisation) after sample.py writes frames to V15/frames/."""
 import fitz,json
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.pdfbase import pdfmetrics as fm
@@ -6,7 +6,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import simpleSplit
 from reportlab.lib.colors import HexColor
 for f,n in [('B','700Bold'),('R','400Regular')]:fm.registerFont(TTFont(f,'V12/src/font/SpaceGrotesk_'+n+'.ttf'))
-c=Canvas('Studio-V15.pdf',pagesize=(600,820))
+c=Canvas('V15/Studio-V15.pdf',pagesize=(600,820))
 c.setTitle('VideoStar 15 • The postmaster’s decision')
 ice='#80ece6';gold='#ffbc78';white='#f5f3e9';soft='#bdd0d6'
 def text(x,y,t,size=13,col=white,font='R'):
@@ -90,6 +90,6 @@ for j,(title,url) in enumerate(links):
 sub(597,'What did Pip decide, and why?')
 para(634,'Randomize fresh viewers to the original or revised Pip, with sound on or muted. After one viewing, ask what happened, which numbers mattered and whether anything ran or was charged. Start with five per group. Treat repeated mistakes as a reason to investigate.',13)
 c.save()
-doc=fitz.open('Studio-V15.pdf')
-doc.insert_pdf(fitz.open('Complete-V14.pdf'))
-doc.save('Complete-V15.pdf',garbage=3,deflate=True)
+doc=fitz.open('V15/Studio-V15.pdf')
+doc.insert_pdf(fitz.open('V14/Complete-V14.pdf'))
+doc.save('V15/Complete-V15.pdf',garbage=3,deflate=True)

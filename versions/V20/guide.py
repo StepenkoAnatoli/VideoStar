@@ -1,4 +1,4 @@
-"""Run from V20 with the previous Complete-V19.pdf in the parent folder."""
+"""Run from V20 with the previous Complete-V19.pdf in ../V19/."""
 from pathlib import Path
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import HexColor
@@ -10,7 +10,7 @@ from io import BytesIO
 from reportlab.lib.utils import ImageReader
 import fitz,json
 for k,f in [('F','Fraunces'),('G','SpaceGrotesk')]:pdfmetrics.registerFont(TTFont(k,'../V18/fonts/'+f+'_700Bold.ttf'))
-c=Canvas('../Studio-V20.pdf',pagesize=(600,820));c.setTitle('VideoStar 20 | Stay with me')
+c=Canvas('Studio-V20.pdf',pagesize=(600,820));c.setTitle('VideoStar 20 | Stay with me')
 iv='#fff5dc';gold='#ffd080';mint='#8ad8cb';soft='#c5d3df'
 def text(x,y,t,sz=12,font='Helvetica',color=iv):
     c.setFillColor(HexColor(color));c.setFont(font,sz);c.drawString(x,820-y,t)
@@ -96,8 +96,8 @@ block(617,'The next test','Randomize which version plays first. Ask what the ord
 text(43,744,'READ THE RESEARCH AND SOURCES',10,'G',gold)
 c.linkURL('https://github.com/StepenkoAnatoli/VideoStar/blob/094a6f0f441896d9641e2e58dbcd6e9b65bc1685/V20/research.md',(43,68,273,92),relative=0)
 c.save()
-oldpath=Path('../Complete-V19.pdf')
+oldpath=Path('../V19/Complete-V19.pdf')
 if oldpath.exists():
-    out=fitz.open('../Studio-V20.pdf');old=fitz.open(oldpath);out.insert_pdf(old)
+    out=fitz.open('Studio-V20.pdf');old=fitz.open(oldpath);out.insert_pdf(old)
     out.set_toc([[1,'V20   Stay with me',1]]+[[level,title,num+8] for level,title,num in old.get_toc()])
-    out.save('../Complete-V20.pdf',garbage=3,deflate=True)
+    out.save('Complete-V20.pdf',garbage=3,deflate=True)

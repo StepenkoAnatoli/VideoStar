@@ -1,6 +1,6 @@
 # VideoStar 24 | One brief, different media
 
-[Methods and sources](V24/research.md) · [Performance review](V24/qa.md) · [Draft scores](V24/selection.json) · [Grayscale diagnostic](V24/diversity.json)
+[Methods and sources](research.md) · [Performance review](qa.md) · [Draft scores](selection.json) · [Grayscale diagnostic](diversity.json)
 
 The Last Train won the editorial comparison. A paper bird changes hands across a train window. A Second in Eternity uses an analytic watch and optical droplet. The Uncooperative Moon uses a fully modeled Blender miniature. The research kit also includes a square Hebrew type animation for a new business subject.
 
@@ -32,6 +32,6 @@ python edit.py reel.json work/Reel.mp4
 python hear.py Train-V24.mp4 Clay-V24.mp4 Final-V24.mp4
 ~~~
 
-The editor accepts a list of local files with start and frames expressed on a 24 fps timeline. It pads mismatched aspects, accepts silent clips and supports an optional replacement soundtrack. Use fresh output paths. The example cuts 470 frames of the four different formats. To rerun the baseline checks place the external V23 master at ../V23/Final-V23.mp4 and run python review.py Reference followed by python diversity.py. Stored measurements let readers inspect the comparison without that video. The PDF builder uses the two licensed fonts in ../V18/fonts and accepts ../Complete-V23.pdf for cumulative output. The portable package includes these dependencies. The repository contains text only in this change.
+The editor accepts a list of local files with start and frames expressed on a 24 fps timeline. It pads mismatched aspects, accepts silent clips and supports an optional replacement soundtrack. Use fresh output paths. The example cuts 470 frames of the four different formats. To rerun the baseline checks place the external V23 master at ../V23/Final-V23.mp4 and run python review.py Reference followed by python diversity.py. Stored measurements let readers inspect the comparison without that video. The PDF builder uses the two licensed fonts in ../V18/fonts and accepts ../V23/Complete-V23.pdf for cumulative output. The portable package includes these dependencies. The repository contains text only in this change.
 
 The media kit carries the Blender scene, complete film copies, stems and previews. The source-only archive includes reports, research and code. Evaluations distinguish measured output from direction notes and from audience evidence.

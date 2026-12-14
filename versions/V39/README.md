@@ -7,7 +7,7 @@ A five-second film pipeline built on V38.1. Read a local README, choose a physic
 Use Python 3.11+, FFmpeg with ffprobe, libx264, AAC, drawtext and loudnorm, and DejaVu Sans Bold and Mono. Set FONT_DIR to the directory containing DejaVuSans-Bold.ttf and DejaVuSansMono.ttf if needed. From the root of VideoStar, point the three shell variables at the two local repository checkouts and the directory containing the original MP4s.
 
 ```bash
-cd V38
+cd versions/V38
 python -m pip install -r ../V39/requirements.txt
 python -m unittest -v
 python -m videostar.shorts "$FETCHPROOF/README.md" work39/FetchProof --input "$CLIPS/fetchproof-short-5s.mp4"

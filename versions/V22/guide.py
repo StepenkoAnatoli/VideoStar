@@ -1,4 +1,4 @@
-"""Run from V22 with the previous Complete-V21.pdf in the parent folder."""
+"""Run from V22 with the previous Complete-V21.pdf in ../V21/."""
 from pathlib import Path
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import HexColor
@@ -10,7 +10,7 @@ from io import BytesIO
 from reportlab.lib.utils import ImageReader
 import fitz,json
 for k,f in [('F','Fraunces'),('G','SpaceGrotesk')]:pdfmetrics.registerFont(TTFont(k,'../V18/fonts/'+f+'_700Bold.ttf'))
-c=Canvas('../Studio-V22.pdf',pagesize=(600,820));c.setTitle('VideoStar 22 | Flash twice')
+c=Canvas('Studio-V22.pdf',pagesize=(600,820));c.setTitle('VideoStar 22 | Flash twice')
 iv='#fff5dc';gold='#ffd080';mint='#8ad8cb';soft='#c5d3df'
 def text(x,y,t,sz=12,font='Helvetica',color=iv):
     c.setFillColor(HexColor(color));c.setFont(font,sz);c.drawString(x,820-y,t)
@@ -81,8 +81,8 @@ block(561,'04    Test the actual goal','Let first-time viewers watch one version
 text(43,730,'OPEN THE RESEARCH NOTES AND SOURCES',11,'G',mint)
 c.linkURL('https://github.com/StepenkoAnatoli/VideoStar/blob/release/v22/V22/research.md',(43,80,365,103),relative=0)
 c.save()
-oldpath=Path('../Complete-V21.pdf')
+oldpath=Path('../V21/Complete-V21.pdf')
 if oldpath.exists():
-    out=fitz.open('../Studio-V22.pdf');old=fitz.open(oldpath);out.insert_pdf(old)
+    out=fitz.open('Studio-V22.pdf');old=fitz.open(oldpath);out.insert_pdf(old)
     out.set_toc([[1,'V22   Flash twice',1]]+[[level,title,num+8] for level,title,num in old.get_toc()])
-    out.save('../Complete-V22.pdf',garbage=3,deflate=True)
+    out.save('Complete-V22.pdf',garbage=3,deflate=True)

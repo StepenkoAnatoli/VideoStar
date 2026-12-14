@@ -1,4 +1,4 @@
-"""Run at project root after sample.py writes frames to V16/frames/."""
+"""Run from versions/ (the project root before the reorganisation) after sample.py writes frames to V16/frames/."""
 import fitz,json
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.pdfbase import pdfmetrics as fm
@@ -6,7 +6,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import simpleSplit
 from reportlab.lib.colors import HexColor
 for f,n in [('B','700Bold'),('R','400Regular')]:fm.registerFont(TTFont(f,'V12/src/font/SpaceGrotesk_'+n+'.ttf'))
-c=Canvas('Studio-V16.pdf',pagesize=(600,820))
+c=Canvas('V16/Studio-V16.pdf',pagesize=(600,820))
 c.setTitle('VideoStar 16 • The post office')
 ice='#80ece6';gold='#ffbc78';white='#f5f3e9';soft='#bdd0d6'
 def text(x,y,t,size=13,col=white,font='R'):
@@ -94,7 +94,7 @@ spread(8,'Evaluation','What the tests establish',
  'The saved scenes reopen at 16 sampled times. Six decoded crops per cut are checked against fresh renders. All three V15 substitutions fail. A geometry check cannot tell whether viewers understand the stop.',
  'Next test  /  Randomize the first cut, mute it and ask what triggered the block. Track correct explanations and recall of both prices separately.')
 c.save()
-doc=fitz.open('Studio-V16.pdf')
-doc.insert_pdf(fitz.open('Complete-V15.pdf'))
+doc=fitz.open('V16/Studio-V16.pdf')
+doc.insert_pdf(fitz.open('V15/Complete-V15.pdf'))
 doc.rewrite_images(quality=85,dpi_threshold=190,dpi_target=160)
-doc.save('Complete-V16.pdf',garbage=4,deflate=True)
+doc.save('V16/Complete-V16.pdf',garbage=4,deflate=True)

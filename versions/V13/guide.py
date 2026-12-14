@@ -1,4 +1,4 @@
-"""Run at project root after check.py writes frames to frames/."""
+"""Run from versions/ (the project root before the reorganisation) after check.py writes frames to frames/."""
 import fitz,json
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.pdfbase import pdfmetrics as fm
@@ -6,7 +6,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import simpleSplit
 from reportlab.lib.colors import HexColor
 for f,n in [('B','700Bold'),('R','400Regular')]:fm.registerFont(TTFont(f,'V12/src/font/SpaceGrotesk_'+n+'.ttf'))
-c=Canvas('Studio-V13.pdf',pagesize=(600,820))
+c=Canvas('V13/Studio-V13.pdf',pagesize=(600,820))
 c.setTitle('VideoStar 13 • One tile outside')
 ice='#80ece6';gold='#ffbc78';white='#f5f3e9';soft='#bdd0d6'
 def text(x,y,t,size=13,col=white,font='R'):
@@ -61,4 +61,4 @@ page(5,'First viewing','Can viewers explain it?')
 for y,t,b in [(165,'01    Show one cut once','Use fresh, consenting viewers. Randomize V12 or V13 within sound-on and muted groups. Start with five people per group for 20 first views. Record any obstruction from player controls.'),(315,'02    Ask before giving hints','Ask “What happened?” Then ask which numbers mattered and whether any work ran or money changed hands. Record the required review, 10¢ limit, 11¢ maximum, pre-launch stop and any mistaken charge inference.'),(480,'03    Decide what to change','Two matching errors in one group trigger a review of that explanation. Inspect any obstruction separately. Use the raw counts as a diagnostic. A later test can isolate geometry by holding copy and timing fixed.'),(635,'04    Keep the evidence straight','No viewer responses yet. The closing 94/94 result covers 57 historical fixture IDs at b094c7a. No fresh Holdshort run was made. Listening, real-device review, independent review and rights checks remain open.')]:
  sub(y,t);para(y+32,b)
 c.save()
-doc=fitz.open('Studio-V13.pdf');doc.insert_pdf(fitz.open('Complete-V12.pdf'));doc.save('Complete-V13.pdf',garbage=3,deflate=True)
+doc=fitz.open('V13/Studio-V13.pdf');doc.insert_pdf(fitz.open('V12/Complete-V12.pdf'));doc.save('V13/Complete-V13.pdf',garbage=3,deflate=True)

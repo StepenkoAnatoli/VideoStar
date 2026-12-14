@@ -1,4 +1,4 @@
-"""Run at project root after verify.py writes frames to V14/frames/."""
+"""Run from versions/ (the project root before the reorganisation) after verify.py writes frames to V14/frames/."""
 import fitz,json
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.pdfbase import pdfmetrics as fm
@@ -6,7 +6,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.utils import simpleSplit
 from reportlab.lib.colors import HexColor
 for f,n in [('B','700Bold'),('R','400Regular')]:fm.registerFont(TTFont(f,'V12/src/font/SpaceGrotesk_'+n+'.ttf'))
-c=Canvas('Studio-V14.pdf',pagesize=(600,820))
+c=Canvas('V14/Studio-V14.pdf',pagesize=(600,820))
 c.setTitle('VideoStar 14 • Keep the track clear')
 ice='#80ece6';gold='#ffbc78';white='#f5f3e9';soft='#bdd0d6'
 def text(x,y,t,size=13,col=white,font='R'):
@@ -61,6 +61,6 @@ page(5,'First viewing','What did the viewer see?')
 for y,t,b in [(166,'01    Pick the right cut','Use the open-caption edition for controlled placement. The clean edition allows a separate subtitle track. A player may place that track over the tile, so check the real device before release.'),(318,'02    Compare like with like','Randomize clean V13 or clean V14 within sound-on and muted groups. Start with five fresh viewers per group. Ask what happened, what the amounts were and whether any work ran or anyone paid.'),(477,'03    Test captions separately','Show the captioned version once to fresh viewers on phones. Ask what happened to the final tile. Record crop or player interference. Two similar mistakes in a group warrant review. Keep responses private.'),(631,'04    Keep the claims bounded','No human results yet. The 94 passing checks refer to 57 historical cases at b094c7a. No new Holdshort run occurred. Independent playback, rights review and phone listening remain open.')]:
  sub(y,t);para(y+30,b)
 c.save()
-doc=fitz.open('Studio-V14.pdf')
-doc.insert_pdf(fitz.open('Complete-V13.pdf'))
-doc.save('Complete-V14.pdf',garbage=3,deflate=True)
+doc=fitz.open('V14/Studio-V14.pdf')
+doc.insert_pdf(fitz.open('V13/Complete-V13.pdf'))
+doc.save('V14/Complete-V14.pdf',garbage=3,deflate=True)

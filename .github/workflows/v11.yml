@@ -13,14 +13,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Check both archives and assemble V11
-        run: python3 assemble_v11.py
+        run: python3 versions/V11/assemble_v11.py
       - uses: actions/upload-artifact@v4
         with:
           name: VideoStar-V11
           compression-level: 0
           path: |
-            VideoStar-V11.zip
-            Complete-V11.pdf
-            Studio-V11.pdf
-            V11/case/Holdshort-V11.mp4
-            V11/case/captions.srt
+            versions/V11/VideoStar-V11.zip
+            versions/V11/Complete-V11.pdf
+            versions/V11/Studio-V11.pdf
+            versions/V11/case/Holdshort-V11.mp4
+            versions/V11/case/captions.srt

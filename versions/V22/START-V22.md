@@ -1,6 +1,8 @@
 # VideoStar V22 · Flash twice
 
-[Research and sources](V22/research.md) · [Briefs](V22/briefs) · [Asset comparison](V22/reuse.json) · [Editorial record](V22/selection.json) · [Decoded measurements](V22/comparison.json) · [Motion checks](V22/LumenPlus-motion.json)
+> Since the December 2026 reorganisation this guide lives in `versions/V22/`. Commands below that begin with a version folder (such as `V22/`) or mention the repository root run from the `versions/` folder.
+
+[Research and sources](research.md) · [Briefs](briefs) · [Asset comparison](reuse.json) · [Editorial record](selection.json) · [Decoded measurements](comparison.json) · [Motion checks](LumenPlus-motion.json)
 
 The studio renders an astronomy lesson, a watch commercial and a woodland short. A second lesson reuses the watch without changing a single vertex or object transform. A new story treatment revisits the woodland stage. Each film runs 15 seconds at 24 fps. These are original, staged illustrations. Coral is fictional.
 
@@ -21,7 +23,7 @@ In the revision, Rue asks how the fireflies say hello. Pip flashes twice. Across
 
 Use a fresh checkout, Blender 4.3.2, Python 3.12, FFmpeg and ffprobe with libx264 and AAC, curl, EGL, OpenGL 3.3 and the existing V18 fonts. Install V22/requirements.txt. The first preview downloads free pinned model assets, verifies their hashes and runs inference locally. Set VOICE_DIR to an existing absolute model directory to reuse it. No paid service is required.
 
-Run `bash V22/build.sh` for the complete suite. Place Complete-V21.pdf beside this guide to include previous studies. The source kit includes that file. The full kit contains a populated work folder and is intended for inspection. Use a fresh source copy to rebuild. The build refuses to overwrite an existing preview folder.
+Run `bash V22/build.sh` for the complete suite. Place Complete-V21.pdf in ../V21/ to include previous studies. The source kit includes that file. The full kit contains a populated work folder and is intended for inspection. Use a fresh source copy to rebuild. The build refuses to overwrite an existing preview folder.
 
 For a single film, from V22 run the following commands in sequence.
 

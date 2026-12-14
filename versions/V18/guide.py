@@ -1,4 +1,4 @@
-"""Run from V18 with the previous Complete-V17.pdf in the parent folder."""
+"""Run from V18 with the previous Complete-V17.pdf in ../V17/."""
 from pathlib import Path
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.lib.colors import HexColor
@@ -10,7 +10,7 @@ from io import BytesIO
 from reportlab.lib.utils import ImageReader
 import fitz,json
 for k,f in [('F','Fraunces'),('G','SpaceGrotesk')]:pdfmetrics.registerFont(TTFont(k,'fonts/'+f+'_700Bold.ttf'))
-c=Canvas('../Studio-V18.pdf',pagesize=(600,820));c.setTitle('VideoStar 18 | A cent too heavy')
+c=Canvas('Studio-V18.pdf',pagesize=(600,820));c.setTitle('VideoStar 18 | A cent too heavy')
 iv='#fff5dc';gold='#ffd080';mint='#8ad8cb';soft='#c5d3df'
 def text(x,y,t,sz=12,font='Helvetica',color=iv):
     c.setFillColor(HexColor(color));c.setFont(font,sz);c.drawString(x,820-y,t)
@@ -94,6 +94,6 @@ block(345,'V17 versus V18','V17 had a stronger literal deadline. V18 makes the o
 block(484,'Test the audience separately','Randomly assign V17 or V18. Play the cut once muted. Ask which two costs matter, whether the work started and whether anyone paid. Record answers before revealing the solution. Check sound-on preference in a separate pass.')
 block(619,'Carry forward','Keep the substep contact test, the price-width gate and the close-up budget. V19 should test whether viewers can follow two speakers through gaze and movement before adding dialogue. The research notebook links sources and describes limitations.')
 c.save()
-out=fitz.open('../Studio-V18.pdf');old=fitz.open('../Complete-V17.pdf');out.insert_pdf(old)
+out=fitz.open('Studio-V18.pdf');old=fitz.open('../V17/Complete-V17.pdf');out.insert_pdf(old)
 out.set_toc([[1,'V18   A cent too heavy',1],[1,'V17   The last train',10],[1,'V16 and earlier',18]])
-out.save('../Complete-V18.pdf',garbage=3,deflate=True)
+out.save('Complete-V18.pdf',garbage=3,deflate=True)
