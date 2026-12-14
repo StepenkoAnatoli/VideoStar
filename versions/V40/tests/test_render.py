@@ -125,6 +125,12 @@ class TestProbeRender(unittest.TestCase):
             checks.run = real
         self.assertEqual(held, [True])
 
+    def test_a_work_folder_given_relative_renders(self):
+        # the command line passes --work work, relative to the current folder
+        res = render.render_shot(ROOT, FILM, self.shot(), "preview", os.path.relpath(self.work),
+                                 Ledger(os.path.join(self.work, "l.json")))
+        self.assertEqual(len(render.load_telemetry(res["telemetry"])), 60)
+
     def late_scene(self):
         """A copy of the studio's layout, with a scene that loads a module two seconds into its setup."""
         base = tempfile.mkdtemp(dir=self.work)

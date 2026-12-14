@@ -230,7 +230,8 @@ def _node(job_path: str, limit: float) -> None:
 def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf, files, renderer) -> dict:
     # Partial files are this render's own: another run may be rendering the same shot now.
     run = f"{stem}.{secrets.token_hex(4)}"
-    snap_root, routes = _snapshot(root, files, run + ".src")
+    # absolute: the renderer checks every file it serves against this root
+    snap_root, routes = _snapshot(root, files, os.path.abspath(run + ".src"))
     try:
         return _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, renderer)
     finally:
