@@ -326,7 +326,9 @@ def never_list(tel: list[dict], never: list[str]) -> tuple[list[dict], list[str]
     out, manual = [], []
     wanted = {n.lower().strip() for n in never}
     if "text that types itself" in wanted:
-        grow = {}
+        # Each caption's current run of growing text; a run is reported when it ends, so a
+        # caption that types one line and then shows another is still caught.
+        grow, typed = {}, []
         for r in tel:
             for o in r.get("overlay", []):
                 if o["opacity"] < 0.05:
@@ -335,8 +337,10 @@ def never_list(tel: list[dict], never: list[str]) -> tuple[list[dict], list[str]
                 if prev is not None and o["text"] != prev[0] and o["text"].startswith(prev[0]) and len(o["text"]) - len(prev[0]) <= 3:
                     grow[o["id"]] = (o["text"], prev[1] + 1, prev[2])
                 elif prev is None or o["text"] != prev[0]:
+                    if prev is not None:
+                        typed.append(prev)
                     grow[o["id"]] = (o["text"], 0, r["t"])
-        for oid, (text, steps, t0) in grow.items():
+        for text, steps, t0 in sorted(typed + list(grow.values()), key=lambda g: g[2]):
             if steps >= 3:
                 out.append(_defect("never", t0, 2, f"text '{text[:40]}' types itself", "set the line whole; reveal it with a cut or a fade"))
     if "fat outlined captions" in wanted:

@@ -158,6 +158,14 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual([d["check"] for d in found], ["never"])
         self.assertEqual(manual, ["glass cards"])
 
+    def test_typing_is_remembered_after_the_text_changes(self):
+        o = {"id": "c", "opacity": 1, "x": 0.1, "y": 0.1, "w": 0.5, "h": 0.05, "font_px": 60, "stroke_px": 0}
+        texts = ["H", "HE", "HEL", "HELL", "HELLO", "GOODBYE", "G", "GO", "GOO", "GOOD"]
+        found, _ = physics.never_list([row(k / 30, overlay=[{**o, "text": t}]) for k, t in enumerate(texts)],
+                                      ["text that types itself"])
+        self.assertEqual([d["message"] for d in found], ["text 'HELLO' types itself", "text 'GOOD' types itself"])
+        self.assertEqual([d["t"] for d in found], [0.0, 0.2])
+
     def test_a_camera_move_is_not_everything_bouncing(self):
         never = ["everything bouncing at once"]
         cam = lambda z: {"pos": [0, 0, z], "target": [0, 0, z - 10], "fov": 40}
