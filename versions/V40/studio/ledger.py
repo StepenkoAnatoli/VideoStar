@@ -2,7 +2,9 @@
 
 Every render, cache hit and check is recorded with its cost. Before a render the ledger
 refuses work that would exceed the attempts allowed per shot, the render-time allowance
-for the tier, or the deadline (estimated from the seconds per frame measured so far).
+for the tier, or the deadline. A deadline that has passed refuses every render; otherwise
+the time a render will take is estimated from the seconds per frame measured so far, so
+these limits hold for the estimate, not as a hard stop on a render already running.
 The file is rewritten after each record, so an interrupted run resumes from it. Several runs
 may share one work folder (two cuts, or a cut and a check): each write re-reads the file under
 a lock and adds to it, and each budget check reads it first, so no run loses another's
@@ -95,11 +97,13 @@ class Ledger:
                 raise BudgetExceeded(f"{shot}: about {need:.0f}s of {tier} rendering would pass the "
                                      f"{limit}s allowance ({spent:.0f}s spent)")
         hours = b.get("deadline_hours")
-        if hours is not None and spf is not None:
+        if hours is not None:
             left = self.data["started"] + hours * 3600 - self.clock()
-            need = spf * frames
-            if need > left:
-                raise BudgetExceeded(f"{shot}: about {need:.0f}s of {tier} rendering left but {max(0, left):.0f}s to the deadline")
+            if left <= 0:
+                raise BudgetExceeded(f"{shot}: the {hours} h deadline has passed")
+            # the time a render will take is an estimate from the renders so far, not a limit on it
+            if spf is not None and spf * frames > left:
+                raise BudgetExceeded(f"{shot}: about {spf * frames:.0f}s of {tier} rendering left but {left:.0f}s to the deadline")
 
     def record(self, stage: str, **fields) -> dict:
         e = {"stage": stage, "at": round(self.clock(), 3), **fields}

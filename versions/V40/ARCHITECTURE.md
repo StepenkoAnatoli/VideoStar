@@ -40,7 +40,7 @@ The ledger ([studio/ledger.py](studio/ledger.py)) records every render, cache hi
 
 - more attempts at one shot than `max_attempts_per_shot` (distinct finished renders plus every failed one);
 - more render seconds at a tier than `max_render_seconds`, failed renders included, counting the render about to start at the seconds per frame measured so far; a repeat of a finished render (a deleted cache file) is not a new attempt but still costs its time;
-- an estimate, from the seconds per frame measured so far, that would run past `deadline_hours`.
+- a deadline (`deadline_hours`) that has passed, or an estimate, from the seconds per frame measured so far, that would run past it. The estimates bound what starts, not a render already running.
 
 Runs may share a work folder. Each ledger write re-reads the file under a lock and adds to it, so a cut and a check, or two cuts, keep each other's entries. Two cuts of the same tier take turns: the second waits for the first, then reuses its shots. A frame that takes longer than `frame_timeout_s` (60 s by default) fails its render instead of hanging the cut.
 

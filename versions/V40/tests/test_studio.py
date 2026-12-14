@@ -212,6 +212,16 @@ class TestLedger(unittest.TestCase):
         with self.assertRaises(BudgetExceeded):
             lg.allow("s", "draft", "a", 10)
 
+    def test_a_passed_deadline_refuses_even_without_an_estimate(self):
+        # no finished render at the tier, so no seconds-per-frame estimate: the deadline still holds
+        lg = self.ledger(deadline_hours=1)
+        lg.record("render", shot="s", tier="final", key="a", frames=10, cache="failed", seconds=5)
+        self.now[0] = 7200
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("s", "final", "a", 10)
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("t", "draft", "b", 10)            # a tier never rendered
+
     def test_opening_without_a_budget_keeps_the_stored_one(self):
         Ledger(self.path, {"max_attempts_per_shot": 2}).record("cut", tier="draft")
         Ledger(self.path).record("check", tier="draft", defects=0)
