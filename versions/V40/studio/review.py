@@ -47,6 +47,13 @@ def pack(candidates: dict[str, str], out_dir: str, judges: int = 3, question: st
          rng: np.random.Generator | None = None) -> dict:
     if len(candidates) > len(LETTERS):
         raise ValueError("too many candidates")
+    # A new pack gives the judges new letter orders. Ballots already in the folder were
+    # cast under the old orders, and tally() would map them through the new ones.
+    if os.path.isdir(out_dir):
+        old = sorted(n for n in os.listdir(out_dir) if n in ("pack.json", "key.json", "tally.json")
+                     or (n.startswith("ballot-") and n.endswith(".json")))
+        if old:
+            raise FileExistsError(f"{out_dir} already holds {', '.join(old)}: pack into an empty folder")
     os.makedirs(out_dir, exist_ok=True)
     rng = rng or np.random.default_rng(secrets.randbits(64))
     salt = secrets.token_hex(16)

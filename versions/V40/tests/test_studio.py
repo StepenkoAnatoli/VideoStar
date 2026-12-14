@@ -331,6 +331,21 @@ class TestMedia(unittest.TestCase):
             for sheet in letters.values():
                 self.assertTrue(os.path.exists(os.path.join(out, sheet)))
 
+    def test_pack_refuses_a_folder_that_holds_an_earlier_pack(self):
+        # re-packing would give new letter orders to ballots cast under the old ones
+        vids = {}
+        for name, src in (("old", "testsrc"), ("new", "smptebars")):
+            p = os.path.join(self.dir, f"{name}.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"{src}=size=160x120:rate=10:duration=1",
+                            "-pix_fmt", "yuv420p", p], check=True)
+            vids[name] = p
+        out = os.path.join(self.dir, "pack")
+        review.pack(vids, out, judges=2, frames=2, rng=np.random.default_rng(1))
+        with open(os.path.join(out, "ballot-j1.json"), "w") as f:
+            json.dump({"ranking": ["A", "B"]}, f)
+        with self.assertRaises(FileExistsError):
+            review.pack(vids, out, judges=2, frames=2, rng=np.random.default_rng(7))
+
     def test_av_sync(self):
         from videostar import audio
         x = np.zeros((int(2.0 * audio.SR), 2))
