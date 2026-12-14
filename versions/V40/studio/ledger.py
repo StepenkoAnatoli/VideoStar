@@ -44,21 +44,24 @@ def locked(path: str, busy: str | None = None):
 
 
 class Ledger:
+    """A run opened with a budget holds to it; the file keeps the budget declared last, which
+    a run opened without one uses. The deadline counts from the earliest time any run that
+    wrote to the ledger opened it, so a run opened later cannot move it."""
+
     def __init__(self, path: str, budget: dict | None = None, clock=time.time):
-        self.path, self.clock = path, clock
+        self.path, self.clock, self.own = path, clock, budget
         self.data = {"budget": budget or {}, "started": clock(), "entries": [], "checkpoints": {}}
-        if os.path.exists(path):
-            with open(path, encoding="utf-8") as f:
-                old = json.load(f)
-            self.data.update({k: old[k] for k in ("started", "entries", "checkpoints") if k in old})
-            if budget is not None:
-                self.data["budget"] = budget
-            elif "budget" in old:        # opened only to read or record: keep the stored budget
-                self.data["budget"] = old["budget"]
+        if budget is None:
+            self._refresh()
+            return
+        with self._locked():   # declare the budget, and start the clock if this run is the first
+            self._refresh()
+            self.data["budget"] = budget
+            self._write()
 
     @property
     def budget(self) -> dict:
-        return self.data["budget"]
+        return self.own if self.own is not None else self.data["budget"]
 
     def renders(self, tier: str | None = None, cache: tuple[str, ...] = ("miss",)) -> list[dict]:
         return [e for e in self.data["entries"] if e.get("stage") == "render" and e.get("cache") in cache
@@ -128,10 +131,6 @@ class Ledger:
             self.data["checkpoints"][name] = data
             self._write()
 
-    def save(self) -> None:
-        with self._locked():
-            self._write()
-
     def _locked(self):
         return locked(self.path + ".lock")
 
@@ -142,6 +141,8 @@ class Ledger:
                 old = json.load(f)
             self.data["entries"] = old.get("entries", [])
             self.data["checkpoints"] = old.get("checkpoints", {})
+            self.data["budget"] = old.get("budget", {})
+            self.data["started"] = min(self.data["started"], old.get("started", self.data["started"]))
 
     def _write(self) -> None:
         tmp = f"{self.path}.{os.getpid()}.{id(self)}.tmp"

@@ -272,6 +272,43 @@ class TestLedger(unittest.TestCase):
         Ledger(self.path).record("check", tier="draft", defects=0)
         self.assertEqual(Ledger(self.path).budget, {"max_attempts_per_shot": 2})
 
+    def test_a_run_opened_later_cannot_move_the_deadline(self):
+        # a run opened at 0 and another at 100 s on a ledger with no file yet: the deadline
+        # counts from 0 whichever of them writes first or last
+        a = self.ledger(deadline_hours=1)
+        self.now[0] = 100
+        b = self.ledger(deadline_hours=1)
+        b.record("check", tier="draft", defects=0)
+        a.record("check", tier="draft", defects=0)
+        b.record("check", tier="draft", defects=0)
+        self.assertEqual(Ledger(self.path).data["started"], 0)
+        self.now[0] = 3650
+        with self.assertRaises(BudgetExceeded):
+            b.allow("s", "draft", "k", 10)
+        # nor can a run that opened before the file existed but writes after it
+        other = os.path.join(self.dir, "l2.json")
+        early = Ledger(other, clock=lambda: 0.0)
+        late = Ledger(other, {"deadline_hours": 1}, clock=lambda: 100.0)
+        late.record("check", tier="draft", defects=0)
+        early.record("check", tier="draft", defects=0)
+        self.assertEqual(Ledger(other).data["started"], 0)
+
+    def test_a_run_writes_the_stored_budget_not_its_own(self):
+        # each run holds to the budget it was opened with; the file keeps the one declared last
+        a = self.ledger(max_attempts_per_shot=2)
+        b = self.ledger(max_attempts_per_shot=5)
+        a.record("render", shot="s", tier="draft", key="x", frames=10, cache="miss", seconds=1)
+        a.record("render", shot="s", tier="draft", key="y", frames=10, cache="miss", seconds=1)
+        self.assertEqual(Ledger(self.path).budget, {"max_attempts_per_shot": 5})
+        with self.assertRaises(BudgetExceeded):
+            a.allow("s", "draft", "z", 10)
+        b.allow("s", "draft", "z", 10)
+        reader = Ledger(self.path)                     # opened without a budget: it uses the stored one
+        reader.allow("s", "draft", "z", 10)
+        self.ledger(max_attempts_per_shot=1)           # declared after the reader opened
+        with self.assertRaises(BudgetExceeded):
+            reader.allow("s", "draft", "z", 10)
+
     def test_two_runs_on_one_ledger_lose_nothing(self):
         # two cuts (or a cut and a check) on one work folder each hold their own Ledger
         a, b = self.ledger(max_attempts_per_shot=2), self.ledger(max_attempts_per_shot=2)
