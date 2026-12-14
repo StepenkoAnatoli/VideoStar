@@ -43,22 +43,32 @@ def _runs(flags: list[bool]) -> list[tuple[int, int]]:
 SLIP_WINDOW = 0.5   # seconds over which a wheel's travel and roll are compared
 
 
+def _grounded(body: dict) -> bool:
+    """A body with wheels is on the ground unless its telemetry says otherwise (as grounding() reads it)."""
+    return bool(body.get("grounded", bool(body.get("wheels"))))
+
+
 def wheel_slip(tel: list[dict], tol: float = 0.02, rel: float = 0.1, window: float = SLIP_WINDOW) -> list[dict]:
     """Rolling without slipping: horizontal travel of the contact point equals angle x radius.
 
     Travel and roll are summed over the last `window` seconds, not compared frame by frame:
     a per-frame tolerance lets a slow skid through, and lets more through the higher the
     frame rate. A frame slips when the sums differ by more than `tol` metres and `rel` of the
-    larger."""
+    larger. Each wheel is followed by its id, whatever order the telemetry lists them in, and
+    only from one grounded frame to the next: a wheel in the air may spin or stand still."""
     out = []
     bodies = sorted({b for r in tel for b in r.get("bodies", {})})
     for b in bodies:
         wheels = {}
         for k in range(1, len(tel)):
             p, q = tel[k - 1].get("bodies", {}).get(b), tel[k].get("bodies", {}).get(b)
-            if not p or not q:
+            if not p or not q or not (_grounded(p) and _grounded(q)):
                 continue
-            for wp, wq in zip(p.get("wheels", []), q.get("wheels", [])):
+            before = {w["id"]: w for w in p.get("wheels", [])}
+            for wq in q.get("wheels", []):
+                wp = before.get(wq["id"])
+                if wp is None:
+                    continue
                 ds = math.hypot(wq["contact"][0] - wp["contact"][0], wq["contact"][2] - wp["contact"][2])
                 roll = abs(wq["angle"] - wp["angle"]) * wq["radius"]
                 wheels.setdefault(wq["id"], []).append((k, tel[k]["t"], ds, roll))
@@ -122,7 +132,7 @@ def grounding(tel: list[dict], ground: float = 0.0, tol: float = 0.03) -> list[d
     out, seen = [], set()
     for r in tel:
         for b, q in r.get("bodies", {}).items():
-            if not q.get("grounded", bool(q.get("wheels"))):
+            if not _grounded(q):
                 continue
             for w in q.get("wheels", []):
                 dy = w["contact"][1] - ground

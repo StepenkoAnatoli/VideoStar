@@ -86,6 +86,24 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual(len(d), 1)
         self.assertIn("skids", d[0]["message"])
 
+    def test_wheels_are_matched_by_id_and_judged_only_on_the_ground(self):
+        # a parked car whose telemetry lists its wheels in a different order each frame
+        parked = [row(k / 30, {"car": {"pos": [0, 0, 0], "wheels": [
+            {"id": i, "contact": [x, 0, 0], "radius": 0.5, "angle": 0.0} for i, x in
+            ((("L", -0.8), ("R", 0.8)) if k % 2 == 0 else (("R", 0.8), ("L", -0.8)))]}}) for k in range(30)]
+        self.assertEqual(physics.wheel_slip(parked), [])
+        # wheels that keep spinning after take-off, and do not turn as the body travels in the air
+        flight = []
+        for k in range(30):
+            s, air = 0.1 * k, k >= 10
+            angle = (1.0 / 0.5 + 0.3 * (k - 10)) if air else s / 0.5
+            flight.append(row(k / 30, {"car": {"pos": [0, s, -s], "grounded": not air, "wheels": [
+                {"id": "w", "contact": [0, s if air else 0.0, -s], "radius": 0.5, "angle": angle}]}}))
+        self.assertEqual(physics.wheel_slip(flight), [])
+        # on the ground the same skid is still found
+        landed = [{**r, "bodies": {"car": {**r["bodies"]["car"], "grounded": True}}} for r in flight]
+        self.assertTrue(physics.wheel_slip(landed))
+
     def test_a_slow_skid_is_found_at_any_frame_rate(self):
         # 0.3 m/s without turning: 5 to 12.5 mm a frame, under the 2 cm tolerance on every frame
         for fps in (24, 30, 60):
