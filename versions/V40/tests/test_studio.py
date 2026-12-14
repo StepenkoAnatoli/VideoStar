@@ -129,6 +129,23 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual([d["check"] for d in found], ["never"])
         self.assertEqual(manual, ["glass cards"])
 
+    def test_a_camera_move_is_not_everything_bouncing(self):
+        never = ["everything bouncing at once"]
+        cam = lambda z: {"pos": [0, 0, z], "target": [0, 0, z - 10], "fov": 40}
+        def plates(k, push=0.0, bounce=0.0):
+            # five 3D labels in a row; a push-in spreads them about the centre, a bounce lifts each its own way
+            s = 1 + push * k
+            return [{"id": f"p{i}", "text": "X", "opacity": 1, "world": True, "font_px": 40, "stroke_px": 0,
+                     "x": 0.5 + (0.15 * i - 0.35) * s, "y": 0.7 + bounce * math.sin(k + i), "w": 0.1 * s, "h": 0.05 * s}
+                    for i in range(5)]
+        pushed = [row(k / 30, camera=cam(-0.1 * k), overlay=plates(k, push=0.01)) for k in range(4)]
+        self.assertEqual(physics.never_list(pushed, never)[0], [])
+        bouncing = [row(k / 30, camera=cam(-0.1 * k), overlay=plates(k, push=0.01, bounce=0.01)) for k in range(4)]
+        self.assertEqual([d["check"] for d in physics.never_list(bouncing, never)[0]], ["never"])
+        # with the camera still, labels that all rise together are bouncing, not a tilt
+        rising = [row(k / 30, camera=cam(0), overlay=[{**o, "y": o["y"] - 0.01 * k} for o in plates(0)]) for k in range(4)]
+        self.assertEqual([d["check"] for d in physics.never_list(rising, never)[0]], ["never"])
+
 
 class TestLedger(unittest.TestCase):
     def setUp(self):

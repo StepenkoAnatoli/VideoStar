@@ -30,7 +30,7 @@ Each frame reports what the scene knows exactly:
 | `bodies.<id>` | `pos`, `yaw`, `speed`, `mass`, `limits.accel`, `grounded`, `wheels[]` (`contact`, `radius`, `angle`), `contacts[]` (`pos`, `planted`), `spheres[]`, named `points`, `flash` | physics checks |
 | `events[]` | `id`, `sound`, sub-frame `dt`, `label` | A/V sync, the sound design |
 | `handoff` | the connecting shape's `id` and screen `xy` | cut continuity |
-| `overlay[]` | added by the runtime for every `data-vs-text` element: text, the box of the text itself (not of its element), opacity, font size, outline. A scene adds text it draws in 3D (a label on a plane) as `world_text`, made with `worldTextBox`, and the runtime merges it in | typography, the NEVER list |
+| `overlay[]` | added by the runtime for every `data-vs-text` element: text, the box of the text itself (not of its element), opacity, font size, outline. A scene adds text it draws in 3D (a label on a plane) as `world_text`, made with `worldTextBox`, and the runtime merges it in; a label behind the camera reports opacity 0, and the bouncing check counts only the motion of 3D text that a camera move does not explain | typography, the NEVER list |
 
 ## The cache and the budget
 

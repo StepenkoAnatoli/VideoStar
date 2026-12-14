@@ -319,8 +319,9 @@ def never_list(tel: list[dict], never: list[str]) -> tuple[list[dict], list[str]
     if "everything bouncing at once" in wanted:
         for k in range(1, len(tel)):
             prev = {o["id"]: o for o in tel[k - 1].get("overlay", [])}
-            moving = [o for o in tel[k].get("overlay", []) if o["id"] in prev and o["opacity"] > 0.05
-                      and math.dist((o["x"], o["y"]), (prev[o["id"]]["x"], prev[o["id"]]["y"])) > 1e-3]
+            pairs = [(prev[o["id"]], o) for o in tel[k].get("overlay", []) if o["id"] in prev and o["opacity"] > 0.05]
+            moving = [o for p, o in pairs if not o.get("world") and _shift(p, o) > 1e-3]
+            moving += _moving_world_text([(p, o) for p, o in pairs if o.get("world")], tel[k - 1], tel[k])
             if len(moving) >= 4:
                 out.append(_defect("never", tel[k]["t"], 2, f"{len(moving)} text elements move at once", "move one thing at a time"))
                 break
@@ -328,6 +329,29 @@ def never_list(tel: list[dict], never: list[str]) -> tuple[list[dict], list[str]
         if n.lower().strip() not in NEVER_DETECTORS and n.lower().strip() != "purple glow":
             manual.append(n)
     return out, manual
+
+
+def _shift(p: dict, o: dict) -> float:
+    return math.dist((p["x"], p["y"]), (o["x"], o["y"]))
+
+
+def _moving_world_text(pairs: list[tuple[dict, dict]], a: dict, b: dict, eps: float = 1e-3) -> list[dict]:
+    """3D labels that move on screen by themselves. While the camera moves, labels in the
+    world all move together; the part of their motion one scale and shift explain is the
+    camera's, and only what is left counts. With the camera still, all motion counts."""
+    ca, cb = a.get("camera"), b.get("camera")
+    still = bool(ca and cb) and math.dist(ca["pos"], cb["pos"]) <= 1e-9 and \
+        math.dist(ca["target"], cb["target"]) <= 1e-9 and ca.get("fov") == cb.get("fov")
+    if still or len(pairs) < 2:
+        # one label alone cannot be told from the camera, so it counts only when the camera is still
+        return [o for p, o in pairs if still and _shift(p, o) > eps]
+    P = np.array([(p["x"], p["y"]) for p, _ in pairs])
+    Q = np.array([(o["x"], o["y"]) for _, o in pairs])
+    dp, dq = P - P.mean(0), Q - Q.mean(0)
+    var = float((dp ** 2).sum())
+    s = float((dp * dq).sum()) / var if var > 1e-12 else 1.0
+    left = np.linalg.norm(dq - s * dp, axis=1)
+    return [o for (_, o), r in zip(pairs, left) if r > eps]
 
 
 def _world_probes(cam: dict, aspect: float, n: int = 5, far: float = 1000.0) -> list[np.ndarray]:

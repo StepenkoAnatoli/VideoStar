@@ -49,14 +49,20 @@ export function overlayBoxes() {
 // Text drawn in the 3D scene, such as a label on a textured plane, reported like HTML text so
 // the same safe-area and type-size checks apply to it. corners: the plane's four corners in
 // world space; glyph: the font size as a fraction of the plane's height on its texture.
+// A label with a corner behind the camera, or outside its near and far planes, cannot be read
+// and projects to a meaningless box, so it is reported with opacity 0 and the checks skip it.
+// world: true tells the checks that the camera moves this text, not only the scene.
 export function worldTextBox({ id, text, corners, camera, glyph = 1, opacity = 1 }) {
   const xs = [], ys = [];
+  let seen = true;
   for (const c of corners) {
     const p = c.clone().project(camera);
+    if (!(p.z >= -1 && p.z <= 1)) seen = false;
     xs.push((p.x + 1) / 2); ys.push((1 - p.y) / 2);
   }
   const x = Math.min(...xs), y = Math.min(...ys), h = Math.max(...ys) - y;
-  return { id, text, x, y, w: Math.max(...xs) - x, h, opacity, font_px: h * glyph * innerHeight, stroke_px: 0 };
+  return { id, text, x, y, w: Math.max(...xs) - x, h, opacity: seen ? opacity : 0,
+           font_px: h * glyph * innerHeight, stroke_px: 0, world: true };
 }
 
 export async function mount(scene, params, ctx) {

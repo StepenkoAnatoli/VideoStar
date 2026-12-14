@@ -2,6 +2,8 @@
 // Prints "ok" and exits 0, or prints the failed check and exits 1.
 import { minJerk, minJerkVel, cruiseThenStop, startThenCruise, keyed } from '../library/motion.js';
 import { Path } from '../library/path.js';
+import * as THREE from 'three';
+import { worldTextBox } from '../library/vs.js';
 
 let failed = 0;
 const near = (a, b, tol, what) => {
@@ -53,6 +55,19 @@ for (const s of [5, 30, 60, 80]) {
 }
 near(p.at(p.length - 1).yaw, Math.PI / 2, 1e-12, 'heading after a left quarter turn');
 near(p.at(5).z, 95, 1e-12, 'yaw 0 points along -z');
+
+// world text: a label in front of the camera is seen; one behind it, or across its plane, is not
+globalThis.innerHeight = 1920;
+const cam = new THREE.PerspectiveCamera(40, 9 / 16, 0.1, 100);
+cam.updateMatrixWorld();
+const label = zs => worldTextBox({ id: 'l', text: 'L', camera: cam,
+  corners: [[-0.2, -0.05], [0.2, -0.05], [0.2, 0.05], [-0.2, 0.05]].map(([x, y], i) => new THREE.Vector3(x, y, zs[i])) });
+const front = label([-2, -2, -2, -2]);
+near(front.opacity, 1, 0, 'a label in front is seen');
+near(front.x + front.w / 2, 0.5, 1e-9, 'a centred label is centred');
+near(+(front.world === true), 1, 0, 'world text is marked as such');
+near(label([2, 2, 2, 2]).opacity, 0, 0, 'a label behind the camera is not seen');
+near(label([-2, 2, 2, -2]).opacity, 0, 0, 'a label across the camera plane is not seen');
 
 if (failed) { console.log(`${failed} failed`); process.exit(1); }
 console.log('ok');
