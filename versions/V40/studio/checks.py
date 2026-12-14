@@ -190,6 +190,11 @@ def worst(report: dict, k: int = 3) -> list[dict]:
 def markdown(report: dict, title: str) -> str:
     lines = [f"# Checks: {title} ({report['tier']})", "",
              f"{len(report['defects'])} problems. Worst first. Times are film seconds (shot seconds in brackets).", ""]
+    if report.get("worst"):
+        lines += ["## Fix first", ""]
+        lines += [f"{i}. {d['check']}: {d['message']}, at {d['t']:.2f} s in {d['shot']}. Fix: {d['fix']}"
+                  for i, d in enumerate(report["worst"], 1)]
+        lines += ["", "## All problems", ""]
     lines += ["| Severity | Time | Shot | Check | Problem | Fix |", "|---|---|---|---|---|---|"]
     for d in report["defects"]:
         lines.append(f"| {d['severity']} | {d['t']:.2f} ({d['t_shot']:.2f}) | {d['shot']} | {d['check']} | {d['message']} | {d['fix']} |")

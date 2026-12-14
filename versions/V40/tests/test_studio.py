@@ -450,6 +450,18 @@ class TestWorst(unittest.TestCase):
         self.assertEqual([(x["check"], x["shot"], x["t"]) for x in checks.worst({"defects": d})],
                          [("stall", "a", 5), ("grounding", "a", 1), ("grounding", "b", 3)])
 
+    def test_checks_md_names_the_three_to_fix_first(self):
+        d = [{"check": c, "shot": "a", "severity": s, "t": t, "t_shot": t, "message": m, "fix": f}
+             for c, s, t, m, f in (("stall", 3, 5.0, "it stops", "keep it moving"), ("grounding", 2, 1.0, "it floats", "put it down"),
+                                   ("stutter", 2, 2.0, "it jerks", "smooth it"), ("flicker", 1, 0.0, "it blinks", "hold the light"))]
+        md = checks.markdown({"tier": "draft", "defects": d, "worst": checks.worst({"defects": d})}, "t")
+        first = md.split("## Fix first", 1)[1].split("##", 1)[0]
+        self.assertEqual([l.split(". ", 1)[1].split(":")[0] for l in first.splitlines() if l[:2] in ("1.", "2.", "3.")],
+                         ["stall", "grounding", "stutter"])
+        self.assertNotIn("flicker", first)
+        clean = checks.markdown({"tier": "draft", "defects": [], "worst": []}, "t")
+        self.assertNotIn("Fix first", clean)
+
 
 def lights(h=285, w=160, n=60, seed=1):
     """Soft point lights on black, like the film's night frames at analysis size."""
