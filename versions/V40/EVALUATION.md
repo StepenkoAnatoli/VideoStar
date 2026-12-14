@@ -177,7 +177,33 @@ Making the film exposed faults in the studio's own code. Each one below is fixed
 
 After the library changes of round 2, all three openings were rendered again at preview and came back clean: no pops, no stalls, and flicker under 0.001.
 
-## 6. Budget
+## 6. Review of the first pull request
+
+A fresh reviewer read the first head of the pull request (dc05427) and tried to break it. It found three medium and ten low faults, all real, and four weaker tests. Each is fixed in its own commit. Where a test is named, it was run against the code before the fix and failed there. The exceptions are noted in the table.
+
+| Fault | Fix | Test |
+|---|---|---|
+| Packing a blind review into a folder that already held one gave the judges new letter orders, and `tally` then read the old ballots through them | `pack` refuses a folder that holds a pack, key, tally or ballot | `TestMedia.test_pack_refuses_a_folder_that_holds_an_earlier_pack` |
+| `av_sync` crashed on a film with no sound track | Each sound event is reported as missing its sound | `TestMedia.test_av_sync_without_a_sound_track` |
+| The CLI did not parse on Python 3.11, the oldest the README supports (an f-string reused its own quotes, which only 3.12 allows) | The string is built in two steps | `TestOldestPython` compiles every module with python3.11 |
+| The ledger refused a render only once the allowance was spent, so the last render could run far past it; and a repeat of a known render skipped the allowance and deadline | The render's estimated time counts against the allowance; only the attempt cap treats a repeat as free | `TestLedger.test_a_render_that_would_overrun_the_allowance_is_refused`, `test_the_same_render_again_still_costs_time` |
+| Two runs on one work folder: each ledger rewrote the file from its own copy, so the last writer dropped the other's entries; renders of one shot shared a partial file, and the second crashed | Ledger writes re-read the file under a lock; each render has its own partial files; two cuts of one tier take turns | `TestLedger.test_two_runs_on_one_ledger_lose_nothing`; render tests `test_two_renders_of_one_shot_at_once`, `test_two_cuts_of_one_tier_at_once` |
+| A scene stuck on one frame hung the cut for ever; and any failure after the encoder started was reported as "ffmpeg exited with null" | Every page call has a time limit (`frame_timeout_s`, 60 s by default), the renderer as a whole has a bound, and the real cause is printed | `test_a_scene_stuck_on_a_frame_fails_instead_of_hanging` (render); the old code hung until killed after 90 s |
+| The reference card's still thresholds were per frame, so a slow push-in at 60 fps read as a hold | Both are speeds (per second), equal to the old values at 30 fps | `TestReference.test_slow_moves_at_60_fps_are_not_holds` |
+| `checks.md` did not name the three problems to fix first, though the docs said it did | It opens with a "Fix first" list | `TestWorst.test_checks_md_names_the_three_to_fix_first` |
+| A 3D label behind the camera was projected to a mirrored box and judged; a camera move that shifted five 3D labels read as "everything bouncing at once" | Such a label reports opacity 0; for 3D text the bouncing check removes the motion one scale and shift explain while the camera moves | `TestPhysics.test_a_camera_move_is_not_everything_bouncing`; `tests/js_maths.mjs` (world text) |
+| Text inside a block child was measured by the child's whole box | The text nodes' own boxes are measured | `test_text_is_measured_where_it_is_drawn` (render, the nested case) |
+| The shot cache key missed the fonts, files the runtime imports, and the browser version, so a change there reused stale frames | The key follows the stylesheet and the runtime's imports, and includes the Playwright version and any `VS_CHROMIUM` browser | `TestRenderKeys.test_dependencies`, `test_key_covers_fonts_the_runtime_and_the_browser` |
+| The root README listed folders to V39, started from V38 and named V40 as the next folder | Updated | none (documentation) |
+| RESEARCH.md quoted a model name in the article's title | The article is cited by subject, author, date and link | none (documentation) |
+| The still-frame zoom test compared a frame with itself | It also compares two frames with independent noise, where a one-way fit reads above the still threshold | `TestReference.test_still_frames_have_no_zoom` (a strengthened test; checked against a one-way fit, not against older code) |
+| Flash frames and jumps were tested apart, not together | One test runs `checks.run` on a video with a jump, with and without a beacon flash there | `TestMedia.test_a_flash_excuses_its_jump_from_telemetry_to_the_report` (checked by cutting each link; no link was broken) |
+| Section 5 credited the stall and jump fixes to the wrong tests | The tests are named | none (documentation) |
+| `cut` printed loudnorm's −13.60 while these notes give −14.1 LUFS. Both describe the master: loudnorm's own meter reads the mastered WAV at −13.6, and FFmpeg's ebur128 meter reads it, and the MP4, at −14.1 | `cut` reports the ebur128 reading (integrated, range, true peak) and keeps loudnorm's figure under its own name | `TestMedia.test_loudness_is_read_by_the_ebu_meter` (a −20 dBFS tone reads −20 LUFS) |
+
+After the fixes, the film was cut again at every tier, since the runtime and the cache key had changed. **Preview: 3 problems,** the same three minor stutters as round 3 (one picture tile at 23 to 25 fps, at 0, 12 and 14 s). **Draft: 0 problems,** 105.1 s to render, 0.23 s a frame. Both measure −14.1 LUFS integrated, a 4.9 LU loudness range and a −0.9 dBTP true peak.
+
+## 7. Budget
 
 The film's budget ([film.json](productions/holdshort/film.json)) allows 8 attempts per shot and 900 / 2400 / 5400 render seconds for preview / draft / final, with a 24-hour deadline. Nothing came near a limit. The openings ran with no budget, the fault fixed in section 5; the board now allows 600 / 1800 seconds for preview / draft. The ledgers read (`python -m studio ledger work`):
 
@@ -191,7 +217,7 @@ The film's budget ([film.json](productions/holdshort/film.json)) allows 8 attemp
 
 On this CPU a frame took about 0.08 s at preview, 0.22 s at draft and 0.75 s at final. No render failed. One final render was stopped by hand after about 80 s, because a file it imports had changed under it, and restarted. The ledger has no record of a render that is killed, so those seconds are not counted.
 
-## 7. Honest limits
+## 8. Honest limits
 
 - **One of three test films was made.** FetchProof and 1Town2Hearts, also named in GPT's plan, were not produced.
 - **No three-way comparison.** GPT's plan compares the previous generative pipeline, code-first and a hybrid on each film. V40 made only the code-first film. No generated footage was used or paid for, so there is no measured comparison.
@@ -203,4 +229,5 @@ On this CPU a frame took about 0.08 s at preview, 0.22 s at draft and 0.75 s at 
 - **One judge per film round.** The openings had three judges; each film round had one. A single judge's score is one sample, so 4, then 6, then 6 is a direction, not a measurement.
 - **The safe area is a rectangle.** It does not model the column of action buttons that TikTok and Reels put at the right edge, so text there passes the check.
 - **Text drawn in 3D is checked only if reported.** A scene reports it with `worldTextBox`; text it does not report is not checked.
+- **On Windows, runs must not share a work folder.** The ledger and the per-tier cut lock use `fcntl`, which Windows lacks; there, two runs on one folder can still lose ledger entries.
 - **Preview stutter is unexplained.** The likely cause is aliasing at 270 px, but this was not proven.
