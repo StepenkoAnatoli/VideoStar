@@ -33,7 +33,7 @@ blender -b work/PipPlus/PipPlus.blend -t 3 -P motion.py
 python guide.py
 ```
 
-The guide needs ReportLab, PyMuPDF and the previous collected guide, ../V16/Complete-V16.pdf. The first recorded benchmark used the earlier station blocking. The revised comparisons use the delivered PipPlus set. Four-sample CPU Cycles is visibly noisy. This installation lacks OpenImageDenoise. See [benchmark](benchmark.json) and [shutter trials](motion.json). The finished films are animated 3D raster renders with filtered shadows and selective multi-time sampling. Only the Cycles tests trace global illumination. The authored contacts and stereo sound do not require a physics or game engine.
+The guide needs ReportLab, PyMuPDF and the previous collected guide, Complete-V16.pdf, which is in the repository's versions/V16/ folder. The first recorded benchmark used the earlier station blocking. The revised comparisons use the delivered PipPlus set. Four-sample CPU Cycles is visibly noisy. This installation lacks OpenImageDenoise. See [benchmark](benchmark.json) and [shutter trials](motion.json). The finished films are animated 3D raster renders with filtered shadows and selective multi-time sampling. Only the Cycles tests trace global illumination. The authored contacts and stereo sound do not require a physics or game engine.
 
 ## Acceptance and limits
 

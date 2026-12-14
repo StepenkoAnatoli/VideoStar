@@ -23,7 +23,7 @@ In the revision, Rue asks how the fireflies say hello. Pip flashes twice. Across
 
 Use a fresh checkout, Blender 4.3.2, Python 3.12, FFmpeg and ffprobe with libx264 and AAC, curl, EGL, OpenGL 3.3 and the existing V18 fonts. Install V22/requirements.txt. The first preview downloads free pinned model assets, verifies their hashes and runs inference locally. Set VOICE_DIR to an existing absolute model directory to reuse it. No paid service is required.
 
-Run `bash V22/build.sh` for the complete suite. Place Complete-V21.pdf in ../V21/ to include previous studies. The source kit includes that file. The full kit contains a populated work folder and is intended for inspection. Use a fresh source copy to rebuild. The build refuses to overwrite an existing preview folder.
+Run `bash V22/build.sh` for the complete suite. Place Complete-V21.pdf in the repository's versions/V21/ folder to include previous studies. The source kit includes that file. The full kit contains a populated work folder and is intended for inspection. Use a fresh source copy to rebuild. The build refuses to overwrite an existing preview folder.
 
 For a single film, from V22 run the following commands in sequence.
 

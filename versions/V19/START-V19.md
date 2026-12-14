@@ -31,7 +31,7 @@ One director evaluated the previews separately under V18's weighted rubric. Ther
 
 Run `bash V19/build.sh` in a fresh Linux checkout containing V18/fonts. The script refuses to overwrite an existing V19/work directory. Save the kit's work directory separately before rebuilding. The caption and performance tests read generated files. Run `cd V19 && python -m unittest test_direction` after building.
 
-This run used Python 3.12 with NumPy, SciPy, Pillow, moderngl, glcontext, ReportLab and PyMuPDF, Blender 4.3.2, OpenGL 3.3 via EGL, FFmpeg and ffprobe with libx264 and AAC, and the Linux Flite shared libraries libflite.so.1, libflite_cmu_us_slt.so.1 and libflite_cmu_us_rms.so.1. The V18 font files and license texts stay in their existing location. The illustrated V19 study is generated locally. Placing Complete-V18.pdf in ../V18/ also enables the cumulative edition.
+This run used Python 3.12 with NumPy, SciPy, Pillow, moderngl, glcontext, ReportLab and PyMuPDF, Blender 4.3.2, OpenGL 3.3 via EGL, FFmpeg and ffprobe with libx264 and AAC, and the Linux Flite shared libraries libflite.so.1, libflite_cmu_us_slt.so.1 and libflite_cmu_us_rms.so.1. The V18 font files and license texts stay in their existing location. The illustrated V19 study is generated locally. Placing Complete-V18.pdf in the repository's versions/V18/ folder also enables the cumulative edition.
 
 The audio can sound synthetic. A useful follow-up is a blind listening comparison with consenting performers, coupled with a muted test of the budget arithmetic. No external model, hosted synthesizer or paid API is required.
 

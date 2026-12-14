@@ -28,7 +28,7 @@ The full master uses hardware-independent OpenGL geometry at output size and a s
 
 ## Reproduction
 
-Use a fresh Linux checkout with Blender 4.3.2, Python 3.12, EGL and OpenGL 3.3, FFmpeg and ffprobe with libx264 and AAC, curl and V18/fonts. Install the dependencies in V23/requirements.txt. From the root run `bash V23/build.sh`. Optional Complete-V22.pdf in ../V22/ allows the cumulative PDF to rebuild. The model downloader verifies hashes, with VOICE_DIR available for a local cache. There are no paid calls or keys. Use the source-only kit for rebuilding. The production kit already contains work folders.
+Use a fresh Linux checkout with Blender 4.3.2, Python 3.12, EGL and OpenGL 3.3, FFmpeg and ffprobe with libx264 and AAC, curl and V18/fonts. Install the dependencies in V23/requirements.txt. From the root run `bash V23/build.sh`. Optional Complete-V22.pdf in the repository's versions/V22/ folder allows the cumulative PDF to rebuild. The model downloader verifies hashes, with VOICE_DIR available for a local cache. There are no paid calls or keys. Use the source-only kit for rebuilding. The production kit already contains work folders.
 
 For one film, from V23 run the following commands in order.
 
