@@ -83,6 +83,29 @@ class TestProbeRender(unittest.TestCase):
         self.assertEqual(sorted(r["cached"] for r in out), [False, True])
         self.assertEqual(Ledger(path).summary()["renders"], {"preview": 1})
 
+    def test_a_run_that_waited_reuses_the_render_even_with_no_allowance_left(self):
+        # 99.999 of 100 s already spent over a billion frames (so the estimate is about 0 s):
+        # one render fits and spends the rest; the run that waited for it reuses it
+        path = os.path.join(self.work, "l.json")
+        budget = {"max_render_seconds": {"preview": 100}}
+        Ledger(path, budget).record("render", shot="old", tier="preview", key="old", frames=10**9,
+                                    cache="miss", seconds=99.999)
+        out, errs, start = [], [], threading.Barrier(2)
+        def go():
+            lg = Ledger(path, budget)
+            start.wait()
+            try:
+                out.append(render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg))
+            except Exception as e:  # noqa: BLE001 - reported below
+                errs.append(e)
+        runs = [threading.Thread(target=go) for _ in range(2)]
+        for r in runs:
+            r.start()
+        for r in runs:
+            r.join()
+        self.assertEqual(errs, [])
+        self.assertEqual(sorted(r["cached"] for r in out), [False, True])
+
     def test_two_cuts_of_one_tier_at_once(self):
         film = os.path.join(self.work, "film.json")
         with open(film, "w") as f:

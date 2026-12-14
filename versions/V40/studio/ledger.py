@@ -108,12 +108,17 @@ class Ledger:
             if spf is not None and spf * frames > left:
                 raise BudgetExceeded(f"{shot}: about {spf * frames:.0f}s of {tier} rendering left but {left:.0f}s to the deadline")
 
+    def turn(self):
+        """Hold the ledger's render turn for the block: the caller checks for a render it can
+        reuse, then calls allow(), renders and records inside. Runs sharing this ledger take
+        turns, so two cannot both pass the check and then both spend the last of an allowance,
+        and a run that waited sees the other's render before the budget is checked."""
+        return locked(self.path + ".render.lock", f"another render is using {self.path}: waiting for it")
+
     @contextlib.contextmanager
     def reserve(self, shot: str, tier: str, key: str, frames: int):
-        """Check the budget and hold it until the block ends: the caller renders and records
-        inside. Runs sharing this ledger take turns, so two cannot both pass the check and
-        then both spend the last of an allowance."""
-        with locked(self.path + ".render.lock", f"another render is using {self.path}: waiting for it"):
+        """turn() and allow() together, for a render with nothing to reuse."""
+        with self.turn():
             self.allow(shot, tier, key, frames)
             yield
 

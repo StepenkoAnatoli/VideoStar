@@ -159,9 +159,10 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
 
     if cached():
         return {**result, "cached": True}
-    with ledger.reserve(shot["id"], tier, key, frames):
-        if cached():   # another run rendered it while this one waited
+    with ledger.turn():
+        if cached():   # another run rendered it while this one waited: reuse it, whatever is left
             return {**result, "cached": True}
+        ledger.allow(shot["id"], tier, key, frames)
         return {**result, **_render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf, files, renderer),
                 "cached": False}
 
