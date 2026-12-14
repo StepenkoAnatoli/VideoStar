@@ -348,6 +348,14 @@ class TestMedia(unittest.TestCase):
         # the reference card hears the two clicks and nothing of the bed
         self.assertEqual([round(h, 1) for h in reference.sound_hits(wav)], [0.5, 1.0])
 
+    def test_av_sync_without_a_sound_track(self):
+        # a film with no sound module is muxed picture-only: each sounding event is reported, not a crash
+        mp4 = os.path.join(self.dir, "silent.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=10:duration=1",
+                        "-pix_fmt", "yuv420p", mp4], check=True)
+        found = checks.av_sync(mp4, [{"t": 0.5, "id": "x"}])
+        self.assertEqual([d["message"] for d in found], ["no sound for 'x': the film has no sound track"])
+
 
 class TestRenderKeys(unittest.TestCase):
     """The shot cache key follows every local import, and nothing else."""

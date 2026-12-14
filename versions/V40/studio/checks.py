@@ -45,6 +45,12 @@ def audio_onsets(path: str, sr: int = 48000, hop: float = 0.005) -> tuple[np.nda
     return np.maximum(0, np.diff(le, prepend=le[0])), hop
 
 
+def has_audio(path: str) -> bool:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", path],
+                       capture_output=True, text=True, check=True)
+    return bool(r.stdout.strip())
+
+
 def _event_name(ev: dict) -> str:
     return ev.get("label") or ev.get("id") or ev.get("type") or f"event at {ev['t']:.2f}s"
 
@@ -67,6 +73,10 @@ def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.1
     """
     if not events:
         return []
+    if not has_audio(path):   # a film with no sound module is muxed picture-only
+        return [{"check": "av_sync", "t": ev["t"], "severity": 2,
+                 "message": f"no sound for '{_event_name(ev)}': the film has no sound track",
+                 "fix": "give the film a sound module, or mark the event sound: false"} for ev in events]
     flux, hop = audio_onsets(path)
     med = float(np.median(flux))
     mad = float(np.median(np.abs(flux - med))) + 1e-6
