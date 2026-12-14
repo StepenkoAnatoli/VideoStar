@@ -81,7 +81,7 @@ def main(argv=None) -> int:
         sound = (f"{L['integrated_lufs']} LUFS, range {L['lra_lu']} LU, true peak {L['true_peak_dbtp']} dBTP" if L
                  else "no sound")
         print(f"master: {res['master']}\nrendered: {res['rendered']}  reused: {res['reused']}\nsound: {sound}")
-        print(f"{len(rep['defects'])} problems ({m}); worst three:")
+        print(f"{checks.count(len(rep['defects']), 'problem')} ({m})" + ("; fix first:" if rep["worst"] else ""))
         for d in rep["worst"]:
             print(f"  [{d['severity']}] {d['t']:.2f}s {d['shot']} {d['check']}: {d['message']}")
         return 0

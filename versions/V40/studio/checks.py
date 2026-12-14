@@ -127,7 +127,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         # a few tiles (distant point lights stepping a pixel at a time) are minor; a moving
         # subject updating at a low rate covers more of the picture
         defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
-                                "message": f"{c['tiles']} picture tiles update at about {c['effective_fps']:.0f} fps in a {fps} fps film",
+                                "message": f"{count(c['tiles'], 'picture tile')} {'updates' if c['tiles'] == 1 else 'update'} at about {c['effective_fps']:.0f} fps in a {fps} fps film",
                                 "fix": "animate from the frame clock; do not quantize time or reuse stale poses"
                                        + (preview_note if cut["tier"] == "preview" else ""),
                                 "t_end": c["t1"]}, tl, fps))
@@ -174,6 +174,10 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
             "not_checked_automatically": manual, "sound_events": len(events)}
 
 
+def count(n: int, noun: str) -> str:
+    return f"{n} {noun}" + ("" if n == 1 else "s")
+
+
 def worst(report: dict, k: int = 3) -> list[dict]:
     """The k most severe problems, one per (check, shot), earliest first within a severity."""
     out, seen = [], set()
@@ -189,7 +193,7 @@ def worst(report: dict, k: int = 3) -> list[dict]:
 
 def markdown(report: dict, title: str) -> str:
     lines = [f"# Checks: {title} ({report['tier']})", "",
-             f"{len(report['defects'])} problems. Worst first. Times are film seconds (shot seconds in brackets).", ""]
+             f"{count(len(report['defects']), 'problem')}. Worst first. Times are film seconds (shot seconds in brackets).", ""]
     if report.get("worst"):
         lines += ["## Fix first", ""]
         lines += [f"{i}. {d['check']}: {d['message']}, at {d['t']:.2f} s in {d['shot']}. Fix: {d['fix']}"

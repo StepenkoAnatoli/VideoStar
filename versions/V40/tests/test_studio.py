@@ -545,6 +545,10 @@ class TestWorst(unittest.TestCase):
         self.assertNotIn("flicker", first)
         clean = checks.markdown({"tier": "draft", "defects": [], "worst": []}, "t")
         self.assertNotIn("Fix first", clean)
+        self.assertIn("\n4 problems. ", md)
+        one = checks.markdown({"tier": "draft", "defects": d[:1], "worst": d[:1]}, "t")
+        self.assertIn("\n1 problem. ", one)
+        self.assertEqual((checks.count(1, "picture tile"), checks.count(0, "problem")), ("1 picture tile", "0 problems"))
 
 
 def lights(h=285, w=160, n=60, seed=1):
