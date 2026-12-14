@@ -64,7 +64,9 @@ class TestProbeRender(unittest.TestCase):
             r.join()
         self.assertEqual(errs, [])
         self.assertEqual(len(render.load_telemetry(out[0]["telemetry"])), 60)
-        self.assertEqual(Ledger(path).summary()["renders"], {"preview": 2})
+        # they take turns: one renders, the other waits and reuses the render
+        self.assertEqual(sorted(r["cached"] for r in out), [False, True])
+        self.assertEqual(Ledger(path).summary()["renders"], {"preview": 1})
 
     def test_two_cuts_of_one_tier_at_once(self):
         film = os.path.join(self.work, "film.json")

@@ -3,7 +3,7 @@
 Pure tests run anywhere with numpy and Pillow; tests that decode or write media skip
 without FFmpeg, and the JS maths test skips without Node.
 """
-import copy, json, math, os, shutil, subprocess, tempfile, unittest
+import copy, json, math, os, shutil, subprocess, tempfile, threading, time, unittest
 import numpy as np
 
 from studio import ROOT, physics, perception, checks, concepts, render
@@ -240,6 +240,28 @@ class TestLedger(unittest.TestCase):
         self.assertEqual(stored.data["checkpoints"], {"cut": 1, "check": 2})
         with self.assertRaises(BudgetExceeded):          # b sees a's two attempts
             b.allow("s", "draft", "z", 10)
+
+    def test_two_runs_cannot_both_spend_the_last_of_an_allowance(self):
+        # 10 s spent at 1 s a frame; each run asks for 80 frames, and 100 s allows only one of them
+        Ledger(self.path, {"max_render_seconds": {"draft": 100}}).record(
+            "render", shot="s", tier="draft", key="old", frames=10, cache="miss", seconds=10)
+        refused, started = [], threading.Barrier(2)
+        def run(key):
+            lg = Ledger(self.path, {"max_render_seconds": {"draft": 100}})
+            started.wait()
+            try:
+                with lg.reserve("s", "draft", key, 80):
+                    time.sleep(0.3)                            # the render
+                    lg.record("render", shot="s", tier="draft", key=key, frames=80, cache="miss", seconds=80)
+            except BudgetExceeded:
+                refused.append(key)
+        runs = [threading.Thread(target=run, args=(k,)) for k in ("a", "b")]
+        for r in runs:
+            r.start()
+        for r in runs:
+            r.join()
+        self.assertEqual(len(refused), 1)
+        self.assertEqual(Ledger(self.path).render_seconds("draft"), 90)
 
     def test_resumes_from_file(self):
         lg = self.ledger()

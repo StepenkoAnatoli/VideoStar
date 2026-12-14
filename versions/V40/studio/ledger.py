@@ -105,6 +105,15 @@ class Ledger:
             if spf is not None and spf * frames > left:
                 raise BudgetExceeded(f"{shot}: about {spf * frames:.0f}s of {tier} rendering left but {left:.0f}s to the deadline")
 
+    @contextlib.contextmanager
+    def reserve(self, shot: str, tier: str, key: str, frames: int):
+        """Check the budget and hold it until the block ends: the caller renders and records
+        inside. Runs sharing this ledger take turns, so two cannot both pass the check and
+        then both spend the last of an allowance."""
+        with locked(self.path + ".render.lock", f"another render is using {self.path}: waiting for it"):
+            self.allow(shot, tier, key, frames)
+            yield
+
     def record(self, stage: str, **fields) -> dict:
         e = {"stage": stage, "at": round(self.clock(), 3), **fields}
         with self._locked():

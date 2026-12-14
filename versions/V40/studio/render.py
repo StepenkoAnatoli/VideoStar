@@ -111,10 +111,21 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
     stem = os.path.join(out_dir, f"{shot['id']}-{key[:12]}")
     result = {"shot": shot["id"], "key": key, "video": stem + ".mp4", "telemetry": stem + ".telemetry.jsonl",
               "frames": frames, "size": [w, h]}
-    if os.path.exists(stem + ".meta.json") and os.path.exists(result["video"]) and os.path.exists(result["telemetry"]):
-        ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="hit", seconds=0)
+    def cached() -> bool:
+        if os.path.exists(stem + ".meta.json") and os.path.exists(result["video"]) and os.path.exists(result["telemetry"]):
+            ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="hit", seconds=0)
+            return True
+        return False
+
+    if cached():
         return {**result, "cached": True}
-    ledger.allow(shot["id"], tier, key, frames)
+    with ledger.reserve(shot["id"], tier, key, frames):
+        if cached():   # another run rendered it while this one waited
+            return {**result, "cached": True}
+        return {**result, **_render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf), "cached": False}
+
+
+def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf) -> dict:
     # Partial files are this render's own: another run may be rendering the same shot now.
     run = f"{stem}.{secrets.token_hex(4)}"
     job = {"root": os.path.abspath(root), "routes": ROUTES, "scene": shot["scene"], "params": shot.get("params", {}),
@@ -134,14 +145,14 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
         raise
     secs = round(time.time() - t0, 3)
     # the same key gives the same frames, so whichever run lands last leaves the same files
-    os.replace(job["out"], result["video"])
-    os.replace(job["telemetry"], result["telemetry"])
+    os.replace(job["out"], stem + ".mp4")
+    os.replace(job["telemetry"], stem + ".telemetry.jsonl")
     os.remove(run + ".job.json")
     with open(run + ".meta.json", "w", encoding="utf-8") as f:
         json.dump({"key": key, "seconds": secs, "frames": frames, "size": [w, h]}, f)
     os.replace(run + ".meta.json", stem + ".meta.json")
     ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="miss", seconds=secs)
-    return {**result, "cached": False, "seconds": secs}
+    return {"seconds": secs}
 
 
 def load_telemetry(path: str) -> list[dict]:
