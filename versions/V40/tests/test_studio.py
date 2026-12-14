@@ -175,6 +175,26 @@ class TestLedger(unittest.TestCase):
         with self.assertRaises(BudgetExceeded):
             lg.allow("t", "final", "c", 20)
 
+    def test_a_render_that_would_overrun_the_allowance_is_refused(self):
+        lg = self.ledger(max_render_seconds={"draft": 100})
+        lg.record("render", shot="s", tier="draft", key="a", frames=60, cache="miss", seconds=60)   # 1 s a frame
+        lg.allow("t", "draft", "b", 40)                          # 60 + 40 fits
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("t", "draft", "b", 41)                      # 60 + 41 would not
+
+    def test_the_same_render_again_still_costs_time(self):
+        # a deleted cache file is not a new attempt, but rendering it again takes time
+        lg = self.ledger(max_attempts_per_shot=1, max_render_seconds={"draft": 100})
+        lg.record("render", shot="s", tier="draft", key="a", frames=10, cache="miss", seconds=95)
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("s", "draft", "a", 10)
+        lg = Ledger(os.path.join(self.dir, "l2.json"), {"max_attempts_per_shot": 1, "deadline_hours": 1},
+                    clock=lambda: self.now[0])
+        lg.record("render", shot="s", tier="draft", key="a", frames=10, cache="miss", seconds=100)
+        self.now[0] = 3550                                       # 50 s left, 100 s needed
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("s", "draft", "a", 10)
+
     def test_opening_without_a_budget_keeps_the_stored_one(self):
         Ledger(self.path, {"max_attempts_per_shot": 2}).record("cut", tier="draft")
         Ledger(self.path).record("check", tier="draft", defects=0)

@@ -51,16 +51,21 @@ class Ledger:
 
     def allow(self, shot: str, tier: str, key: str, frames: int) -> None:
         b = self.budget
-        if any(e["key"] == key for e in self.renders(tier)):
-            return  # the same render again (e.g. a deleted cache file) is not a new attempt
+        # The same render again (e.g. a deleted cache file) is not a new attempt, but it
+        # still takes time, so the allowance and the deadline apply to it.
         cap = b.get("max_attempts_per_shot")
-        if cap is not None and self.attempts(shot, tier) >= cap:
+        again = any(e["key"] == key for e in self.renders(tier))
+        if cap is not None and not again and self.attempts(shot, tier) >= cap:
             raise BudgetExceeded(f"{shot}: {cap} {tier} attempts already used")
-        limit = (b.get("max_render_seconds") or {}).get(tier)
-        if limit is not None and self.render_seconds(tier) >= limit:
-            raise BudgetExceeded(f"{tier} render allowance of {limit}s is spent")
-        hours = b.get("deadline_hours")
         spf = self.seconds_per_frame(tier)
+        limit = (b.get("max_render_seconds") or {}).get(tier)
+        if limit is not None:
+            spent = self.render_seconds(tier)
+            need = spf * frames if spf is not None else 0.0   # no estimate before the first render
+            if spent >= limit or spent + need > limit:
+                raise BudgetExceeded(f"{shot}: about {need:.0f}s of {tier} rendering would pass the "
+                                     f"{limit}s allowance ({spent:.0f}s spent)")
+        hours = b.get("deadline_hours")
         if hours is not None and spf is not None:
             left = self.data["started"] + hours * 3600 - self.clock()
             need = spf * frames
