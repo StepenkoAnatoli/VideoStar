@@ -201,7 +201,7 @@ A fresh reviewer read the first head of the pull request (dc05427) and tried to 
 | Section 5 credited the stall and jump fixes to the wrong tests | The tests are named | none (documentation) |
 | `cut` printed loudnorm's −13.60 while these notes give −14.1 LUFS. Both describe the master: loudnorm's own meter reads the mastered WAV at −13.6, and FFmpeg's ebur128 meter reads it, and the MP4, at −14.1 | `cut` reports the ebur128 reading (integrated, range, true peak) and keeps loudnorm's figure under its own name | `TestMedia.test_loudness_is_read_by_the_ebu_meter` (a −20 dBFS tone reads −20 LUFS) |
 
-After the fixes, the film was cut again at every tier, since the runtime and the cache key had changed. **Preview: 3 problems,** the same three minor stutters as round 3 (one picture tile at 23 to 25 fps, at 0, 12 and 14 s). **Draft: 0 problems,** 105.1 s to render, 0.23 s a frame. Both measure −14.1 LUFS integrated, a 4.9 LU loudness range and a −0.9 dBTP true peak.
+After the fixes, the film was cut again at every tier, since the runtime and the cache key had changed. **Preview: 3 problems,** the same three minor stutters as round 3 (one picture tile at 23 to 25 fps, at 0, 12 and 14 s). **Draft: 0 problems,** 105.1 s to render, 0.23 s a frame. **Final: 0 problems,** 1080×1920 at 30 fps, 15.0 s, H.264 and AAC; 377.2 s to render, 0.84 s a frame (round 3's took 0.75 s); a re-cut with the shot cached took 17.6 s. All three measure −14.1 LUFS integrated, a 4.9 LU loudness range and a −0.9 dBTP true peak. `studio reference` reads the new final as it read round 3's: one shot, a push-in that holds still for 5.87 s, with 14 sound hits.
 
 ## 7. Budget
 
@@ -211,11 +211,11 @@ The film's budget ([film.json](productions/holdshort/film.json)) allows 8 attemp
 |---|---|---|---|---|---|
 | openings (`work/openings`) | preview | 6 | 0 | 51.2 | none |
 | | draft | 18 | 0 | 536.8 | none |
-| film (`work`) | preview | 7 | 0 | 120.5 | 900 |
-| | draft | 9 | 0 | 516.4 | 2400 |
-| | final | 5 | 4 | 1046.9 | 5400 |
+| film (`work`) | preview | 8 | 0 | 158.5 | 900 |
+| | draft | 10 | 0 | 621.4 | 2400 |
+| | final | 6 | 5 | 1424.1 | 5400 |
 
-On this CPU a frame took about 0.08 s at preview, 0.22 s at draft and 0.75 s at final. No render failed. One final render was stopped by hand after about 80 s, because a file it imports had changed under it, and restarted. The ledger has no record of a render that is killed, so those seconds are not counted.
+The film's figures include the re-cut of section 6. On this CPU a frame took about 0.08 s at preview, 0.22 to 0.23 s at draft and 0.75 to 0.84 s at final. No render failed. One final render was stopped by hand after about 80 s, because a file it imports had changed under it, and restarted. The ledger has no record of a render that is killed, so those seconds are not counted.
 
 ## 8. Honest limits
 

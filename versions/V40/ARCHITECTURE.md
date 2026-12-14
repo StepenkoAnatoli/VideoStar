@@ -86,7 +86,7 @@ A film names a sound module (`productions/holdshort/sound.py`). `design(film, te
 
 ## Reference clips
 
-`reference` ([studio/reference.py](studio/reference.py)) breaks a clip into cuts, per-shot camera movement, holds, palette and sound hits. Pans and tilts come from phase correlation. Push-ins come from a scale search, fitted both ways (frame A to B and B to A) so the fit's own bias cancels. A frame holds only if it neither moves nor changes scale. Sound hits must clear the same 10 dB floor as the A/V check. The card describes how the clip moves, not what it shows.
+`reference` ([studio/reference.py](studio/reference.py)) breaks a clip into cuts, per-shot camera movement, holds, palette and sound hits. Pans and tilts come from phase correlation. Push-ins come from a scale search, fitted both ways (frame A to B and B to A) so the fit's own bias cancels. A frame holds only if it neither moves nor changes scale faster than a set speed (4.5% of the width, or 0.6% of scale, a second), so a move reads the same at any frame rate. Sound hits must clear the same 10 dB floor as the A/V check. The card describes how the clip moves, not what it shows.
 
 On the three-shot Holdshort film it recovered both cuts exactly (8.70 s and 10.50 s). Run on the one-shot film, it showed two faults, both since fixed:
 

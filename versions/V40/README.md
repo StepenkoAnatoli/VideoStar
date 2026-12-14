@@ -33,8 +33,8 @@ python -m studio reference VIDEO -o card.json                            # break
 python -m studio ledger work                                             # renders, cache hits, failures, seconds spent
 ```
 
-`cut` renders each shot (or reuses it from the cache), joins the shots, designs and masters the sound, muxes, and writes `work/TIER/checks.md`, with up to three problems to fix first (one per check and shot) above the full list, worst first. Editing one scene re-renders only the shots that import it. A re-cut with every shot cached took 16 s.
+`cut` renders each shot (or reuses it from the cache), joins the shots, designs and masters the sound, muxes, and writes `work/TIER/checks.md`, with up to three problems to fix first (one per check and shot) above the full list, worst first. Editing one scene re-renders only the shots that import it. A re-cut with every shot cached took 16 to 18 s.
 
-Tiers: preview is 270×480 (about 0.08 s a frame here), draft 540×960 (0.23 s), final 1080×1920 (0.75 s). Rendering runs in SwiftShader, a software WebGL with no GPU.
+Tiers: preview is 270×480 (about 0.08 s a frame here), draft 540×960 (0.23 s), final 1080×1920 (0.75 to 0.84 s). Rendering runs in SwiftShader, a software WebGL with no GPU.
 
 Rendered video, audio, contact sheets and `work/` stay outside Git ([.gitignore](.gitignore)). The judges' ballots, the tally and the film judge's reports are kept as evidence ([evaluations](productions/holdshort/evaluations)).
