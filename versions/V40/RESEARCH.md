@@ -2,7 +2,7 @@
 
 ## Sources
 
-**The article.** "GPT-6.3 Astra Video: The Full Guide" by @cryptowluha, December 2026 (x.com/cryptowluha/status/2132157242031931727). x.com refused automated reading (HTTP 402) and its mirror rate-limited the request, so V40 works from the copy the owner uploaded. The article retells how Dominik Kundel (OpenAI) directed a launch film with a coding model, and adds examples from Sharif Shameem, Thomas Ricouard, Matthew Berman and Tibo. Its central claim: the model "doesn't generate video. It writes code (Python for 2D, Blender for 3D), renders it, and can watch the result."
+**The article.** A full guide to directing video with a coding model, by @cryptowluha, December 2026 (x.com/cryptowluha/status/2132157242031931727). x.com refused automated reading (HTTP 402) and its mirror rate-limited the request, so V40 works from the copy the owner uploaded. The article retells how Dominik Kundel (OpenAI) directed a launch film with a coding model, and adds examples from Sharif Shameem, Thomas Ricouard, Matthew Berman and Tibo. Its central claim: the model "doesn't generate video. It writes code (Python for 2D, Blender for 3D), renders it, and can watch the result."
 
 **Kundel's own post** (x.com/dkundel/status/2131522632688291959) was not read directly. Everything attributed to it here comes through the article.
 
