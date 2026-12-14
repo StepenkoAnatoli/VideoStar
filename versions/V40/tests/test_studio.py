@@ -532,6 +532,13 @@ class TestReference(unittest.TestCase):
     def test_still_frames_have_no_zoom(self):
         img = lights()
         self.assertAlmostEqual(reference.scale_change(img, img), 1.0, places=6)
+        # with independent noise in each frame (about 2.5/255), as in a real encode: the
+        # one-way fit reads 0.00027 a frame here, above the still threshold; both ways stay below
+        still = reference.ZOOM_STILL / 30
+        for seed in range(6):
+            rng = np.random.default_rng(seed)
+            a, b = img + rng.normal(0, 0.01, img.shape), img + rng.normal(0, 0.01, img.shape)
+            self.assertLess(abs(reference.scale_change(a, b) - 1), still, seed)
 
     def test_zoom_is_measured_not_shrunk(self):
         img = lights()

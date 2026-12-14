@@ -92,7 +92,8 @@ def cut_frames(fr: np.ndarray, fps: float) -> list[int]:
 # a move reads the same at any frame rate; at 30 fps they are 0.15% and 0.0002 a frame. Still
 # frames of the Holdshort film read a scale of 1 at the median. A light switching on or off in a
 # still frame can read up to 0.0003 a frame and so break a hold: the fit sees picture change,
-# not only the camera.
+# not only the camera. So can heavy grain: independent noise of 2% of full scale in each
+# frame reads up to 0.0006 a frame on test images, where 1% stays under 0.00011.
 MOVE_STILL = 4.5
 ZOOM_STILL = 0.006
 
