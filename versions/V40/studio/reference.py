@@ -87,10 +87,14 @@ def cut_frames(fr: np.ndarray, fps: float) -> list[int]:
     return sorted(f for f in out if 0 < f < len(fr))
 
 
-# A frame counts as moving when its scale changes by more than this (0.6% a second at 30 fps).
-# Still frames of the Holdshort film read 1 at the median. A light switching on or off in a still
-# frame can read up to 0.0003 and so break a hold: the fit sees picture change, not only the camera.
-ZOOM_STILL = 0.0002
+# A frame counts as moving when the picture slides faster than MOVE_STILL (% of the width a
+# second) or its scale changes faster than ZOOM_STILL (a fraction a second). Both are speeds, so
+# a move reads the same at any frame rate; at 30 fps they are 0.15% and 0.0002 a frame. Still
+# frames of the Holdshort film read a scale of 1 at the median. A light switching on or off in a
+# still frame can read up to 0.0003 a frame and so break a hold: the fit sees picture change,
+# not only the camera.
+MOVE_STILL = 4.5
+ZOOM_STILL = 0.006
 
 
 def classify(dx: np.ndarray, dy: np.ndarray, sc: np.ndarray, fps: float, width: int) -> dict:
@@ -101,7 +105,7 @@ def classify(dx: np.ndarray, dy: np.ndarray, sc: np.ndarray, fps: float, width: 
     vx, vy = float(np.median(dx)) * fps / px, float(np.median(dy)) * fps / px  # % of width per second
     zoom = float(np.prod(sc)) - 1.0
     jitter = float(np.std(dx - np.convolve(dx, np.ones(5) / 5, "same"))) * fps / px if len(dx) > 5 else 0.0
-    moving = (np.abs(dx) + np.abs(dy) > 0.15 * px) | (np.abs(np.asarray(sc) - 1.0) > ZOOM_STILL)
+    moving = ((np.abs(dx) + np.abs(dy)) * fps / px > MOVE_STILL) | (np.abs(np.asarray(sc) - 1.0) * fps > ZOOM_STILL)
     holds = []
     run = 0
     for m in moving:

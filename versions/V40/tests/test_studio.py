@@ -491,6 +491,13 @@ class TestReference(unittest.TestCase):
         still = reference.classify(np.zeros(n), np.zeros(n), np.ones(n), 30, 160)
         self.assertEqual((still["move"], still["longest_hold_s"]), ("static", 2.0))
 
+    def test_slow_moves_at_60_fps_are_not_holds(self):
+        # the same speeds per second must count as moving at any frame rate
+        n = 120
+        zoom = reference.classify(np.zeros(n), np.zeros(n), np.full(n, 1.00015), 60, 160)   # 0.9% a second
+        pan = reference.classify(np.full(n, 0.16), np.zeros(n), np.ones(n), 60, 160)        # 6% of the width a second
+        self.assertEqual((zoom["longest_hold_s"], pan["longest_hold_s"]), (0, 0))
+
 
 @unittest.skipUnless(shutil.which("python3.11"), "needs python3.11, the oldest Python the README supports")
 class TestOldestPython(unittest.TestCase):
