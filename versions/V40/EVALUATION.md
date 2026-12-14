@@ -203,21 +203,48 @@ A fresh reviewer read the first head of the pull request (dc05427) and tried to 
 
 After the fixes, the film was cut again at every tier, since the runtime and the cache key had changed. **Preview: 3 problems,** the same three minor stutters as round 3 (one picture tile at 23 to 25 fps, at 0, 12 and 14 s). **Draft: 0 problems,** 105.1 s to render, 0.23 s a frame. **Final: 0 problems,** 1080×1920 at 30 fps, 15.0 s, H.264 and AAC; 377.2 s to render, 0.84 s a frame (round 3's took 0.75 s); a re-cut with the shot cached took 17.6 s. All three measure −14.1 LUFS integrated, a 4.9 LU loudness range and a −0.9 dBTP true peak. `studio reference` reads the new final as it read round 3's: one shot, a push-in that holds still for 5.87 s, with 14 sound hits.
 
-## 7. Budget
+## 7. GPT's review of the second head
 
-The film's budget ([film.json](productions/holdshort/film.json)) allows 8 attempts per shot and 900 / 2400 / 5400 render seconds for preview / draft / final, with a 24-hour deadline. Nothing came near a limit. The openings ran with no budget, the fault fixed in section 5; the board now allows 600 / 1800 seconds for preview / draft. The ledgers read (`python -m studio ledger work`):
+GPT reviewed the second head (762f996) from its files, without running anything, and asked for fixes first. It raised nine blocking and six non-blocking findings. All fifteen were checked against the code and are real; each is fixed in its own commit. Where a test is named, it was run against the code before the fix and failed there.
+
+| Finding | Fix | Test |
+|---|---|---|
+| Two runs could both pass the budget check, then both spend the last of an allowance | Renders that share a ledger hold its render lock from the check until the render is recorded; a run that waited reuses the render the other made | `TestLedger.test_two_runs_cannot_both_spend_the_last_of_an_allowance` |
+| A deadline that had passed did not stop a render until the ledger had a seconds-per-frame estimate | Once the deadline passes, every render is refused; the estimate still refuses one that would end after it | `TestLedger.test_a_passed_deadline_refuses_even_without_an_estimate` |
+| The `cut` command let go of its tier before the checks ran, so another cut could replace the master while it was being checked | The tier stays locked from the render until the report is written | `test_the_cut_command_holds_its_tier_until_the_report_is_written` (render) |
+| The cache key hashed the files on disk, and Chromium read them again later, so a file edited in between was rendered in its new form under the old key | The browser renders from a snapshot of exactly the bytes that were hashed; a render whose renderer changed while it ran is refused | `test_a_file_edited_during_a_render_is_not_cached_under_the_old_key`, `test_a_renderer_edited_during_a_render_fails_it` (render) |
+| The picture checks read the joined renders, before the grade and the grain | Jumps, flicker and purple glow read the master. Stutter and stalls still read the renders, because the final tier's grain hides a hold, and both files must have the film's frame count | `TestMedia.test_the_picture_checks_judge_the_master_as_graded` |
+| A/V sync skipped an event after the sound track ended. A louder sound later in the window displaced the one on time, and one sound could answer any number of events | Each sound answers one event, pairs within the limits first; a leftover event is early, late or missing | `TestMedia.test_av_sync_matches_each_event_to_a_sound_of_its_own` |
+| The blind review sealed only the key, so the letters a judge was shown could be changed after the ballots came in. Nothing checked that a judge saw every sheet once, and a ballot did not say which pack it was for | New packs seal the question, each judge's letters and each sheet's hash with the key; a ballot names the pack; every judge's letters are checked. The stored openings review, an older pack, still tallies to its stored result | `TestReviewTally.test_a_judge_must_be_shown_each_sheet_once`, `test_the_stored_openings_review_still_tallies`; `TestMedia.test_pack_seals_the_letters_and_sheets_and_ballots_name_it` |
+| A slow wheel skid or foot slide stayed under the per-frame tolerances, and the higher the frame rate the faster it could be | Travel and roll are summed over 0.5 s; a planted foot is measured from where it landed | `TestPhysics.test_a_slow_skid_is_found_at_any_frame_rate`, `test_a_slow_slide_of_a_planted_foot_is_found_at_any_frame_rate` (each at 24, 30 and 60 fps) |
+| The outer time limit killed only node; an FFmpeg failure could go unhandled; a failed render left its partial files | The renderer runs in its own process group, and on the limit both it and Chromium's group are stopped before the call returns. FFmpeg's failures are handled at once; partial files are removed | `test_an_encoder_that_dies_fails_the_render_and_leaves_nothing_behind`, `test_the_time_limit_stops_the_browser_and_the_encoder_too` (render) |
+| The key left out the encoder quality, and named a `VS_CHROMIUM` browser by its path. It also kept the first browser name for the whole process | The key holds crf and the version the launched browser reports; a custom browser is also named by its binary's path, size and modification time | `TestRenderKeys.test_key_covers_the_encoder_quality`; `test_a_custom_browser_is_named_by_its_version_and_binary` (render) |
+| The typewriter check forgot a typed caption once its text changed | Every typing run is reported | `TestPhysics.test_typing_is_remembered_after_the_text_changes` |
+| Flicker was measured across cuts, so a cut from a dark shot to a bright one read as flicker | Measured inside each shot | `TestPerception.test_a_cut_is_not_flicker_but_pumping_inside_a_shot_is` (the old measure reads the cut as 0.038, over the 0.01 limit) |
+| The reference card read a one-frame flash as two cuts | A flash whose picture after matches the one before is no cut; a white frame into another picture is one cut | `TestReference.test_a_flash_frame_is_not_two_cuts` |
+| ARCHITECTURE said frame N is a function of N alone; random draws and scene state carry over between frames | It says what is true: frame N repeats on a render that starts at frame 0 | none (documentation) |
+| The README said the judge's remaining notes ask for richer 3D, not fixes; they also ask for caption, label and end-card fixes | It lists both | none (documentation) |
+| Found while re-cutting: the snapshot of the fourth fix had a relative root when the work folder was given relative, as the command line gives it, so every cut from the command line failed before rendering | The snapshot root is absolute | `test_a_work_folder_given_relative_renders` (render) |
+
+Two of these were smaller in practice than in the review. With the old code, Chromium and FFmpeg did not outlive a killed renderer for long: they saw their pipes close and exited about half a second later, after the cut had moved on. So the fault was a race, not a leak. And none of the film's checks changed result: its one 15-second shot has no cut, no flash, no planted feet, and wheels that roll without slipping over 30 m.
+
+After the fixes the film was cut again at every tier, since the renderer, the runtime and the cache key had changed. The first attempt failed at every tier within a second, before a frame was drawn: that is how the last row of the table was found, and the ledger keeps the three failed renders. **Preview: 3 problems,** the same three minor stutters as before (one picture tile at 23 to 25 fps, at 0, 12 and 14 s). **Draft: 0 problems,** 105.8 s to render, 0.24 s a frame. **Final: 0 problems,** 372.7 s to render, 0.83 s a frame; a re-cut with the shot cached took 18.2 s. Each cut has 450 frames at 30 fps in both the joined renders and the master, as the new frame check requires. All three measure −14.1 LUFS integrated, a 4.9 LU loudness range and a −0.9 dBTP true peak, and each of the six sounding events has a sound of its own. `studio reference` reads the new final as before: one shot, a push-in that holds still for 5.87 s, with 14 sound hits.
+
+## 8. Budget
+
+The film's budget ([film.json](productions/holdshort/film.json)) allows 8 attempts per shot and 900 / 2400 / 5400 render seconds for preview / draft / final, with a 24-hour deadline. Render seconds stay within a third of each allowance. Attempts came closer: the deck shot has used 6 of its 8 draft attempts (five renders and the failed one), 5 of 8 at final and 4 of 8 at preview. The openings ran with no budget, the fault fixed in section 5; the board now allows 600 / 1800 seconds for preview / draft. The ledgers read (`python -m studio ledger work`):
 
 | Ledger | Tier | Renders | Cache hits | Render seconds | Allowance |
 |---|---|---|---|---|---|
 | openings (`work/openings`) | preview | 6 | 0 | 51.2 | none |
 | | draft | 18 | 0 | 536.8 | none |
-| film (`work`) | preview | 8 | 0 | 158.5 | 900 |
-| | draft | 10 | 0 | 621.4 | 2400 |
-| | final | 6 | 5 | 1424.1 | 5400 |
+| film (`work`) | preview | 9 | 0 | 195.6 | 900 |
+| | draft | 11 | 0 | 727.6 | 2400 |
+| | final | 7 | 6 | 1797.2 | 5400 |
 
-The film's figures include the re-cut of section 6. On this CPU a frame took about 0.08 s at preview, 0.22 to 0.23 s at draft and 0.75 to 0.84 s at final. No render failed. One final render was stopped by hand after about 80 s, because a file it imports had changed under it, and restarted. The ledger has no record of a render that is killed, so those seconds are not counted.
+The film's figures include the re-cuts of sections 6 and 7. On this CPU a frame took about 0.08 s at preview, 0.22 to 0.24 s at draft and 0.75 to 0.84 s at final. Three renders failed, one per tier, each after 0.3 s: the fault found while re-cutting in section 7. The ledger counts their seconds. One final render was stopped by hand after about 80 s, because a file it imports had changed under it, and restarted. The ledger has no record of a render that is killed, so those seconds are not counted.
 
-## 8. Honest limits
+## 9. Honest limits
 
 - **One of three test films was made.** FetchProof and 1Town2Hearts, also named in GPT's plan, were not produced.
 - **No three-way comparison.** GPT's plan compares the previous generative pipeline, code-first and a hybrid on each film. V40 made only the code-first film. No generated footage was used or paid for, so there is no measured comparison.
