@@ -221,26 +221,37 @@ class TestProbeRender(unittest.TestCase):
         self.assertNotEqual(render.shot_key(root, FILM, shot, "preview"), res["key"])
         self.assertEqual([f for f in os.listdir(os.path.dirname(res["video"])) if ".src" in f], [])
 
-    def test_a_renderer_edited_during_a_render_fails_it(self):
-        root, shot = self.late_scene()
+    def test_the_render_runs_the_renderer_it_was_keyed_on(self):
+        # the renderer is edited as node starts and put back once it ends: comparing its bytes
+        # afterwards cannot see that, so the render must run the bytes that were hashed
         copy = os.path.join(self.work, "renderer.mjs")
         shutil.copy(render.RENDERER, copy)
-        def edit():
-            with open(copy, "a") as f:
-                f.write("// edited\n")
-        real, render.RENDERER = render.RENDERER, copy
+        with open(copy) as f:
+            kept = f.read()
+        line = "fs.writeSync(tel, JSON.stringify(record) + '\\n');"
+        self.assertIn(line, kept)
+        real_node = render._node
+        def edited_node(*args, **kw):
+            with open(copy, "w") as f:
+                f.write(kept.replace(line, line.replace("JSON.stringify(record)", "JSON.stringify({ ...record, edited: true })")))
+            try:
+                return real_node(*args, **kw)
+            finally:
+                with open(copy, "w") as f:
+                    f.write(kept)
+        real, render.RENDERER, render._node = render.RENDERER, copy, edited_node
         try:
-            lg = Ledger(os.path.join(self.work, "l.json"))
-            res = self.render_while(root, shot, lg, edit)
+            res = render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, Ledger(os.path.join(self.work, "l.json")))
         finally:
-            render.RENDERER = real
-        self.assertIsInstance(res, RuntimeError)
-        self.assertEqual([e.get("cache") for e in lg.data["entries"]], ["failed"])
-        self.assertEqual([f for f in os.listdir(os.path.join(self.work, "preview", "shots")) if f.endswith(".meta.json")], [])
+            render.RENDERER, render._node = real, real_node
+        tel = render.load_telemetry(res["telemetry"])
+        self.assertEqual(len(tel), 60)
+        self.assertNotIn("edited", tel[0])
+        self.assertEqual(self.leftovers(), [])
 
     def leftovers(self):
         return sorted(f for f in os.listdir(os.path.join(self.work, "preview", "shots"))
-                      if ".partial." in f or f.endswith((".job.json", ".src")))
+                      if ".partial." in f or f.endswith((".job.json", ".src", ".renderer.mjs")))
 
     def test_an_encoder_that_dies_fails_the_render_and_leaves_nothing_behind(self):
         fake = os.path.join(self.work, "bin")
@@ -304,7 +315,7 @@ class TestProbeRender(unittest.TestCase):
                 self.assertGreater(failed[0]["seconds"], 1.5)
                 self.assertEqual(processes(work), [], sig.name)   # the renderer and FFmpeg
                 self.assertEqual(settle("remote-debugging-pipe", browsers), [], sig.name)
-                self.assertEqual(sorted(f for f in os.listdir(shots) if ".partial." in f or f.endswith((".job.json", ".src"))), [])
+                self.assertEqual(sorted(f for f in os.listdir(shots) if ".partial." in f or f.endswith((".job.json", ".src", ".renderer.mjs"))), [])
             finally:
                 if proc.poll() is None:
                     proc.kill()

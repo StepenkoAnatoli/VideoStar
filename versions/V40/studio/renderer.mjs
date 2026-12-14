@@ -14,8 +14,6 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 
 const TYPES = {
   '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
@@ -84,6 +82,9 @@ async function write(enc, buf) {
 
 async function main() {
   const job = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  // The studio runs a copy of this file, the bytes its cache key hashed; Playwright is found
+  // from where the renderer lives (job.resolve_from), as when it runs in place.
+  const { chromium } = createRequire(job.resolve_from || import.meta.url)('playwright');
   const launch = { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--font-render-hinting=none'] };
   if (process.env.VS_CHROMIUM) launch.executablePath = process.env.VS_CHROMIUM;
   const browser = await chromium.launch(launch);

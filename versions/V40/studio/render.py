@@ -10,8 +10,9 @@ library re-renders all. A file a scene loads some other way (fetch, a FontFace b
 code) is not followed: load assets through an import or the stylesheet.
 
 The browser renders from a snapshot of exactly the bytes that were hashed, not from the live
-files, so a file edited during a render cannot end up cached under the key of its old text.
-A file the snapshot lacks is not served at all.
+files, and node runs a copy of the renderer bytes that were hashed, so a file edited during a
+render (or edited and put back) cannot end up cached under the key of other text. A file the
+snapshot lacks is not served at all.
 """
 from __future__ import annotations
 import functools, hashlib, json, os, posixpath, re, secrets, shutil, signal, subprocess, time
@@ -219,8 +220,8 @@ def _stop(proc: subprocess.Popen, grace: float = 10) -> None:
     proc.wait()
 
 
-def _node(job_path: str, limit: float) -> None:
-    proc = subprocess.Popen(["node", RENDERER, job_path], start_new_session=True)
+def _node(job_path: str, limit: float, script: str) -> None:
+    proc = subprocess.Popen(["node", script, job_path], start_new_session=True)
     try:
         code = proc.wait(timeout=limit)
     except BaseException:   # the time limit, or the user interrupting the cut
@@ -235,14 +236,19 @@ def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf, files,
     run = f"{stem}.{secrets.token_hex(4)}"
     # absolute: the renderer checks every file it serves against this root
     snap_root, routes = _snapshot(root, files, os.path.abspath(run + ".src"))
+    script = os.path.abspath(run + ".renderer.mjs")   # outside the snapshot's root: never served
+    with open(script, "wb") as f:
+        f.write(renderer)
     try:
-        return _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, renderer)
+        return _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, script)
     finally:
         shutil.rmtree(run + ".src", ignore_errors=True)
+        if os.path.exists(script):
+            os.remove(script)
 
 
-def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, renderer) -> dict:
-    job = {"root": snap_root, "routes": routes, "scene": shot["scene"], "params": shot.get("params", {}),
+def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, script) -> dict:
+    job = {"root": snap_root, "routes": routes, "resolve_from": RENDERER, "scene": shot["scene"], "params": shot.get("params", {}),
            "width": w, "height": h, "fps": film["fps"], "scale": filmlib.TIERS[tier], "start_frame": 0,
            "frames": frames, "crf": crf, "out": run + ".partial.mp4", "telemetry": run + ".partial.jsonl",
            "frame_timeout_s": film.get("frame_timeout_s", FRAME_TIMEOUT_S)}
@@ -250,9 +256,7 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
         json.dump(job, f, indent=1)
     t0 = time.time()
     try:
-        _node(run + ".job.json", _outer_limit(frames, job["frame_timeout_s"]))
-        if _read(RENDERER) != renderer:   # node loaded whatever was there when it started
-            raise RuntimeError(f"{RENDERER} changed during the render of {shot['id']}: render it again")
+        _node(run + ".job.json", _outer_limit(frames, job["frame_timeout_s"]), script)
     except BaseException as e:
         for f in (job["out"], job["telemetry"], run + ".job.json"):
             if os.path.exists(f):
