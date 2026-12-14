@@ -25,6 +25,12 @@ export default {
     url.textContent = 'example.com/AnAddressTooLongToFitItsBox';
     Object.assign(url.style, { position: 'absolute', left: '10%', width: '50%', top: '10%', fontSize: '5vh' });
     ctx.overlay.appendChild(url);
+    // Text inside a full-width block child: measured by the words, not by the child's box.
+    const nested = document.createElement('div');
+    nested.dataset.vsText = 'nested';
+    nested.innerHTML = '<div>hi</div>';
+    Object.assign(nested.style, { position: 'absolute', left: '10%', width: '80%', top: '40%', fontSize: '5vh' });
+    ctx.overlay.appendChild(nested);
     // A label drawn in 3D: a plane from x -0.2 to 0.2 and y -0.6 to -0.5 in an ortho view of -1..1.
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshBasicMaterial({ color: 0x202020 }));
     plate.position.set(0, -0.55, 0);

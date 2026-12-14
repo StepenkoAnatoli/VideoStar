@@ -55,6 +55,10 @@ class TestProbeRender(unittest.TestCase):
         self.assertGreater(boxes["url"]["x"] + boxes["url"]["w"], 0.62)
         found = [d["message"] for d in physics.typography([{"t": 0, "overlay": [boxes["url"]]}], (0.06, 0.06, 0.6, 0.9))]
         self.assertEqual(found, ["text 'example.com/AnAddressTooLongToFitItsBox' leaves the safe area"])
+        # 'hi' inside a block child that spans 10% to 90% is two letters wide, not 80%
+        self.assertEqual(boxes["nested"]["text"], "hi")
+        self.assertAlmostEqual(boxes["nested"]["x"], 0.1, places=3)
+        self.assertLess(boxes["nested"]["w"], 0.2)
         # the 3D label is reported in screen space: x 0.4 to 0.6, y 0.75 to 0.8
         p = boxes["plate"]
         self.assertEqual(p["text"], "PLATE")

@@ -30,12 +30,27 @@ function opacityOf(el) {
 // text sits, whether it is visible, what it says and how it is styled. The box is the text's
 // own extent, not its element's: a long word that cannot wrap runs out of its box, and the
 // element's box stayed inside the margins while the Holdshort URL reached the frame's edge.
+// The extent is the union of the text nodes' own boxes, so a block child (which a range over
+// the element would count whole) adds only its words.
+function textRect(el) {
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.textContent.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const q of range.getClientRects()) {
+      if (!q.width && !q.height) continue;
+      l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+    }
+  }
+  return l < Infinity ? { left: l, top: t, width: r - l, height: b - t } : el.getBoundingClientRect();
+}
+
 export function overlayBoxes() {
   const W = innerWidth, H = innerHeight;
   return [...document.querySelectorAll('[data-vs-text]')].map(el => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const r = el.textContent.trim() ? range.getBoundingClientRect() : el.getBoundingClientRect();
+    const r = textRect(el);
     const s = getComputedStyle(el);
     return {
       id: el.dataset.vsText, text: el.textContent.trim(),
