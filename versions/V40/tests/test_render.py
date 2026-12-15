@@ -321,6 +321,38 @@ class TestProbeRender(unittest.TestCase):
                     proc.kill()
                 subprocess.run(["pkill", "-9", "-f", work])        # the old code leaves the renderer running
 
+    def test_a_render_stopped_while_it_is_published_is_recorded_and_whole(self):
+        # GPT review R3-F2: Ctrl+C or SIGTERM arriving as the finished files are moved into place
+        # must not leave a cache entry with no spend recorded, nor half a cache entry
+        from unittest import mock
+        from studio.__main__ import _exit_on_sigterm
+        real_replace = os.replace
+        for sig, stage in ((signal.SIGINT, ".meta.json"), (signal.SIGTERM, ".meta.json"), (signal.SIGINT, ".mp4")):
+            name = f"{sig.name}{stage}"
+            work = os.path.join(self.work, name)
+            os.makedirs(work)
+            lg = Ledger(os.path.join(work, "ledger.json"))
+
+            def replace(src, dst, *a, **kw):
+                real_replace(src, dst, *a, **kw)
+                if os.sep + "shots" + os.sep in dst and dst.endswith(stage):
+                    os.kill(os.getpid(), sig)
+
+            term = signal.signal(signal.SIGTERM, _exit_on_sigterm)
+            try:
+                with mock.patch.object(os, "replace", replace), self.assertRaises((KeyboardInterrupt, SystemExit)):
+                    render.render_shot(ROOT, FILM, self.shot(), "preview", work, lg)
+            finally:
+                signal.signal(signal.SIGTERM, term)
+            entries = [e for e in Ledger(lg.path).data["entries"] if e.get("stage") == "render"]
+            self.assertEqual([e["cache"] for e in entries], ["miss"], name)
+            self.assertGreater(entries[0]["seconds"], 0, name)
+            shots = os.path.join(work, "preview", "shots")
+            self.assertEqual(sorted(f for f in os.listdir(shots) if ".partial." in f or f.endswith((".job.json", ".src", ".renderer.mjs"))
+                                    or (f.endswith(".meta.json") and f.count(".") > 2)), [], name)
+            again = render.render_shot(ROOT, FILM, self.shot(), "preview", work, lg)
+            self.assertTrue(again["cached"], name)
+
     def test_a_custom_browser_is_named_by_its_version_and_binary(self):
         probe = ("import { createRequire } from 'node:module';"
                  f"console.log(createRequire({render.RENDERER!r})('playwright').chromium.executablePath());")

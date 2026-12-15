@@ -15,7 +15,7 @@ render (or edited and put back) cannot end up cached under the key of other text
 snapshot lacks is not served at all.
 """
 from __future__ import annotations
-import functools, hashlib, json, os, posixpath, re, secrets, shutil, signal, subprocess, time
+import contextlib, functools, hashlib, json, os, posixpath, re, secrets, shutil, signal, subprocess, threading, time
 from . import ROOT, film as filmlib
 from .ledger import Ledger
 
@@ -255,28 +255,53 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
     with open(run + ".job.json", "w", encoding="utf-8") as f:
         json.dump(job, f, indent=1)
     t0 = time.time()
+    recorded = False
     try:
         _node(run + ".job.json", _outer_limit(frames, job["frame_timeout_s"]), script)
+        # Spend first, then the cache marker last, with Ctrl+C and SIGTERM held until both are
+        # done: a stop here can neither leave a cache entry with no spend recorded nor half an entry.
+        with _uninterrupted():
+            secs = round(time.time() - t0, 3)
+            ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="miss", seconds=secs)
+            recorded = True
+            # the same key gives the same frames, so whichever run lands last leaves the same files
+            os.replace(job["out"], stem + ".mp4")
+            os.replace(job["telemetry"], stem + ".telemetry.jsonl")
+            with open(run + ".meta.json", "w", encoding="utf-8") as f:
+                json.dump({"key": key, "seconds": secs, "frames": frames, "size": [w, h]}, f)
+            os.replace(run + ".meta.json", stem + ".meta.json")
     except BaseException as e:
-        for f in (job["out"], job["telemetry"], run + ".job.json"):
+        if not recorded:
+            # Every render that started is counted, a stopped one too (Ctrl+C, or SIGTERM, which
+            # the command line turns into an exit): its time was spent and it used an attempt.
+            why = {} if isinstance(e, Exception) else {"reason": "interrupted"}
+            ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
+                          seconds=round(time.time() - t0, 3), **why)
+        raise
+    finally:
+        for f in (job["out"], job["telemetry"], run + ".job.json", run + ".meta.json"):
             if os.path.exists(f):
                 os.remove(f)
-        # Every render that started is counted, a stopped one too (Ctrl+C, or SIGTERM, which
-        # the command line turns into an exit): its time was spent and it used an attempt.
-        why = {} if isinstance(e, Exception) else {"reason": "interrupted"}
-        ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
-                      seconds=round(time.time() - t0, 3), **why)
-        raise
-    secs = round(time.time() - t0, 3)
-    # the same key gives the same frames, so whichever run lands last leaves the same files
-    os.replace(job["out"], stem + ".mp4")
-    os.replace(job["telemetry"], stem + ".telemetry.jsonl")
-    os.remove(run + ".job.json")
-    with open(run + ".meta.json", "w", encoding="utf-8") as f:
-        json.dump({"key": key, "seconds": secs, "frames": frames, "size": [w, h]}, f)
-    os.replace(run + ".meta.json", stem + ".meta.json")
-    ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="miss", seconds=secs)
     return {"seconds": secs}
+
+
+@contextlib.contextmanager
+def _uninterrupted():
+    """Hold SIGINT and SIGTERM for the block, then deliver them as they would have been.
+    Only the main thread receives signals, so elsewhere there is nothing to hold."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    held, old = [], {}
+    try:
+        for s in (signal.SIGINT, signal.SIGTERM):
+            old[s] = signal.signal(s, lambda signum, frame: held.append(signum))
+        yield
+    finally:
+        for s, h in old.items():
+            signal.signal(s, signal.SIG_DFL if h is None else h)
+        for s in dict.fromkeys(held):
+            signal.raise_signal(s)
 
 
 def load_telemetry(path: str) -> list[dict]:
