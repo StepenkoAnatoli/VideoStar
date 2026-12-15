@@ -1247,8 +1247,8 @@ class TestMedia(unittest.TestCase):
         def view(stalls):
             return {"frames": 90, "info": {"fps": 30.0}, "cadence": [], "stalls": stalls, "pops": [], "flicker": 0.0}
         tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
-        def stall(grade, graded, master):
-            views = {"picture.mp4": view([]), "master.mp4": view(master), "graded.mkv": view(graded)}
+        def stall(grade, graded, master, picture=()):
+            views = {"picture.mp4": view(list(picture)), "master.mp4": view(master), "graded.mkv": view(graded)}
             film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade, "grain": 30} if grade else {},
                     "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
             c = {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}
@@ -1272,6 +1272,17 @@ class TestMedia(unittest.TestCase):
         self.assertEqual(stall("", [], [{"t0": 1.0, "frames": 30}]),
                          "the master holds frames its renders do not: cut again, and if it still does, the motion here is "
                          "too faint for the master's encode to keep: make what moves change more")
+        # The same review: where the renders hold inside the master's hold, 3e0a3c9 gave their advice
+        # and then said that the renders do not hold, and spoke of a grade the film did not have.
+        # Theirs comes first, then the master's part, for after they are fixed
+        renders, advice = [{"t0": 1.2, "frames": 6}], "render each frame after the scene update; check frame capture"
+        self.assertEqual(stall("", [], [{"t0": 1.0, "frames": 30}], renders),
+                         advice + "; the renders hold here too, for 6 frames: fix them first; if the master still holds "
+                         "once they are fixed, cut again, and if it still does, the motion here is too faint for the "
+                         "master's encode to keep: make what moves change more")
+        self.assertEqual(stall("eq=contrast=0.015", [{"t0": 1.0, "frames": 30}], [{"t0": 1.0, "frames": 31}], renders),
+                         advice + "; the renders hold here too, for 6 frames: fix them first; if the master still holds "
+                         "once they are fixed, " + drops)
 
     def test_the_checks_time_the_grade_the_master_was_made_with(self):
         # GPT review R5-F3: the checks ran the grade again on the renders, so a grade that reads a
