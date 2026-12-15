@@ -799,6 +799,34 @@ class TestMedia(unittest.TestCase):
             self.assertTrue(all(abs(g - w) < 1.5 for g, w in zip(got, want)), (grade, got))
         self.assertEqual(tried, 8)               # the plain grades above, each run through FFmpeg
 
+    def test_the_grain_cannot_carry_a_filter_into_the_master(self):
+        # Found fixing GPT review R4-F6, the class of R4-F1: the final cut writes finish.grain
+        # into the filter graph as noise=alls=<grain>, and the film spec never looked at it, so a
+        # grain of "1,reverse,noise=alls=1" passed and played the master backwards
+        frames = np.full((9, 64, 64), 0.3, np.float32)
+        for k in range(9):
+            frames[k, 24:40, 4 + 6 * k:10 + 6 * k] = 0.9
+        picture = self.encode(frames, "march.mp4")
+        def places(grain):
+            out = os.path.join(self.dir, "grained.mp4")
+            cut.mux(picture, None, out, crf=1, grain=grain)
+            fr = perception.qc.frames(out, width=64)
+            dev = np.abs(fr - np.median(fr, axis=(1, 2), keepdims=True)).mean(1)
+            return [float(np.average(np.arange(64), weights=d * (d > d.max() / 2))) for d in dev]
+        def near(got, want):     # the noise moves a square's measured place by up to a pixel
+            return len(got) == len(want) and all(abs(g - w) < 1.5 for g, w in zip(got, want))
+        want = [6.5 + 6 * k for k in range(9)]
+        got = places("1,reverse,noise=alls=1")
+        self.assertTrue(near(got, want[::-1]), ("the example should reverse the frames in FFmpeg", got))
+        film = filmlib.load(FILM)
+        for bad in ("1,reverse,noise=alls=1", "8", True, 2.5, -1, 101, None):
+            self.assertEqual(filmlib.validate({**film, "finish": {"grain": bad}}, ROOT),
+                             ["finish.grain must be a whole number from 0 to 100"], bad)
+        for good in (0, 30, 100):
+            self.assertEqual(filmlib.validate({**film, "finish": {"grain": good}}, ROOT), [], good)
+        got = places(30)
+        self.assertTrue(near(got, want), got)    # noise changes pixels, never which frame is where
+
     def test_a_master_whose_frames_are_not_at_their_times_is_reported(self):
         # GPT review R3-F3: telemetry row k is frame k at k/30 s. A master whose 46th frame comes
         # half a frame late, or that starts a second late with every frame evenly spaced, shows
