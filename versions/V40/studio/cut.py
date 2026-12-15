@@ -7,7 +7,7 @@ from __future__ import annotations
 import hashlib, importlib.util, json, os, re, subprocess
 import numpy as np
 from videostar import audio, mix
-from . import ROOT, film as filmlib, render
+from . import ROOT, film as filmlib, perception, render
 from .ledger import Ledger, locked
 
 
@@ -44,15 +44,29 @@ def design_sound(root: str, film: dict, tel: list[dict], duration: float) -> np.
     return x
 
 
-def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", grain: int = 0) -> None:
-    vf = [f for f in (grade, f"noise=alls={grain}:allf=t" if grain else "", "format=yuv420p") if f]
+def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", grain: int = 0,
+        view: str | None = None) -> None:
+    """The master: the picture through the grade, then the grain, with the sound. With a grade
+    and a view path, the graded frames are also written there before the grain, at the analysis
+    width in grey (FFV1), from the same run: the checks time the grade on that view, so the
+    grade, and any file it reads, such as lut3d's, is applied once, to the frames the master has."""
+    after = [f for f in (f"noise=alls={grain}:allf=t" if grain else "", "format=yuv420p") if f]
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", video]
     if wav:
         cmd += ["-i", wav]
-    cmd += ["-map", "0:v:0"] + (["-map", "1:a:0", "-c:a", "aac", "-b:a", "256k", "-ar", "48000"] if wav else [])
-    cmd += ["-vf", ",".join(vf), "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
+    if grade and view:
+        cmd += ["-filter_complex", f"[0:v]{grade},split=2[m][v];[m]{','.join(after)}[master];"
+                                   f"[v]scale={perception.ANALYSIS_WIDTH}:-2,format=gray[view]", "-map", "[master]"]
+    else:
+        cmd += ["-map", "0:v:0"]
+    cmd += ["-map", "1:a:0", "-c:a", "aac", "-b:a", "256k", "-ar", "48000"] if wav else []
+    if not (grade and view):
+        cmd += ["-vf", ",".join(f for f in (grade, *after) if f)]
+    cmd += ["-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
             "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart",
             "-shortest", out]
+    if grade and view:
+        cmd += ["-map", "[view]", "-c:v", "ffv1", view]
     subprocess.run(cmd, check=True)
 
 
@@ -127,10 +141,15 @@ def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float
         wav = os.path.join(cut_dir, "mix-master.wav")
         loud = mix.master(raw, wav, lufs=lufs)
     master = os.path.join(cut_dir, f"{film.get('slug', 'film')}-{tier}.mp4")
-    look = film.get("finish", {})
-    mux(picture, wav, master + ".partial.mp4", grade=look.get("grade", ""), grain=look.get("grain", 0) if tier == "final" else 0)
+    grade = film.get("finish", {}).get("grade", "")
+    # with a grade, the frames the grade made, for the checks to time (see mux)
+    view = os.path.join(cut_dir, f"{film.get('slug', 'film')}-{tier}.graded.nut") if grade else None
+    mux(picture, wav, master + ".partial.mp4", grade=grade, grain=filmlib.grain(film, tier),
+        view=view and view + ".partial.nut")
     os.replace(master + ".partial.mp4", master)
-    result = {"tier": tier, "master": master, "picture": picture, "shots": shots,
+    if view:
+        os.replace(view + ".partial.nut", view)
+    result = {"tier": tier, "master": master, "picture": picture, "shots": shots, **({"graded_view": view} if view else {}),
               "rendered": [s["shot"] for s in shots if not s["cached"]],
               "reused": [s["shot"] for s in shots if s["cached"]],
               "loudness": loud and {**loudness(master), "loudnorm_reads_master_wav": float(loud["input_i"])}}

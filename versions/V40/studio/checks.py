@@ -5,7 +5,7 @@ cut continuity, the NEVER list) and sound-to-picture sync, and maps every defect
 shot and film time. `worst(report, 3)` gives the three problems to fix first.
 """
 from __future__ import annotations
-import json, os, subprocess, tempfile
+import json, os, subprocess
 import numpy as np
 from videostar import qc
 from . import film as filmlib, perception, physics
@@ -229,19 +229,25 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     moving = physics.moving_flags(tel, aspect=w / h, width_px=perception.ANALYSIS_WIDTH)
     flashes = physics.flash_frames(tel)
     # The viewer gets the master, so what a grade can change (jumps, brightness, colour) is judged
-    # there. Timing is judged on the joined renders, and, when the film has a grade, also on the
-    # renders through it without the final tier's grain, which changes every pixel on every frame
-    # and would hide a hold. Both, because a grade can hide a hold as grain does (vignette dithers
+    # there. Timing is judged on the joined renders; when the film has a grade, also on the view
+    # the cut wrote from the master's own graded frames before the grain (cut.mux), since grain
+    # changes every pixel on every frame and would hide a hold; and stalls also on the master
+    # itself when it has no grain (not stutter: a grade that pumps the brightness changes every
+    # frame by more than the motion does, which the cadence reads as a low frame rate, though
+    # nothing is held; the flicker check reports it). All of them, because a grade can hide a
+    # hold as grain does (vignette dithers
     # every frame) and could make one (validate() allows only grades that keep every frame where
-    # it is, but a film spec handed straight to the checks has not been through it). The master's
-    # frame count, rate and frame times must then line up with the film's frames.
+    # it is, but a film spec handed straight to the checks has not been through it). The view must
+    # be the master's own: grading the renders again here could read another LUT file than the
+    # master did. The master's frame count, rate and frame times must line up with the film's frames.
     grade = (film.get("finish") or {}).get("grade", "")
     views = {"picture": perception.watch(cut["picture"], cut_frames=cuts, moving=moving, flashes=flashes)}
     if grade:
-        with tempfile.TemporaryDirectory() as tmp:
-            graded = perception.graded(cut["picture"], grade, os.path.join(tmp, "graded.nut"))
-            views["graded picture"] = perception.watch(graded, cut_frames=cuts, moving=moving, flashes=flashes)
+        if not cut.get("graded_view"):
+            raise ValueError("a graded cut is checked on the graded view its mux wrote (cut['graded_view'])")
+        views["graded picture"] = perception.watch(cut["graded_view"], cut_frames=cuts, moving=moving, flashes=flashes)
     seen = perception.watch(cut["master"], cut_frames=cuts, moving=moving, flashes=flashes)
+    held = {**views, **({} if filmlib.grain(film, cut["tier"]) else {"master": seen})}
     want = filmlib.total_frames(film)
     lost = "cut again; a frame was lost or added between the renders and the master"
     for name, got in (*views.items(), ("master", seen)):
@@ -266,13 +272,17 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # At preview size thin lines and far lights alias, stepping a whole pixel on some frames and
     # none on others; that can read as stutter which the same scene at draft size does not have.
     preview_note = " (preview tier: thin lines alias at this size, so confirm at draft before fixing)"
-    # each fault once: one the renders show, then one only the grade shows (said so)
+    # each fault once: one the renders show, then one only the grade or the master shows (said so)
+    notes = {"picture": "", "graded picture": " once graded", "master": " in the master"}
+    later = {" once graded": "the grade holds frames: use only filters that keep every frame",
+             " in the master": "the master holds frames its renders and grade do not: cut again"}
     stutters, holds = [], []
     for name, got in views.items():
-        note = "" if name == "picture" else " once graded"
         for c in got["cadence"]:
             if not any(c["t0"] < o["t1"] and o["t0"] < c["t1"] for o, _ in stutters):
-                stutters.append((c, note))
+                stutters.append((c, notes[name]))
+    for name, got in held.items():
+        note = notes[name]
         for h in got["stalls"]:
             h = {**h, "t1": h["t0"] + h["frames"] / fps}
             if not any(h["t0"] < o["t1"] and o["t0"] < h["t1"] for o, _ in holds):
@@ -282,15 +292,14 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         # subject updating at a low rate covers more of the picture
         defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
                                 "message": f"{count(c['tiles'], 'picture tile')} {'updates' if c['tiles'] == 1 else 'update'} at about {c['effective_fps']:.0f} fps in a {fps} fps film{note}",
-                                "fix": ("the grade holds frames: use only filters that keep every frame" if note else
-                                        "animate from the frame clock; do not quantize time or reuse stale poses"
-                                        + (preview_note if cut["tier"] == "preview" else "")),
+                                "fix": later[note] if note else ("animate from the frame clock; do not quantize time or "
+                                                                 "reuse stale poses" + (preview_note if cut["tier"] == "preview" else "")),
                                 "t_end": c["t1"]}, tl, fps))
     for h, note in holds:
         defects.append(_locate({"check": "stall", "t": h["t0"], "severity": 3,
                                 "message": f"picture holds {h['frames']} frames while the scene moves{note}",
-                                "fix": ("the grade holds frames: use only filters that keep every frame" if note else
-                                        "render each frame after the scene update; check frame capture")}, tl, fps))
+                                "fix": later[note] if note else "render each frame after the scene update; check frame capture"},
+                               tl, fps))
     for p in seen["pops"]:
         defects.append(_locate({"check": "pop", "t": p["t"], "severity": 2,
                                 "message": f"picture jumps (change {p['change']} against {p['local']} around it)",

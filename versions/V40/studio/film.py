@@ -166,6 +166,12 @@ def validate(film: dict, root: str) -> list[str]:
     return errs
 
 
+def grain(film: dict, tier: str) -> int:
+    """The grain the cut adds to the master: the final tier's only."""
+    finish = film.get("finish", {})
+    return finish.get("grain", 0) if tier == "final" and isinstance(finish, dict) else 0
+
+
 def timeline(film: dict) -> list[dict]:
     out, start = [], 0
     for s in film["shots"]:

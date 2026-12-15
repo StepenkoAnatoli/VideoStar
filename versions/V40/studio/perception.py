@@ -126,16 +126,6 @@ def watch(path: str, cut_frames: set[int] | None = None, moving: list[bool] | No
     return {"info": info, **watch_frames(qc.frames(path, width=width), info["fps"], cut_frames, moving, flashes)}
 
 
-def graded(picture: str, grade: str, out: str, width: int = ANALYSIS_WIDTH) -> str:
-    """The picture through the film's grade, without the final tier's grain, at the analysis
-    width: what the master shows, for judging timing. A grade can hold frames (fps=15,fps=30
-    keeps the frame count and rate and shows each picture twice), and grain changes every
-    pixel on every frame, which would hide those holds in the master itself."""
-    vf = ",".join(f for f in (grade, f"scale={width}:-2", "format=gray") if f)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-vf", vf, "-c:v", "ffv1", out], check=True)
-    return out
-
-
 def frame_times(path: str) -> list[float]:
     """The presentation times of the first video stream's frames, in order."""
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",
