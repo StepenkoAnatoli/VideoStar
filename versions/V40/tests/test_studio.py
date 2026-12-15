@@ -59,6 +59,21 @@ class TestPerception(unittest.TestCase):
             fr = np.stack([np.round(fn(k) * 255) / 255 for k in range(40)]).astype(np.float32)
             self.assertEqual(perception.stalls(fr, 30, [True] * 40), [], name)
 
+    def test_high_contrast_motion_is_not_a_hold(self):
+        # GPT review R7-F2: a change whose neighbouring pixels change in opposite directions (a
+        # checkerboard or stripes flipping every frame, a fine grating moving a pixel a frame)
+        # agrees negatively with its neighbours, and the hold measure took that for no change
+        yy, xx = np.mgrid[0:160, 0:160].astype(np.float64)
+        q = lambda f: np.round(np.clip(f, 0, 1) * 255) / 255
+        for name, fn in (("checkerboard", lambda k: 0.1 + 0.8 * ((xx + yy + k) % 2)),
+                         ("stripes", lambda k: 0.1 + 0.8 * ((xx + k) % 2)),
+                         ("grating", lambda k: 0.5 + 0.4 * np.sin(2 * np.pi * (xx + yy + k) / 4)),
+                         ("grating of 3", lambda k: 0.5 + 0.4 * np.sin(2 * np.pi * (xx + yy + k) / 3)),
+                         ("4 px checker", lambda k: 0.1 + 0.8 * (((xx + k) // 4 + yy // 4) % 2))):
+            fr = np.stack([q(fn(k)) for k in range(30)]).astype(np.float32)
+            self.assertEqual(perception.stalls(fr, 30, [True] * 30), [], name)
+            self.assertGreater(perception.held_change(fr).min(), 0.1, name)
+
     def test_a_picture_frozen_under_noise_or_a_lift_is_held(self):
         # GPT review R6-F1: vignette dithers every pixel of every frame by about a level, and eq can
         # lift a whole frame on every frame; a frozen picture under either changed every frame

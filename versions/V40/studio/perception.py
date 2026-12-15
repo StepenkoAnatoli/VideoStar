@@ -95,18 +95,25 @@ def held_change(fr: np.ndarray, smooth: int = 31, chunk: int = 64) -> np.ndarray
     From each frame-to-frame difference, take away its median (a lift of the whole frame, as eq
     or hue can make on every frame) and its mean over each 31-pixel window (a smooth change across
     the frame, as an animated vignette makes). What is left is measured by how far each pixel's
-    change agrees with its neighbours': the square root of the mean product of horizontally and
-    vertically adjacent changes. Noise that is new on every frame in every pixel, as vignette's
-    dither is, agrees with nothing and averages out; a moving edge changes a run of pixels
-    together. Without this, a picture frozen under vignette changed every frame by about one
+    change agrees with its neighbours', one and two pixels away: the mean product of horizontally
+    and of vertically adjacent changes, each taken whatever its sign, summed for each distance,
+    and the square root of the larger sum. Noise that is new on every frame in every pixel, as
+    vignette's dither is, agrees with nothing and averages out; a moving edge changes a run of
+    pixels together, and fine detail that flips or moves (a checkerboard, stripes, a grating)
+    changes its neighbours the opposite way, which is as much a change. A grating that moves a
+    pixel a frame with a period of four pixels agrees with neither neighbour, but with the pixels
+    two away. Without this, a picture frozen under vignette changed every frame by about one
     level in a pixel, and no frame read as held."""
     out = []
     for i in range(0, max(len(fr) - 1, 0), chunk):
         d = np.diff(fr[i:i + chunk + 1].astype(np.float64), axis=0)
         d -= np.median(d, axis=(1, 2), keepdims=True)
         d -= _local_mean(d, smooth)
-        c = (d[:, :, 1:] * d[:, :, :-1]).mean(axis=(1, 2)) + (d[:, 1:, :] * d[:, :-1, :]).mean(axis=(1, 2))
-        out.append(np.sqrt(np.maximum(c, 0)))
+        c = np.zeros(len(d))
+        for lag in (1, 2):
+            c = np.maximum(c, np.abs((d[:, :, lag:] * d[:, :, :-lag]).mean(axis=(1, 2)))
+                           + np.abs((d[:, lag:, :] * d[:, :-lag, :]).mean(axis=(1, 2))))
+        out.append(np.sqrt(c))
     return np.concatenate(out) if out else np.zeros(0)
 
 
