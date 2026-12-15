@@ -3,7 +3,7 @@
 Pure tests run anywhere with numpy and Pillow; tests that decode or write media skip
 without FFmpeg, and the JS maths test skips without Node.
 """
-import copy, json, math, os, shutil, subprocess, tempfile, threading, time, unittest
+import copy, json, math, os, shutil, subprocess, sys, tempfile, threading, time, unittest
 import numpy as np
 
 from studio import ROOT, physics, perception, checks, concepts, render
@@ -617,24 +617,38 @@ class TestMedia(unittest.TestCase):
             with open(os.path.join(out, name), "w") as f:
                 json.dump(obj, f)
         write("ballot-j1.json", {"pack": pub["pack"], "ranking": ["A", "B"]})
-        self.assertEqual(review.tally(out)["judges"], 1)
+        self.assertEqual(review.tally(out, commitment=pub["pack"])["judges"], 1)
         # a ballot cast for another pack, or naming none
         for other in ({"pack": "0" * 12}, {}):
             write("ballot-j1.json", {**other, "ranking": ["A", "B"]})
             with self.assertRaisesRegex(ValueError, "j1: the ballot"):
-                review.tally(out)
+                review.tally(out, commitment=pub["pack"])
         write("ballot-j1.json", {"pack": pub["pack"], "ranking": ["A", "B"]})
         # the letters a judge was shown, swapped after the ballots came in
         j1 = pub["judges"]["j1"]
         write("pack.json", {**pub, "judges": {**pub["judges"], "j1": {"A": j1["B"], "B": j1["A"]}}})
         with self.assertRaisesRegex(ValueError, "sealed commitment"):
-            review.tally(out)
+            review.tally(out, commitment=pub["pack"])
         write("pack.json", pub)
+        # GPT review R3-F7: checked only against itself, a pack rewritten and resealed passes,
+        # so a version 2 pack is tallied without its recorded commitment only when asked
+        with self.assertRaisesRegex(ValueError, "recorded commitment"):
+            review.tally(out)
+        self.assertEqual(review.tally(out, unanchored=True)["judges"], 1)
+        cli = [sys.executable, "-m", "studio", "tally", out]
+        r = subprocess.run(cli, cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("recorded commitment", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        r = subprocess.run(cli + ["--unanchored"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual((r.returncode, json.loads(r.stdout)["judges"]), (0, 1))
+        self.assertIn("checked against itself only", r.stderr)
+        self.assertEqual(subprocess.run(cli + ["--commitment", pub["pack"]], cwd=ROOT, capture_output=True).returncode, 0)
         # a sheet replaced after the pack was sealed
         with open(os.path.join(out, j1["A"]), "ab") as f:
             f.write(b"x")
         with self.assertRaisesRegex(ValueError, "changed after the pack was sealed"):
-            review.tally(out)
+            review.tally(out, commitment=pub["pack"])
 
     def test_pack_refuses_a_folder_that_holds_an_earlier_pack(self):
         # re-packing would give new letter orders to ballots cast under the old ones

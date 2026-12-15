@@ -11,7 +11,8 @@ ballot names this pack, maps the ballots back to the candidates and aggregates t
 
 The commitment only proves the folder agrees with itself: whoever can rewrite the folder can
 seal a new key. Record the commitment (or the pack id) somewhere else when the pack is made,
-and give it to tally(), which then refuses a pack sealed with anything else.
+and give it to tally(), which then refuses a pack sealed with anything else. tally() refuses a
+version 2 pack without it unless told to check the pack against itself only (unanchored).
 
 A pack made before version 2 sealed only the key and its ballots name no pack. tally()
 checks it that way, letters included, only when asked to (legacy=True): a version 2 pack
@@ -97,10 +98,10 @@ def pack(candidates: dict[str, str], out_dir: str, judges: int = 3, question: st
     return public
 
 
-def tally(out_dir: str, commitment: str | None = None, legacy: bool = False) -> dict:
+def tally(out_dir: str, commitment: str | None = None, legacy: bool = False, unanchored: bool = False) -> dict:
     """commitment: the pack's commitment, or at least its first 12 characters (the pack id), as
-    recorded outside the folder when the pack was made. legacy: tally a pack made before
-    version 2 by its own, weaker rules."""
+    recorded outside the folder when the pack was made; a version 2 pack needs it unless
+    unanchored is set. legacy: tally a pack made before version 2 by its own, weaker rules."""
     with open(os.path.join(out_dir, "pack.json"), encoding="utf-8") as f:
         public = json.load(f)
     with open(os.path.join(out_dir, "key.json"), encoding="utf-8") as f:
@@ -113,6 +114,9 @@ def tally(out_dir: str, commitment: str | None = None, legacy: bool = False) -> 
     if seal(key, public) != public["commitment"]:
         raise ValueError("pack.json and key.json do not match the sealed commitment")
     v2 = public.get("version", 1) >= 2
+    if v2 and commitment is None and not unanchored:
+        raise ValueError("give the recorded commitment (--commitment, at least the 12-character pack id): checked "
+                         "only against itself, a pack rewritten and resealed passes. --unanchored tallies it anyway")
     if not v2 and not legacy:
         raise ValueError("pack.json is a version 1 pack: it seals only the key and its ballots name no pack. "
                          "Tally it with legacy=True (--legacy) only if it is known to predate version 2")

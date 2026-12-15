@@ -3,7 +3,7 @@
   python -m studio concepts BOARD                     validate a concept board
   python -m studio openings BOARD [--tier T]          render each shortlisted opening
   python -m studio pack OUT NAME=VIDEO ... [--judges 3] [--question TEXT]
-  python -m studio tally OUT [--commitment ID] [--legacy]
+  python -m studio tally OUT --commitment ID [--legacy | --unanchored]
                                                       unblind the judges' ballots
   python -m studio cut FILM [--tier preview|draft|final] [--work DIR]
                                                       render (cached), join, sound, master, check
@@ -28,6 +28,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("tally"); p.add_argument("out")
     p.add_argument("--commitment", help="the pack id or commitment recorded when the pack was made")
     p.add_argument("--legacy", action="store_true", help="tally a pack made before version 2")
+    p.add_argument("--unanchored", action="store_true", help="tally a version 2 pack with no recorded commitment, against itself only")
     p = sub.add_parser("cut"); p.add_argument("film"); p.add_argument("--tier", default="preview"); p.add_argument("--work", default="work")
     p = sub.add_parser("watch"); p.add_argument("video")
     p = sub.add_parser("reference"); p.add_argument("video"); p.add_argument("-o", "--out")
@@ -70,9 +71,14 @@ def main(argv=None) -> int:
         print(json.dumps(pub, indent=1))
         return 0
     if a.cmd == "tally":
+        try:
+            res = review.tally(a.out, commitment=a.commitment, legacy=a.legacy, unanchored=a.unanchored)
+        except ValueError as e:
+            print(f"tally: {e}", file=sys.stderr)
+            return 1
         if not a.commitment:
             print("no --commitment given: the pack is checked against itself only", file=sys.stderr)
-        print(json.dumps(review.tally(a.out, commitment=a.commitment, legacy=a.legacy), indent=1))
+        print(json.dumps(res, indent=1))
         return 0
     if a.cmd == "cut":
         # One lock from the render to the report, so another cut of the tier cannot replace
