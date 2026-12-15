@@ -986,6 +986,38 @@ class TestMedia(unittest.TestCase):
         self.assertEqual(len(reference.sound_hits(shifted)), 1)
         self.assertAlmostEqual(reference.sound_hits(shifted)[0], 0.0, delta=0.03)
 
+    def test_sound_is_timed_from_the_picture_at_any_sample_rate(self):
+        # GPT review R5-F2: first_pts was counted at 48 kHz, but FFmpeg reads it at the input's
+        # rate, so 44.1 kHz audio in a file that starts a second in was heard 95 ms early
+        from videostar import audio
+        picture = self.encode(drift(60), "picture.mp4")
+        x = np.random.default_rng(0).standard_normal((2 * audio.SR, 2)) * 1e-4
+        audio.place(x, audio.click(seed=1), 1.0, gain=0.8)        # a click a second into the audio
+        wav = os.path.join(self.dir, "click.wav")
+        audio.write_wav(wav, x)
+        def mux(name, rate, video_offset=0.0, shift=0.0):
+            out = os.path.join(self.dir, name)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-itsoffset", str(video_offset), "-i", picture, "-i", wav,
+                            "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-ar", str(rate), "-b:a", "192k",
+                            out], check=True)
+            if shift:
+                moved = out.replace(".mp4", "-moved.mp4")
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out, "-c", "copy", "-output_ts_offset", str(shift), moved],
+                               check=True)
+                return moved
+            return out
+        for rate in (48000, 44100):
+            # the click is at the picture's 0.5 s in each: the audio leads the picture by half a
+            # second, then the same file with both streams a second later, then picture and sound
+            # starting together with the click a second in
+            for name, film in ((f"lead-{rate}.mp4", mux(f"lead-{rate}.mp4", rate, video_offset=0.5)),
+                               (f"later-{rate}.mp4", mux(f"later-{rate}.mp4", rate, video_offset=0.5, shift=1.0))):
+                self.assertEqual(checks.av_sync(film, [{"t": 0.5, "id": "click"}]), [], name)
+                hits = reference.sound_hits(film)
+                self.assertLessEqual(min(abs(h - 0.5) for h in hits), 0.006, (name, hits))
+            together = mux(f"together-{rate}.mp4", rate)
+            self.assertEqual(checks.av_sync(together, [{"t": 1.0, "id": "click"}]), [], rate)
+
     def test_a_sound_exactly_at_a_limit_is_in_sync(self):
         # GPT review R3-F6: 1 x 0.005 - 0.05 is -0.045000000000000005 in floating point, which
         # fell outside the 45 ms lead though the sound is exactly 45 ms early

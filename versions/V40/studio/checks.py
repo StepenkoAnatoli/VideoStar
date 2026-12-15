@@ -34,12 +34,16 @@ def purple_glow(path: str, width: int = 96, hue=(255, 300), sat: float = 0.45, v
     return {"t": round(i / info["fps"], 3), "fraction": round(float(frac[i]), 4)} if frac[i] > limit else None
 
 
-def _video_start(path: str) -> float:
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_time",
+def _probe(path: str, stream: str, entry: str) -> str | None:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", stream, "-show_entries", f"stream={entry}",
                         "-of", "csv=p=0", path], capture_output=True, text=True, check=True).stdout.split()
+    return r[0].strip(",") if r else None
+
+
+def _video_start(path: str) -> float:
     try:
-        return float(r[0].strip(","))
-    except (IndexError, ValueError):   # no video stream, or no start time
+        return float(_probe(path, "v:0", "start_time"))
+    except (TypeError, ValueError):   # no video stream, or no start time
         return 0.0
 
 
@@ -50,10 +54,17 @@ def audio_onsets(path: str, sr: int = 48000, hop: float = 0.005) -> tuple[np.nda
     by their timestamps instead, filling a late start or a gap with silence and dropping what
     comes before the picture (an encoder's priming samples). -copyts keeps the timestamps as the
     file has them: without it FFmpeg would first move the file's earliest start to zero, and
-    first_pts, read from the file, would then point past the picture's start."""
-    af = f"aresample={sr}:async=1:first_pts={round(_video_start(path) * sr)}"
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-copyts", "-i", path, "-vn", "-af", af, "-ac", "1", "-f", "f32le", "-"],
-                         capture_output=True, check=True).stdout
+    first_pts, read from the file, would then point past the picture's start.
+    first_pts counts samples at the rate of the audio going in, so the samples are placed at
+    the stream's own rate and only then converted: counted at 48 kHz, the start of 44.1 kHz
+    audio would be 9% off, 90 ms for a picture that starts a second in."""
+    rate = _probe(path, "a:0", "sample_rate")
+    if rate is None:
+        raise ValueError(f"{path} has no sound track")
+    rate = int(rate)
+    af = f"aresample=async=1:first_pts={round(_video_start(path) * rate)},aresample={sr}"
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-copyts", "-i", path, "-map", "0:a:0", "-af", af, "-ac", "1",
+                          "-f", "f32le", "-"], capture_output=True, check=True).stdout
     x = np.frombuffer(raw, np.float32).astype(np.float64)
     x = np.diff(x, prepend=0.0)  # emphasise transients over beds and pads
     n = int(sr * hop)
