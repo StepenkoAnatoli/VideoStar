@@ -85,10 +85,11 @@ class Ledger:
     def allow(self, shot: str, tier: str, key: str, frames: int) -> None:
         self._refresh()
         b = self.budget
-        # The same render again (e.g. a deleted cache file) is not a new attempt, but it
-        # still takes time, so the allowance and the deadline apply to it.
+        # The same render of this shot again (e.g. a deleted cache file) is not a new attempt,
+        # but it still takes time, so the allowance and the deadline apply to it. Another
+        # shot's render of the key is a new attempt for this one.
         cap = b.get("max_attempts_per_shot")
-        again = any(e["key"] == key for e in self.renders(tier))
+        again = any(e["shot"] == shot and e["key"] == key for e in self.renders(tier))
         if cap is not None and not again and self.attempts(shot, tier) >= cap:
             raise BudgetExceeded(f"{shot}: {cap} {tier} attempts already used")
         spf = self.seconds_per_frame(tier)

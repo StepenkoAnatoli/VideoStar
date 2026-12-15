@@ -244,6 +244,17 @@ class TestLedger(unittest.TestCase):
         with self.assertRaises(BudgetExceeded):
             lg.allow("s", "draft", "c", 10)
 
+    def test_another_shots_render_is_not_a_free_attempt(self):
+        # GPT review R3-F1: shot B has used its one attempt; a key that shot A rendered is a
+        # new attempt for B, not "the same render again"
+        lg = self.ledger(max_attempts_per_shot=1)
+        lg.record("render", shot="B", tier="draft", key="K1", frames=10, cache="miss", seconds=1)
+        lg.record("render", shot="A", tier="draft", key="K2", frames=10, cache="miss", seconds=1)
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("B", "draft", "K2", 10)
+        lg.allow("B", "draft", "K1", 10)            # B's own render again: still allowed
+        lg.allow("A", "draft", "K2", 10)
+
     def test_failed_renders_use_attempts_and_time(self):
         lg = self.ledger(max_attempts_per_shot=2, max_render_seconds={"draft": 100})
         for _ in range(2):
