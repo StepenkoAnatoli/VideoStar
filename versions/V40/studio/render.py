@@ -205,7 +205,13 @@ def _stop(proc: subprocess.Popen, grace: float = 10) -> None:
     """Stop a renderer and everything it started. Node and FFmpeg share the renderer's process
     group; Playwright starts Chromium in a group of its own and closes it when node gets
     SIGTERM or exits, but not when node is killed. So: note Chromium's group, ask the
-    renderer's group to stop, then kill both."""
+    renderer's group to stop, then kill both. A second Ctrl+C or SIGTERM during the wait is
+    held until the kill is done, so it cannot leave a renderer that ignored SIGTERM running."""
+    with _uninterrupted():
+        _stop_now(proc, grace)
+
+
+def _stop_now(proc: subprocess.Popen, grace: float) -> None:
     groups = {proc.pid}
     try:
         kids = subprocess.run(["pgrep", "-P", str(proc.pid)], capture_output=True, text=True).stdout.split()
@@ -248,9 +254,10 @@ def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf, files,
     try:
         return _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, script)
     finally:
-        shutil.rmtree(run + ".src", ignore_errors=True)
-        if os.path.exists(script):
-            os.remove(script)
+        with _uninterrupted():
+            shutil.rmtree(run + ".src", ignore_errors=True)
+            if os.path.exists(script):
+                os.remove(script)
 
 
 def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, script) -> dict:
@@ -282,33 +289,43 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
                 json.dump({"key": key, "seconds": secs, "frames": frames, "size": [w, h]}, f)
             os.replace(run + ".meta.json", stem + ".meta.json")
     except BaseException as e:
-        if not recorded:
-            # Every render that started is counted, a stopped one too (Ctrl+C, or SIGTERM, which
-            # the command line turns into an exit): its time was spent and it used an attempt.
-            why = {} if isinstance(e, Exception) else {"reason": "interrupted"}
-            ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
-                          seconds=round(time.time() - t0, 3), **why)
+        # Every render that started is counted, a stopped one too (Ctrl+C, or SIGTERM, which
+        # the command line turns into an exit): its time was spent and it used an attempt. A
+        # second stop while that is written waits for it.
+        with _uninterrupted():
+            if not recorded:
+                why = {} if isinstance(e, Exception) else {"reason": "interrupted"}
+                ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
+                              seconds=round(time.time() - t0, 3), **why)
         raise
     finally:
-        for f in (job["out"], job["telemetry"], run + ".job.json", run + ".meta.json"):
-            if os.path.exists(f):
-                os.remove(f)
+        with _uninterrupted():
+            for f in (job["out"], job["telemetry"], run + ".job.json", run + ".meta.json"):
+                if os.path.exists(f):
+                    os.remove(f)
     return {"seconds": secs}
+
+
+_holding = 0
 
 
 @contextlib.contextmanager
 def _uninterrupted():
     """Hold SIGINT and SIGTERM for the block, then deliver them as they would have been.
-    Only the main thread receives signals, so elsewhere there is nothing to hold."""
-    if threading.current_thread() is not threading.main_thread():
+    Only the main thread receives signals, so elsewhere there is nothing to hold; inside a
+    block that already holds them, the outer block delivers them."""
+    global _holding
+    if threading.current_thread() is not threading.main_thread() or _holding:
         yield
         return
     held, old = [], {}
+    _holding += 1
     try:
         for s in (signal.SIGINT, signal.SIGTERM):
             old[s] = signal.signal(s, lambda signum, frame: held.append(signum))
         yield
     finally:
+        _holding -= 1
         for s, h in old.items():
             signal.signal(s, signal.SIG_DFL if h is None else h)
         for s in dict.fromkeys(held):

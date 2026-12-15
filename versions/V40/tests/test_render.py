@@ -400,6 +400,25 @@ class TestProbeRender(unittest.TestCase):
             again = render.render_shot(ROOT, FILM, self.shot(), "preview", work, lg)
             self.assertTrue(again["cached"], name)
 
+    def test_a_second_ctrl_c_cannot_stop_a_stopped_render_being_recorded(self):
+        # GPT review R4-F5: a stopped render is recorded as failed; a second Ctrl+C arriving as
+        # that record is written must wait for it
+        from unittest import mock
+        lg = Ledger(os.path.join(self.work, "ledger.json"))
+        real = Ledger.record
+        def record(ledger, stage, **fields):
+            if fields.get("cache") == "failed":
+                os.kill(os.getpid(), signal.SIGINT)
+            return real(ledger, stage, **fields)
+        def node(*args, **kw):
+            raise KeyboardInterrupt
+        with mock.patch.object(render, "_node", node), mock.patch.object(Ledger, "record", record), \
+                self.assertRaises(KeyboardInterrupt):
+            render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg)
+        failed = [e for e in Ledger(lg.path).data["entries"] if e.get("cache") == "failed"]
+        self.assertEqual([(e["shot"], e.get("reason")) for e in failed], [("probe0", "interrupted")])
+        self.assertEqual(self.leftovers(), [])
+
     def test_a_custom_browser_is_named_by_its_version_and_binary(self):
         probe = ("import { createRequire } from 'node:module';"
                  f"console.log(createRequire({render.RENDERER!r})('playwright').chromium.executablePath());")
@@ -455,3 +474,29 @@ class TestProbeRender(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestStop(unittest.TestCase):
+    def test_a_second_signal_cannot_cut_the_renderers_cleanup_short(self):
+        # GPT review R4-F5: _stop asks the renderer's group to stop, waits, then kills what is
+        # left. A SIGTERM arriving during that wait left _stop before the kill, and a renderer
+        # that ignores SIGTERM ran on.
+        from studio.__main__ import _exit_on_sigterm
+        child = subprocess.Popen([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                                  "print('up', flush=True); time.sleep(60)"], start_new_session=True, stdout=subprocess.PIPE)
+        child.stdout.readline()                          # it ignores SIGTERM from here on
+        term = signal.signal(signal.SIGTERM, _exit_on_sigterm)
+        timer = threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM))
+        try:
+            timer.start()
+            with self.assertRaises(SystemExit):          # delivered once the cleanup is done
+                render._stop(child, grace=2)
+        finally:
+            timer.cancel()
+            signal.signal(signal.SIGTERM, term)
+            alive = child.poll() is None
+            if alive:
+                child.kill()
+            child.wait()
+            child.stdout.close()
+        self.assertFalse(alive, "the renderer outlived its cleanup")
