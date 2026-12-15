@@ -180,10 +180,12 @@ def _not_constant(expr: str) -> str | None:
 
 def grade_problem(grade: str) -> str | None:
     """What in a grade could change a picture that froze, read from the grade itself as FFmpeg
-    reads it, or None. A grade must do the same to every frame: eq, hue and vignette may use only
-    numbers, PI, E, PHI and pure functions of them (no t, n, pts, pos, w, h..., no time() or
-    random()), vignette's dither must be off, and no filter may have enable= or read an option
-    from a file ('/' before its name, FFmpeg 6.1). Such a grade would turn a held picture into
+    reads it, or None. A grade must do the same to every frame: an expression in eq, hue or
+    vignette (eq's and hue's values, vignette's angle, x0 and y0) may use only numbers, PI, E,
+    PHI and pure functions of them (no t, n, pts, pos, w, h..., no time() or random()),
+    vignette's dither must be off, and no filter may have enable= or read an option from a file
+    ('/' before its name, FFmpeg 6.1). The other options of those filters (eval, mode, aspect)
+    are worked out once, when FFmpeg sets them, so they are the same on every frame. Such a grade would turn a held picture into
     one that changes on every frame, so its hold would not be found; a still picture run through
     the grade (grade_changes_a_still) cannot see all of them: time() depends on how fast the run
     is, and a vignette's dither on what the grade leaves of the picture. Raises ValueError if the
@@ -212,8 +214,8 @@ def grade_problem(grade: str) -> str | None:
                 return f"{name} has an option the cut does not know: {key!r}"
             word = _not_constant(value) if key in exprs else None
             if word:
-                return (f"{name}'s {key} uses {word!r}: eq, hue and vignette may use only numbers, PI, E, PHI and "
-                        "functions of them such as sin or if")
+                return (f"{name}'s {key} uses {word!r}: an expression in eq, hue or vignette may use only "
+                        "numbers, PI, E, PHI and functions of them such as sin or if")
             if key == "dither":
                 dither = not _OFF.fullmatch(value)
         if name == "vignette" and dither:
