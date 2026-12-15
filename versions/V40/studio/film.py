@@ -166,18 +166,19 @@ def validate(film: dict, root: str) -> list[str]:
     return errs
 
 
-def grade_changes_a_still(grade: str, fps: int, frames: int) -> int | None:
+def grade_changes_a_still(grade: str, fps: int, frames: int, size: tuple[int, int]) -> int | None:
     """The first frame at which the grade changes a still picture, or None if it never does.
 
-    A still picture (colour bars, in the picture's own format) is held for the film's frames at
-    its frame rate and run through the grade. A grade that changes it (vignette's dither, which
-    is on by default and new on every frame; an eq, hue or vignette driven by t or n) changes a
-    picture that froze as well, and a contrast or a blur after the dither turns it into a texture
-    that changes, so the frozen picture reads as moving and its hold is not found. The whole
-    length is run, since a grade can change only late in the film. Raises CalledProcessError
-    (with FFmpeg's message) if FFmpeg cannot run the grade."""
+    A still picture (colour bars, in the picture's own format and at its size, as the grade sees
+    it in the mux) is held for the film's frames at its frame rate and run through the grade. A
+    grade that changes it (vignette's dither, which is on by default and new on every frame; an
+    eq, hue or vignette driven by t or n) changes a picture that froze as well, and a contrast or
+    a blur after the dither turns it into a texture that changes, so the frozen picture reads as
+    moving and its hold is not found. The whole length is run, since a grade can change only late
+    in the film. Raises CalledProcessError (with FFmpeg's message) if FFmpeg cannot run the
+    grade."""
     vf = f"format=yuv420p,{grade},format=yuv420p"
-    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", f"smptehdbars=size=64x64:rate={fps}",
+    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", f"smptehdbars=size={size[0]}x{size[1]}:rate={fps}",
                         "-vf", vf, "-frames:v", str(frames), "-f", "framemd5", "-"],
                        capture_output=True, text=True, check=True)
     sums = [line.rsplit(",", 1)[1].strip() for line in r.stdout.splitlines() if line and not line.startswith("#")]

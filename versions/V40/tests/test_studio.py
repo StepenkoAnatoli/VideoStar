@@ -994,6 +994,25 @@ class TestMedia(unittest.TestCase):
             cut_with("eq=nosuchoption=1")
         self.assertFalse(os.path.exists(os.path.join(works[-1], "ledger.json")))
 
+    def test_the_still_picture_is_the_size_the_grade_runs_at(self):
+        # Review before GPT's eighth round: the still picture was 64 by 64 whatever the tier, so a
+        # grade that runs on the tier's picture, such as a box blur wider than a 64-pixel picture's
+        # chroma (boxblur=20 at 32 by 32), was refused as one FFmpeg cannot run. The still picture is
+        # now the tier's size, the picture the grade runs on in the mux.
+        from unittest import mock
+        class Rendered(Exception):
+            pass
+        film = filmlib.load(FILM)
+        self.assertEqual(filmlib.size(film, "preview"), (270, 480))
+        work = tempfile.mkdtemp(dir=self.dir)
+        with mock.patch.object(cut.render, "render_shot", side_effect=Rendered), self.assertRaises(Rendered):
+            cut.make({**film, "finish": {"grade": "boxblur=20"}}, "preview", work)
+        # one the tier's picture is too small for is still refused before anything is spent
+        work = tempfile.mkdtemp(dir=self.dir)
+        with self.assertRaisesRegex(ValueError, "FFmpeg cannot run finish.grade"):
+            cut.make({**film, "finish": {"grade": "boxblur=100"}}, "preview", work)
+        self.assertFalse(os.path.exists(os.path.join(work, "ledger.json")))
+
     def test_a_cut_stopped_between_master_and_view_leaves_no_report_of_either(self):
         # GPT review R6-F2: a re-cut stopped after the new master replaced the old one but before
         # the new graded view did left the old view, the old cut record and the old check report

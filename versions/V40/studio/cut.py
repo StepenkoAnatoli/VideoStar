@@ -139,7 +139,7 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
-def check_grade(film: dict) -> None:
+def check_grade(film: dict, tier: str) -> None:
     """Refuse a grade that changes a still picture (film.grade_changes_a_still): it could hide a
     picture that froze. Run before anything is rendered, and before the ledger is opened, so a
     refused cut spends nothing and starts no deadline."""
@@ -147,7 +147,8 @@ def check_grade(film: dict) -> None:
     if not grade:
         return
     try:
-        k = filmlib.grade_changes_a_still(grade, film["fps"], filmlib.total_frames(film))
+        k = filmlib.grade_changes_a_still(grade, film["fps"], filmlib.total_frames(film),
+                                         filmlib.size(film, tier))
     except subprocess.CalledProcessError as e:
         raise ValueError(f"film spec: FFmpeg cannot run finish.grade: {(e.stderr or '').strip()[-400:]}") from None
     if k is not None:
@@ -157,7 +158,7 @@ def check_grade(film: dict) -> None:
 
 
 def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float) -> dict:
-    check_grade(film)
+    check_grade(film, tier)
     ledger = Ledger(os.path.join(work, "ledger.json"), film.get("budget", {}))
     shots = [render.render_shot(root, film, s, tier, work, ledger) for s in film["shots"]]
     # Named by every shot's full key and the SHA-256 of its file as it is now, in order: the same
