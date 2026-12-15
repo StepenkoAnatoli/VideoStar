@@ -733,6 +733,23 @@ class TestMedia(unittest.TestCase):
         self.assertTrue(all(abs(float(d["message"].split("about ")[1].split(" fps")[0]) - 15) <= 2 for d in found["held"]),
                         found["held"])
 
+    def test_a_grade_that_dithers_cannot_hide_a_frozen_render(self):
+        # GPT review R4-F3: vignette dithers by default, so a frozen render changes a little on
+        # every frame once graded, and the stall check, run on the graded picture only, saw none
+        fr = drift(60)
+        fr[30:] = fr[29]                                     # the render freezes at 1 s
+        picture = self.encode(fr, "frozen.mp4")
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(60)]
+        for grade in ("", "vignette"):
+            film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade},
+                    "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
+            master = os.path.join(self.dir, f"master-{grade or 'clean'}.mp4")
+            cut.mux(picture, None, master, crf=1, grade=grade)
+            rep = checks.run(film, {"tier": "draft", "picture": picture, "master": master}, tel)
+            stalls = [d for d in rep["defects"] if d["check"] == "stall"]
+            self.assertEqual(len(stalls), 1, (grade, rep["defects"]))
+            self.assertAlmostEqual(stalls[0]["t"], 1.0, delta=0.1)
+
     def test_no_grade_the_film_spec_accepts_moves_a_frame_in_ffmpeg(self):
         # GPT review R4-F1: the grade parser read quotes and escapes differently from FFmpeg, so
         # negate@'x\\',reverse,negate@x'\\' read as one negate while FFmpeg ran reverse. Judge the
