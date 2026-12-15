@@ -272,21 +272,30 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # At preview size thin lines and far lights alias, stepping a whole pixel on some frames and
     # none on others; that can read as stutter which the same scene at draft size does not have.
     preview_note = " (preview tier: thin lines alias at this size, so confirm at draft before fixing)"
-    # each fault once: one the renders show, then one only the grade or the master shows (said so)
+    # Each fault once. Faults that overlap in time, in one view or several, are one fault: it is
+    # reported as the worst of them (the most tiles, then the lowest rate; the longest hold), over
+    # all the time they cover, and said to be in the grade or the master only when that view's is
+    # worse than the renders'. Keeping the first found let one stuttering tile in the renders
+    # hide eight once graded.
     notes = {"picture": "", "graded picture": " once graded", "master": " in the master"}
     later = {" once graded": "the grade holds frames: use only filters that keep every frame",
              " in the master": "the master holds frames its renders and grade do not: cut again"}
-    stutters, holds = [], []
-    for name, got in views.items():
-        for c in got["cadence"]:
-            if not any(c["t0"] < o["t1"] and o["t0"] < c["t1"] for o, _ in stutters):
-                stutters.append((c, notes[name]))
-    for name, got in held.items():
-        note = notes[name]
-        for h in got["stalls"]:
-            h = {**h, "t1": h["t0"] + h["frames"] / fps}
-            if not any(h["t0"] < o["t1"] and o["t0"] < h["t1"] for o, _ in holds):
-                holds.append((h, note))
+    order = list(notes.values())
+    def merged(found, rank):
+        out = []
+        for f, note in sorted(found, key=lambda x: x[0]["t0"]):
+            if out and f["t0"] < out[-1][0]["t1"]:
+                span, (w, wnote) = out[-1][0], out[-1][1]
+                span["t1"] = max(span["t1"], f["t1"])
+                if (rank(f), -order.index(note)) > (rank(w), -order.index(wnote)):
+                    out[-1][1] = (f, note)
+            else:
+                out.append([{"t0": f["t0"], "t1": f["t1"]}, (f, note)])
+        return [({**w, **span}, note) for span, (w, note) in out]
+    stutters = merged([(c, notes[name]) for name, got in views.items() for c in got["cadence"]],
+                      lambda c: (c["tiles"], -c["effective_fps"]))
+    holds = merged([({**h, "t1": h["t0"] + h["frames"] / fps}, notes[name]) for name, got in held.items()
+                    for h in got["stalls"]], lambda h: h["frames"])
     for c, note in stutters:
         # a few tiles (distant point lights stepping a pixel at a time) are minor; a moving
         # subject updating at a low rate covers more of the picture
@@ -296,7 +305,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                                                                  "reuse stale poses" + (preview_note if cut["tier"] == "preview" else "")),
                                 "t_end": c["t1"]}, tl, fps))
     for h, note in holds:
-        defects.append(_locate({"check": "stall", "t": h["t0"], "severity": 3,
+        defects.append(_locate({"check": "stall", "t": h["t0"], "t_end": round(h["t1"], 3), "severity": 3,
                                 "message": f"picture holds {h['frames']} frames while the scene moves{note}",
                                 "fix": later[note] if note else "render each frame after the scene update; check frame capture"},
                                tl, fps))

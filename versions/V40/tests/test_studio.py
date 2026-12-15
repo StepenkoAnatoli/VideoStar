@@ -758,6 +758,39 @@ class TestMedia(unittest.TestCase):
             self.assertEqual(len(stalls), 1, (grade, rep["defects"]))
             self.assertAlmostEqual(stalls[0]["t"], 1.0, delta=0.1)
 
+    def test_a_fault_seen_in_two_views_is_reported_at_its_worst(self):
+        # GPT review R5-F5: a fault the renders and the graded view both show was reported once,
+        # as the renders show it, so one stuttering tile hid eight once graded, and a short hold
+        # hid a longer one
+        from unittest import mock
+        def view(cadence, stalls):
+            return {"frames": 90, "info": {"fps": 30.0}, "cadence": cadence, "stalls": stalls, "pops": [], "flicker": 0.0}
+        views = {"picture.mp4": view([{"t0": 1.0, "t1": 2.0, "tiles": 1, "effective_fps": 24.0}], [{"t0": 1.2, "frames": 6}]),
+                 "graded.nut": view([{"t0": 1.0, "t1": 2.0, "tiles": 8, "effective_fps": 15.0}], [{"t0": 1.0, "frames": 30}]),
+                 "master.mp4": view([], [])}
+        film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": "eq=contrast=1.1", "grain": 30},
+                "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]):
+            rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
+                                    "graded_view": "graded.nut"}, tel)
+        stutter = [d for d in rep["defects"] if d["check"] == "stutter"]
+        stall = [d for d in rep["defects"] if d["check"] == "stall"]
+        self.assertEqual([(d["severity"], d["message"]) for d in stutter],
+                         [(2, "8 picture tiles update at about 15 fps in a 30 fps film once graded")])
+        self.assertEqual([(d["t"], d["message"]) for d in stall],
+                         [(1.0, "picture holds 30 frames while the scene moves once graded")])
+        # the other way round, the renders' worse fault is the one reported, with no note
+        views["picture.mp4"], views["graded.nut"] = views["graded.nut"], views["picture.mp4"]
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]):
+            rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
+                                    "graded_view": "graded.nut"}, tel)
+        self.assertEqual([d["message"] for d in rep["defects"] if d["check"] in ("stutter", "stall")],
+                         ["picture holds 30 frames while the scene moves",
+                          "8 picture tiles update at about 15 fps in a 30 fps film"])
+
     def test_the_checks_time_the_grade_the_master_was_made_with(self):
         # GPT review R5-F3: the checks ran the grade again on the renders, so a grade that reads a
         # file (lut3d) could read another file than the master's: a LUT that turned every pixel
