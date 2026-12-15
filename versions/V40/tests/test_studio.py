@@ -69,6 +69,41 @@ class TestPerception(unittest.TestCase):
                 self.assertEqual([c["tiles"] for c in found], [tiles, tiles], (fmt, name))
                 self.assertTrue(all(abs(c["effective_fps"] - 15) <= 1 for c in found), (fmt, name, found))
 
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_a_slow_8bit_fade_is_not_stepping(self):
+        # The breaker's review of the per-plane cadence: a fade or a dip to a colour, drawn in
+        # 8-bit and encoded as the renderer encodes, changes the plain parts of the picture by
+        # less than one level a frame, so U, V (and Y in a half dip) change a level on some frames
+        # and not on others. Judged in each plane on its own, that read as stepping in most of the
+        # picture. A moving texture over a plain wall, dipping over 2 s; held every third frame,
+        # the texture's tiles must still step at 20 fps
+        W, H, n, band = 270, 480, 60, 186        # a short-format preview; texture in rows 0-185
+        x = np.arange(W)[None, :]
+        def clip(path, dip, hold_every=0):
+            frames = []
+            for i in range(n):
+                k = i - 1 if hold_every and i % hold_every == hold_every - 1 else i
+                a = k / (n - 1)
+                f = np.empty((H, W, 3))
+                f[:] = (0.45, 0.45, 0.5)
+                f[:band] = np.repeat(0.5 + 0.35 * np.sin(2 * np.pi * (x - 1.5 * k) / 24), band, axis=0)[..., None]
+                frames.append(np.clip(np.round((f * (1 - a) + np.array(dip) * a) * 255), 0, 255).astype(np.uint8))
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+                            "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "12",
+                            "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709",
+                            "-colorspace", "bt709", "-r", "30", path], input=np.stack(frames).tobytes(), check=True)
+            return perception.frames(path)
+        with tempfile.TemporaryDirectory() as d:
+            for name, dip in (("warm", (0.6, 0.35, 0.15)), ("blue", (0.2, 0.35, 0.6)),
+                              ("half way to warm", (0.525, 0.4, 0.325))):
+                self.assertEqual(perception.cadence(clip(os.path.join(d, "smooth.mp4"), dip), 30), [], name)
+                held = perception.cadence(clip(os.path.join(d, "held.mp4"), dip, hold_every=3), 30)
+                # the texture ends half way down tile row 5 of 14 (its edge is not on a tile's
+                # edge, where the scaling and the half-size colour spread it into the next row): 48 tiles
+                self.assertEqual([c["tiles"] for c in held], [48, 48], name)
+                self.assertTrue(all(abs(c["effective_fps"] - 20) <= 1 for c in held), (name, held))
+                self.assertTrue(all(y <= 5 for c in held for _, y in c["where"]), (name, held))
+
     def test_stall_only_counts_when_something_moved(self):
         fr = drift()
         fr[11:16] = fr[10]

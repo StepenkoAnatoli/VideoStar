@@ -14,7 +14,8 @@ encoded video:
 The video is decoded as Y, U and V (frames()). Cadence and stalls watch all three, since a
 coloured shape can move over a picture of one brightness: stalls by the most any plane
 changes, cadence in each plane on its own, since colour moving on every frame must not hide
-a brightness that steps. Pops and flicker watch the brightness (Y) alone. Frames are an (n, h, w) array of one plane, or a tuple of such arrays,
+a brightness that steps; cadence leaves out a tile whose pixels change by a few 8-bit levels at
+most, a fade or a slow drift of colour, which 8-bit video shows a level at a time. Pops and flicker watch the brightness (Y) alone. Frames are an (n, h, w) array of one plane, or a tuple of such arrays,
 one for each plane, whose sizes may differ (frames() gives Y whole and U and V at half size). Thresholds are relative to each tile's own motion, so slow and fast
 material are judged on the same terms. Times are in seconds from the start of the video.
 """
@@ -24,19 +25,36 @@ import numpy as np
 from videostar import qc
 
 
-def tile_diffs(fr: np.ndarray, grid: tuple[int, int]) -> np.ndarray:
-    """Mean absolute difference between consecutive frames per tile, in one plane: (n-1, gy, gx)."""
+def _tile_changes(fr: np.ndarray, grid: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
+    """Between consecutive frames per tile, in one plane: the mean absolute difference and the
+    largest difference of any pixel, each (n-1, gy, gx)."""
     n, h, w = fr.shape
     gy, gx = grid
     hh, ww = h // gy * gy, w // gx * gx
-    d = np.abs(np.diff(fr[:, :hh, :ww], axis=0))
-    return d.reshape(n - 1, gy, hh // gy, gx, ww // gx).mean(axis=(2, 4))
+    d = np.abs(np.diff(fr[:, :hh, :ww], axis=0)).reshape(n - 1, gy, hh // gy, gx, ww // gx)
+    return d.mean(axis=(2, 4)), d.max(axis=(2, 4))
 
 
-def _stepping(dif: np.ndarray, fps: float, hold_ratio: float, min_motion: float, window: float,
+def tile_diffs(fr: np.ndarray, grid: tuple[int, int]) -> np.ndarray:
+    """Mean absolute difference between consecutive frames per tile, in one plane: (n-1, gy, gx)."""
+    return _tile_changes(fr, grid)[0]
+
+
+# A change slower than one 8-bit level a frame (a fade, a slow drift of colour) shows in 8-bit
+# video as one level on some frames and none on the others, which is the pattern of stepping
+# though nothing is held. In frames() one level of the video reads as one or two levels (the
+# stretch to full range), so a tile whose moving frames, at the median, change no pixel by more
+# than this many levels is such a ramp and is not judged. Motion that is held moves its pixels
+# by more: 7 levels and up in the Holdshort frames held every third and fifth frame, 5 and up
+# in the film's own preview stutter; a whole fade or dip, at preview, draft and final, by 2 or 3.
+RAMP_LEVELS = 3
+
+
+def _stepping(dif: np.ndarray, peak: np.ndarray, fps: float, hold_ratio: float, min_motion: float, window: float,
               min_hold_fraction: float, cut_frames: set[int]) -> dict[int, tuple[list[int], dict]]:
-    """For one plane's tile differences: each window's frames and the held fraction of each tile
-    that steps there, {window start: (frames, {(y, x): held fraction})}."""
+    """For one plane's tile differences (dif, the mean, and peak, the largest of any pixel): each
+    window's frames and the held fraction of each tile that steps there,
+    {window start: (frames, {(y, x): held fraction})}."""
     n = len(dif)
     win = max(4, int(round(window * fps)))
     out = {}
@@ -44,7 +62,7 @@ def _stepping(dif: np.ndarray, fps: float, hold_ratio: float, min_motion: float,
         idx = [i for i in range(s, min(n, s + win)) if (i + 1) not in cut_frames]
         if len(idx) < 4:
             continue
-        seg = dif[idx]
+        seg, top = dif[idx], peak[idx]
         hits = {}
         for y in range(seg.shape[1]):
             for x in range(seg.shape[2]):
@@ -54,6 +72,8 @@ def _stepping(dif: np.ndarray, fps: float, hold_ratio: float, min_motion: float,
                     continue
                 typical = float(np.median(active))
                 mov = v > max(min_motion, 0.5 * typical)
+                if mov.any() and float(np.median(top[:, y, x][mov])) <= (RAMP_LEVELS + 0.5) / 255:
+                    continue
                 hold = v < hold_ratio * typical
                 inter = [i for i in range(len(v)) if hold[i] and mov[max(0, i - 2):i].any() and mov[i + 1:i + 3].any()]
                 m = int(mov.sum())
@@ -80,13 +100,17 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     tile steps in a window when it steps in any plane, at the largest held fraction it shows.
     Taking the largest change of the planes first would let colour that moves on every frame
     fill in the frames where the brightness holds, and the stepping would not be seen.
+
+    A tile whose moving frames change no pixel by more than RAMP_LEVELS 8-bit levels is not
+    judged: that is a change slower than one level a frame, which 8-bit video can only show one
+    level at a time, on some frames and not others. A hold in such a tile is not found either.
     """
     planes = fr if isinstance(fr, tuple) else (fr,)
     if grid is None:
         grid = (max(1, int(round(8 * planes[0].shape[1] / planes[0].shape[2]))), 8)
     found: dict[int, tuple[list[int], dict]] = {}
     for p in planes:
-        steps = _stepping(tile_diffs(p, grid), fps, hold_ratio, min_motion, window, min_hold_fraction,
+        steps = _stepping(*_tile_changes(p, grid), fps, hold_ratio, min_motion, window, min_hold_fraction,
                           cut_frames or set())
         for s, (idx, hits) in steps.items():
             tiles = found.setdefault(s, (idx, {}))[1]
