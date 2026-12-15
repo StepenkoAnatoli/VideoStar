@@ -301,9 +301,10 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
         # Every render that started is counted, a stopped one too (Ctrl+C, or SIGTERM, which
         # the command line turns into an exit): its time was spent and it used an attempt. A
         # second stop while that is written waits for it. A render whose files could not be
-        # put in place (a full disk, a permission) left no cache entry, so it failed too: its
+        # put in place (a permission refused, say) left no cache entry, so it failed too: its
         # time is already recorded, and the ledger counts it as one failed attempt, not as a
-        # finished render as well.
+        # finished render as well. That needs the ledger itself to be writable: on a full disk
+        # neither is, and the failure is not counted (EVALUATION.md, Honest limits).
         with _uninterrupted():
             if not recorded:
                 why = {} if isinstance(e, Exception) else {"reason": "interrupted"}
