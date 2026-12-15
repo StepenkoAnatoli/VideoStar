@@ -4,7 +4,7 @@ The preview tier is a quarter of the final size at the final frame rate, so the 
 film, with sound, can be watched and checked before anything is rendered at full size.
 """
 from __future__ import annotations
-import importlib.util, json, os, re, subprocess
+import hashlib, importlib.util, json, os, re, subprocess
 import numpy as np
 from videostar import audio, mix
 from . import ROOT, film as filmlib, render
@@ -110,7 +110,8 @@ def _publish(path: str, text: str) -> None:
 def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float) -> dict:
     ledger = Ledger(os.path.join(work, "ledger.json"), film.get("budget", {}))
     shots = [render.render_shot(root, film, s, tier, work, ledger) for s in film["shots"]]
-    keys = "-".join(s["key"][:6] for s in shots)
+    # named by every shot's full key in order: the same name is the same footage
+    keys = hashlib.sha256("\n".join(s["key"] for s in shots).encode()).hexdigest()
     picture = os.path.join(cut_dir, f"picture-{keys}.mp4")
     if not os.path.exists(picture):
         concat([s["video"] for s in shots], picture + ".partial.mp4")

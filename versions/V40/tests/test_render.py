@@ -63,6 +63,22 @@ class TestProbeRender(unittest.TestCase):
         self.assertTrue(found, "a square updating at 20 fps in a 30 fps film should be found")
         self.assertTrue(any(abs(c["effective_fps"] - 20) <= 2 for c in found), found)
 
+    def test_a_cache_entry_for_another_key_is_not_reused(self):
+        # GPT review R3-F4: a shot's files are named by a prefix of its key; the full key in
+        # the metadata file must match before the files are reused
+        lg = Ledger(os.path.join(self.work, "ledger.json"))
+        first = render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg)
+        meta = first["video"][:-len(".mp4")] + ".meta.json"
+        with open(meta) as f:
+            m = json.load(f)
+        with open(meta, "w") as f:
+            json.dump({**m, "key": first["key"][:12] + "0" * 52}, f)
+        again = render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg)
+        self.assertFalse(again["cached"])
+        with open(meta) as f:
+            self.assertEqual(json.load(f)["key"], first["key"])
+        self.assertTrue(render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg)["cached"])
+
     def test_two_renders_of_one_shot_at_once(self):
         # two cuts sharing a work folder render the same shot together; neither may clobber the other
         path = os.path.join(self.work, "l.json")

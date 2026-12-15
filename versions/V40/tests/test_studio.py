@@ -737,6 +737,26 @@ class TestMedia(unittest.TestCase):
             rep = checks.run(film, {"tier": "draft", "picture": picture, "master": master}, tel)
             self.assertIn(message, [d["message"] for d in rep["defects"] if d["check"] == "frames"])
 
+    def test_cuts_whose_shot_keys_share_a_prefix_do_not_share_a_picture(self):
+        # GPT review R3-F4: the joined picture was named by the first six characters of each
+        # shot key, so a second cut whose keys began the same way reused the first cut's footage
+        from unittest import mock
+        clips = {"a": self.encode(drift(), "a.mp4"), "b": self.encode(drift() * 0.3, "b.mp4")}   # mean 0.5 and 0.15
+        tel = os.path.join(self.dir, "t.jsonl")
+        with open(tel, "w") as f:
+            f.writelines(json.dumps({"frame": k, "t": k / 30, "bodies": {}}) + "\n" for k in range(90))
+        film = {"title": "t", "slug": "t", "format": "square", "fps": 30, "shots": [{"id": "s", "scene": "a.js", "duration": 3}]}
+        work = os.path.join(self.dir, "work")
+        firsts = {}
+        for name in ("a", "b"):
+            def fake(root, film, shot, tier, work, ledger, name=name):
+                return {"shot": "s", "key": "c0ffee" + name * 58, "video": clips[name], "telemetry": tel,
+                        "frames": 90, "size": [64, 64], "cached": True}
+            with mock.patch.object(render, "render_shot", fake):
+                res = cut.make(film, "draft", work, ROOT)
+            firsts[name] = float(perception.qc.frames(res["picture"], width=64)[0].mean())
+        self.assertGreater(abs(firsts["a"] - firsts["b"]), 0.1, "the second cut showed the first cut's footage")
+
     def test_the_master_must_have_a_timestamp_for_every_frame(self):
         self.assertEqual(perception.misaligned([0, 1 / 30], 30, 3), {"count": 2})
         self.assertEqual(perception.misaligned([0, 1 / 30, 2 / 30, 3 / 30], 30, 3), {"count": 4})

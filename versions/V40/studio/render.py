@@ -153,7 +153,13 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
     result = {"shot": shot["id"], "key": key, "video": stem + ".mp4", "telemetry": stem + ".telemetry.jsonl",
               "frames": frames, "size": [w, h]}
     def cached() -> bool:
-        if os.path.exists(stem + ".meta.json") and os.path.exists(result["video"]) and os.path.exists(result["telemetry"]):
+        # the files are named by a prefix of the key; the metadata file holds all of it
+        try:
+            with open(stem + ".meta.json", encoding="utf-8") as f:
+                same = json.load(f).get("key") == key
+        except (OSError, ValueError, AttributeError):
+            same = False
+        if same and os.path.exists(result["video"]) and os.path.exists(result["telemetry"]):
             ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="hit", seconds=0)
             return True
         return False
