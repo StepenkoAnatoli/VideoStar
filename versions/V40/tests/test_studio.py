@@ -1132,10 +1132,14 @@ class TestMedia(unittest.TestCase):
         # too faintly to find there (the breaker's review of 5a1696c: a faint texture held every
         # fifth frame stepped only once graded, with only "grade less strongly" for advice)
         for grade in ("hue=s=2", "eq=saturation=1.3"):
+            # and a weaker grade lessens both causes, so it cannot tell them apart (the breaker's review
+            # of d3ed501: a texture held every fifth frame stepped graded in 64 tiles under a one-stop
+            # colorlevels brightening and in none under a third of a stop, and the clean film's
+            # preview stepped under weaker saturation grades too): the renders are to be checked first
             self.assertEqual(fixes[grade], "the grade holds no frames: it makes bigger (more saturation or contrast) the "
                              "8-bit steps of a slow change of colour or brightness, or shows frames the renders hold too "
-                             "faintly to find without it; grade less strongly to see which (or confirm at draft), and if "
-                             "the stepping stays, animate from the frame clock")
+                             "faintly to find without it, and a weaker grade lessens both: check that the renders animate "
+                             "from the frame clock here, then grade less strongly (or confirm at draft)")
         for grade in ("fps=15", "eq=brightness=0.1*sin(t)"):
             self.assertEqual(fixes[grade], "the grade holds frames: use only filters that keep every frame")
 
@@ -1167,21 +1171,25 @@ class TestMedia(unittest.TestCase):
         # shows it in more of the picture" was untrue where the renders stepped in one tile and the
         # grade's own colour steps in four more, and "the grade makes the 8-bit steps bigger" was
         # untrue where a contrast showed more of the renders' own held frames
+        # and the report says how much of the picture the renders step in, which "112 picture tiles
+        # ... once graded" does not
         self.assertEqual(stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", renders),
-                         advice + "; the renders step here too: fix them first. The grade holds no frames: it shows their "
-                         "stepping in more of the picture, or makes 8-bit steps of its own; if stepping stays once the "
-                         "renders are fixed, grade less strongly")
+                         advice + "; the renders step here too, in 56 tiles: fix them first. The grade holds no frames: it "
+                         "shows their stepping in more of the picture, or makes 8-bit steps of its own; if stepping stays "
+                         "once the renders are fixed, grade less strongly")
+        self.assertIn("; the renders step here too, in 1 tile: fix them first.",
+                      stutter("hue=s=10", [{"t0": 0.0, "t1": 1.0, "tiles": 1, "effective_fps": 24.0}]))
         # at preview, "confirm at draft" is said once, in the renders' advice
         at_preview = stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", renders, "preview")
         self.assertEqual(at_preview.count("confirm at draft"), 1, at_preview)
-        self.assertEqual(stutter("hue=s=10", [{"t0": 0.0, "t1": 1.0, "tiles": 1, "effective_fps": 24.0}]),
-                         stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", renders))
         self.assertEqual(stutter("fps=15", renders),
-                         advice + "; the renders step here too, and the grade holds frames: use only filters that keep every frame")
+                         advice + "; the renders step here too, in 56 tiles, and the grade holds frames: use only filters "
+                         "that keep every frame")
         # stepping in the renders elsewhere in the film does not change this fault's advice
         elsewhere = [{"t0": 2.0, "t1": 3.0, "tiles": 1, "effective_fps": 24.0}]
         self.assertTrue(stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", elsewhere).startswith(
             "the grade holds no frames: it makes bigger"))
+        self.assertNotIn("the renders step here too", stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", elsewhere))
 
     def test_the_checks_time_the_grade_the_master_was_made_with(self):
         # GPT review R5-F3: the checks ran the grade again on the renders, so a grade that reads a

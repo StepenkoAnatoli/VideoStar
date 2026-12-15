@@ -291,18 +291,18 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # shows is not frames it holds. It makes bigger the 8-bit steps, a level on some frames and
     # none on others, in which the renders show a slow change (a saturation of 2 makes each step
     # of the colour two levels); or, by raising the contrast, it shows frames the renders hold too
-    # faintly to find there. Only a weaker grade tells which
+    # faintly to find there. A weaker grade lessens both, so it does not tell which: the renders
+    # are to be checked first
     try:
         allowed = bool(grade) and filmlib.grade_problem(grade) is None
     except ValueError:
         allowed = False
     allowed_alone = ("the grade holds no frames: it makes bigger (more saturation or contrast) the 8-bit steps of a slow "
-                     "change of colour or brightness, or shows frames the renders hold too faintly to find without it; grade "
-                     "less strongly to see which" + (" (or confirm at draft)" if cut["tier"] == "preview" else "")
-                     + ", and if the stepping stays, animate from the frame clock")
-    allowed_too = ("; the renders step here too: fix them first. The grade holds no frames: it shows their stepping in "
-                   "more of the picture, or makes 8-bit steps of its own; if stepping stays once the renders are fixed, "
-                   "grade less strongly")
+                     "change of colour or brightness, or shows frames the renders hold too faintly to find without it, and a "
+                     "weaker grade lessens both: check that the renders animate from the frame clock here, then grade less "
+                     "strongly" + (" (or confirm at draft)" if cut["tier"] == "preview" else ""))
+    allowed_too = (": fix them first. The grade holds no frames: it shows their stepping in more of the picture, or makes "
+                   "8-bit steps of its own; if stepping stays once the renders are fixed, grade less strongly")
     order = list(notes.values())
     def merged(found, rank):
         out = []
@@ -323,15 +323,17 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                   + (preview_note if cut["tier"] == "preview" else ""))
     for c, note in stutters:
         # reported as the graded view shows it, the worse; where the renders step here too, their
-        # fault is the one to fix first, and the grade's part follows
-        renders_too = note == " once graded" and any(r["t0"] < c["t1"] and c["t0"] < r["t1"]
-                                                     for r in views["picture"]["cadence"])
+        # fault is the one to fix first, and the grade's part follows. How much of the picture the
+        # renders step in is said, since the graded view's count does not say it
+        too = [r for r in views["picture"]["cadence"] if r["t0"] < c["t1"] and c["t0"] < r["t1"]] \
+            if note == " once graded" else []
+        here = f"; the renders step here too, in {count(max(r['tiles'] for r in too), 'tile')}" if too else ""
         if not note:
             fix = in_renders
         elif note == " once graded" and allowed:
-            fix = in_renders + allowed_too if renders_too else allowed_alone
-        elif renders_too:
-            fix = in_renders + "; the renders step here too, and " + later[note]
+            fix = in_renders + here + allowed_too if too else allowed_alone
+        elif too:
+            fix = in_renders + here + ", and " + later[note]
         else:
             fix = later[note]
         # a few tiles (distant point lights stepping a pixel at a time) are minor; a moving
