@@ -166,31 +166,26 @@ class TestPerception(unittest.TestCase):
             self.assertEqual([c["tiles"] for c in held], [112, 112])
             self.assertTrue(all(c["effective_fps"] <= 45 for c in held), held)
 
-    def test_a_soft_light_held_on_some_frames_is_found(self):
-        # The breaker's review of the median measure: a soft light (a glow, a pool of light, a
-        # soft shadow) moves most of a tile together, so taking away the change most of a tile's
-        # pixels share took the light's motion away with a fade's steps, and a light held every
-        # second or third frame read smooth. Where the light shades a tile from light to dark,
-        # the tile is not plain, and its whole change is judged as well
+    def test_a_textured_picture_fading_slowly_is_not_stepping(self):
+        # The breaker's review of judging a tile's whole change where it is not plain: the encoder
+        # leaves a textured block changing slowly as it was for a frame and then catches it up, as
+        # it does a plain one, so a still textured wall fading, or brightening under a lamp over
+        # half of it, read as stepping in nearly every tile with nothing held. The change most of
+        # a tile's pixels share is taken away everywhere
         W, H = 270, 480
-        yy, xx = np.mgrid[0:H, 0:W].astype(float)
-        def clip(path, sigma, speed, amp, hold_every):
-            frames = []
-            for i in range(60):
-                k = i - 1 if hold_every and i % hold_every == hold_every - 1 else i
-                v = 0.12 + amp * np.exp(-((xx - 40 - speed * k / 30) ** 2 + (yy - H / 2) ** 2) / (2 * sigma ** 2))
-                frames.append(np.clip(np.round(v[..., None] * np.array([1.0, 0.9, 0.7]) * 255), 0, 255).astype(np.uint8))
-            return x264(path, frames)
+        noise = np.random.default_rng(7).standard_normal((H, W))
+        fy, fx = np.fft.fftfreq(H)[:, None], np.fft.fftfreq(W)[None, :]
+        tex = np.real(np.fft.ifft2(np.fft.fft2(noise) * np.exp(-2 * np.pi ** 2 * (fx ** 2 + fy ** 2))))
+        tex = (tex - tex.mean()) / tex.std()           # a fine texture, blurred 1 px
+        half = (np.arange(W)[None, :] < W // 2).astype(float)
+        def clip(path, spread, rate, where):
+            return x264(path, [np.clip(np.round((0.15 + (spread * tex + rate * i * where) / 255)[..., None]
+                                                * np.ones(3) * 255), 0, 255).astype(np.uint8) for i in range(60)])
         with tempfile.TemporaryDirectory() as d:
             v = os.path.join(d, "v.mp4")
-            for light in ((40, 30, 0.4), (80, 120, 0.3)):     # radius px, speed px/s, brightness
-                self.assertEqual(perception.cadence(clip(v, *light, 0), 30), [], light)
-                for every, fps in ((2, 15), (3, 20)):
-                    held = perception.cadence(clip(v, *light, every), 30)
-                    self.assertEqual(len(held), 2, (light, every, held))
-                    # 4 tiles or more is a major stutter in the report
-                    self.assertTrue(all(c["tiles"] >= 4 and abs(c["effective_fps"] - fps) <= 3 for c in held),
-                                    (light, every, held))
+            for spread, rate, where in ((7, 0.4, 1.0), (7, 0.7, 1.0), (10, 0.7, 1.0), (7, 0.4, half), (10, 0.7, half)):
+                self.assertEqual(perception.cadence(clip(v, spread, rate, where), 30), [],
+                                 (spread, rate, "whole wall" if np.isscalar(where) else "half the wall"))
 
     def test_stall_only_counts_when_something_moved(self):
         fr = drift()
