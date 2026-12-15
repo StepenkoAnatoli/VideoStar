@@ -320,9 +320,10 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         fix = later_stutter[note] if note else in_renders
         if note == " once graded" and any(r["t0"] < c["t1"] and c["t0"] < r["t1"] for r in views["picture"]["cadence"]):
             # reported as the graded view shows it, the worse, but the renders step here too:
-            # their fault is the one to fix first, and an allowed grade only shows it in more tiles
-            fix = in_renders + "; the renders step here too, and " + (
-                "the grade shows it in more of the picture" if allowed else later[note])
+            # their fault is the one to fix first. The grade's own advice still follows, since
+            # the tiles the renders do not show may be its own (an allowed grade's bigger 8-bit
+            # steps of a slow change, beside one tile the renders hold)
+            fix = in_renders + "; the renders step here too, and " + later_stutter[note]
         # a few tiles (distant point lights stepping a pixel at a time) are minor; a moving
         # subject updating at a low rate covers more of the picture
         defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,

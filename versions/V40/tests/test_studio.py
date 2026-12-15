@@ -1137,8 +1137,15 @@ class TestMedia(unittest.TestCase):
             return found[0]["fix"]
         renders = [{"t0": 0.0, "t1": 1.0, "tiles": 56, "effective_fps": 24.0}]
         advice = "animate from the frame clock; do not quantize time or reuse stale poses"
+        # and the grade's own advice follows, whole: the breaker's next review found that saying
+        # "the grade shows it in more of the picture" dropped "grade less strongly", and was untrue
+        # where the renders stepped in one tile and the grade's own colour steps in four more
         self.assertEqual(stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", renders),
-                         advice + "; the renders step here too, and the grade shows it in more of the picture")
+                         advice + "; the renders step here too, and the grade makes the 8-bit steps of a slow change of "
+                         "colour or brightness bigger (more saturation or contrast) until they read as stepping; it holds "
+                         "no frames: grade less strongly, or confirm at draft")
+        self.assertEqual(stutter("hue=s=10", [{"t0": 0.0, "t1": 1.0, "tiles": 1, "effective_fps": 24.0}]),
+                         stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", renders))
         self.assertEqual(stutter("fps=15", renders),
                          advice + "; the renders step here too, and the grade holds frames: use only filters that keep every frame")
         # stepping in the renders elsewhere in the film does not change this fault's advice
