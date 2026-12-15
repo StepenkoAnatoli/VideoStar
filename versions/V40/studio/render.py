@@ -233,11 +233,17 @@ def _stop_now(proc: subprocess.Popen, grace: float) -> None:
 
 
 def _node(job_path: str, limit: float, script: str) -> None:
-    proc = subprocess.Popen(["node", script, job_path], start_new_session=True)
+    # The renderer runs in a session of its own, which the terminal's Ctrl+C does not reach, so
+    # this process must stop it. A stop that arrives while it is being started is held until it
+    # is, and then delivered inside the block that stops it.
+    proc = None
     try:
+        with _uninterrupted():
+            proc = subprocess.Popen(["node", script, job_path], start_new_session=True)
         code = proc.wait(timeout=limit)
     except BaseException:   # the time limit, or the user interrupting the cut
-        _stop(proc)
+        if proc is not None:
+            _stop(proc)
         raise
     if code:
         raise subprocess.CalledProcessError(code, proc.args)

@@ -477,6 +477,35 @@ if __name__ == "__main__":
 
 
 class TestStop(unittest.TestCase):
+    def test_a_stop_while_the_renderer_starts_still_stops_it(self):
+        # GPT review R5-F4: _node started the renderer before its try block, so a Ctrl+C that
+        # arrived after the child was made but before Popen returned left it running, in a
+        # session of its own that the terminal's Ctrl+C does not reach
+        from unittest import mock
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        script = os.path.join(tmp, "idle.mjs")
+        with open(script, "w") as f:
+            f.write("setTimeout(() => {}, 60000);\n")
+        real, started = subprocess.Popen, []
+        def popen(*args, **kwargs):
+            proc = real(*args, **kwargs)
+            if not started:                              # the renderer itself, not _stop's pgrep
+                started.append(proc)
+                os.kill(os.getpid(), signal.SIGINT)      # the child exists; Popen has not returned
+            return proc
+        try:
+            with mock.patch.object(render.subprocess, "Popen", popen), self.assertRaises(KeyboardInterrupt):
+                render._node(os.path.join(tmp, "job.json"), 60, script)
+        finally:
+            alive = bool(started) and started[0].poll() is None
+            for proc in started:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+        self.assertTrue(started)
+        self.assertFalse(alive, "the renderer outlived the stop")
+
     def test_a_second_signal_cannot_cut_the_renderers_cleanup_short(self):
         # GPT review R4-F5: _stop asks the renderer's group to stop, waits, then kills what is
         # left. A SIGTERM arriving during that wait left _stop before the kill, and a renderer
