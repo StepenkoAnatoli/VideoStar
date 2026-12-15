@@ -140,7 +140,9 @@ def validate(film: dict, root: str) -> list[str]:
     sound = film.get("sound")
     if sound and not os.path.isfile(os.path.join(root, sound)):
         errs.append(f"sound module {sound!r} not found")
-    finish = film.get("finish") or {}
+    # a missing finish is no finish; null, [], false or "" is a mistake, and the cut would read
+    # its grade with .get()
+    finish = film.get("finish", {})
     grade = finish.get("grade", "") if isinstance(finish, dict) else ""
     if not isinstance(finish, dict):
         errs.append("finish must be an object")

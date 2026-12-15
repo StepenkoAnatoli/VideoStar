@@ -446,6 +446,13 @@ class TestFilm(unittest.TestCase):
         self.assertEqual(filmlib.validate({**self.film, "finish": {"grade": 3}}, ROOT), ["finish.grade must be text"])
         self.assertEqual(filmlib.validate({**self.film, "finish": "eq"}, ROOT), ["finish must be an object"])
 
+    def test_a_finish_that_is_not_an_object_is_refused(self):
+        # GPT review R4-F6: a finish of null, [] or false read as "no finish" here, while the cut
+        # read it as given and failed after rendering
+        for bad in (None, [], False, "", 0, "eq"):
+            self.assertEqual(filmlib.validate({**self.film, "finish": bad}, ROOT), ["finish must be an object"], bad)
+        self.assertEqual(filmlib.validate({**self.film, "finish": {}}, ROOT), [])
+
     def test_tier_sizes(self):
         self.assertEqual([filmlib.size(self.film, t) for t in ("preview", "draft", "final")],
                          [(270, 480), (540, 960), (1080, 1920)])
