@@ -1160,7 +1160,8 @@ class TestMedia(unittest.TestCase):
                     "cached": True}
             with mock.patch.object(cut.render, "render_shot", return_value=dict(shot)):
                 made[name] = cut.make(film, "draft", work)
-            self.assertEqual(made[name]["shots"][0]["sha256"], hashlib.sha256(open(video, "rb").read()).hexdigest())
+            with open(video, "rb") as f:
+                self.assertEqual(made[name]["shots"][0]["sha256"], hashlib.sha256(f.read()).hexdigest())
         self.assertNotEqual(made["before"]["picture"], made["after"]["picture"])
         got, want = perception.qc.frames(made["after"]["picture"], width=64), perception.qc.frames(video, width=64)
         self.assertEqual(got.shape, want.shape)
