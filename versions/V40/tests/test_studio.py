@@ -29,6 +29,16 @@ def drift(n=90, fps=30, step_fps=None, size=64):
     return np.array(out, dtype=np.float32)
 
 
+def x264(path, frames, fps=30):
+    """8-bit RGB frames encoded as the renderer encodes them, then decoded as the checks decode."""
+    h, w = frames[0].shape[:2]
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps),
+                    "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "12", "-pix_fmt", "yuv420p",
+                    "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-r", str(fps), path],
+                   input=np.stack(frames).tobytes(), check=True)
+    return perception.frames(path)
+
+
 class TestPerception(unittest.TestCase):
     def test_smooth_motion_has_no_cadence_fault(self):
         self.assertEqual(perception.cadence(drift(), 30), [])
@@ -88,11 +98,7 @@ class TestPerception(unittest.TestCase):
                 f[:] = (0.45, 0.45, 0.5)
                 f[:band] = np.repeat(0.5 + 0.35 * np.sin(2 * np.pi * (x - 1.5 * k) / 24), band, axis=0)[..., None]
                 frames.append(np.clip(np.round((f * (1 - a) + np.array(dip) * a) * 255), 0, 255).astype(np.uint8))
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-                            "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "12",
-                            "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709",
-                            "-colorspace", "bt709", "-r", "30", path], input=np.stack(frames).tobytes(), check=True)
-            return perception.frames(path)
+            return x264(path, frames)
         with tempfile.TemporaryDirectory() as d:
             for name, dip in (("warm", (0.6, 0.35, 0.15)), ("blue", (0.2, 0.35, 0.6)),
                               ("half way to warm", (0.525, 0.4, 0.325))):
@@ -103,6 +109,62 @@ class TestPerception(unittest.TestCase):
                 self.assertEqual([c["tiles"] for c in held], [48, 48], name)
                 self.assertTrue(all(abs(c["effective_fps"] - 20) <= 1 for c in held), (name, held))
                 self.assertTrue(all(y <= 5 for c in held for _, y in c["where"]), (name, held))
+
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_small_lights_moving_over_a_fade_are_not_stepping(self):
+        # The breaker's review of the 3-level floor: a plain wall dipping to a colour steps a
+        # level at a time, and where a small light moves smoothly over it, a tile changed by the
+        # wall's step on some frames and by the light alone on the others. The light lifted the
+        # tile's largest pixel change past the floor, so the tile was judged, and stepped
+        W, H, n = 270, 480, 60
+        yy, xx = np.mgrid[0:H, 0:W]
+        def clip(path, k, dip):
+            spots = [(30 + (37 * i) % 210, 40 + (83 * i) % 400) for i in range(k)]
+            frames = []
+            for i in range(n):
+                a = i / (n - 1)
+                f = np.empty((H, W, 3))
+                f[:] = (0.45, 0.45, 0.5)
+                for x0, y0 in spots:       # a light a pixel wide, half a pixel a frame
+                    f += 0.3 * np.exp(-((xx - x0 - 0.5 * i) ** 2 + (yy - y0) ** 2) / 2)[..., None]
+                if dip:
+                    f = f * (1 - a) + np.array(dip) * a
+                frames.append(np.clip(np.round(f * 255), 0, 255).astype(np.uint8))
+            return x264(path, frames)
+        with tempfile.TemporaryDirectory() as d:
+            for k in (6, 40):
+                for dip in ((0.6, 0.35, 0.15), (0.0, 0.0, 0.0), None):
+                    self.assertEqual(perception.cadence(clip(os.path.join(d, "v.mp4"), k, dip), 30), [], (k, dip))
+
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_a_faint_texture_held_on_some_frames_is_found(self):
+        # The breaker's review of the 3-level floor: a soft texture 20 levels from dark to light,
+        # panning slowly, moves no pixel more than about 3 levels a frame, so the floor took it
+        # for a fade: held on every fifth frame it was found in 1 tile of 112, and at 60 fps, where
+        # each frame moves half as far, in none
+        W, H = 270, 480
+        x = np.arange(W)[None, :]
+        def clip(path, fps, hold_every):
+            frames = []
+            for i in range(2 * fps):
+                k = i - 1 if hold_every and i % hold_every == hold_every - 1 else i
+                f = np.empty((H, W, 3))
+                f[:] = (0.08, 0.10, 0.18)      # night
+                f += np.repeat(10 / 255 * np.sin(2 * np.pi * (x - 25 * k / fps) / 27), H, axis=0)[..., None]
+                frames.append(np.clip(np.round(f * 255), 0, 255).astype(np.uint8))
+            return x264(path, frames, fps)
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            for fps in (30, 60):
+                self.assertEqual(perception.cadence(clip(v, fps, 0), fps), [], fps)
+            held = perception.cadence(clip(v, 30, 5), 30)
+            self.assertEqual([c["tiles"] for c in held], [112, 112])
+            self.assertTrue(all(abs(c["effective_fps"] - 24) <= 1 for c in held), held)
+            # at 60 fps the texture moves less than a level on some frames, so the rate reads
+            # low (about 31 fps where 40 are shown); the stepping is found on every tile
+            held = perception.cadence(clip(v, 60, 3), 60)
+            self.assertEqual([c["tiles"] for c in held], [112, 112])
+            self.assertTrue(all(c["effective_fps"] <= 45 for c in held), held)
 
     def test_stall_only_counts_when_something_moved(self):
         fr = drift()
