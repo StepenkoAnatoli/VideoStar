@@ -80,6 +80,11 @@ def _onsets(flux: np.ndarray, floor: float) -> list[int]:
     return out
 
 
+# An offset within a nanosecond of a limit is on it: hop and event times are binary floats, and
+# 1 x 0.005 - 0.05 comes out as -0.045000000000000005, a hair outside a 45 ms lead.
+EDGE = 1e-9
+
+
 def _pair(want: list[tuple[int, float]], onsets: list[int], hop: float, lo: float, hi: float) -> dict[int, int]:
     """Pair wanted times with onsets whose offset (sound minus picture) is in [lo, hi], each
     onset to one time: as many pairs as possible, and of those the smallest total offset.
@@ -97,7 +102,7 @@ def _pair(want: list[tuple[int, float]], onsets: list[int], hop: float, lo: floa
             if best[i][k - 1] > s:
                 choice, s = 2, best[i][k - 1]
             off = ons[k - 1] * hop - t
-            if lo <= off <= hi:
+            if lo - EDGE <= off <= hi + EDGE:
                 p = best[i - 1][k - 1]
                 p = (p[0] + 1, p[1] - abs(off))
                 if p > s:

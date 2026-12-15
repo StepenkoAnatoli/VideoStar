@@ -844,6 +844,15 @@ class TestMedia(unittest.TestCase):
             audio.write_wav(wav, y)
             self.assertEqual([round(h, 1) for h in reference.sound_hits(wav)], [1.0], bed)
 
+    def test_a_sound_exactly_at_a_limit_is_in_sync(self):
+        # GPT review R3-F6: 1 x 0.005 - 0.05 is -0.045000000000000005 in floating point, which
+        # fell outside the 45 ms lead though the sound is exactly 45 ms early
+        self.assertEqual(checks._pair([(0, 0.05)], [1], 0.005, -0.045, 0.125), {0: 1})
+        self.assertEqual(checks._pair([(0, 0.145)], [54], 0.005, -0.045, 0.125), {0: 54})    # 125 ms late
+        self.assertEqual(checks._pair([(0, 1.0)], [191], 0.005, -0.045, 0.125), {0: 191})
+        self.assertEqual(checks._pair([(0, 0.05)], [0], 0.005, -0.045, 0.125), {})           # 50 ms early
+        self.assertEqual(checks._pair([(0, 0.145)], [55], 0.005, -0.045, 0.125), {})         # 130 ms late
+
     def test_av_sync_without_a_sound_track(self):
         # a film with no sound module is muxed picture-only: each sounding event is reported, not a crash
         mp4 = os.path.join(self.dir, "silent.mp4")
