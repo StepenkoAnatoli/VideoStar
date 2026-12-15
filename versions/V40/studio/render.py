@@ -284,7 +284,8 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
             ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="miss", seconds=secs)
             recorded = True
             # The marker goes first, so files half replaced are never taken for a cache entry. The
-            # same key gives the same frames, so whichever run lands last leaves the same files.
+            # same key draws the same frames, so whichever run lands last leaves a shot of those
+            # frames (their H.264 encode can differ slightly: EVALUATION.md, Honest limits).
             try:
                 os.remove(stem + ".meta.json")
             except FileNotFoundError:
