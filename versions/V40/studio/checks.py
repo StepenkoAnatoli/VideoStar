@@ -347,6 +347,18 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # colour moves (format=gray, hue=s=0)
     in_renders_stall = "render each frame after the scene update; check frame capture"
     keep_change = "grade so that what moves still changes"
+    # A hold only in the master (watched for holds when it has no grain) is not one the renders
+    # or the grade make. The master is encoded again (crf 16) from the graded frames, and the
+    # encode drops motion too faint to keep: a grade near flat leaves the graded view moving and
+    # the master held, and so can faint motion with no grade (the renders are crf 12). With a
+    # grade, the view and the master come from one mux run (their tags are checked above), so
+    # cutting again gives the same master; without one, the master may also have been made wrong
+    if grade:
+        in_master = (("the grade holds no frames, but " if allowed else "") +
+                     "the master's encode drops the motion here, which the grade leaves too faint to keep: " + keep_change)
+    else:
+        in_master = ("the master holds frames its renders do not: cut again, and if it still does, the motion here is "
+                     "too faint for the master's encode to keep: make what moves change more")
     for h, note in holds:
         too = [r for r in held["picture"]["stalls"] if r["t0"] < h["t1"] and h["t0"] < r["t0"] + r["frames"] / fps] \
             if note else []
@@ -361,7 +373,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         elif too:
             fix = in_renders_stall + here + ", and " + later[note]
         else:
-            fix = later[note]
+            fix = in_master if note == " in the master" else later[note]
         defects.append(_locate({"check": "stall", "t": h["t0"], "t_end": round(h["t1"], 3), "severity": 3,
                                 "message": f"picture holds {h['frames']} frames while the scene moves{note}",
                                 "fix": fix}, tl, fps))

@@ -1235,6 +1235,44 @@ class TestMedia(unittest.TestCase):
         # a hold of the renders at another time does not change this one's advice
         self.assertTrue(stall("lut=y=128,hue=s=3", [{"t0": 2.5, "frames": 6}]).startswith("the grade holds no frames"))
 
+    def test_a_hold_only_in_the_master_is_not_sent_to_cut_again_for_ever(self):
+        # The breaker's review of 7b23d59: at draft (no grain, so the master is watched for holds),
+        # eq=contrast=0.015, which the spec allows, left the lossless graded view moving and the
+        # master, encoded again from it, held for 59 frames; the report said "the master holds
+        # frames its renders and grade do not: cut again", and each cut made the same master. With
+        # no grade, a texture 0.018 of full scale from dark to light moved in the renders and held
+        # 15 frames in the master. Cutting again stays the advice only where the master may have
+        # been made wrong (no grade, so no tag ties it to its renders)
+        from unittest import mock
+        def view(stalls):
+            return {"frames": 90, "info": {"fps": 30.0}, "cadence": [], "stalls": stalls, "pops": [], "flicker": 0.0}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        def stall(grade, graded, master):
+            views = {"picture.mp4": view([]), "master.mp4": view(master), "graded.mkv": view(graded)}
+            film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade, "grain": 30} if grade else {},
+                    "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+            c = {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}
+            if grade:
+                c.update(graded_view="graded.mkv", mux="one mux")
+            with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
+                 mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
+                rep = checks.run(film, c, tel)
+            found = [d for d in rep["defects"] if d["check"] == "stall"]
+            self.assertEqual([d["message"] for d in found],
+                             [f"picture holds {master[0]['frames']} frames while the scene moves in the master"], grade)
+            return found[0]["fix"]
+        drops = ("the master's encode drops the motion here, which the grade leaves too faint to keep: grade so that "
+                 "what moves still changes")
+        self.assertEqual(stall("eq=contrast=0.015", [], [{"t0": 0.033, "frames": 59}]), "the grade holds no frames, but " + drops)
+        # held a frame longer in the master than in the graded view
+        self.assertEqual(stall("eq=contrast=0.015", [{"t0": 1.0, "frames": 30}], [{"t0": 1.0, "frames": 31}]),
+                         "the grade holds no frames, but " + drops)
+        self.assertEqual(stall("fps=15,fps=30", [], [{"t0": 1.0, "frames": 30}]), drops)
+        self.assertEqual(stall("", [], [{"t0": 1.0, "frames": 30}]),
+                         "the master holds frames its renders do not: cut again, and if it still does, the motion here is "
+                         "too faint for the master's encode to keep: make what moves change more")
+
     def test_the_checks_time_the_grade_the_master_was_made_with(self):
         # GPT review R5-F3: the checks ran the grade again on the renders, so a grade that reads a
         # file (lut3d) could read another file than the master's: a LUT that turned every pixel
