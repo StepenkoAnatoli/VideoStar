@@ -287,6 +287,17 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     notes = {"picture": "", "graded picture": " once graded", "master": " in the master"}
     later = {" once graded": "the grade holds frames: use only filters that keep every frame",
              " in the master": "the master holds frames its renders and grade do not: cut again"}
+    # A grade the film spec allows keeps every frame and does the same to each, so the stepping it
+    # shows is not frames it holds: it makes bigger the 8-bit steps, a level on some frames and
+    # none on others, in which the renders show a slow change (a saturation of 2 makes each step
+    # of the colour two levels), until they read as stepping where the renders do not
+    try:
+        allowed = bool(grade) and filmlib.grade_problem(grade) is None
+    except ValueError:
+        allowed = False
+    later_stutter = {**later, " once graded": "the grade makes the 8-bit steps of a slow change of colour or brightness "
+                                              "bigger (more saturation or contrast) until they read as stepping; it holds no "
+                                              "frames: grade less strongly, or confirm at draft"} if allowed else later
     order = list(notes.values())
     def merged(found, rank):
         out = []
@@ -308,7 +319,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         # subject updating at a low rate covers more of the picture
         defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
                                 "message": f"{count(c['tiles'], 'picture tile')} {'updates' if c['tiles'] == 1 else 'update'} at about {c['effective_fps']:.0f} fps in a {fps} fps film{note}",
-                                "fix": later[note] if note else ("animate from the frame clock; do not quantize time or "
+                                "fix": later_stutter[note] if note else ("animate from the frame clock; do not quantize time or "
                                                                  "reuse stale poses" + (preview_note if cut["tier"] == "preview" else "")),
                                 "t_end": c["t1"]}, tl, fps))
     for h, note in holds:

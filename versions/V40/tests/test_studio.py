@@ -1021,6 +1021,36 @@ class TestMedia(unittest.TestCase):
                          ["picture holds 30 frames while the scene moves",
                           "8 picture tiles update at about 15 fps in a 30 fps film"])
 
+    def test_stepping_once_graded_by_an_allowed_grade_is_not_called_held_frames(self):
+        # The breaker's review of the per-plane cadence: a grade the film spec allows keeps every
+        # frame, but more saturation makes the 8-bit steps of a slow colour change bigger, and the
+        # graded view of the film's preview stepped in up to 10 tiles under hue=s=2; the report
+        # told the maker the grade holds frames. Only a grade the spec refuses can
+        from unittest import mock
+        def view(cadence):
+            return {"frames": 90, "info": {"fps": 30.0}, "cadence": cadence, "stalls": [], "pops": [], "flicker": 0.0}
+        views = {"picture.mp4": view([]), "master.mp4": view([]),
+                 "graded.mkv": view([{"t0": 0.0, "t1": 1.0, "tiles": 6, "effective_fps": 17.0}])}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        fixes = {}
+        for grade in ("hue=s=2", "eq=saturation=1.3", "fps=15", "eq=brightness=0.1*sin(t)"):
+            film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade},
+                    "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+            with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
+                 mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
+                rep = checks.run(film, {"tier": "preview", "picture": "picture.mp4", "master": "master.mp4",
+                                        "graded_view": "graded.mkv", "mux": "one mux"}, tel)
+            stutter = [d for d in rep["defects"] if d["check"] == "stutter"]
+            self.assertEqual([d["message"] for d in stutter],
+                             ["6 picture tiles update at about 17 fps in a 30 fps film once graded"], grade)
+            fixes[grade] = stutter[0]["fix"]
+        for grade in ("hue=s=2", "eq=saturation=1.3"):
+            self.assertIn("8-bit steps", fixes[grade])
+            self.assertIn("it holds no frames", fixes[grade])
+        for grade in ("fps=15", "eq=brightness=0.1*sin(t)"):
+            self.assertEqual(fixes[grade], "the grade holds frames: use only filters that keep every frame")
+
     def test_the_checks_time_the_grade_the_master_was_made_with(self):
         # GPT review R5-F3: the checks ran the grade again on the renders, so a grade that reads a
         # file (lut3d) could read another file than the master's: a LUT that turned every pixel
