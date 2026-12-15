@@ -1,8 +1,8 @@
 """Budget ledger and checkpoints.
 
 Every render, cache hit and check is recorded with its cost. Before a render the ledger
-refuses work that would exceed the attempts allowed per shot, the render-time allowance
-for the tier, or the deadline. A deadline that has passed refuses every render; otherwise
+refuses it once the shot has used the attempts it is allowed, or when it would exceed the
+render-time allowance for the tier, or the deadline. A deadline that has passed refuses every render; otherwise
 the time a render will take is estimated from the seconds per frame measured so far, so
 these limits hold for the estimate, not as a hard stop on a render already running.
 The file is rewritten after each record, so an interrupted run resumes from it. Several runs
@@ -85,15 +85,12 @@ class Ledger:
     def allow(self, shot: str, tier: str, key: str, frames: int) -> None:
         self._refresh()
         b = self.budget
-        # The same render of this shot again (e.g. a deleted cache file) is not a new attempt,
-        # but it still takes time, so the allowance and the deadline apply to it. Another
-        # shot's render of the key is a new attempt for this one. Only while this shot's last
-        # render of the key succeeded: once rendering it again has failed, each try is an
-        # attempt, so a key that rendered once cannot be retried for ever.
+        # Any render can fail, and a failure is an attempt, so none starts once the shot has no
+        # attempt left: not even the same render again (a deleted cache file), which costs no
+        # attempt when it succeeds, since attempts count distinct finished renders. It still
+        # takes time, so the allowance and the deadline apply to it.
         cap = b.get("max_attempts_per_shot")
-        tries = [e for e in self.renders(tier, ("miss", "failed")) if e["shot"] == shot and e["key"] == key]
-        again = bool(tries) and tries[-1]["cache"] == "miss"
-        if cap is not None and not again and self.attempts(shot, tier) >= cap:
+        if cap is not None and self.attempts(shot, tier) >= cap:
             raise BudgetExceeded(f"{shot}: {cap} {tier} attempts already used")
         spf = self.seconds_per_frame(tier)
         limit = (b.get("max_render_seconds") or {}).get(tier)

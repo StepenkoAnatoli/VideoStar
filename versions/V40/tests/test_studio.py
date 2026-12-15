@@ -262,24 +262,29 @@ class TestLedger(unittest.TestCase):
         return Ledger(self.path, budget, clock=lambda: self.now[0])
 
     def test_attempt_cap_and_same_key_is_not_a_new_attempt(self):
-        lg = self.ledger(max_attempts_per_shot=2)
-        for k in ("a", "b"):
+        lg = self.ledger(max_attempts_per_shot=3)
+        for k in ("a", "b", "a"):                   # the last: a deleted cache file, rendered again
             lg.allow("s", "draft", k, 10)
             lg.record("render", shot="s", tier="draft", key=k, frames=10, cache="miss", seconds=1)
-        lg.allow("s", "draft", "a", 10)             # re-render of a known key: allowed
+        self.assertEqual(lg.attempts("s", "draft"), 2)   # the same render again used no attempt
+        lg.allow("s", "draft", "c", 10)
+        lg.record("render", shot="s", tier="draft", key="c", frames=10, cache="miss", seconds=1)
         lg.allow("t", "draft", "c", 10)             # another shot: its own count
         with self.assertRaises(BudgetExceeded):
-            lg.allow("s", "draft", "c", 10)
+            lg.allow("s", "draft", "a", 10)         # no attempt left: not even for a known key
 
     def test_another_shots_render_is_not_a_free_attempt(self):
         # GPT review R3-F1: shot B has used its one attempt; a key that shot A rendered is a
         # new attempt for B, not "the same render again"
-        lg = self.ledger(max_attempts_per_shot=1)
+        lg = self.ledger(max_attempts_per_shot=2)
         lg.record("render", shot="B", tier="draft", key="K1", frames=10, cache="miss", seconds=1)
         lg.record("render", shot="A", tier="draft", key="K2", frames=10, cache="miss", seconds=1)
+        lg.allow("B", "draft", "K2", 10)
+        lg.record("render", shot="B", tier="draft", key="K2", frames=10, cache="miss", seconds=1)
+        self.assertEqual(lg.attempts("B", "draft"), 2)   # K2 is B's second attempt, though A rendered it
+        self.assertEqual(lg.attempts("A", "draft"), 1)
         with self.assertRaises(BudgetExceeded):
-            lg.allow("B", "draft", "K2", 10)
-        lg.allow("B", "draft", "K1", 10)            # B's own render again: still allowed
+            lg.allow("B", "draft", "K1", 10)
         lg.allow("A", "draft", "K2", 10)
 
     def test_a_failed_render_again_uses_an_attempt(self):
@@ -293,10 +298,22 @@ class TestLedger(unittest.TestCase):
         lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="failed", seconds=1)
         with self.assertRaises(BudgetExceeded):     # ...and it failed too
             lg.allow("s", "draft", "K", 10)
-        lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="miss", seconds=1)
-        lg.allow("s", "draft", "K", 10)             # rendered once more (by a raised cap): exempt again
         lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="hit", seconds=0)
-        lg.allow("s", "draft", "K", 10)             # a cache hit is no outcome of a render
+        self.assertEqual(lg.attempts("s", "draft"), 3)   # a cache hit is no attempt
+
+    def test_no_render_starts_once_the_attempts_are_used(self):
+        # GPT review R7-F3: with two attempts allowed, keys A and B rendered, and then each
+        # rendered again after its cache file was deleted, and both failed: four attempts used.
+        # A render can fail, so none may start once a shot has no attempt left.
+        lg = self.ledger(max_attempts_per_shot=2)
+        for k in ("A", "B"):
+            lg.allow("s", "draft", k, 10)
+            lg.record("render", shot="s", tier="draft", key=k, frames=10, cache="miss", seconds=1)
+        for k in ("A", "B"):
+            with self.assertRaises(BudgetExceeded):
+                lg.allow("s", "draft", k, 10)
+            lg.record("render", shot="s", tier="draft", key=k, frames=10, cache="failed", seconds=1)
+        self.assertEqual(lg.attempts("s", "draft"), 4)   # recorded by hand: the ledger never allowed them
 
     def test_failed_renders_use_attempts_and_time(self):
         lg = self.ledger(max_attempts_per_shot=2, max_render_seconds={"draft": 100})
@@ -330,15 +347,15 @@ class TestLedger(unittest.TestCase):
 
     def test_the_same_render_again_still_costs_time(self):
         # a deleted cache file is not a new attempt, but rendering it again takes time
-        lg = self.ledger(max_attempts_per_shot=1, max_render_seconds={"draft": 100})
+        lg = self.ledger(max_attempts_per_shot=2, max_render_seconds={"draft": 100})
         lg.record("render", shot="s", tier="draft", key="a", frames=10, cache="miss", seconds=95)
-        with self.assertRaises(BudgetExceeded):
+        with self.assertRaisesRegex(BudgetExceeded, "allowance"):
             lg.allow("s", "draft", "a", 10)
-        lg = Ledger(os.path.join(self.dir, "l2.json"), {"max_attempts_per_shot": 1, "deadline_hours": 1},
+        lg = Ledger(os.path.join(self.dir, "l2.json"), {"max_attempts_per_shot": 2, "deadline_hours": 1},
                     clock=lambda: self.now[0])
         lg.record("render", shot="s", tier="draft", key="a", frames=10, cache="miss", seconds=100)
         self.now[0] = 3550                                       # 50 s left, 100 s needed
-        with self.assertRaises(BudgetExceeded):
+        with self.assertRaisesRegex(BudgetExceeded, "deadline"):
             lg.allow("s", "draft", "a", 10)
 
     def test_a_passed_deadline_refuses_even_without_an_estimate(self):

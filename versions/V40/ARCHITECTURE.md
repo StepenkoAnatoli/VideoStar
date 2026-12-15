@@ -38,8 +38,8 @@ A shot's cache key ([studio/render.py](studio/render.py)) is a SHA-256 over the 
 
 The ledger ([studio/ledger.py](studio/ledger.py)) records every render, cache hit, failure, cut and check, with seconds spent. It is rewritten after each record, so a stopped run resumes from it. Before each render it refuses work that would break the film's `budget`:
 
-- more attempts at one shot than `max_attempts_per_shot` (distinct finished renders plus every failed one);
-- more render seconds at a tier than `max_render_seconds`, failed renders included, counting the render about to start at the seconds per frame measured so far; a repeat of the same shot's finished render (a deleted cache file) is not a new attempt but still costs its time, while another shot's render of the same key is, and so is every repeat once the shot's last render of that key failed;
+- any render once a shot has used `max_attempts_per_shot` attempts (distinct finished renders plus every failed one). Any render can fail, so this holds for a repeat of the shot's own finished render too (a deleted cache file), although such a repeat uses no attempt when it succeeds; another shot's render of the same key is a new attempt for this one;
+- more render seconds at a tier than `max_render_seconds`, failed renders included, counting the render about to start (a repeat too) at the seconds per frame measured so far;
 - a deadline (`deadline_hours`) that has passed, or an estimate, from the seconds per frame measured so far, that would run past it. The estimates bound what starts, not a render already running.
 
 The deadline counts from the earliest time any run that wrote to the ledger opened it, so a run opened later cannot move it. A run holds to the budget it was opened with (the film's, read when the cut starts); the file keeps the budget declared last, which a run opened without one (a check, `ledger`) uses.
