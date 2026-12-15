@@ -178,48 +178,59 @@ def _not_constant(expr: str) -> str | None:
     return None
 
 
+_SAME = "; a grade must do the same to every frame, or a picture that froze could read as moving"
+
+
 def grade_problem(grade: str) -> str | None:
-    """What in a grade could change a picture that froze, read from the grade itself as FFmpeg
-    reads it, or None. A grade must do the same to every frame: an expression in eq, hue or
-    vignette (eq's and hue's values, vignette's angle, x0 and y0) may use only numbers, PI, E,
-    PHI and pure functions of them (no t, n, pts, pos, w, h..., no time() or random()),
-    vignette's dither must be off, and no filter may have enable= or read an option from a file
-    ('/' before its name, FFmpeg 6.1). The other options of those filters (eval, mode, aspect)
-    are worked out once, when FFmpeg sets them, so they are the same on every frame. Such a grade would turn a held picture into
-    one that changes on every frame, so its hold would not be found; a still picture run through
-    the grade (grade_changes_a_still) cannot see all of them: time() depends on how fast the run
-    is, and a vignette's dither on what the grade leaves of the picture. Raises ValueError if the
-    grade is not one chain of plain filter names (grade_chain)."""
-    for name, args in grade_chain(grade):
+    """Why a grade cannot be the film's, read from the grade itself as FFmpeg reads it, or None.
+    A grade may use only the filters in GRADE_FILTERS, which keep every frame where it is. And it
+    must do the same to every frame, or a picture that froze could read as moving: an expression
+    in eq, hue or vignette (eq's and hue's values, vignette's angle, x0 and y0) may use only
+    numbers, PI, E, PHI and pure functions of them (no t, n, pts, pos, w, h..., no time() or
+    random()), vignette's dither must be off, and no filter may have enable= or read an option
+    from a file ('/' before its name, FFmpeg 6.1). The other options of those filters (eval,
+    mode, aspect) are worked out once, when FFmpeg sets them, so they are the same on every
+    frame. Such a grade would turn a held picture into one that changes on every frame, so its
+    hold would not be found; a still picture run through the grade (grade_changes_a_still)
+    cannot see all of them: time() depends on how fast the run is, and a vignette's dither on
+    what the grade leaves of the picture. Raises ValueError if the grade is not one chain of
+    plain filter names (grade_chain)."""
+    chain = grade_chain(grade)
+    odd = [name for name, _ in chain if name not in GRADE_FILTERS]
+    if odd:
+        return (f"{', '.join(odd)} {'is' if len(odd) == 1 else 'are'} not among the filters a grade may use "
+                f"({', '.join(sorted(GRADE_FILTERS))}): each keeps every frame where it is, made from that frame "
+                "alone, and the cut can read it for anything that changes from frame to frame")
+    for name, args in chain:
         order, alias, exprs = _TIMED.get(name, ((), {}, set()))
         place, named, dither = 0, False, True
         for key, value in _settings(args or ""):
             if key is None and name in _TIMED:
                 if named or place == len(order):
                     return (f"{name} has a value without an option name after a named one or after its last option, "
-                            "which FFmpeg gives to an option the grade does not name")
+                            f"which FFmpeg gives to an option the grade does not name{_SAME}")
                 key, place = order[place], place + 1
             elif key is not None:
                 named = True
             if key is None:
                 continue          # one of the filter's own options, which do the same to every frame
             if key.startswith("/"):
-                return f"{name} reads {key[1:]} from a file ({key}=), which the film spec does not show"
+                return f"{name} reads {key[1:]} from a file ({key}=), which the film spec does not show{_SAME}"
             if key == "enable":
-                return f"{name} has enable=, which turns it on and off over time"
+                return f"{name} has enable=, which turns it on and off over time{_SAME}"
             if name not in _TIMED:
                 continue
             key = alias.get(key, key)
             if key not in order:
-                return f"{name} has an option the cut does not know: {key!r}"
+                return f"{name} has an option the cut does not know: {key!r}{_SAME}"
             word = _not_constant(value) if key in exprs else None
             if word:
                 return (f"{name}'s {key} uses {word!r}: an expression in eq, hue or vignette may use only "
-                        "numbers, PI, E, PHI and functions of them such as sin or if")
+                        f"numbers, PI, E, PHI and functions of them such as sin or if{_SAME}")
             if key == "dither":
                 dither = not _OFF.fullmatch(value)
         if name == "vignette" and dither:
-            return "vignette dithers every frame unless its dither is off (dither=0)"
+            return f"vignette dithers every frame unless its dither is off (dither=0){_SAME}"
     return None
 
 
@@ -280,14 +291,9 @@ def validate(film: dict, root: str) -> list[str]:
         errs.append("finish.grade must be text")
     elif grade:
         try:
-            odd = [n for n in grade_filters(grade) if n not in GRADE_FILTERS]
-            problem = None if odd else grade_problem(grade)
-            if odd:
-                errs.append(f"finish.grade: {', '.join(odd)} can move, drop, repeat or reshape frames; "
-                            f"a grade may use {', '.join(sorted(GRADE_FILTERS))}")
-            elif problem:
-                errs.append(f"finish.grade: {problem}; a grade must do the same to every frame, or a picture "
-                            "that froze could read as moving")
+            problem = grade_problem(grade)
+            if problem:
+                errs.append(f"finish.grade: {problem}")
         except ValueError as e:
             errs.append(f"finish.grade {e}")
     # the final cut writes the grain into the filter graph as noise=alls=<grain>: anything but a

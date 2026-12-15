@@ -537,6 +537,9 @@ class TestFilm(unittest.TestCase):
             e = errs(bad)
             self.assertEqual(len(e), 1, bad)
             self.assertTrue(e[0].startswith("finish.grade"), e)
+            # GPT review R8-F1: the cut's own reading of the grade refuses it too, before it runs it
+            with self.assertRaisesRegex(ValueError, "^film spec: finish.grade", msg=bad):
+                cut.check_grade({**self.film, "finish": {"grade": bad}}, "preview")
         self.assertEqual(filmlib.validate({**self.film, "finish": {"grade": 3}}, ROOT), ["finish.grade must be text"])
         self.assertEqual(filmlib.validate({**self.film, "finish": "eq"}, ROOT), ["finish must be an object"])
 
@@ -725,6 +728,15 @@ class TestMedia(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.dir)
+
+    def scenes(self, *names):
+        """A root that holds the named scene files, for a film spec whose renders a test fakes:
+        the cut validates the spec, and a shot's scene must be a file under its root."""
+        root = tempfile.mkdtemp(dir=self.dir)
+        for name in names:
+            with open(os.path.join(root, name), "w") as f:
+                f.write("// a test's scene: the test fakes its render\n")
+        return root
 
     def test_pack_hides_names_and_seals_the_key(self):
         vids = {}
@@ -1101,6 +1113,38 @@ class TestMedia(unittest.TestCase):
             cut.make({**film, "finish": {"grade": "boxblur=100"}}, "preview", work)
         self.assertFalse(os.path.exists(os.path.join(work, "ledger.json")))
 
+    def test_a_film_handed_to_the_cut_is_checked_as_one_read_from_a_file_is(self):
+        # GPT review R8-F1: cut.make() validated a film spec only when it read it from a file, so a
+        # spec handed over as a dict reached the renders, and the master's filter graph, with a
+        # grade or a grain the spec refuses. shuffleframes swaps neighbouring frames, and a geq
+        # driven by the frame number makes a frozen grey picture flash, yet both leave a still
+        # picture of colour bars as it is; the grain goes into the graph as text.
+        from unittest import mock
+        film = filmlib.load(FILM)
+        geq = "geq=lum='if(eq(lum(X,Y),123),123+20*mod(N,2),lum(X,Y))':cb='cb(X,Y)':cr='cr(X,Y)'"
+        for grade in ("shuffleframes=1 0", geq):
+            self.assertIsNone(filmlib.grade_changes_a_still(grade, 30, 60, (64, 64)), grade)
+        grey = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:size=64x64:rate=30", "-vf",
+                               f"format=yuv420p,lut=y=123:u=128:v=128,{geq},format=yuv420p",
+                               "-frames:v", "4", "-f", "framemd5", "-"], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(len({line.rsplit(",", 1)[1] for line in grey.splitlines() if not line.startswith("#")}), 2)
+        shot = film["shots"][0]
+        for change, message in ((("finish", {"grade": "shuffleframes=1 0"}), "not among the filters a grade may use"),
+                                (("finish", {"grade": geq}), "not among the filters a grade may use"),
+                                (("finish", {"grain": "1,reverse"}), "finish.grain must be a whole number"),
+                                (("finish", {"grain": -5}), "finish.grain must be a whole number"),
+                                (("finish", {"grain": True}), "finish.grain must be a whole number"),
+                                (("shots", [{**shot, "scene": "nowhere.js"}, *film["shots"][1:]]), "is not a .js file")):
+            work = tempfile.mkdtemp(dir=self.dir)
+            with mock.patch.object(cut.render, "render_shot", side_effect=AssertionError("rendered")):
+                with self.assertRaisesRegex(ValueError, "^film spec: .*" + message, msg=change):
+                    cut.make({**film, change[0]: change[1]}, "preview", work)
+            self.assertFalse(os.path.exists(os.path.join(work, "ledger.json")), change)
+        # and the cut's own reading of the grade, before it runs one, knows the filters a grade may use
+        for grade in ("shuffleframes=1 0", geq, "reverse"):
+            with self.assertRaisesRegex(ValueError, "not among the filters a grade may use", msg=grade):
+                cut.check_grade({**film, "finish": {"grade": grade}}, "preview")
+
     def test_a_cut_stopped_between_master_and_view_leaves_no_report_of_either(self):
         # GPT review R6-F2: a re-cut stopped after the new master replaced the old one but before
         # the new graded view did left the old view, the old cut record and the old check report
@@ -1119,24 +1163,25 @@ class TestMedia(unittest.TestCase):
         film = {"title": "t", "slug": "t", "format": "square", "fps": 30, "finish": {"grade": "eq=gamma=1"},
                 "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
         grey = {**film, "finish": {"grade": "lut=y=128:u=128:v=128"}}
+        root = self.scenes("a.js")
         real = os.replace
         def replace(src, dst):
             if str(dst).endswith(".graded.nut"):
                 raise KeyboardInterrupt            # stopped between the master and the view
             return real(src, dst)
         with mock.patch.object(cut.render, "render_shot", return_value=shot):
-            first = cut.make(film, "draft", work)
+            first = cut.make(film, "draft", work, root)
             rep = checks.run(film, first, cut.film_telemetry(film, first["shots"]))   # a pair from one mux
             checks.save(rep, cut_dir, "t")
             with mock.patch("os.replace", replace), self.assertRaises(KeyboardInterrupt):
-                cut.make(grey, "draft", work)
+                cut.make(grey, "draft", work, root)
         for name in ("cut.json", "checks.json", "checks.md"):
             self.assertFalse(os.path.exists(os.path.join(cut_dir, name)), f"{name} outlived the master it described")
         # the record's files are now the new master and the old view: the checks refuse the pair
         with self.assertRaises(ValueError):
             checks.run(grey, first, cut.film_telemetry(grey, first["shots"]))
         with mock.patch.object(cut.render, "render_shot", return_value=shot):
-            again = cut.make(grey, "draft", work)          # cut again: a pair once more
+            again = cut.make(grey, "draft", work, root)    # cut again: a pair once more
         stalls = [d for d in checks.run(grey, again, cut.film_telemetry(grey, again["shots"]))["defects"]
                   if d["check"] == "stall"]
         self.assertTrue(stalls)                            # and the grey grade's frozen picture is found
@@ -1159,7 +1204,7 @@ class TestMedia(unittest.TestCase):
             shot = {"shot": "a", "key": "0" * 64, "video": video, "telemetry": tel, "frames": 60, "size": [64, 64],
                     "cached": True}
             with mock.patch.object(cut.render, "render_shot", return_value=dict(shot)):
-                made[name] = cut.make(film, "draft", work)
+                made[name] = cut.make(film, "draft", work, self.scenes("a.js"))
             with open(video, "rb") as f:
                 self.assertEqual(made[name]["shots"][0]["sha256"], hashlib.sha256(f.read()).hexdigest())
         self.assertNotEqual(made["before"]["picture"], made["after"]["picture"])
@@ -1288,7 +1333,7 @@ class TestMedia(unittest.TestCase):
                 return {"shot": "s", "key": "c0ffee" + name * 58, "video": clips[name], "telemetry": tel,
                         "frames": 90, "size": [64, 64], "cached": True}
             with mock.patch.object(render, "render_shot", fake):
-                res = cut.make(film, "draft", work, ROOT)
+                res = cut.make(film, "draft", work, self.scenes("a.js"))
             firsts[name] = float(perception.qc.frames(res["picture"], width=64)[0].mean())
         self.assertGreater(abs(firsts["a"] - firsts["b"]), 0.1, "the second cut showed the first cut's footage")
 

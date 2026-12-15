@@ -94,7 +94,11 @@ def loudness(path: str) -> dict:
 
 def load(film_path: str, root: str = ROOT) -> dict:
     """Read and validate a film spec."""
-    film = filmlib.load(film_path)
+    return checked(filmlib.load(film_path), root)
+
+
+def checked(film: dict, root: str = ROOT) -> dict:
+    """The film spec, if film.validate finds nothing wrong with it; raises ValueError if it does."""
     errs = filmlib.validate(film, root)
     if errs:
         raise ValueError("film spec: " + "; ".join(errs))
@@ -105,12 +109,14 @@ def make(film: str | dict, tier: str, work: str, root: str = ROOT, lufs: float =
     """film: a spec as load() returns it, or the path of one, read once this cut has the tier, so
     an edit made while it waits for another cut is the one it cuts. A caller that holds the
     tier lock itself (lock=False) reads the spec once it has it, and passes it here and on to
-    the telemetry and the checks, so all three use the same spec."""
+    the telemetry and the checks, so all three use the same spec. A spec handed over as it is
+    is validated as one read from a file is, before the ledger is opened: its grade and grain
+    go into the master's filter graph, and its shots into the renders."""
     cut_dir = os.path.join(work, tier)
     if not lock:
-        return _make(load(film, root) if isinstance(film, str) else film, tier, work, cut_dir, root, lufs)
+        return _make(load(film, root) if isinstance(film, str) else checked(film, root), tier, work, cut_dir, root, lufs)
     with tier_lock(work, tier):
-        return _make(load(film, root) if isinstance(film, str) else film, tier, work, cut_dir, root, lufs)
+        return _make(load(film, root) if isinstance(film, str) else checked(film, root), tier, work, cut_dir, root, lufs)
 
 
 def tier_lock(work: str, tier: str):
@@ -140,13 +146,13 @@ def _sha256(path: str) -> str:
 
 
 def check_grade(film: dict, tier: str) -> None:
-    """Refuse a grade that could make a picture that froze read as moving: one that the grade's
-    own text shows can change from frame to frame (film.grade_problem), then one that changes a
-    still picture of the tier's size when run (film.grade_changes_a_still), which also catches
-    what that reading does not know. Run before anything is rendered, and before the ledger is
-    opened, so a refused cut spends nothing and starts no deadline. A film spec read from a file
-    has been through film.validate, which reads the grade the same way; one handed to make() as
-    a dict has not."""
+    """Refuse a grade that is not one the film spec allows (film.grade_problem: a filter that is
+    not in film.GRADE_FILTERS, or one that the grade's own text shows can change from frame to
+    frame), then one that changes a still picture of the tier's size when run
+    (film.grade_changes_a_still), which also catches what that reading does not know. Run
+    before anything is rendered, and before the ledger is opened, so a refused cut spends
+    nothing and starts no deadline. make() has validated the spec, which reads the grade the
+    same way; it is read again here so the cut does not rest on that."""
     grade = film.get("finish", {}).get("grade", "")
     if not grade:
         return
@@ -155,8 +161,7 @@ def check_grade(film: dict, tier: str) -> None:
     except ValueError as e:
         raise ValueError(f"film spec: finish.grade {e}") from None
     if problem:
-        raise ValueError(f"film spec: finish.grade: {problem}; a grade must do the same to every frame, or a picture "
-                         "that froze could read as moving")
+        raise ValueError(f"film spec: finish.grade: {problem}")
     try:
         k = filmlib.grade_changes_a_still(grade, film["fps"], filmlib.total_frames(film),
                                          filmlib.size(film, tier))
