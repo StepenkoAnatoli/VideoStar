@@ -131,6 +131,14 @@ def _publish(path: str, text: str) -> None:
     os.replace(tmp, path)
 
 
+def _sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
 def check_grade(film: dict) -> None:
     """Refuse a grade that changes a still picture (film.grade_changes_a_still): it could hide a
     picture that froze. Run before anything is rendered, and before the ledger is opened, so a
@@ -152,8 +160,13 @@ def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float
     check_grade(film)
     ledger = Ledger(os.path.join(work, "ledger.json"), film.get("budget", {}))
     shots = [render.render_shot(root, film, s, tier, work, ledger) for s in film["shots"]]
-    # named by every shot's full key in order: the same name is the same footage
-    keys = hashlib.sha256("\n".join(s["key"] for s in shots).encode()).hexdigest()
+    # Named by every shot's full key and the SHA-256 of its file as it is now, in order: the same
+    # name is the same footage. A key fixes the frames, not the bytes of their H.264 encode, so a
+    # shot rendered again under its key can be a slightly different file (EVALUATION.md, Honest
+    # limits); the joined picture is then joined again from it.
+    for s in shots:
+        s["sha256"] = _sha256(s["video"])
+    keys = hashlib.sha256("\n".join(f"{s['key']} {s['sha256']}" for s in shots).encode()).hexdigest()
     picture = os.path.join(cut_dir, f"picture-{keys}.mp4")
     if not os.path.exists(picture):
         concat([s["video"] for s in shots], picture + ".partial.mp4")

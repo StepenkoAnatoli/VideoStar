@@ -3,7 +3,7 @@
 Pure tests run anywhere with numpy and Pillow; tests that decode or write media skip
 without FFmpeg, and the JS maths test skips without Node.
 """
-import copy, json, math, os, shutil, subprocess, sys, tempfile, threading, time, unittest
+import copy, hashlib, json, math, os, shutil, subprocess, sys, tempfile, threading, time, unittest
 import numpy as np
 
 from studio import ROOT, physics, perception, checks, concepts, render
@@ -1033,6 +1033,31 @@ class TestMedia(unittest.TestCase):
         stalls = [d for d in checks.run(grey, again, cut.film_telemetry(grey, again["shots"]))["defects"]
                   if d["check"] == "stall"]
         self.assertTrue(stalls)                            # and the grey grade's frozen picture is found
+
+    def test_the_joined_picture_is_the_shots_files_as_they_are_now(self):
+        # GPT review R7-F6: the joined picture was named by the shot keys alone, so a shot whose
+        # file changed under the same key (rendered again: its H.264 encode can differ) was cut
+        # from the joined picture of the old file
+        from unittest import mock
+        tel = os.path.join(self.dir, "a.telemetry.jsonl")
+        with open(tel, "w") as f:
+            for k in range(60):
+                f.write(json.dumps({"t": k / 30, "frame": k, "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}}) + "\n")
+        film = {"title": "t", "slug": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
+        work = os.path.join(self.dir, "work")
+        video = os.path.join(self.dir, "a.mp4")
+        made = {}
+        for name, fr in (("before", drift(60)), ("after", drift(60)[::-1])):
+            shutil.copy(self.encode(fr, f"{name}.mp4"), video)          # one shot file, one key
+            shot = {"shot": "a", "key": "0" * 64, "video": video, "telemetry": tel, "frames": 60, "size": [64, 64],
+                    "cached": True}
+            with mock.patch.object(cut.render, "render_shot", return_value=dict(shot)):
+                made[name] = cut.make(film, "draft", work)
+            self.assertEqual(made[name]["shots"][0]["sha256"], hashlib.sha256(open(video, "rb").read()).hexdigest())
+        self.assertNotEqual(made["before"]["picture"], made["after"]["picture"])
+        got, want = perception.qc.frames(made["after"]["picture"], width=64), perception.qc.frames(video, width=64)
+        self.assertEqual(got.shape, want.shape)
+        self.assertLess(float(np.abs(got - want).max()), 1e-6)
 
     def test_a_graded_cut_record_must_name_its_mux(self):
         # GPT review R7-F5: the checks compared the record's mux id with the view's only when the
