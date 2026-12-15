@@ -149,11 +149,11 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
     frames = filmlib.frames_of(shot["duration"], film["fps"])
     out_dir = os.path.join(work, tier, "shots")
     os.makedirs(out_dir, exist_ok=True)
-    stem = os.path.join(out_dir, f"{shot['id']}-{key[:12]}")
+    stem = os.path.join(out_dir, f"{shot['id']}-{key}")   # the whole key: no two keys share files
     result = {"shot": shot["id"], "key": key, "video": stem + ".mp4", "telemetry": stem + ".telemetry.jsonl",
               "frames": frames, "size": [w, h]}
     def cached() -> bool:
-        # the files are named by a prefix of the key; the metadata file holds all of it
+        # the metadata file is the marker, written last, and it must hold this key
         try:
             with open(stem + ".meta.json", encoding="utf-8") as f:
                 same = json.load(f).get("key") == key
@@ -270,7 +270,12 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
             secs = round(time.time() - t0, 3)
             ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="miss", seconds=secs)
             recorded = True
-            # the same key gives the same frames, so whichever run lands last leaves the same files
+            # The marker goes first, so files half replaced are never taken for a cache entry. The
+            # same key gives the same frames, so whichever run lands last leaves the same files.
+            try:
+                os.remove(stem + ".meta.json")
+            except FileNotFoundError:
+                pass
             os.replace(job["out"], stem + ".mp4")
             os.replace(job["telemetry"], stem + ".telemetry.jsonl")
             with open(run + ".meta.json", "w", encoding="utf-8") as f:

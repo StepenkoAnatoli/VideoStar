@@ -79,6 +79,37 @@ class TestProbeRender(unittest.TestCase):
             self.assertEqual(json.load(f)["key"], first["key"])
         self.assertTrue(render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg)["cached"])
 
+    def test_a_failed_replacement_cannot_leave_another_keys_marker_on_new_footage(self):
+        # GPT review R4-F4: two keys sharing a 12-character prefix shared their files. Render A;
+        # render B, whose telemetry cannot be moved into place; ask for A again: it must get A's
+        # footage, and B, half published, must not count as cached.
+        import hashlib
+        from unittest import mock
+        lg = Ledger(os.path.join(self.work, "ledger.json"))
+        keys = {0: "ab" * 6 + "1" * 52, 20: "ab" * 6 + "2" * 52}
+        def keyed(root, film, shot, *a, **kw):
+            return keys[shot["params"]["step_fps"]]
+        def digest(path):
+            with open(path, "rb") as f:
+                return hashlib.sha256(f.read()).hexdigest()
+        real_replace = os.replace
+        def failing(src, dst, *a, **kw):
+            if dst.endswith(".telemetry.jsonl"):
+                raise OSError(28, "No space left on device")
+            return real_replace(src, dst, *a, **kw)
+        b_shot = {**self.shot(step_fps=20), "id": "probe0"}         # the same shot, edited
+        with mock.patch.object(render, "shot_key", keyed):
+            a = render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg)
+            first = digest(a["video"])
+            with mock.patch.object(os, "replace", failing), self.assertRaises(OSError):
+                render.render_shot(ROOT, FILM, b_shot, "preview", self.work, lg)
+            again = render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg)
+            self.assertTrue(again["cached"])
+            self.assertEqual(digest(again["video"]), first, "key A was served key B's footage")
+            b = render.render_shot(ROOT, FILM, b_shot, "preview", self.work, lg)
+            self.assertFalse(b["cached"], "a render whose files were not all moved into place was reused")
+        self.assertEqual(self.leftovers(), [])
+
     def test_two_renders_of_one_shot_at_once(self):
         # two cuts sharing a work folder render the same shot together; neither may clobber the other
         path = os.path.join(self.work, "l.json")
