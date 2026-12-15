@@ -1201,7 +1201,7 @@ class TestMedia(unittest.TestCase):
         def view(stalls):
             return {"frames": 90, "info": {"fps": 30.0}, "cadence": [], "stalls": stalls, "pops": [], "flicker": 0.0}
         tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
-        def stall(grade, picture):
+        def stalls(grade, picture):
             views = {"picture.mp4": view(picture), "master.mp4": view([]), "graded.mkv": view([{"t0": 1.0, "frames": 30}])}
             film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade, "grain": 30},
                     "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
@@ -1210,7 +1210,9 @@ class TestMedia(unittest.TestCase):
                  mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
                 rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
                                         "graded_view": "graded.mkv", "mux": "one mux"}, tel)
-            found = [d for d in rep["defects"] if d["check"] == "stall" and d["t"] < 2.0]
+            return [d for d in rep["defects"] if d["check"] == "stall"]
+        def stall(grade, picture):
+            found = [d for d in stalls(grade, picture) if d["t"] < 2.0]
             self.assertEqual([d["message"] for d in found], ["picture holds 30 frames while the scene moves once graded"],
                              (grade, picture))
             return found[0]["fix"]
@@ -1232,8 +1234,11 @@ class TestMedia(unittest.TestCase):
         self.assertEqual(stall("fps=15,fps=30", renders),
                          advice + "; the renders hold here too, for 6 frames, and the grade holds frames: use only filters "
                          "that keep every frame")
-        # a hold of the renders at another time does not change this one's advice
+        # a hold of the renders at another time does not change this one's advice, and is reported
+        # apart, as the renders' own
         self.assertTrue(stall("lut=y=128,hue=s=3", [{"t0": 2.5, "frames": 6}]).startswith("the grade holds no frames"))
+        self.assertEqual([(d["t"], d["message"], d["fix"]) for d in stalls("lut=y=128,hue=s=3", [{"t0": 2.5, "frames": 6}])
+                          if d["t"] >= 2.0], [(2.5, "picture holds 6 frames while the scene moves", advice)])
 
     def test_a_hold_only_in_the_master_is_not_sent_to_cut_again_for_ever(self):
         # The breaker's review of 7b23d59: at draft (no grain, so the master is watched for holds),
