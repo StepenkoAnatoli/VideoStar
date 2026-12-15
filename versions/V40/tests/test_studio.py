@@ -1191,6 +1191,45 @@ class TestMedia(unittest.TestCase):
             "the grade holds no frames: it makes bigger"))
         self.assertNotIn("the renders step here too", stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", elsewhere))
 
+    def test_a_stall_once_graded_by_an_allowed_grade_is_not_called_held_frames(self):
+        # The breaker's review of d3ed501: a grade the spec allows that flattens the picture
+        # (lut=y=128,hue=s=3 over a scene that moves only in brightness) left it reading as held
+        # for 59 frames, and the report said "the grade holds frames", which such a grade cannot
+        # do. And where the renders held too, as for stutter before ad89b67, their hold was
+        # reported as the graded view showed it, with the grade's advice alone
+        from unittest import mock
+        def view(stalls):
+            return {"frames": 90, "info": {"fps": 30.0}, "cadence": [], "stalls": stalls, "pops": [], "flicker": 0.0}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        def stall(grade, picture):
+            views = {"picture.mp4": view(picture), "master.mp4": view([]), "graded.mkv": view([{"t0": 1.0, "frames": 30}])}
+            film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade, "grain": 30},
+                    "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+            with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
+                 mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
+                rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
+                                        "graded_view": "graded.mkv", "mux": "one mux"}, tel)
+            found = [d for d in rep["defects"] if d["check"] == "stall" and d["t"] < 2.0]
+            self.assertEqual([d["message"] for d in found], ["picture holds 30 frames while the scene moves once graded"],
+                             (grade, picture))
+            return found[0]["fix"]
+        advice = "render each frame after the scene update; check frame capture"
+        self.assertEqual(stall("lut=y=128,hue=s=3", []),
+                         "the grade holds no frames, but flattens the picture until its motion no longer shows (a lut or a "
+                         "curve that maps it to one level): grade less strongly")
+        self.assertEqual(stall("fps=15,fps=30", []), "the grade holds frames: use only filters that keep every frame")
+        renders = [{"t0": 1.2, "frames": 6}]
+        self.assertEqual(stall("lut=y=128,hue=s=3", renders),
+                         advice + "; the renders hold here too, for 6 frames: fix them first. The grade holds no frames, "
+                         "but it flattens the picture around their hold; if a hold stays once the renders are fixed, "
+                         "grade less strongly")
+        self.assertEqual(stall("fps=15,fps=30", renders),
+                         advice + "; the renders hold here too, for 6 frames, and the grade holds frames: use only filters "
+                         "that keep every frame")
+        # a hold of the renders at another time does not change this one's advice
+        self.assertTrue(stall("lut=y=128,hue=s=3", [{"t0": 2.5, "frames": 6}]).startswith("the grade holds no frames"))
+
     def test_the_checks_time_the_grade_the_master_was_made_with(self):
         # GPT review R5-F3: the checks ran the grade again on the renders, so a grade that reads a
         # file (lut3d) could read another file than the master's: a LUT that turned every pixel

@@ -341,11 +341,28 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
                                 "message": f"{count(c['tiles'], 'picture tile')} {'updates' if c['tiles'] == 1 else 'update'} at about {c['effective_fps']:.0f} fps in a {fps} fps film{note}",
                                 "fix": fix, "t_end": c["t1"]}, tl, fps))
+    # Stalls the same way. A grade the spec allows holds no frames, but one that flattens the
+    # picture (a lut or a curve mapping it to one level) can leave too little change to see, and
+    # the picture reads as held where the renders move
+    in_renders_stall = "render each frame after the scene update; check frame capture"
     for h, note in holds:
+        too = [r for r in held["picture"]["stalls"] if r["t0"] < h["t1"] and h["t0"] < r["t0"] + r["frames"] / fps] \
+            if note else []
+        here = f"; the renders hold here too, for {count(max(r['frames'] for r in too), 'frame')}" if too else ""
+        if not note:
+            fix = in_renders_stall
+        elif note == " once graded" and allowed:
+            fix = (in_renders_stall + here + ": fix them first. The grade holds no frames, but it flattens the picture "
+                   "around their hold; if a hold stays once the renders are fixed, grade less strongly") if too else \
+                  ("the grade holds no frames, but flattens the picture until its motion no longer shows (a lut or a "
+                   "curve that maps it to one level): grade less strongly")
+        elif too:
+            fix = in_renders_stall + here + ", and " + later[note]
+        else:
+            fix = later[note]
         defects.append(_locate({"check": "stall", "t": h["t0"], "t_end": round(h["t1"], 3), "severity": 3,
                                 "message": f"picture holds {h['frames']} frames while the scene moves{note}",
-                                "fix": later[note] if note else "render each frame after the scene update; check frame capture"},
-                               tl, fps))
+                                "fix": fix}, tl, fps))
     for p in seen["pops"]:
         defects.append(_locate({"check": "pop", "t": p["t"], "severity": 2,
                                 "message": f"picture jumps (change {p['change']} against {p['local']} around it)",
