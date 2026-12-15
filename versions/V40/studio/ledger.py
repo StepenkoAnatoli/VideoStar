@@ -2,9 +2,10 @@
 
 Every render, cache hit and check is recorded with its cost. Before a render the ledger
 refuses it once the shot has used the attempts it is allowed, or when it would exceed the
-render-time allowance for the tier, or the deadline. A deadline that has passed refuses every render; otherwise
-the time a render will take is estimated from the seconds per frame measured so far, so
-these limits hold for the estimate, not as a hard stop on a render already running.
+render-time allowance for the tier, or the deadline. A deadline that has passed refuses
+every render; otherwise the time a render will take is estimated from the seconds per frame
+measured so far, so these limits hold for the estimate, not as a hard stop on a render
+already running.
 The file is rewritten after each record, so an interrupted run resumes from it. Several runs
 may share one work folder (two cuts, or a cut and a check): each write re-reads the file under
 a lock and adds to it, and each budget check reads it first, so no run loses another's
