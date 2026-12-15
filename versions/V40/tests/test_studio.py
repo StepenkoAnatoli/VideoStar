@@ -940,7 +940,13 @@ class TestMedia(unittest.TestCase):
                        check=True)
         tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(60)]
         film = {"title": "t", "format": "short", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
-        for grade, frozen in (("lut=y=128:u=128:v=128,vignette", True), ("vignette", False), ("eq=gamma=1", False)):
+        # GPT review R7-F1: GPT's two grades hid the frozen picture under the dither; the cut refuses
+        # them (test_a_grade_that_changes_a_still_picture_is_refused_before_rendering), and as the
+        # cut accepts them, with the dither off, the frozen picture is found
+        for grade, frozen in (("lut=y=128:u=128:v=128,vignette", True), ("vignette", False), ("eq=gamma=1", False),
+                              ("lut=y=128:u=128:v=128,vignette=dither=0,eq=contrast=5,gblur=sigma=2", True),
+                              ("lut=y=128:u=128:v=128,vignette=angle=0.1:dither=0,lut=y='if(gte(val,128),180,80)',"
+                               "gblur=sigma=3", True)):
             spec = {**film, "finish": {"grade": grade, "grain": 30}}
             self.assertEqual(filmlib.validate({**filmlib.load(FILM), "finish": spec["finish"]}, ROOT), [], grade)
             for tier in ("draft", "final"):
@@ -953,6 +959,39 @@ class TestMedia(unittest.TestCase):
                     self.assertTrue(all(d["message"].endswith(" once graded") for d in stalls), stalls)
                 else:
                     self.assertEqual(stalls, [], (grade, tier))
+
+    def test_a_grade_that_changes_a_still_picture_is_refused_before_rendering(self):
+        # GPT review R7-F1: vignette dithers a still picture on every frame, and a contrast or a blur
+        # after it turns that dither into a texture that changes, so a picture that a grade froze
+        # read as moving and no hold was found (GPT's two grades below). A grade driven by t or n
+        # changes a still picture as well. The cut now runs the grade on a still picture for the
+        # film's frames before it renders anything, and refuses one that changes it.
+        from unittest import mock
+        class Rendered(Exception):
+            pass
+        film = filmlib.load(FILM)
+        works = []
+        def cut_with(grade):
+            works.append(tempfile.mkdtemp(dir=self.dir))
+            with mock.patch.object(cut.render, "render_shot", side_effect=Rendered):
+                cut.make({**film, "finish": {"grade": grade}}, "preview", works[-1])
+        for grade in ("vignette", "vignette=PI/5", "lut=y=128:u=128:v=128,vignette,eq=contrast=5,gblur=sigma=2",
+                      "lut=y=128:u=128:v=128,vignette=angle=0.1,lut=y='if(gte(val,128),180,80)',gblur=sigma=3",
+                      "eq=brightness='0.12*sin(2*PI*t*5)':eval=frame", "hue=H=t",
+                      "vignette=dither=0:angle='PI/5+0.1*t':eval=frame",
+                      "eq=gamma='1+0.1*gt(n,400)':eval=frame"):          # from frame 401 of 450 only
+            with self.assertRaisesRegex(ValueError, "changes a still picture", msg=grade):
+                cut_with(grade)
+            # refused before the ledger is opened, so a refused cut starts no deadline
+            self.assertFalse(os.path.exists(os.path.join(works[-1], "ledger.json")), grade)
+        for grade in ("vignette=dither=0", "vignette=PI/5:dither=0", "lut=y=128:u=128:v=128,vignette=dither=0,eq=contrast=5",
+                      "eq=contrast=1.1:saturation=0.9", "hue=s=0", "curves=preset=lighter, unsharp=5:5:0.5"):
+            with self.assertRaises(Rendered, msg=grade):
+                cut_with(grade)
+            self.assertTrue(os.path.exists(os.path.join(works[-1], "ledger.json")), grade)
+        with self.assertRaisesRegex(ValueError, "FFmpeg cannot run finish.grade"):   # it failed after rendering
+            cut_with("eq=nosuchoption=1")
+        self.assertFalse(os.path.exists(os.path.join(works[-1], "ledger.json")))
 
     def test_a_cut_stopped_between_master_and_view_leaves_no_report_of_either(self):
         # GPT review R6-F2: a re-cut stopped after the new master replaced the old one but before

@@ -131,7 +131,25 @@ def _publish(path: str, text: str) -> None:
     os.replace(tmp, path)
 
 
+def check_grade(film: dict) -> None:
+    """Refuse a grade that changes a still picture (film.grade_changes_a_still): it could hide a
+    picture that froze. Run before anything is rendered, and before the ledger is opened, so a
+    refused cut spends nothing and starts no deadline."""
+    grade = film.get("finish", {}).get("grade", "")
+    if not grade:
+        return
+    try:
+        k = filmlib.grade_changes_a_still(grade, film["fps"], filmlib.total_frames(film))
+    except subprocess.CalledProcessError as e:
+        raise ValueError(f"film spec: FFmpeg cannot run finish.grade: {(e.stderr or '').strip()[-400:]}") from None
+    if k is not None:
+        raise ValueError(f"film spec: finish.grade changes a still picture over time (frame {k} differs from frame 0), "
+                         "so a picture that froze could read as moving; turn vignette's dither off (dither=0) and "
+                         "drive nothing in the grade by t or n")
+
+
 def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float) -> dict:
+    check_grade(film)
     ledger = Ledger(os.path.join(work, "ledger.json"), film.get("budget", {}))
     shots = [render.render_shot(root, film, s, tier, work, ledger) for s in film["shots"]]
     # named by every shot's full key in order: the same name is the same footage
