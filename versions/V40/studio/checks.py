@@ -314,14 +314,20 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                       lambda c: (c["tiles"], -c["effective_fps"]))
     holds = merged([({**h, "t1": h["t0"] + h["frames"] / fps}, notes[name]) for name, got in held.items()
                     for h in got["stalls"]], lambda h: h["frames"])
+    in_renders = ("animate from the frame clock; do not quantize time or reuse stale poses"
+                  + (preview_note if cut["tier"] == "preview" else ""))
     for c, note in stutters:
+        fix = later_stutter[note] if note else in_renders
+        if note == " once graded" and any(r["t0"] < c["t1"] and c["t0"] < r["t1"] for r in views["picture"]["cadence"]):
+            # reported as the graded view shows it, the worse, but the renders step here too:
+            # their fault is the one to fix first, and an allowed grade only shows it in more tiles
+            fix = in_renders + "; the renders step here too, and " + (
+                "the grade shows it in more of the picture" if allowed else later[note])
         # a few tiles (distant point lights stepping a pixel at a time) are minor; a moving
         # subject updating at a low rate covers more of the picture
         defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
                                 "message": f"{count(c['tiles'], 'picture tile')} {'updates' if c['tiles'] == 1 else 'update'} at about {c['effective_fps']:.0f} fps in a {fps} fps film{note}",
-                                "fix": later_stutter[note] if note else ("animate from the frame clock; do not quantize time or "
-                                                                 "reuse stale poses" + (preview_note if cut["tier"] == "preview" else "")),
-                                "t_end": c["t1"]}, tl, fps))
+                                "fix": fix, "t_end": c["t1"]}, tl, fps))
     for h, note in holds:
         defects.append(_locate({"check": "stall", "t": h["t0"], "t_end": round(h["t1"], 3), "severity": 3,
                                 "message": f"picture holds {h['frames']} frames while the scene moves{note}",

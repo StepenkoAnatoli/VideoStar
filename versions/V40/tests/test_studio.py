@@ -1113,6 +1113,38 @@ class TestMedia(unittest.TestCase):
         for grade in ("fps=15", "eq=brightness=0.1*sin(t)"):
             self.assertEqual(fixes[grade], "the grade holds frames: use only filters that keep every frame")
 
+    def test_stepping_in_the_renders_keeps_its_advice_when_a_grade_shows_it_more(self):
+        # The breaker's review of the fix above: when the renders stepped too, the fault was
+        # reported as the graded view showed it, the worse, with the advice for a grade alone, so
+        # "it holds no frames: grade less strongly" stood where the renders held frames
+        from unittest import mock
+        def view(cadence):
+            return {"frames": 90, "info": {"fps": 30.0}, "cadence": cadence, "stalls": [], "pops": [], "flicker": 0.0}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        def stutter(grade, picture):
+            views = {"picture.mp4": view(picture), "master.mp4": view([]),
+                     "graded.mkv": view([{"t0": 0.0, "t1": 1.0, "tiles": 112, "effective_fps": 24.0}])}
+            film = {"title": "t", "format": "short", "fps": 30, "finish": {"grade": grade},
+                    "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+            with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
+                 mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
+                rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4",
+                                        "graded_view": "graded.mkv", "mux": "one mux"}, tel)
+            found = [d for d in rep["defects"] if d["check"] == "stutter" and d["t"] < 1.0]
+            self.assertEqual([d["message"] for d in found],
+                             ["112 picture tiles update at about 24 fps in a 30 fps film once graded"], (grade, picture))
+            return found[0]["fix"]
+        renders = [{"t0": 0.0, "t1": 1.0, "tiles": 56, "effective_fps": 24.0}]
+        advice = "animate from the frame clock; do not quantize time or reuse stale poses"
+        self.assertEqual(stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", renders),
+                         advice + "; the renders step here too, and the grade shows it in more of the picture")
+        self.assertEqual(stutter("fps=15", renders),
+                         advice + "; the renders step here too, and the grade holds frames: use only filters that keep every frame")
+        # stepping in the renders elsewhere in the film does not change this fault's advice
+        elsewhere = [{"t0": 2.0, "t1": 3.0, "tiles": 1, "effective_fps": 24.0}]
+        self.assertIn("it holds no frames", stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", elsewhere))
+
     def test_the_checks_time_the_grade_the_master_was_made_with(self):
         # GPT review R5-F3: the checks ran the grade again on the renders, so a grade that reads a
         # file (lut3d) could read another file than the master's: a LUT that turned every pixel
