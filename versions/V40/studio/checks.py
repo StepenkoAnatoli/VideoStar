@@ -42,7 +42,10 @@ def audio_onsets(path: str, sr: int = 48000, hop: float = 0.005) -> tuple[np.nda
     n = int(sr * hop)
     e = (x[: len(x) // n * n].reshape(-1, n) ** 2).mean(1)
     le = np.log10(e + 1e-10)
-    return np.maximum(0, np.diff(le, prepend=le[0])), hop
+    # The first hop has no hop before it, so it is compared with the track's usual level: a
+    # sound that starts at t=0 rises from that level, and a bed playing from the start does not.
+    before = float(np.median(le)) if len(le) else 0.0
+    return np.maximum(0, np.diff(le, prepend=before)), hop
 
 
 def has_audio(path: str) -> bool:

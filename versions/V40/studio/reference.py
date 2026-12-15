@@ -162,7 +162,8 @@ def sound_hits(path: str, gap: float = 0.12, limit: int = 60) -> list[float]:
     flux, hop = checks.audio_onsets(path)
     med = float(np.median(flux))
     thr = max(checks.MIN_RISE, med + 8 * (float(np.median(np.abs(flux - med))) + 1e-6))
-    peaks = [i for i in range(1, len(flux) - 1) if flux[i] > thr and flux[i] >= flux[i - 1] and flux[i] >= flux[i + 1]]
+    peaks = [i for i in range(len(flux)) if flux[i] > thr and flux[i] >= (flux[i - 1] if i else 0.0)
+             and flux[i] >= (flux[i + 1] if i + 1 < len(flux) else 0.0)]
     hits, last = [], -1.0
     for i in peaks:
         if i * hop - last > gap:

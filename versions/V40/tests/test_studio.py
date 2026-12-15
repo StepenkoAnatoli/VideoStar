@@ -827,6 +827,23 @@ class TestMedia(unittest.TestCase):
         self.assertEqual(checks._pair([(0, 1.0), (1, 1.2)], [205, 215], 0.005, -0.045, 0.125), {0: 205})
         self.assertEqual(checks._pair([(0, 1.0)], [200, 210], 0.005, -0.045, 0.125), {0: 200})
 
+    def test_a_sound_at_the_very_start_is_heard(self):
+        # GPT review R3-F5: the first 5 ms window was compared with itself, so a click at t=0
+        # could never be an onset. A bed playing from t=0 at its usual level is still not one.
+        from videostar import audio
+        for bed in (1e-4, 3e-3):   # a faint bed, and one 10 dB under the click
+            x = np.random.default_rng(0).standard_normal((int(2.0 * audio.SR), 2)) * bed
+            for t in (0.0, 1.0):
+                audio.place(x, audio.click(seed=1), t, gain=0.8)
+            wav = os.path.join(self.dir, f"start-{bed}.wav")
+            audio.write_wav(wav, x)
+            self.assertEqual(checks.av_sync(wav, [{"t": 0.0, "id": "start"}, {"t": 1.0, "id": "b"}]), [], bed)
+            self.assertEqual([round(h, 1) for h in reference.sound_hits(wav)], [0.0, 1.0], bed)
+            y = np.random.default_rng(0).standard_normal((int(2.0 * audio.SR), 2)) * bed
+            audio.place(y, audio.click(seed=1), 1.0, gain=0.8)
+            audio.write_wav(wav, y)
+            self.assertEqual([round(h, 1) for h in reference.sound_hits(wav)], [1.0], bed)
+
     def test_av_sync_without_a_sound_track(self):
         # a film with no sound module is muxed picture-only: each sounding event is reported, not a crash
         mp4 = os.path.join(self.dir, "silent.mp4")
