@@ -1128,9 +1128,14 @@ class TestMedia(unittest.TestCase):
             self.assertEqual([d["message"] for d in stutter],
                              ["6 picture tiles update at about 17 fps in a 30 fps film once graded"], grade)
             fixes[grade] = stutter[0]["fix"]
+        # nor is the cause said to be the grade's alone: a contrast can show frames the renders hold
+        # too faintly to find there (the breaker's review of 5a1696c: a faint texture held every
+        # fifth frame stepped only once graded, with only "grade less strongly" for advice)
         for grade in ("hue=s=2", "eq=saturation=1.3"):
-            self.assertIn("8-bit steps", fixes[grade])
-            self.assertIn("it holds no frames", fixes[grade])
+            self.assertEqual(fixes[grade], "the grade holds no frames: it makes bigger (more saturation or contrast) the "
+                             "8-bit steps of a slow change of colour or brightness, or shows frames the renders hold too "
+                             "faintly to find without it; grade less strongly to see which (or confirm at draft), and if "
+                             "the stepping stays, animate from the frame clock")
         for grade in ("fps=15", "eq=brightness=0.1*sin(t)"):
             self.assertEqual(fixes[grade], "the grade holds frames: use only filters that keep every frame")
 
@@ -1142,7 +1147,7 @@ class TestMedia(unittest.TestCase):
         def view(cadence):
             return {"frames": 90, "info": {"fps": 30.0}, "cadence": cadence, "stalls": [], "pops": [], "flicker": 0.0}
         tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
-        def stutter(grade, picture):
+        def stutter(grade, picture, tier="draft"):
             views = {"picture.mp4": view(picture), "master.mp4": view([]),
                      "graded.mkv": view([{"t0": 0.0, "t1": 1.0, "tiles": 112, "effective_fps": 24.0}])}
             film = {"title": "t", "format": "short", "fps": 30, "finish": {"grade": grade},
@@ -1150,7 +1155,7 @@ class TestMedia(unittest.TestCase):
             with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
                  mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
                  mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
-                rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4",
+                rep = checks.run(film, {"tier": tier, "picture": "picture.mp4", "master": "master.mp4",
                                         "graded_view": "graded.mkv", "mux": "one mux"}, tel)
             found = [d for d in rep["defects"] if d["check"] == "stutter" and d["t"] < 1.0]
             self.assertEqual([d["message"] for d in found],
@@ -1158,20 +1163,25 @@ class TestMedia(unittest.TestCase):
             return found[0]["fix"]
         renders = [{"t0": 0.0, "t1": 1.0, "tiles": 56, "effective_fps": 24.0}]
         advice = "animate from the frame clock; do not quantize time or reuse stale poses"
-        # and the grade's own advice follows, whole: the breaker's next review found that saying
-        # "the grade shows it in more of the picture" dropped "grade less strongly", and was untrue
-        # where the renders stepped in one tile and the grade's own colour steps in four more
+        # then the grade's part. The breaker's reviews found each half of it wrong alone: "the grade
+        # shows it in more of the picture" was untrue where the renders stepped in one tile and the
+        # grade's own colour steps in four more, and "the grade makes the 8-bit steps bigger" was
+        # untrue where a contrast showed more of the renders' own held frames
         self.assertEqual(stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", renders),
-                         advice + "; the renders step here too, and the grade makes the 8-bit steps of a slow change of "
-                         "colour or brightness bigger (more saturation or contrast) until they read as stepping; it holds "
-                         "no frames: grade less strongly, or confirm at draft")
+                         advice + "; the renders step here too: fix them first. The grade holds no frames: it shows their "
+                         "stepping in more of the picture, or makes 8-bit steps of its own; if stepping stays once the "
+                         "renders are fixed, grade less strongly")
+        # at preview, "confirm at draft" is said once, in the renders' advice
+        at_preview = stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", renders, "preview")
+        self.assertEqual(at_preview.count("confirm at draft"), 1, at_preview)
         self.assertEqual(stutter("hue=s=10", [{"t0": 0.0, "t1": 1.0, "tiles": 1, "effective_fps": 24.0}]),
                          stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", renders))
         self.assertEqual(stutter("fps=15", renders),
                          advice + "; the renders step here too, and the grade holds frames: use only filters that keep every frame")
         # stepping in the renders elsewhere in the film does not change this fault's advice
         elsewhere = [{"t0": 2.0, "t1": 3.0, "tiles": 1, "effective_fps": 24.0}]
-        self.assertIn("it holds no frames", stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", elsewhere))
+        self.assertTrue(stutter("colorlevels=rimax=0.5:gimax=0.5:bimax=0.5", elsewhere).startswith(
+            "the grade holds no frames: it makes bigger"))
 
     def test_the_checks_time_the_grade_the_master_was_made_with(self):
         # GPT review R5-F3: the checks ran the grade again on the renders, so a grade that reads a

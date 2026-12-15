@@ -288,16 +288,21 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     later = {" once graded": "the grade holds frames: use only filters that keep every frame",
              " in the master": "the master holds frames its renders and grade do not: cut again"}
     # A grade the film spec allows keeps every frame and does the same to each, so the stepping it
-    # shows is not frames it holds: it makes bigger the 8-bit steps, a level on some frames and
+    # shows is not frames it holds. It makes bigger the 8-bit steps, a level on some frames and
     # none on others, in which the renders show a slow change (a saturation of 2 makes each step
-    # of the colour two levels), until they read as stepping where the renders do not
+    # of the colour two levels); or, by raising the contrast, it shows frames the renders hold too
+    # faintly to find there. Only a weaker grade tells which
     try:
         allowed = bool(grade) and filmlib.grade_problem(grade) is None
     except ValueError:
         allowed = False
-    later_stutter = {**later, " once graded": "the grade makes the 8-bit steps of a slow change of colour or brightness "
-                                              "bigger (more saturation or contrast) until they read as stepping; it holds no "
-                                              "frames: grade less strongly, or confirm at draft"} if allowed else later
+    allowed_alone = ("the grade holds no frames: it makes bigger (more saturation or contrast) the 8-bit steps of a slow "
+                     "change of colour or brightness, or shows frames the renders hold too faintly to find without it; grade "
+                     "less strongly to see which" + (" (or confirm at draft)" if cut["tier"] == "preview" else "")
+                     + ", and if the stepping stays, animate from the frame clock")
+    allowed_too = ("; the renders step here too: fix them first. The grade holds no frames: it shows their stepping in "
+                   "more of the picture, or makes 8-bit steps of its own; if stepping stays once the renders are fixed, "
+                   "grade less strongly")
     order = list(notes.values())
     def merged(found, rank):
         out = []
@@ -317,13 +322,18 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     in_renders = ("animate from the frame clock; do not quantize time or reuse stale poses"
                   + (preview_note if cut["tier"] == "preview" else ""))
     for c, note in stutters:
-        fix = later_stutter[note] if note else in_renders
-        if note == " once graded" and any(r["t0"] < c["t1"] and c["t0"] < r["t1"] for r in views["picture"]["cadence"]):
-            # reported as the graded view shows it, the worse, but the renders step here too:
-            # their fault is the one to fix first. The grade's own advice still follows, since
-            # the tiles the renders do not show may be its own (an allowed grade's bigger 8-bit
-            # steps of a slow change, beside one tile the renders hold)
-            fix = in_renders + "; the renders step here too, and " + later_stutter[note]
+        # reported as the graded view shows it, the worse; where the renders step here too, their
+        # fault is the one to fix first, and the grade's part follows
+        renders_too = note == " once graded" and any(r["t0"] < c["t1"] and c["t0"] < r["t1"]
+                                                     for r in views["picture"]["cadence"])
+        if not note:
+            fix = in_renders
+        elif note == " once graded" and allowed:
+            fix = in_renders + allowed_too if renders_too else allowed_alone
+        elif renders_too:
+            fix = in_renders + "; the renders step here too, and " + later[note]
+        else:
+            fix = later[note]
         # a few tiles (distant point lights stepping a pixel at a time) are minor; a moving
         # subject updating at a low rate covers more of the picture
         defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
