@@ -6,7 +6,7 @@ import fcntl, json, os, re, shutil, signal, subprocess, sys, tempfile, threading
 
 from studio import ROOT, checks, cut, perception, physics, render
 from studio.__main__ import main as studio_main
-from studio.ledger import Ledger
+from studio.ledger import BudgetExceeded, Ledger
 
 
 def _can_render() -> bool:
@@ -299,6 +299,43 @@ class TestProbeRender(unittest.TestCase):
     def leftovers(self):
         return sorted(f for f in os.listdir(os.path.join(self.work, "preview", "shots"))
                       if ".partial." in f or f.endswith((".job.json", ".src", ".renderer.mjs")))
+
+    def test_a_render_whose_files_cannot_be_put_in_place_is_a_failed_attempt(self):
+        # GPT review R7-F4: the render's time was recorded before its files were moved into
+        # the cache, and a failure there was not recorded at all, so the same key could be
+        # retried for ever. It is now a failed attempt, which adds no time to what was recorded.
+        real = os.replace
+        for target in (".mp4", ".telemetry.jsonl", ".meta.json"):
+            with self.subTest(target=target):
+                work = os.path.join(self.work, target.strip("."))
+                lg = Ledger(os.path.join(work, "l.json"), {"max_attempts_per_shot": 2})
+
+                def replace(src, dst, target=target):
+                    if str(dst).endswith(target) and "/shots/" in str(dst):
+                        raise PermissionError(13, "injected", dst)
+                    return real(src, dst)
+                os.replace = replace
+                try:
+                    for _ in range(2):
+                        with self.assertRaises(PermissionError):
+                            render.render_shot(ROOT, FILM, self.shot(), "preview", work, lg)
+                    with self.assertRaises(BudgetExceeded):
+                        render.render_shot(ROOT, FILM, self.shot(), "preview", work, lg)
+                finally:
+                    os.replace = real
+                es = [e for e in lg.data["entries"] if e["stage"] == "render"]
+                self.assertEqual([e["cache"] for e in es], ["miss", "failed", "miss", "failed"])
+                for miss, failed in (es[0:2], es[2:4]):
+                    self.assertEqual((failed["seconds"], failed["reason"]), (0, "not published"))
+                    self.assertEqual(failed["run"], miss["run"])
+                self.assertNotEqual(es[0]["run"], es[2]["run"])
+                self.assertEqual(lg.render_seconds("preview"), round(es[0]["seconds"] + es[2]["seconds"], 3))
+                self.assertEqual(lg.attempts(self.shot()["id"], "preview"), 2)
+                self.assertEqual(lg.summary()["renders"], {})
+                self.assertEqual(lg.summary()["failed"], {"preview": 2})
+                shots = os.path.join(work, "preview", "shots")
+                self.assertEqual([f for f in os.listdir(shots) if f.endswith(".meta.json")], [])
+                self.assertEqual([f for f in os.listdir(shots) if ".partial." in f or f.endswith(".job.json")], [])
 
     def test_an_encoder_that_dies_fails_the_render_and_leaves_nothing_behind(self):
         fake = os.path.join(self.work, "bin")

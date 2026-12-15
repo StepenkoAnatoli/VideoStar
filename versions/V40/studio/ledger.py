@@ -67,10 +67,19 @@ class Ledger:
         return [e for e in self.data["entries"] if e.get("stage") == "render" and e.get("cache") in cache
                 and (tier is None or e.get("tier") == tier)]
 
+    def unpublished(self) -> set[str]:
+        """Runs whose render finished (its time is recorded) but whose files could not be put
+        in place: they left no cache entry, so each is a failed render, not a finished one."""
+        return {e["run"] for e in self.renders(None, ("failed",)) if e.get("reason") == "not published" and e.get("run")}
+
+    def finished(self, tier: str | None = None) -> list[dict]:
+        gone = self.unpublished()
+        return [e for e in self.renders(tier) if e.get("run") is None or e["run"] not in gone]
+
     def attempts(self, shot: str, tier: str) -> int:
         # each distinct finished render, plus every failed one: a scene that keeps crashing
         # uses up its attempts instead of retrying for ever
-        done = {e["key"] for e in self.renders(tier) if e["shot"] == shot}
+        done = {e["key"] for e in self.finished(tier) if e["shot"] == shot}
         return len(done) + sum(1 for e in self.renders(tier, ("failed",)) if e["shot"] == shot)
 
     def render_seconds(self, tier: str | None = None) -> float:
@@ -159,8 +168,9 @@ class Ledger:
     def summary(self) -> dict:
         out = {"render_seconds": {}, "renders": {}, "cache_hits": {}, "failed": {}}
         names = {"miss": "renders", "hit": "cache_hits", "failed": "failed"}
+        gone = self.unpublished()
         for e in self.data["entries"]:
-            if e.get("stage") != "render":
+            if e.get("stage") != "render" or (e["cache"] == "miss" and e.get("run") in gone):
                 continue
             t = e["tier"]
             key = names[e["cache"]]

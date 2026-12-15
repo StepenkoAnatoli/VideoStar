@@ -274,14 +274,15 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
     with open(run + ".job.json", "w", encoding="utf-8") as f:
         json.dump(job, f, indent=1)
     t0 = time.time()
-    recorded = False
+    recorded = published = False
     try:
         _node(run + ".job.json", _outer_limit(frames, job["frame_timeout_s"]), script)
         # Spend first, then the cache marker last, with Ctrl+C and SIGTERM held until both are
         # done: a stop here can neither leave a cache entry with no spend recorded nor half an entry.
         with _uninterrupted():
             secs = round(time.time() - t0, 3)
-            ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="miss", seconds=secs)
+            ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="miss", seconds=secs,
+                          run=os.path.basename(run))
             recorded = True
             # The marker goes first, so files half replaced are never taken for a cache entry. The
             # same key draws the same frames, so whichever run lands last leaves a shot of those
@@ -295,15 +296,22 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
             with open(run + ".meta.json", "w", encoding="utf-8") as f:
                 json.dump({"key": key, "seconds": secs, "frames": frames, "size": [w, h]}, f)
             os.replace(run + ".meta.json", stem + ".meta.json")
+            published = True
     except BaseException as e:
         # Every render that started is counted, a stopped one too (Ctrl+C, or SIGTERM, which
         # the command line turns into an exit): its time was spent and it used an attempt. A
-        # second stop while that is written waits for it.
+        # second stop while that is written waits for it. A render whose files could not be
+        # put in place (a full disk, a permission) left no cache entry, so it failed too: its
+        # time is already recorded, and the ledger counts it as one failed attempt, not as a
+        # finished render as well.
         with _uninterrupted():
             if not recorded:
                 why = {} if isinstance(e, Exception) else {"reason": "interrupted"}
                 ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
                               seconds=round(time.time() - t0, 3), **why)
+            elif not published:
+                ledger.record("render", shot=shot["id"], tier=tier, key=key, frames=frames, cache="failed",
+                              seconds=0, reason="not published", run=os.path.basename(run))
         raise
     finally:
         with _uninterrupted():

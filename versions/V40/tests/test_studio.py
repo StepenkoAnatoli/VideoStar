@@ -301,6 +301,25 @@ class TestLedger(unittest.TestCase):
         lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="hit", seconds=0)
         self.assertEqual(lg.attempts("s", "draft"), 3)   # a cache hit is no attempt
 
+    def test_a_render_left_unpublished_is_one_failed_attempt(self):
+        # GPT review R7-F4: a render whose files could not be put in place records its time as
+        # a finished render, then a failure with no time: one failed attempt, its time once
+        lg = self.ledger(max_attempts_per_shot=3)
+        lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="miss", seconds=5)
+        lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="miss", seconds=6, run="r1")
+        lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="failed", seconds=0,
+                  reason="not published", run="r1")
+        self.assertEqual(lg.attempts("s", "draft"), 2)    # K once, and the unpublished try
+        self.assertEqual(lg.render_seconds("draft"), 11)
+        self.assertEqual(lg.summary()["renders"], {"draft": 1})
+        self.assertEqual(lg.summary()["failed"], {"draft": 1})
+        lg.record("render", shot="s", tier="draft", key="L", frames=10, cache="miss", seconds=6, run="r2")
+        lg.record("render", shot="s", tier="draft", key="L", frames=10, cache="failed", seconds=0,
+                  reason="not published", run="r2")
+        self.assertEqual(lg.attempts("s", "draft"), 3)    # L never finished: it is no finished render
+        with self.assertRaises(BudgetExceeded):
+            lg.allow("s", "draft", "L", 10)
+
     def test_no_render_starts_once_the_attempts_are_used(self):
         # GPT review R7-F3: with two attempts allowed, keys A and B rendered, and then each
         # rendered again after its cache file was deleted, and both failed: four attempts used.
