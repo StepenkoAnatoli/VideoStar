@@ -255,6 +255,22 @@ class TestLedger(unittest.TestCase):
         lg.allow("B", "draft", "K1", 10)            # B's own render again: still allowed
         lg.allow("A", "draft", "K2", 10)
 
+    def test_a_failed_render_again_uses_an_attempt(self):
+        # GPT review R6-F3: a key the shot had once rendered stayed exempt from the cap however
+        # often rendering it again failed: with one attempt allowed, a hundred failures passed
+        lg = self.ledger(max_attempts_per_shot=3)
+        lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="miss", seconds=1)
+        lg.allow("s", "draft", "K", 10)             # its cache file was deleted: not a new attempt
+        lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="failed", seconds=1)
+        lg.allow("s", "draft", "K", 10)             # that failure was the second attempt of three...
+        lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="failed", seconds=1)
+        with self.assertRaises(BudgetExceeded):     # ...and it failed too
+            lg.allow("s", "draft", "K", 10)
+        lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="miss", seconds=1)
+        lg.allow("s", "draft", "K", 10)             # rendered once more (by a raised cap): exempt again
+        lg.record("render", shot="s", tier="draft", key="K", frames=10, cache="hit", seconds=0)
+        lg.allow("s", "draft", "K", 10)             # a cache hit is no outcome of a render
+
     def test_failed_renders_use_attempts_and_time(self):
         lg = self.ledger(max_attempts_per_shot=2, max_render_seconds={"draft": 100})
         for _ in range(2):
