@@ -177,6 +177,16 @@ def check_grade(film: dict, tier: str) -> None:
 
 def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float) -> dict:
     check_grade(film, tier)
+    # The cut record and the check report describe one master and the shot files it was cut
+    # from, by their SHA-256. Take them away before anything they describe can be replaced: a
+    # shot rendered again under its key is a new file (its encode can differ), and a cut stopped
+    # after that, or part way through the master, then leaves no report that reads as the check
+    # of files it does not describe. They are written again once the new files are all in place.
+    for name in REPORTS:
+        try:
+            os.remove(os.path.join(cut_dir, name))
+        except FileNotFoundError:
+            pass
     ledger = Ledger(os.path.join(work, "ledger.json"), film.get("budget", {}))
     shots = [render.render_shot(root, film, s, tier, work, ledger) for s in film["shots"]]
     # Named by every shot's full key and the SHA-256 of its file as it is now, in order: the same
@@ -190,14 +200,6 @@ def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float
     if not os.path.exists(picture):
         concat([s["video"] for s in shots], picture + ".partial.mp4")
         os.replace(picture + ".partial.mp4", picture)
-    # The cut record and the check report describe one master. Take them away before anything
-    # they describe is replaced: a cut stopped part way then leaves no report that reads as the
-    # check of a master it half made. They are written again once the new files are all in place.
-    for name in REPORTS:
-        try:
-            os.remove(os.path.join(cut_dir, name))
-        except FileNotFoundError:
-            pass
     tel = film_telemetry(film, shots)
     duration = filmlib.total_frames(film) / film["fps"]
     x = design_sound(root, film, tel, duration)

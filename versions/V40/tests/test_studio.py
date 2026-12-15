@@ -1248,6 +1248,34 @@ class TestMedia(unittest.TestCase):
         self.assertEqual(got.shape, want.shape)
         self.assertLess(float(np.abs(got - want).max()), 1e-6)
 
+    def test_a_cut_stopped_while_it_renders_leaves_no_report(self):
+        # GPT review R8-F3: the cut took the record and the check report away only after the shots
+        # were rendered and joined, so a shot rendered again under its key (a new encode, a new
+        # SHA-256) and then a stop left the record naming the old file's digest beside the new
+        # file. They now go before any shot is rendered.
+        from unittest import mock
+        tel = os.path.join(self.dir, "a.telemetry.jsonl")
+        with open(tel, "w") as f:
+            for k in range(60):
+                f.write(json.dumps({"t": k / 30, "frame": k, "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}}) + "\n")
+        film = {"title": "t", "slug": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
+        work, root = os.path.join(self.dir, "work"), self.scenes("a.js")
+        video = os.path.join(self.dir, "a.mp4")
+        shutil.copy(self.encode(drift(60), "before.mp4"), video)
+        shot = {"shot": "a", "key": "0" * 64, "video": video, "telemetry": tel, "frames": 60, "size": [64, 64], "cached": True}
+        with mock.patch.object(cut.render, "render_shot", return_value=dict(shot)):
+            first = cut.make(film, "draft", work, root)
+        checks.save(checks.run(film, first, cut.film_telemetry(film, first["shots"])), os.path.join(work, "draft"), "t")
+        def again(*args):
+            shutil.copy(self.encode(drift(60)[::-1], "after.mp4"), video)     # rendered again under its key
+            raise KeyboardInterrupt                                           # and stopped there
+        with mock.patch.object(cut.render, "render_shot", side_effect=again), self.assertRaises(KeyboardInterrupt):
+            cut.make(film, "draft", work, root)
+        with open(video, "rb") as f:
+            self.assertNotEqual(hashlib.sha256(f.read()).hexdigest(), first["shots"][0]["sha256"])
+        for name in ("cut.json", "checks.json", "checks.md"):
+            self.assertFalse(os.path.exists(os.path.join(work, "draft", name)), f"{name} outlived the shot file it named")
+
     def test_a_graded_cut_record_must_name_its_mux(self):
         # GPT review R7-F5: the checks compared the record's mux id with the view's only when the
         # record had one, so a record with no id took any view written with its master
