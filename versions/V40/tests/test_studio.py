@@ -45,6 +45,33 @@ class TestPerception(unittest.TestCase):
         self.assertEqual([s["frames"] for s in perception.stalls(fr, 30, [True] * len(fr))], [5])
         self.assertEqual(perception.stalls(fr, 30, [False] * len(fr)), [])
 
+    def test_a_slow_small_subject_is_not_a_stall(self):
+        # GPT review R6-F1 asked that the hold measure, made to see through noise, not take slow
+        # motion for a hold: squares of 4 and 2 pixels and a soft blob, each moving half a pixel a
+        # frame (the least move the telemetry calls visible) across a still frame
+        yy, xx = np.mgrid[0:90, 0:160].astype(np.float64)
+        def square(k, size):
+            x0 = 40 + 0.5 * k
+            cover = np.clip(np.minimum(xx + 1, x0 + size) - np.maximum(xx, x0), 0, 1)
+            return 0.3 + 0.5 * cover * ((yy >= 40) & (yy < 40 + size))
+        blob = lambda k: 0.3 + 0.4 * np.exp(-((xx - 60 - 0.5 * k) ** 2 + (yy - 45) ** 2) / (2 * 12 ** 2))
+        for name, fn in (("4 px", lambda k: square(k, 4)), ("2 px", lambda k: square(k, 2)), ("blob", blob)):
+            fr = np.stack([np.round(fn(k) * 255) / 255 for k in range(40)]).astype(np.float32)
+            self.assertEqual(perception.stalls(fr, 30, [True] * 40), [], name)
+
+    def test_a_picture_frozen_under_noise_or_a_lift_is_held(self):
+        # GPT review R6-F1: vignette dithers every pixel of every frame by about a level, and eq can
+        # lift a whole frame on every frame; a frozen picture under either changed every frame
+        # (a decoded picture is whole levels, and eq lifts every level of it by the same amount)
+        yy, xx = np.mgrid[0:90, 0:160].astype(np.float64)
+        q = lambda f: np.round(np.clip(f, 0, 1) * 255) / 255
+        still = q(0.3 + 0.4 * np.exp(-((xx - 60) ** 2 + (yy - 45) ** 2) / 72) + 0.1 * np.sin(xx / 7))
+        rng = np.random.default_rng(0)
+        for name, fr in (("dither", [q(still + rng.integers(-1, 2, still.shape) / 255) for _ in range(40)]),
+                         ("lift", [q(still + 0.02 * np.sin(k)) for k in range(40)])):
+            found = perception.stalls(np.stack(fr).astype(np.float32), 30, [True] * 40)
+            self.assertEqual([s["frames"] for s in found], [39], name)
+
     def test_pop_found_and_excused_at_cut_or_flash(self):
         fr = drift()
         fr[40] = np.clip(fr[40] + 0.3, 0, 1)
@@ -844,6 +871,37 @@ class TestMedia(unittest.TestCase):
         stalls = [d for d in checks.run(plain, {"tier": "draft", "picture": picture, "master": frozen}, tel)["defects"]
                   if d["check"] == "stall"]
         self.assertEqual([d["message"] for d in stalls], ["picture holds 30 frames while the scene moves in the master"])
+
+    def test_a_grade_that_freezes_the_picture_under_vignettes_dither_is_a_stall(self):
+        # GPT review R6-F1: lut=y=128:u=128:v=128 turns every frame the same grey, and vignette then
+        # dithers it, so every frame of the graded view differed from the last by a level here and
+        # there and none read as held; with grain the master is not watched for stalls at all
+        rng = np.random.default_rng(1)
+        base = rng.random((960, 700))
+        k = np.ones(9) / 9
+        for ax in (0, 1):
+            base = np.apply_along_axis(lambda r: np.convolve(r, k, mode="same"), ax, base)
+        base = (base - base.min()) / (base.max() - base.min())
+        picture = os.path.join(self.dir, "texture.mp4")       # a soft texture drifting 2 px a frame
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "540x960", "-r", "30",
+                        "-i", "-", "-c:v", "libx264", "-crf", "12", "-pix_fmt", "yuv420p", picture],
+                       input=(np.stack([base[:, 2 * i:2 * i + 540] for i in range(60)]) * 255).astype(np.uint8).tobytes(),
+                       check=True)
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(60)]
+        film = {"title": "t", "format": "short", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
+        for grade, frozen in (("lut=y=128:u=128:v=128,vignette", True), ("vignette", False), ("eq=gamma=1", False)):
+            spec = {**film, "finish": {"grade": grade, "grain": 30}}
+            self.assertEqual(filmlib.validate({**filmlib.load(FILM), "finish": spec["finish"]}, ROOT), [], grade)
+            for tier in ("draft", "final"):
+                master, view = os.path.join(self.dir, f"{tier}.mp4"), os.path.join(self.dir, f"{tier}.graded.nut")
+                tag = cut.mux(picture, None, master, crf=16, grade=grade, grain=filmlib.grain(spec, tier), view=view)
+                rep = checks.run(spec, {"tier": tier, "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
+                stalls = [d for d in rep["defects"] if d["check"] == "stall"]
+                if frozen:
+                    self.assertTrue(stalls, (grade, tier))
+                    self.assertTrue(all(d["message"].endswith(" once graded") for d in stalls), stalls)
+                else:
+                    self.assertEqual(stalls, [], (grade, tier))
 
     def test_a_cut_stopped_between_master_and_view_leaves_no_report_of_either(self):
         # GPT review R6-F2: a re-cut stopped after the new master replaced the old one but before

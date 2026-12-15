@@ -76,11 +76,45 @@ def cadence(fr: np.ndarray, fps: float, grid: tuple[int, int] | None = None, hol
     return out
 
 
-def stalls(fr: np.ndarray, fps: float, moving: list[bool] | None = None, eps: float = 2e-4,
+def _local_mean(d: np.ndarray, k: int) -> np.ndarray:
+    """The mean of each frame over the k x k window around every pixel, the window clipped to
+    the frame."""
+    n, h, w = d.shape
+    c = np.zeros((n, h + 1, w + 1))
+    c[:, 1:, 1:] = d.cumsum(1).cumsum(2)
+    y0, y1 = np.clip(np.arange(h) - k // 2, 0, h), np.clip(np.arange(h) + k // 2 + 1, 0, h)
+    x0, x1 = np.clip(np.arange(w) - k // 2, 0, w), np.clip(np.arange(w) + k // 2 + 1, 0, w)
+    s = c[:, y1][:, :, x1] - c[:, y0][:, :, x1] - c[:, y1][:, :, x0] + c[:, y0][:, :, x0]
+    return s / ((y1 - y0)[:, None] * (x1 - x0)[None, :])
+
+
+def held_change(fr: np.ndarray, smooth: int = 31, chunk: int = 64) -> np.ndarray:
+    """How much the picture changes from each frame to the next as a picture changes: in
+    shapes, not in noise or in a light over the whole frame.
+
+    From each frame-to-frame difference, take away its median (a lift of the whole frame, as eq
+    or hue can make on every frame) and its mean over each 31-pixel window (a smooth change across
+    the frame, as an animated vignette makes). What is left is measured by how far each pixel's
+    change agrees with its neighbours': the square root of the mean product of horizontally and
+    vertically adjacent changes. Noise that is new on every frame in every pixel, as vignette's
+    dither is, agrees with nothing and averages out; a moving edge changes a run of pixels
+    together. Without this, a picture frozen under vignette changed every frame by about one
+    level in a pixel, and no frame read as held."""
+    out = []
+    for i in range(0, max(len(fr) - 1, 0), chunk):
+        d = np.diff(fr[i:i + chunk + 1].astype(np.float64), axis=0)
+        d -= np.median(d, axis=(1, 2), keepdims=True)
+        d -= _local_mean(d, smooth)
+        c = (d[:, :, 1:] * d[:, :, :-1]).mean(axis=(1, 2)) + (d[:, 1:, :] * d[:, :-1, :]).mean(axis=(1, 2))
+        out.append(np.sqrt(np.maximum(c, 0)))
+    return np.concatenate(out) if out else np.zeros(0)
+
+
+def stalls(fr: np.ndarray, fps: float, moving: list[bool] | None = None, eps: float = 1e-3,
            min_frames: int = 2) -> list[dict]:
-    """Runs of whole-picture holds. With telemetry, report only runs where something moved."""
-    d = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2))
-    held = d < eps
+    """Runs of whole-picture holds (held_change below eps). With telemetry, report only runs
+    where something moved."""
+    held = held_change(fr) < eps
     out, i = [], 0
     while i < len(held):
         if held[i]:
