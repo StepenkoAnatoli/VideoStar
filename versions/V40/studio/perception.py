@@ -143,14 +143,17 @@ def frame_times(path: str) -> list[float]:
     return sorted(float(x) for x in r.stdout.split() if x.strip(",") not in ("", "N/A"))
 
 
-def uneven(times: list[float], fps: float, tol: float = 0.25) -> dict | None:
-    """The first frame that does not come one frame (within tol of a frame) after the one
-    before it: a master whose frames are spaced unevenly does not line up with the telemetry,
-    whatever its frame count and nominal rate say."""
-    for i, (a, b) in enumerate(zip(times, times[1:])):
-        step = (b - a) * fps
-        if abs(step - 1) > tol:
-            return {"frame": i + 1, "t": round(b - times[0], 3), "step": round(step, 3)}
+def misaligned(times: list[float], fps: float, frames: int, tol: float = 0.25) -> dict | None:
+    """How a video's frame times fail to line up with the film's frames, or None. Telemetry
+    row k describes frame k at k/fps, so there must be one timestamp for each frame and frame k
+    must be shown within tol of a frame of k/fps: a video that starts late, or holds one frame
+    and hurries the next, shows something else at those times whatever its count and rate say."""
+    if len(times) != frames:
+        return {"count": len(times)}
+    for k, t in enumerate(times):
+        off = (t - k / fps) * fps
+        if abs(off) > tol:
+            return {"frame": k, "t": round(t, 3), "off": round(off, 3)}
     return None
 
 

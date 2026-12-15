@@ -426,6 +426,24 @@ class TestFilm(unittest.TestCase):
         f["shots"][0]["duration"] = 14.99
         self.assertTrue(any("whole number of frames" in e for e in filmlib.validate(f, ROOT)))
 
+    def test_a_grade_may_only_use_filters_that_keep_every_frame_where_it_is(self):
+        # GPT review R3-F3: a grade is applied to the master; one that drops, repeats, reorders,
+        # retimes or moves frames puts the master out of step with the telemetry and the sound
+        def errs(grade):
+            return filmlib.validate({**self.film, "finish": {"grade": grade, "grain": 30}}, ROOT)
+        for good in ("", "eq=contrast=1.1:saturation=0.9", "colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,vignette=PI/5",
+                     "eq=brightness='0.12*sin(2*PI*t*5)':eval=frame", "curves=preset=lighter, unsharp=5:5:0.5",
+                     "eq@look=gamma=1.1", "hue=s=0", "lut3d=file='grade,v2.cube'"):
+            self.assertEqual(errs(good), [], good)
+        for bad in ("reverse", "setpts=PTS+1/TB", "fps=15,fps=30", "eq=contrast=1.1,shuffleframes=1 0",
+                    "tmix=frames=3", "minterpolate=fps=60", "select='not(eq(n\\,3))'", "hflip", "crop=100:100",
+                    "re\\verse", "'reverse'", "eq;reverse", "[in]eq[out]", "eq,,hue=s=0", "eq='1"):
+            e = errs(bad)
+            self.assertEqual(len(e), 1, bad)
+            self.assertTrue(e[0].startswith("finish.grade"), e)
+        self.assertEqual(filmlib.validate({**self.film, "finish": {"grade": 3}}, ROOT), ["finish.grade must be text"])
+        self.assertEqual(filmlib.validate({**self.film, "finish": "eq"}, ROOT), ["finish must be an object"])
+
     def test_tier_sizes(self):
         self.assertEqual([filmlib.size(self.film, t) for t in ("preview", "draft", "final")],
                          [(270, 480), (540, 960), (1080, 1920)])
@@ -699,20 +717,30 @@ class TestMedia(unittest.TestCase):
         self.assertTrue(all(abs(float(d["message"].split("about ")[1].split(" fps")[0]) - 15) <= 2 for d in found["held"]),
                         found["held"])
 
-    def test_a_master_with_uneven_frame_times_is_reported(self):
-        # 90 frames, but the 46th comes half a frame late: what the telemetry says at a frame is
-        # no longer what is on screen then
+    def test_a_master_whose_frames_are_not_at_their_times_is_reported(self):
+        # GPT review R3-F3: telemetry row k is frame k at k/30 s. A master whose 46th frame comes
+        # half a frame late, or that starts a second late with every frame evenly spaced, shows
+        # something else at those times even though its frame count and rate are right.
         picture = self.encode(drift(), "picture.mp4")
-        master = os.path.join(self.dir, "vfr.mp4")
+        late = os.path.join(self.dir, "vfr.mp4")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-vf", "setpts=PTS+eq(N\\,45)*0.5/30/TB",
-                        "-fps_mode", "vfr", "-enc_time_base", "1/15360", "-c:v", "libx264", "-crf", "1", master], check=True)
-        self.assertEqual(perception.uneven(perception.frame_times(picture), 30), None)
-        self.assertEqual(perception.uneven(perception.frame_times(master), 30), {"frame": 45, "t": 1.517, "step": 1.5})
+                        "-fps_mode", "vfr", "-enc_time_base", "1/15360", "-c:v", "libx264", "-crf", "1", late], check=True)
+        delayed = os.path.join(self.dir, "delayed.mp4")
+        cut.mux(picture, None, delayed, crf=1, grade="setpts=PTS+1/TB")   # validate() refuses this grade
+        self.assertEqual(perception.misaligned(perception.frame_times(picture), 30, 90), None)
+        self.assertEqual(perception.misaligned(perception.frame_times(late), 30, 90), {"frame": 45, "t": 1.517, "off": 0.5})
+        self.assertEqual(perception.misaligned(perception.frame_times(delayed), 30, 90), {"frame": 0, "t": 1.0, "off": 30.0})
         film = {"title": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
         tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
-        rep = checks.run(film, {"tier": "draft", "picture": picture, "master": master}, tel)
-        self.assertIn("the master's frame 45 comes 1.5 frames after the one before it, at 1.52 s",
-                      [d["message"] for d in rep["defects"] if d["check"] == "frames"])
+        for master, message in ((late, "the master shows frame 45 at 1.517 s, 0.5 frames late (the film puts it at 1.500 s)"),
+                                (delayed, "the master shows frame 0 at 1.000 s, 30 frames late (the film puts it at 0.000 s)")):
+            rep = checks.run(film, {"tier": "draft", "picture": picture, "master": master}, tel)
+            self.assertIn(message, [d["message"] for d in rep["defects"] if d["check"] == "frames"])
+
+    def test_the_master_must_have_a_timestamp_for_every_frame(self):
+        self.assertEqual(perception.misaligned([0, 1 / 30], 30, 3), {"count": 2})
+        self.assertEqual(perception.misaligned([0, 1 / 30, 2 / 30, 3 / 30], 30, 3), {"count": 4})
+        self.assertEqual(perception.misaligned([0, 1 / 30 + 0.008, 2 / 30 - 0.008], 30, 3), None)   # within a quarter frame
 
     def test_loudness_is_read_by_the_ebu_meter(self):
         # a 997 Hz sine at -20 dBFS peak in both channels is -20 LUFS by definition (EBU Tech 3341)

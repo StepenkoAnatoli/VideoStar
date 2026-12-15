@@ -191,7 +191,9 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # The viewer gets the master, so what a grade can change (jumps, brightness, colour) is judged
     # there. Timing is judged on the picture through the same grade without the final tier's
     # grain, which changes every pixel on every frame and would hide a hold; a grade can hold
-    # frames itself. The master's frame count, rate and timestamps must then line up with it.
+    # frames itself (validate() allows only grades that keep every frame where it is, but a film
+    # spec handed straight to the checks has not been through it). The master's frame count,
+    # rate and frame times must then line up with the film's frames.
     grade = (film.get("finish") or {}).get("grade", "")
     with tempfile.TemporaryDirectory() as tmp:
         view = perception.graded(cut["picture"], grade, os.path.join(tmp, "graded.nut")) if grade else cut["picture"]
@@ -205,12 +207,19 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
             defects.append({"check": "frames", "t": 0.0, "shot": tl[0]["id"], "t_shot": 0.0, "severity": 3,
                             "message": f"the {name} has {n} frames at {rate:g} fps; the film has {want} at {fps:g} fps",
                             "fix": lost})
-    gap = perception.uneven(perception.frame_times(cut["master"]), fps)
-    if gap:
-        defects.append(_locate({"check": "frames", "t": gap["t"], "severity": 3,
-                                "message": f"the master's frame {gap['frame']} comes {gap['step']:g} frames after the one "
-                                           f"before it, at {gap['t']:.2f} s",
-                                "fix": "mux at a constant frame rate; a grade must not move frames in time"}, tl, fps))
+    miss = perception.misaligned(perception.frame_times(cut["master"]), fps, want)
+    if miss and "count" in miss:
+        if seen["frames"] == want:   # a wrong decoded count is reported above already
+            defects.append({"check": "frames", "t": 0.0, "shot": tl[0]["id"], "t_shot": 0.0, "severity": 3,
+                            "message": f"the master has {miss['count']} frame timestamps; the film has {want} frames",
+                            "fix": lost})
+    elif miss:
+        k, off = miss["frame"], miss["off"]
+        defects.append(_locate({"check": "frames", "t": k / fps, "severity": 3,
+                                "message": f"the master shows frame {k} at {miss['t']:.3f} s, {abs(off):g} "
+                                           f"{'frame' if abs(off) == 1 else 'frames'} {'late' if off > 0 else 'early'} "
+                                           f"(the film puts it at {k / fps:.3f} s)",
+                                "fix": "mux at a constant frame rate from time 0; a grade must not move frames in time"}, tl, fps))
     # At preview size thin lines and far lights alias, stepping a whole pixel on some frames and
     # none on others; that can read as stutter which the same scene at draft size does not have.
     preview_note = " (preview tier: thin lines alias at this size, so confirm at draft before fixing)"

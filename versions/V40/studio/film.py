@@ -33,6 +33,45 @@ def frames_of(duration: float, fps: int) -> int:
     return int(round(n))
 
 
+# A grade runs on the master and on the picture the timing checks watch, so it must keep every
+# frame where it is: one frame out for each frame in, at the same time and size, made from that
+# frame alone. A filter that drops, repeats, reorders, retimes, mixes or moves frames (fps,
+# setpts, reverse, select, tmix, crop, hflip...) would put the master out of step with the
+# telemetry and the sound, so a grade may only use these.
+GRADE_FILTERS = frozenset({
+    "avgblur", "boxblur", "cas", "colorbalance", "colorchannelmixer", "colorcontrast", "colorcorrect",
+    "colorize", "colorlevels", "colortemperature", "curves", "eq", "exposure", "format", "gblur", "hue",
+    "huesaturation", "lut", "lut1d", "lut3d", "lutrgb", "lutyuv", "monochrome", "negate", "selectivecolor",
+    "unsharp", "vibrance", "vignette"})
+
+
+def grade_filters(grade: str) -> list[str]:
+    """The filter names in a grade: one chain, split at commas outside quotes and escapes the
+    way FFmpeg splits a filter graph. Raises ValueError for anything but one plain chain."""
+    parts, cur, quoted, i = [], "", False, 0
+    while i < len(grade):
+        c = grade[i]
+        if c == "\\":
+            cur, i = cur + grade[i:i + 2], i + 2
+            continue
+        if c == "'":
+            quoted = not quoted
+        elif not quoted and c in ";[]":
+            raise ValueError("must be one chain of filters, without labels or a second chain")
+        elif not quoted and c == ",":
+            parts.append(cur)
+            cur, i = "", i + 1
+            continue
+        cur, i = cur + c, i + 1
+    if quoted:
+        raise ValueError("has a quote that is not closed")
+    parts.append(cur)
+    names = [re.split(r"[=@]", p.strip(), maxsplit=1)[0] for p in parts]
+    if "" in names:
+        raise ValueError("has an empty filter")
+    return names
+
+
 def validate(film: dict, root: str) -> list[str]:
     errs = []
     if not film.get("title"):
@@ -80,6 +119,20 @@ def validate(film: dict, root: str) -> list[str]:
     sound = film.get("sound")
     if sound and not os.path.isfile(os.path.join(root, sound)):
         errs.append(f"sound module {sound!r} not found")
+    finish = film.get("finish") or {}
+    grade = finish.get("grade", "") if isinstance(finish, dict) else ""
+    if not isinstance(finish, dict):
+        errs.append("finish must be an object")
+    elif not isinstance(grade, str):
+        errs.append("finish.grade must be text")
+    elif grade:
+        try:
+            odd = [n for n in grade_filters(grade) if n not in GRADE_FILTERS]
+            if odd:
+                errs.append(f"finish.grade: {', '.join(odd)} can move, drop, repeat or reshape frames; "
+                            f"a grade may use {', '.join(sorted(GRADE_FILTERS))}")
+        except ValueError as e:
+            errs.append(f"finish.grade {e}")
     if film.get("subject") is not None and not isinstance(film["subject"], str):
         errs.append("subject must be a body id")
     return errs
