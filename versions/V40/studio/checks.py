@@ -235,10 +235,10 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # itself when it has no grain (not stutter: a grade that pumps the brightness changes every
     # frame by more than the motion does, which the cadence reads as a low frame rate, though
     # nothing is held; the flicker check reports it). All of them, because a grade can hide a
-    # hold as grain does (vignette dithers every frame; the cut refuses a grade that changes a
-    # still picture, cut.check_grade) and could make one (validate() allows only grades that keep
-    # every frame where it is); a film spec and a cut record handed straight to the checks have
-    # been through neither. The view must
+    # hold as grain does (vignette dithers every frame; the film spec and the cut refuse a grade
+    # that does not do the same to every frame, film.grade_problem and cut.check_grade) and could
+    # make one (validate() allows only grades that keep every frame where it is); a film spec and
+    # a cut record handed straight to the checks have been through neither. The view must
     # be the master's own: grading the renders again here could read another LUT file than the
     # master did. The master's frame count, rate and frame times must line up with the film's frames.
     grade = (film.get("finish") or {}).get("grade", "")
