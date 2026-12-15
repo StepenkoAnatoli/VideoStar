@@ -252,7 +252,24 @@ GPT reviewed the third head (e918709) from its files; its own checkout failed, s
 
 After the fixes the film was cut again at every tier, since the renderer and the runtime had changed, and with them every shot key. The results are the same as after section 7. **Preview: 3 problems,** the same three minor stutters (one picture tile at 23 to 25 fps, at 0, 12 and 14 s). **Draft: 0 problems,** 105.8 s to render, 0.24 s a frame. **Final: 0 problems,** 358.6 s to render, 0.80 s a frame; a re-cut with the shot cached took 17.3 s. Each cut has 450 frames at 30 fps in the joined renders and in the master, and the master's frames are evenly spaced. All three measure −14.1 LUFS integrated, a 4.9 LU loudness range and a −0.9 dBTP true peak, and each of the six sounding events still has a sound of its own. `studio reference` reads the new final as before: one shot, a push-in that holds still for 5.87 s, with 14 sound hits. No check result changed, and none was expected to: the film has no finish grade, and its jet is grounded in every frame with its six wheels always listed in the same order.
 
-## 9. Budget
+## 9. GPT's review of the fourth head
+
+GPT reviewed the fourth head (7e90aa5) from its files and small reproductions of its own; its checkout failed again. It found ten of the thirteen findings of section 8 closed and three closed in part, and asked for fixes first: three blocking findings and five non-blocking ones. All eight were checked against the code before they were fixed. Seven reproduced as described. One example did not: GPT's sound 45 ms early for an event at 1.0 s passes here, but the fault is real, since a search over event times on a 1 ms grid over 20 s found 1,026 sounds exactly at a limit that were rejected. Each finding is fixed in its own commit, and each test was run against the code before its fix and failed there.
+
+| Finding | Fix | Test |
+|---|---|---|
+| A repeat of a finished render was exempt from the attempt cap whichever shot had made it, so a shot that had used its attempts could render a key another shot had finished | Only the same shot's earlier render of the key is a repeat | `TestLedger.test_another_shots_render_is_not_a_free_attempt` |
+| Ctrl+C or SIGTERM after the cache marker was moved into place but before the ledger record left a complete cache entry with no spend recorded | A finished render is recorded first, then its files are moved into place with the marker last; Ctrl+C and SIGTERM are held until both are done, then delivered. A stop before the record still records a failed render | `test_a_render_stopped_while_it_is_published_is_recorded_and_whole` (render: SIGINT and SIGTERM as the marker lands, SIGINT as the video lands) |
+| The timestamp check compared each frame with the one before it, so a master a second late (`setpts=PTS+1/TB`) passed, and so did a reversed or shuffled one, whose timestamps stay even | The master needs one timestamp per film frame, frame k within a quarter of a frame of k/fps. A grade may use only filters that keep every frame where it is (`film.GRADE_FILTERS`); `fps`, `setpts`, `reverse`, `select`, `tmix`, `crop`, `hflip`, labels and second chains are refused when the film is loaded, and a `finish` that is not an object is reported instead of crashing the check | `TestMedia.test_a_master_whose_frames_are_not_at_their_times_is_reported`, `test_the_master_must_have_a_timestamp_for_every_frame`, `TestFilm.test_a_grade_may_only_use_filters_that_keep_every_frame_where_it_is` |
+| The joined picture was named by the first six characters of each shot key, so a cut whose keys began the same way reused another cut's footage, and a shot's files were reused without checking the key in their metadata | The picture is named by a SHA-256 over every full key in order; a shot's files are reused only when their metadata holds the whole key | `TestMedia.test_cuts_whose_shot_keys_share_a_prefix_do_not_share_a_picture`, `test_a_cache_entry_for_another_key_is_not_reused` (render) |
+| The first 5 ms of the sound was compared with itself, so a sound at t=0 was never an onset, and the reference card skipped that window too | The first window is compared with the track's median level: a click at t=0 is heard, and a bed playing from the start is not. The Holdshort masters' 14 hits are unchanged | `TestMedia.test_a_sound_at_the_very_start_is_heard` |
+| Offsets were compared with the sync limits as floats, so a sound exactly 45 ms early or 125 ms late could fall a hair outside | An offset within a nanosecond of a limit counts as on it; the same search finds none rejected | `TestMedia.test_a_sound_exactly_at_a_limit_is_in_sync` |
+| `tally` still accepted a version 2 pack with no recorded commitment, checking it only against its own folder | A version 2 pack needs `--commitment` unless `--unanchored` asks for the weaker check, which the command line flags on stderr. A version 1 pack keeps `--legacy`. A refused tally is a message and exit code 1, not a traceback | `TestMedia.test_pack_seals_the_letters_and_sheets_and_ballots_name_it` (it also drives the command) |
+| The docs said the sync pairing takes one pass over both lists; it fills a table of events by onsets | The docstring, ARCHITECTURE and the row in section 8 say O(N·M) in time and memory | none (documentation) |
+
+After the fixes the film was cut again at every tier. The renderer and the runtime were not touched, so the shot keys did not change and each cut reused its render: preview, draft and final took 10.4, 13.1 and 24.6 s and spent no render seconds. Each joined picture has a new name (the hash of the full keys), so each was joined again from the cached render. The results are those of section 8. **Preview: 3 problems,** the same three minor stutters at 0, 12 and 14 s. **Draft and final: 0 problems.** Each master has 450 frames at 30 fps, every frame within a quarter of a frame of its time; each measures −14.1 LUFS, 4.9 LU and −0.9 dBTP; each of the six sounding events has a sound of its own; and `studio reference` reads the final as one shot, a push-in that holds still for 5.87 s, with the same 14 sound hits.
+
+## 10. Budget
 
 The film's budget ([film.json](productions/holdshort/film.json)) allows 8 attempts per shot and 900 / 2400 / 5400 render seconds for preview / draft / final, with a 24-hour deadline. Render seconds have used at most two-fifths of an allowance (final: 2155.8 of 5400 s). Attempts came closer: the deck shot has used 7 of its 8 draft attempts (six renders and the failed one), 6 of 8 at final and 5 of 8 at preview, so one more draft re-cut would use its last; raising the budget is the owner's call. The openings ran with no budget, the fault fixed in section 5; the board now allows 600 / 1800 seconds for preview / draft. The ledgers read (`python -m studio ledger work`):
 
@@ -260,13 +277,13 @@ The film's budget ([film.json](productions/holdshort/film.json)) allows 8 attemp
 |---|---|---|---|---|---|
 | openings (`work/openings`) | preview | 6 | 0 | 51.2 | none |
 | | draft | 18 | 0 | 536.8 | none |
-| film (`work`) | preview | 10 | 0 | 234.4 | 900 |
-| | draft | 12 | 0 | 833.4 | 2400 |
-| | final | 8 | 7 | 2155.8 | 5400 |
+| film (`work`) | preview | 10 | 1 | 234.4 | 900 |
+| | draft | 12 | 1 | 833.4 | 2400 |
+| | final | 8 | 8 | 2155.8 | 5400 |
 
-The film's figures include the re-cuts of sections 6, 7 and 8. On this CPU a frame took about 0.08 to 0.09 s at preview, 0.22 to 0.24 s at draft and 0.75 to 0.84 s at final. Three renders failed, one per tier, each after 0.3 s: the fault found while re-cutting in section 7. The ledger counts their seconds. One final render was stopped by hand after about 80 s, because a file it imports had changed under it, and restarted. At the time a stopped render left no record, so those seconds are not counted; since section 8, Ctrl+C and SIGTERM are recorded.
+The film's figures include the re-cuts of sections 6 to 9. On this CPU a frame took about 0.08 to 0.09 s at preview, 0.22 to 0.24 s at draft and 0.75 to 0.84 s at final. Three renders failed, one per tier, each after 0.3 s: the fault found while re-cutting in section 7. The ledger counts their seconds. One final render was stopped by hand after about 80 s, because a file it imports had changed under it, and restarted. At the time a stopped render left no record, so those seconds are not counted; since section 8, Ctrl+C and SIGTERM are recorded.
 
-## 10. Honest limits
+## 11. Honest limits
 
 - **One of three test films was made.** FetchProof and 1Town2Hearts, also named in GPT's plan, were not produced.
 - **No three-way comparison.** GPT's plan compares the previous generative pipeline, code-first and a hybrid on each film. V40 made only the code-first film. No generated footage was used or paid for, so there is no measured comparison.
@@ -281,4 +298,5 @@ The film's figures include the re-cuts of sections 6, 7 and 8. On this CPU a fra
 - **On Windows, runs must not share a work folder.** The ledger and the per-tier cut lock use `fcntl`, which Windows lacks; there, two runs on one folder can still lose ledger entries.
 - **A render killed outright is not counted.** Ctrl+C and SIGTERM are recorded, but if the studio's own process is killed with SIGKILL, the render it started records nothing and its renderer runs on in its own process group until it ends.
 - **The stored openings review is anchored only by its folder.** Its commitment was not recorded anywhere else before its ballots were read; the pack and the ballots entered Git together. Later packs should have their pack id recorded when they are made.
+- **A grade cannot change time.** A grade may use only filters that keep every frame where it is. A frame blend, a speed ramp or a freeze would need the telemetry and the sound changed with the picture, which the studio does not do.
 - **Preview stutter is unexplained.** The likely cause is aliasing at 270 px, but this was not proven.
