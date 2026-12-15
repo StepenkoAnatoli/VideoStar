@@ -21,7 +21,7 @@ Requires Python 3.11+ with NumPy and Pillow, FFmpeg with libx264 and AAC, Node.j
 cd versions/V40
 python -m pip install -r requirements.txt      # V38's packages and Pillow
 npm ci                                         # three.js 0.187.0, pinned
-python -m unittest -v                          # 110 tests; media and render tests skip without ffmpeg / node / playwright
+python -m unittest -v                          # 115 tests; media and render tests skip without ffmpeg / node / playwright
 
 python -m studio concepts productions/holdshort/concepts.json            # the board: 10 concepts, shortlist, reasons
 python -m studio openings productions/holdshort/concepts.json --tier draft   # within the board's budget
@@ -34,8 +34,8 @@ python -m studio reference VIDEO -o card.json                            # break
 python -m studio ledger work                                             # renders, cache hits, failures, seconds spent
 ```
 
-`cut` renders each shot (or reuses it from the cache), joins the shots, designs and masters the sound, muxes, and writes `work/TIER/checks.md`, with up to three problems to fix first (one per check and shot) above the full list, worst first. Editing one scene re-renders only the shots that import it. A re-cut with every shot cached took 9 to 11 s at preview and 16 to 27 s at final.
+`cut` renders each shot (or reuses it from the cache), joins the shots, designs and masters the sound, muxes, and writes `work/TIER/checks.md`, with up to three problems to fix first (one per check and shot) above the full list, worst first. Editing one scene re-renders only the shots that import it. A re-cut with every shot cached took 9 to 12 s at preview and 16 to 31 s at final.
 
-Tiers: preview is 270×480 (about 0.08 s a frame here), draft 540×960 (0.22 to 0.24 s), final 1080×1920 (0.75 to 0.84 s). Rendering runs in SwiftShader, a software WebGL with no GPU.
+Tiers: preview is 270×480 (0.08 to 0.11 s a frame here), draft 540×960 (0.22 to 0.32 s), final 1080×1920 (0.75 to 1.18 s); the slowest renders ran while other work used the machine (EVALUATION.md, Budget). Rendering runs in SwiftShader, a software WebGL with no GPU.
 
 Rendered video, audio, contact sheets and `work/` stay outside Git ([.gitignore](.gitignore)). The judges' ballots, the tally and the film judge's reports are kept as evidence ([evaluations](productions/holdshort/evaluations)).
