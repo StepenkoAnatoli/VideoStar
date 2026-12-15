@@ -876,7 +876,7 @@ class TestMedia(unittest.TestCase):
         for name, grade in (("clean", ""), ("held", "fps=15,fps=30")):
             film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade, "grain": 30},
                     "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
-            master, view = os.path.join(self.dir, f"{name}.mp4"), os.path.join(self.dir, f"{name}.graded.nut")
+            master, view = os.path.join(self.dir, f"{name}.mp4"), os.path.join(self.dir, f"{name}.graded.mkv")
             tag = cut.mux(picture, None, master, crf=1, grade=grade, grain=30, view=view)
             rep = checks.run(film, {"tier": "final", "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
             found[name] = [d for d in rep["defects"] if d["check"] == "stutter"]
@@ -896,7 +896,7 @@ class TestMedia(unittest.TestCase):
             film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade},
                     "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
             master = os.path.join(self.dir, f"master-{grade or 'clean'}.mp4")
-            view = os.path.join(self.dir, f"master-{grade or 'clean'}.graded.nut")
+            view = os.path.join(self.dir, f"master-{grade or 'clean'}.graded.mkv")
             tag = cut.mux(picture, None, master, crf=1, grade=grade, view=view)
             rep = checks.run(film, {"tier": "draft", "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
             stalls = [d for d in rep["defects"] if d["check"] == "stall"]
@@ -911,7 +911,7 @@ class TestMedia(unittest.TestCase):
         def view(cadence, stalls):
             return {"frames": 90, "info": {"fps": 30.0}, "cadence": cadence, "stalls": stalls, "pops": [], "flicker": 0.0}
         views = {"picture.mp4": view([{"t0": 1.0, "t1": 2.0, "tiles": 1, "effective_fps": 24.0}], [{"t0": 1.2, "frames": 6}]),
-                 "graded.nut": view([{"t0": 1.0, "t1": 2.0, "tiles": 8, "effective_fps": 15.0}], [{"t0": 1.0, "frames": 30}]),
+                 "graded.mkv": view([{"t0": 1.0, "t1": 2.0, "tiles": 8, "effective_fps": 15.0}], [{"t0": 1.0, "frames": 30}]),
                  "master.mp4": view([], [])}
         film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": "eq=contrast=1.1", "grain": 30},
                 "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
@@ -920,7 +920,7 @@ class TestMedia(unittest.TestCase):
              mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
              mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
             rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
-                                    "graded_view": "graded.nut", "mux": "one mux"}, tel)
+                                    "graded_view": "graded.mkv", "mux": "one mux"}, tel)
         stutter = [d for d in rep["defects"] if d["check"] == "stutter"]
         stall = [d for d in rep["defects"] if d["check"] == "stall"]
         self.assertEqual([(d["severity"], d["message"]) for d in stutter],
@@ -928,12 +928,12 @@ class TestMedia(unittest.TestCase):
         self.assertEqual([(d["t"], d["message"]) for d in stall],
                          [(1.0, "picture holds 30 frames while the scene moves once graded")])
         # the other way round, the renders' worse fault is the one reported, with no note
-        views["picture.mp4"], views["graded.nut"] = views["graded.nut"], views["picture.mp4"]
+        views["picture.mp4"], views["graded.mkv"] = views["graded.mkv"], views["picture.mp4"]
         with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
              mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
              mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
             rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
-                                    "graded_view": "graded.nut", "mux": "one mux"}, tel)
+                                    "graded_view": "graded.mkv", "mux": "one mux"}, tel)
         self.assertEqual([d["message"] for d in rep["defects"] if d["check"] in ("stutter", "stall")],
                          ["picture holds 30 frames while the scene moves",
                           "8 picture tiles update at about 15 fps in a 30 fps film"])
@@ -955,7 +955,7 @@ class TestMedia(unittest.TestCase):
         for tier in ("draft", "final"):
             write_lut(lambda r, g, b: (0.5, 0.5, 0.5))      # the master is made through a grey LUT
             master = os.path.join(self.dir, f"{tier}.mp4")
-            view = os.path.join(self.dir, f"{tier}.graded.nut")
+            view = os.path.join(self.dir, f"{tier}.graded.mkv")
             tag = cut.mux(picture, None, master, crf=1, grade=film["finish"]["grade"], grain=30 if tier == "final" else 0,
                           view=view)
             write_lut(lambda r, g, b: (r, g, b))           # and the LUT is changed before the checks
@@ -1005,7 +1005,7 @@ class TestMedia(unittest.TestCase):
             accepted = "vignette" not in grade or "dither=0" in grade
             self.assertEqual(filmlib.validate({**filmlib.load(FILM), "finish": spec["finish"]}, ROOT) == [], accepted, grade)
             for tier in ("draft", "final"):
-                master, view = os.path.join(self.dir, f"{tier}.mp4"), os.path.join(self.dir, f"{tier}.graded.nut")
+                master, view = os.path.join(self.dir, f"{tier}.mp4"), os.path.join(self.dir, f"{tier}.graded.mkv")
                 tag = cut.mux(picture, None, master, crf=16, grade=grade, grain=filmlib.grain(spec, tier), view=view)
                 rep = checks.run(spec, {"tier": tier, "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
                 stalls = [d for d in rep["defects"] if d["check"] == "stall"]
@@ -1113,6 +1113,42 @@ class TestMedia(unittest.TestCase):
             cut.make({**film, "finish": {"grade": "boxblur=100"}}, "preview", work)
         self.assertFalse(os.path.exists(os.path.join(work, "ledger.json")))
 
+    def test_colour_that_moves_at_one_brightness_is_not_a_stall(self):
+        # GPT review R8-F2: the timing checks decoded grey frames, and the cut wrote the graded view
+        # in grey, so a coloured shape moving over a picture of one brightness changed no grey
+        # level and every frame read as held: a stall of severity 3 where everything moved, with
+        # no grade or under one that sets the brightness (lut=y=128). They now watch Y, U and V.
+        n, size = 30, 160
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(n)]
+        film = {"title": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 1}]}
+        for step, moves in ((2, True), (0, False)):            # the same rectangle held still is a stall
+            y, u, v = (np.full((n, size, size), 128, np.uint8) for _ in range(3))
+            for k in range(n):
+                u[k, 60:100, 20 + step * k:60 + step * k] = 40
+                v[k, 60:100, 20 + step * k:60 + step * k] = 220
+            picture = os.path.join(self.dir, f"colour-{step}.mkv")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv444p", "-s", f"{size}x{size}",
+                            "-r", "30", "-i", "-", "-c:v", "ffv1", picture], input=np.stack([y, u, v], 1).tobytes(), check=True)
+            grey = perception.qc.frames(picture, width=size)
+            self.assertEqual(float(np.abs(np.diff(grey, axis=0)).max()), 0.0)     # no grey level changes
+            for grade in ("", "lut=y=128"):
+                master, view = os.path.join(self.dir, f"{step}{grade}.mp4"), os.path.join(self.dir, f"{step}{grade}.graded.mkv")
+                tag = cut.mux(picture, None, master, crf=1, grade=grade, view=view if grade else None)
+                rec = {"tier": "draft", "picture": picture, "master": master, **({"graded_view": view, "mux": tag} if grade else {})}
+                rep = checks.run({**film, "finish": {"grade": grade}}, rec, tel)
+                stalls = [d for d in rep["defects"] if d["check"] == "stall"]
+                if grade:
+                    # the view's brightness is the grey view's the mux wrote before, not stretched twice
+                    old = os.path.join(self.dir, f"{step}.grey.nut")
+                    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-vf", f"{grade},format=gray", "-c:v", "ffv1", old],
+                                   check=True)
+                    self.assertTrue(np.array_equal(perception.frames(view)[0], perception.qc.frames(old, width=size)))
+                if moves:
+                    self.assertEqual(stalls, [], grade)
+                else:
+                    self.assertTrue(stalls, grade)
+                    self.assertGreaterEqual(max(int(d["message"].split()[2]) for d in stalls), n - 2, (grade, stalls))
+
     def test_a_film_handed_to_the_cut_is_checked_as_one_read_from_a_file_is(self):
         # GPT review R8-F1: cut.make() validated a film spec only when it read it from a file, so a
         # spec handed over as a dict reached the renders, and the master's filter graph, with a
@@ -1166,7 +1202,7 @@ class TestMedia(unittest.TestCase):
         root = self.scenes("a.js")
         real = os.replace
         def replace(src, dst):
-            if str(dst).endswith(".graded.nut"):
+            if str(dst).endswith(".graded.mkv"):
                 raise KeyboardInterrupt            # stopped between the master and the view
             return real(src, dst)
         with mock.patch.object(cut.render, "render_shot", return_value=shot):
@@ -1219,7 +1255,7 @@ class TestMedia(unittest.TestCase):
         tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(60)]
         film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": "eq=gamma=1"},
                 "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
-        master, view = os.path.join(self.dir, "m.mp4"), os.path.join(self.dir, "m.graded.nut")
+        master, view = os.path.join(self.dir, "m.mp4"), os.path.join(self.dir, "m.graded.mkv")
         tag = cut.mux(picture, None, master, crf=1, grade="eq=gamma=1", view=view)
         record = {"tier": "draft", "picture": picture, "master": master, "graded_view": view}
         self.assertEqual(checks.run(film, {**record, "mux": tag}, tel)["defects"], [])

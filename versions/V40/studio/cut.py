@@ -48,8 +48,11 @@ def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", g
         view: str | None = None) -> str | None:
     """The master: the picture through the grade, then the grain, with the sound. With a grade
     and a view path, the graded frames are also written there before the grain, at the analysis
-    width in grey (FFV1), from the same run: the checks time the grade on that view, so the
-    grade, and any file it reads, such as lut3d's, is applied once, to the frames the master has.
+    width as Y, U and V (4:2:0, FFV1 in Matroska), from the same run: the checks time the grade
+    on that view, in colour as well as brightness (perception.frames), so the grade, and any
+    file it reads, such as lut3d's, is applied once, to the frames the master has. The view is
+    stretched to full range as it is written, as the grey view it replaces was, and tagged so:
+    Matroska keeps the tag, which NUT does not, and the checks read it unstretched.
     Both files then carry one new id in their comment (perception.mux_id), which is returned:
     the checks take a view only with the master it was written with."""
     after = [f for f in (f"noise=alls={grain}:allf=t" if grain else "", "format=yuv420p") if f]
@@ -59,7 +62,7 @@ def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", g
     tag = secrets.token_hex(8) if grade and view else None
     if grade and view:
         cmd += ["-filter_complex", f"[0:v]{grade},split=2[m][v];[m]{','.join(after)}[master];"
-                                   f"[v]scale={perception.ANALYSIS_WIDTH}:-2,format=gray[view]", "-map", "[master]"]
+                                   f"[v]scale={perception.ANALYSIS_WIDTH}:-2:out_range=full,format=yuv420p[view]", "-map", "[master]"]
     else:
         cmd += ["-map", "0:v:0"]
     cmd += ["-map", "1:a:0", "-c:a", "aac", "-b:a", "256k", "-ar", "48000"] if wav else []
@@ -72,7 +75,7 @@ def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", g
         cmd += ["-metadata", f"comment={perception.MUX_TAG}{tag}"]
     cmd += [out]
     if tag:
-        cmd += ["-map", "[view]", "-c:v", "ffv1", "-metadata", f"comment={perception.MUX_TAG}{tag}", view]
+        cmd += ["-map", "[view]", "-c:v", "ffv1", "-metadata", f"comment={perception.MUX_TAG}{tag}", "-f", "matroska", view]
     subprocess.run(cmd, check=True)
     return tag
 
@@ -208,12 +211,12 @@ def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float
     master = os.path.join(cut_dir, f"{film.get('slug', 'film')}-{tier}.mp4")
     grade = film.get("finish", {}).get("grade", "")
     # with a grade, the frames the grade made, for the checks to time (see mux)
-    view = os.path.join(cut_dir, f"{film.get('slug', 'film')}-{tier}.graded.nut") if grade else None
+    view = os.path.join(cut_dir, f"{film.get('slug', 'film')}-{tier}.graded.mkv") if grade else None
     tag = mux(picture, wav, master + ".partial.mp4", grade=grade, grain=filmlib.grain(film, tier),
-              view=view and view + ".partial.nut")
+              view=view and view + ".partial.mkv")
     os.replace(master + ".partial.mp4", master)
     if view:
-        os.replace(view + ".partial.nut", view)
+        os.replace(view + ".partial.mkv", view)
     result = {"tier": tier, "master": master, "picture": picture, "shots": shots, **({"graded_view": view, "mux": tag} if view else {}),
               "rendered": [s["shot"] for s in shots if not s["cached"]],
               "reused": [s["shot"] for s in shots if s["cached"]],

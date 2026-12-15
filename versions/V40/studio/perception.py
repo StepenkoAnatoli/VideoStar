@@ -11,8 +11,11 @@ encoded video:
 - pops: a single-frame jump in picture change that is not at a cut.
 - flicker: global brightness pumping (V38's measure).
 
-Thresholds are relative to each tile's own motion, so slow and fast material are judged
-on the same terms. Times are in seconds from the start of the video.
+The video is decoded as Y, U and V (frames()). Cadence and stalls watch all three, since a
+coloured shape can move over a picture of one brightness; pops and flicker watch the
+brightness (Y) alone. Frames are an (n, h, w) array of one plane, or a tuple of such arrays,
+one for each plane, whose sizes may differ (frames() gives Y whole and U and V at half size). Thresholds are relative to each tile's own motion, so slow and fast
+material are judged on the same terms. Times are in seconds from the start of the video.
 """
 from __future__ import annotations
 import subprocess
@@ -21,7 +24,10 @@ from videostar import qc
 
 
 def tile_diffs(fr: np.ndarray, grid: tuple[int, int]) -> np.ndarray:
-    """Mean absolute difference between consecutive frames per tile: (n-1, gy, gx)."""
+    """Mean absolute difference between consecutive frames per tile: (n-1, gy, gx). Frames of
+    several planes give, in each tile, the largest of the planes' differences."""
+    if isinstance(fr, tuple):
+        return np.max([tile_diffs(p, grid) for p in fr], axis=0)
     n, h, w = fr.shape
     gy, gx = grid
     hh, ww = h // gy * gy, w // gx * gx
@@ -29,7 +35,7 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int]) -> np.ndarray:
     return d.reshape(n - 1, gy, hh // gy, gx, ww // gx).mean(axis=(2, 4))
 
 
-def cadence(fr: np.ndarray, fps: float, grid: tuple[int, int] | None = None, hold_ratio: float = 0.2,
+def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = None, hold_ratio: float = 0.2,
             min_motion: float = 0.004, window: float = 1.0, min_hold_fraction: float = 0.15,
             cut_frames: set[int] | None = None) -> list[dict]:
     """Find moving regions whose picture updates at a lower rate than the video.
@@ -39,10 +45,12 @@ def cadence(fr: np.ndarray, fps: float, grid: tuple[int, int] | None = None, hol
     Only holds with movement on both sides (within two frames) count, so an object that
     stops, or a light that switches once, is not stepping. With h interleaved holds and m
     moving frames, the effective update rate is fps x m / (m + h): motion updated on 24 of
-    60 frames reads 24 fps; 24 of 30 frames reads 24 fps (held fraction 0.2).
+    60 frames reads 24 fps; 24 of 30 frames reads 24 fps (held fraction 0.2). With several
+    planes, a tile changes by the most any plane does (tile_diffs).
     """
     if grid is None:
-        grid = (max(1, int(round(8 * fr.shape[1] / fr.shape[2]))), 8)
+        first = fr[0] if isinstance(fr, tuple) else fr
+        grid = (max(1, int(round(8 * first.shape[1] / first.shape[2]))), 8)
     dif = tile_diffs(fr, grid)
     n = len(dif)
     win = max(4, int(round(window * fps)))
@@ -88,7 +96,7 @@ def _local_mean(d: np.ndarray, k: int) -> np.ndarray:
     return s / ((y1 - y0)[:, None] * (x1 - x0)[None, :])
 
 
-def held_change(fr: np.ndarray, smooth: int = 31, chunk: int = 64) -> np.ndarray:
+def held_change(fr: np.ndarray | tuple, smooth: int = 31, chunk: int = 64) -> np.ndarray:
     """How much the picture changes from each frame to the next as a picture changes: in
     shapes, not in noise or in a light over the whole frame.
 
@@ -103,7 +111,11 @@ def held_change(fr: np.ndarray, smooth: int = 31, chunk: int = 64) -> np.ndarray
     changes its neighbours the opposite way, which is as much a change. A grating that moves a
     pixel a frame with a period of four pixels agrees with neither neighbour, but with the pixels
     two away. Without this, a picture frozen under vignette changed every frame by about one
-    level in a pixel, and no frame read as held."""
+    level in a pixel, and no frame read as held. Frames of several planes change by the most
+    any plane does: a coloured shape moving over a picture of one brightness changes no grey
+    level, and read as held."""
+    if isinstance(fr, tuple):
+        return np.max([held_change(p, smooth, chunk) for p in fr], axis=0)
     out = []
     for i in range(0, max(len(fr) - 1, 0), chunk):
         d = np.diff(fr[i:i + chunk + 1].astype(np.float64), axis=0)
@@ -117,7 +129,7 @@ def held_change(fr: np.ndarray, smooth: int = 31, chunk: int = 64) -> np.ndarray
     return np.concatenate(out) if out else np.zeros(0)
 
 
-def stalls(fr: np.ndarray, fps: float, moving: list[bool] | None = None, eps: float = 1e-3,
+def stalls(fr: np.ndarray | tuple, fps: float, moving: list[bool] | None = None, eps: float = 1e-3,
            min_frames: int = 2) -> list[dict]:
     """Runs of whole-picture holds (held_change below eps). With telemetry, report only runs
     where something moved."""
@@ -160,11 +172,34 @@ def pops(fr: np.ndarray, fps: float, cut_frames: set[int] | None = None, z: floa
 ANALYSIS_WIDTH = 160   # the width watch() decodes at; telemetry move flags use the same scale
 
 
+def frames(path: str, width: int = ANALYSIS_WIDTH) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Decode a video's frames at a small size as Y, U and V in full range, float32 in 0..1: Y
+    (n, h, w), and U and V at half its width and height (4:2:0), the size a picture's colour
+    has. The timing checks watch colour as well as brightness: a coloured shape moving over a
+    picture of one brightness, or under a grade that sets the brightness (lut=y=128), changes
+    no grey level, and read as frozen (GPT's eighth review). Y is the grey picture V38's
+    qc.frames decodes (format=gray, which is full range), at the same size, so the brightness
+    measures read as they did. U and V are not brought up to Y's size: a preview's colour is
+    smaller than that, and noise spread over the pixels between agrees with its neighbours, so
+    a picture frozen under vignette's dither read as moving. A file tagged as full range, as
+    the cut's graded view is (cut.mux), is not stretched again."""
+    info = qc.probe(path)
+    h = int(round(info["height"] * width / info["width"] / 2) * 2)
+    ch, cw = (h + 1) // 2, (width + 1) // 2
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", f"scale={width}:{h}:out_range=full,format=yuv420p",
+                          "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    a = np.frombuffer(raw, np.uint8).reshape(-1, h * width + 2 * ch * cw)
+    y = a[:, :h * width].reshape(-1, h, width)
+    u = a[:, h * width:h * width + ch * cw].reshape(-1, ch, cw)
+    v = a[:, h * width + ch * cw:].reshape(-1, ch, cw)
+    return tuple(p.astype(np.float32) / 255.0 for p in (y, u, v))
+
+
 def watch(path: str, cut_frames: set[int] | None = None, moving: list[bool] | None = None,
           width: int = ANALYSIS_WIDTH, flashes: set[int] | None = None) -> dict:
     """flashes: frames where telemetry reports a flashing light; jumps there are expected."""
     info = qc.probe(path)
-    return {"info": info, **watch_frames(qc.frames(path, width=width), info["fps"], cut_frames, moving, flashes)}
+    return {"info": info, **watch_frames(frames(path, width=width), info["fps"], cut_frames, moving, flashes)}
 
 
 MUX_TAG = "vs-mux "   # cut.mux writes this, then one id, into the comment of the master and of its graded view
@@ -210,10 +245,13 @@ def flicker(fr: np.ndarray, cut_frames: set[int] | None = None) -> float:
     return float(np.std(d2)) if len(d2) else 0.0
 
 
-def watch_frames(fr: np.ndarray, fps: float, cut_frames: set[int] | None = None, moving: list[bool] | None = None,
-                 flashes: set[int] | None = None) -> dict:
-    return {"frames": int(len(fr)),
+def watch_frames(fr: np.ndarray | tuple, fps: float, cut_frames: set[int] | None = None,
+                 moving: list[bool] | None = None, flashes: set[int] | None = None) -> dict:
+    """fr: (n, h, w) grey, or planes with Y first (frames()). Cadence and stalls watch every
+    plane; pops and flicker the brightness alone."""
+    luma = fr[0] if isinstance(fr, tuple) else fr
+    return {"frames": int(len(luma)),
             "cadence": cadence(fr, fps, cut_frames=cut_frames),
             "stalls": stalls(fr, fps, moving),
-            "pops": pops(fr, fps, (cut_frames or set()) | (flashes or set())),
-            "flicker": round(flicker(fr, cut_frames), 5)}
+            "pops": pops(luma, fps, (cut_frames or set()) | (flashes or set())),
+            "flicker": round(flicker(luma, cut_frames), 5)}
