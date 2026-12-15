@@ -247,9 +247,10 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         if not cut.get("graded_view"):
             raise ValueError("a graded cut is checked on the graded view its mux wrote (cut['graded_view'])")
         # and only with the master it was written with (cut.mux tags both with one id), named by
-        # this record: a cut stopped between replacing the two leaves a master and a view of two runs
+        # this record, which must name it: a cut stopped between replacing the two leaves a master
+        # and a view of two runs
         tag = perception.mux_id(cut["graded_view"])
-        if tag is None or tag != perception.mux_id(cut["master"]) or cut.get("mux", tag) != tag:
+        if tag is None or tag != perception.mux_id(cut["master"]) or cut.get("mux") != tag:
             raise ValueError(f"{cut['graded_view']} was not written with {cut['master']} as this cut record says: cut again")
         views["graded picture"] = perception.watch(cut["graded_view"], cut_frames=cuts, moving=moving, flashes=flashes)
     seen = perception.watch(cut["master"], cut_frames=cuts, moving=moving, flashes=flashes)

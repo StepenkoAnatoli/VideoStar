@@ -826,8 +826,8 @@ class TestMedia(unittest.TestCase):
             film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade, "grain": 30},
                     "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
             master, view = os.path.join(self.dir, f"{name}.mp4"), os.path.join(self.dir, f"{name}.graded.nut")
-            cut.mux(picture, None, master, crf=1, grade=grade, grain=30, view=view)
-            rep = checks.run(film, {"tier": "final", "picture": picture, "master": master, "graded_view": view}, tel)
+            tag = cut.mux(picture, None, master, crf=1, grade=grade, grain=30, view=view)
+            rep = checks.run(film, {"tier": "final", "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
             found[name] = [d for d in rep["defects"] if d["check"] == "stutter"]
         self.assertEqual(found["clean"], [])
         self.assertTrue(found["held"], "a grade that halves the frame rate should read as stutter")
@@ -846,8 +846,8 @@ class TestMedia(unittest.TestCase):
                     "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
             master = os.path.join(self.dir, f"master-{grade or 'clean'}.mp4")
             view = os.path.join(self.dir, f"master-{grade or 'clean'}.graded.nut")
-            cut.mux(picture, None, master, crf=1, grade=grade, view=view)
-            rep = checks.run(film, {"tier": "draft", "picture": picture, "master": master, "graded_view": view}, tel)
+            tag = cut.mux(picture, None, master, crf=1, grade=grade, view=view)
+            rep = checks.run(film, {"tier": "draft", "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
             stalls = [d for d in rep["defects"] if d["check"] == "stall"]
             self.assertEqual(len(stalls), 1, (grade, rep["defects"]))
             self.assertAlmostEqual(stalls[0]["t"], 1.0, delta=0.1)
@@ -869,7 +869,7 @@ class TestMedia(unittest.TestCase):
              mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
              mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
             rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
-                                    "graded_view": "graded.nut"}, tel)
+                                    "graded_view": "graded.nut", "mux": "one mux"}, tel)
         stutter = [d for d in rep["defects"] if d["check"] == "stutter"]
         stall = [d for d in rep["defects"] if d["check"] == "stall"]
         self.assertEqual([(d["severity"], d["message"]) for d in stutter],
@@ -882,7 +882,7 @@ class TestMedia(unittest.TestCase):
              mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
              mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
             rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
-                                    "graded_view": "graded.nut"}, tel)
+                                    "graded_view": "graded.nut", "mux": "one mux"}, tel)
         self.assertEqual([d["message"] for d in rep["defects"] if d["check"] in ("stutter", "stall")],
                          ["picture holds 30 frames while the scene moves",
                           "8 picture tiles update at about 15 fps in a 30 fps film"])
@@ -905,10 +905,11 @@ class TestMedia(unittest.TestCase):
             write_lut(lambda r, g, b: (0.5, 0.5, 0.5))      # the master is made through a grey LUT
             master = os.path.join(self.dir, f"{tier}.mp4")
             view = os.path.join(self.dir, f"{tier}.graded.nut")
-            cut.mux(picture, None, master, crf=1, grade=film["finish"]["grade"], grain=30 if tier == "final" else 0, view=view)
+            tag = cut.mux(picture, None, master, crf=1, grade=film["finish"]["grade"], grain=30 if tier == "final" else 0,
+                          view=view)
             write_lut(lambda r, g, b: (r, g, b))           # and the LUT is changed before the checks
             rep = checks.run({**film, "finish": {**film["finish"], "grain": 30}},
-                             {"tier": tier, "picture": picture, "master": master, "graded_view": view}, tel)
+                             {"tier": tier, "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
             stalls = [d for d in rep["defects"] if d["check"] == "stall"]
             self.assertTrue(stalls, (tier, rep["defects"]))
             self.assertTrue(all(d["message"].endswith(" once graded") for d in stalls), stalls)
@@ -1032,6 +1033,21 @@ class TestMedia(unittest.TestCase):
         stalls = [d for d in checks.run(grey, again, cut.film_telemetry(grey, again["shots"]))["defects"]
                   if d["check"] == "stall"]
         self.assertTrue(stalls)                            # and the grey grade's frozen picture is found
+
+    def test_a_graded_cut_record_must_name_its_mux(self):
+        # GPT review R7-F5: the checks compared the record's mux id with the view's only when the
+        # record had one, so a record with no id took any view written with its master
+        picture = self.encode(drift(60), "moving.mp4")
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(60)]
+        film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": "eq=gamma=1"},
+                "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
+        master, view = os.path.join(self.dir, "m.mp4"), os.path.join(self.dir, "m.graded.nut")
+        tag = cut.mux(picture, None, master, crf=1, grade="eq=gamma=1", view=view)
+        record = {"tier": "draft", "picture": picture, "master": master, "graded_view": view}
+        self.assertEqual(checks.run(film, {**record, "mux": tag}, tel)["defects"], [])
+        for bad in ({}, {"mux": None}, {"mux": "0" * 16}):
+            with self.assertRaisesRegex(ValueError, "cut again", msg=bad):
+                checks.run(film, {**record, **bad}, tel)
 
     def test_no_grade_the_film_spec_accepts_moves_a_frame_in_ffmpeg(self):
         # GPT review R4-F1: the grade parser read quotes and escapes differently from FFmpeg, so
