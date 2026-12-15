@@ -919,6 +919,38 @@ class TestMedia(unittest.TestCase):
             audio.write_wav(wav, y)
             self.assertEqual([round(h, 1) for h in reference.sound_hits(wav)], [1.0], bed)
 
+    def test_sound_is_timed_on_the_films_timeline_not_from_its_first_sample(self):
+        # GPT review R4-F2: the sound was decoded to bare samples, so an audio stream that starts
+        # a second after the picture was heard as if it started with it
+        from videostar import audio
+        picture = self.encode(drift(60), "picture.mp4")
+        x = np.random.default_rng(0).standard_normal((audio.SR, 2)) * 1e-4
+        audio.place(x, audio.click(seed=1), 0.0, gain=0.8)        # a click at the start of the audio
+        wav = os.path.join(self.dir, "click.wav")
+        audio.write_wav(wav, x)
+        late = os.path.join(self.dir, "late.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-itsoffset", "1", "-i", wav, "-map", "0:v", "-map", "1:a",
+                        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", late], check=True)
+        self.assertEqual([d["message"] for d in checks.av_sync(late, [{"t": 0.0, "id": "zero"}])], ["no sound for 'zero'"])
+        self.assertEqual(checks.av_sync(late, [{"t": 1.0, "id": "one"}]), [])
+        # the AAC stream starts 22 ms before the click (the encoder's priming), where the faint bed
+        # starts from silence: the card hears one sound starting there, a second in, not at 0
+        hits = reference.sound_hits(late)
+        self.assertEqual(len(hits), 1, hits)
+        self.assertAlmostEqual(hits[0], 1.0, delta=0.03)
+        # the same film with both streams a second later (a cut from a longer recording): the click
+        # is still with the first frame. The film's time is counted from the picture, not from zero
+        # and not from the file's earliest stream, which is the audio's priming here
+        shifted = os.path.join(self.dir, "shifted.mp4")
+        ontime = os.path.join(self.dir, "ontime.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-i", wav, "-map", "0:v", "-map", "1:a",
+                        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", ontime], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", ontime, "-c", "copy", "-output_ts_offset", "1", shifted], check=True)
+        self.assertEqual(checks.av_sync(shifted, [{"t": 0.0, "id": "zero"}]), [])
+        self.assertEqual([d["message"] for d in checks.av_sync(shifted, [{"t": 1.0, "id": "one"}])], ["no sound for 'one'"])
+        self.assertEqual(len(reference.sound_hits(shifted)), 1)
+        self.assertAlmostEqual(reference.sound_hits(shifted)[0], 0.0, delta=0.03)
+
     def test_a_sound_exactly_at_a_limit_is_in_sync(self):
         # GPT review R3-F6: 1 x 0.005 - 0.05 is -0.045000000000000005 in floating point, which
         # fell outside the 45 ms lead though the sound is exactly 45 ms early

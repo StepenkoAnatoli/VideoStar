@@ -34,8 +34,25 @@ def purple_glow(path: str, width: int = 96, hue=(255, 300), sat: float = 0.45, v
     return {"t": round(i / info["fps"], 3), "fraction": round(float(frac[i]), 4)} if frac[i] > limit else None
 
 
+def _video_start(path: str) -> float:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_time",
+                        "-of", "csv=p=0", path], capture_output=True, text=True, check=True).stdout.split()
+    try:
+        return float(r[0].strip(","))
+    except (IndexError, ValueError):   # no video stream, or no start time
+        return 0.0
+
+
 def audio_onsets(path: str, sr: int = 48000, hop: float = 0.005) -> tuple[np.ndarray, float]:
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+    """Onset strength per 5 ms hop, on the film's timeline: hop 0 is the first video frame's
+    time. Decoded samples alone lose the audio stream's timestamps, so a sound track that starts
+    a second after the picture would be heard as starting with it; aresample places the samples
+    by their timestamps instead, filling a late start or a gap with silence and dropping what
+    comes before the picture (an encoder's priming samples). -copyts keeps the timestamps as the
+    file has them: without it FFmpeg would first move the file's earliest start to zero, and
+    first_pts, read from the file, would then point past the picture's start."""
+    af = f"aresample={sr}:async=1:first_pts={round(_video_start(path) * sr)}"
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-copyts", "-i", path, "-vn", "-af", af, "-ac", "1", "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
     x = np.frombuffer(raw, np.float32).astype(np.float64)
     x = np.diff(x, prepend=0.0)  # emphasise transients over beds and pads
