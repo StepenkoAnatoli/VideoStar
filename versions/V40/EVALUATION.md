@@ -285,7 +285,23 @@ GPT reviewed the fifth head (61cd3fd). It found seven of the eight findings of s
 
 The fourth fix renamed every shot's files, so the film was rendered again at every tier straight after it. None of the later fixes touched the renderer or the scenes, so the shot keys stayed the same. **Preview: 3 problems,** the same three minor stutters, 50.7 s to render. **Draft: 0 problems,** 146.0 s to render, 0.32 s a frame. **Final: 0 problems,** 530.8 s to render, 1.18 s a frame, slower than the 0.75 to 0.84 s of earlier rounds because other work ran on the same machine at the time. After the last fix the film was cut again from the cache at every tier, in 9.5, 14.4 and 26.4 s, with no render seconds and the same results. Each master measures −14.1 LUFS, 4.9 LU and −0.9 dBTP, and `studio reference` reads the final as one shot, a push-in that holds still for 5.87 s, with the same 14 sound hits.
 
-## 11. Budget
+## 11. GPT's review of the sixth head
+
+GPT reviewed the sixth head (2b52df5) through GitHub's file view, with probes of its own on FFmpeg 7.1.5; it could not clone. It found four of the seven fixes of section 10 closed and three in part (the sound's timing, timing a graded picture and stopping a render), and asked for fixes first: four blocking findings and one non-blocking. All five reproduced here, on FFmpeg 6.1.1. Each fix is in its own commit, with a test that failed on the code before it. The third finding's test needs the fix's new argument, so the old code was run on the same steps instead: it reported nothing for a frozen master.
+
+| Finding | Fix | Test |
+|---|---|---|
+| FFmpeg's `aresample` fills a gap, or trims an overlap, only where timestamps and samples disagree by more than 100 ms by default, so an 80 ms gap in the sound's timestamps vanished: a click stamped at 0.58 s was heard at 0.5 s, and an event at 0.4 s whose sound is 180 ms late passed | The threshold is half a 5 ms hop | `TestMedia.test_a_gap_in_the_sounds_timestamps_moves_what_follows_it` (MP4 and Matroska) |
+| The start of the sound was counted in 48 kHz samples, but FFmpeg counts it at the rate of the audio going in: in a 44.1 kHz file whose streams start a second in, every sound was heard 95 ms early; with the audio half a second ahead of the picture, 45 ms early | The samples are placed at the track's own rate, then converted to 48 kHz | `TestMedia.test_sound_is_timed_from_the_picture_at_any_sample_rate` (48 and 44.1 kHz; audio leading, both streams late, both together) |
+| The checks graded the renders again to time the grade, apart from the mux that made the master, so a grade that reads a file (`lut3d`) could read another: a LUT that turned every pixel grey froze the master, was swapped for an identity LUT before the checks ran, and no stall was reported | The mux splits the graded picture and writes the master and a small grey view from the same frames; the checks time the grade on that view, and a graded cut record without one is refused. Stalls are also judged on the master itself when it has no grain | `TestMedia.test_the_checks_time_the_grade_the_master_was_made_with` (a swapped LUT at draft and at final, and a master that froze with no grade) |
+| The renderer was started before the block that stops it, so a Ctrl+C after the process existed but before the studio held it left it running, in a session of its own | The renderer is started with Ctrl+C and SIGTERM held, inside that block | `TestStop.test_a_stop_while_the_renderer_starts_still_stops_it` (render) |
+| Faults that overlapped kept the first found: one stuttering tile in the renders hid eight once graded, and a short hold hid a longer one | Overlapping faults are one fault, reported as the worst of them over all the time they cover, and said to be in the grade or the master only when that view's is worse | `TestMedia.test_a_fault_seen_in_two_views_is_reported_at_its_worst` |
+
+Two choices in the fixes. Stutter is not judged on the master, only stalls: tried, it read a grade that pumps the brightness as a low frame rate though nothing was held, which an existing test showed, and the flicker check reports that fault. And with gaps placed, a quiet bed that starts again after the silence of a gap is itself heard as a sound starting (section 13).
+
+None of the fixes touched the renderer or the scenes, so each cut reused its render: preview, draft and final took 9.4, 12.3 and 24.1 s and spent no render seconds. The film has no grade, so it is muxed as before, and all three masters are byte for byte those of section 10. **Preview: 3 problems,** the same three minor stutters. **Draft and final: 0 problems.** Each measures −14.1 LUFS, 4.9 LU and −0.9 dBTP, and `studio reference` reads the final as one shot, a push-in that holds still for 5.87 s, with the same 14 sound hits.
+
+## 12. Budget
 
 The film's budget ([film.json](productions/holdshort/film.json)) allows 8 attempts per shot and 900 / 2400 / 5400 render seconds for preview / draft / final, with a 24-hour deadline. Render seconds have used at most half of an allowance (final: 2686.5 of 5400 s). Attempts came closer: the deck shot has used 7 of its 8 draft attempts (six renders and the failed one), 6 of 8 at final and 5 of 8 at preview, so one more draft re-cut would use its last; raising the budget is the owner's call. The deadline is close too: the film ledger's 24 hours end at 17:11 UTC on 15 December 2026. After that the studio refuses every new render, and a cut whose shots are all cached still runs, so a change to a scene or to the renderer would need the owner to extend it. The openings ran with no budget, the fault fixed in section 5; the board now allows 600 / 1800 seconds for preview / draft. The ledgers read (`python -m studio ledger work`):
 
@@ -293,13 +309,13 @@ The film's budget ([film.json](productions/holdshort/film.json)) allows 8 attemp
 |---|---|---|---|---|---|
 | openings (`work/openings`) | preview | 6 | 0 | 51.2 | none |
 | | draft | 18 | 0 | 536.8 | none |
-| film (`work`) | preview | 11 | 2 | 285.1 | 900 |
-| | draft | 13 | 2 | 979.4 | 2400 |
-| | final | 9 | 9 | 2686.5 | 5400 |
+| film (`work`) | preview | 11 | 5 | 285.1 | 900 |
+| | draft | 13 | 4 | 979.4 | 2400 |
+| | final | 9 | 10 | 2686.5 | 5400 |
 
-The film's figures include the re-cuts of sections 6 to 10. On this CPU a frame took about 0.08 to 0.11 s at preview, 0.22 to 0.32 s at draft and 0.75 to 1.18 s at final; the slowest of each are section 10's renders, made while other work ran on the machine. Three renders failed, one per tier, each after 0.3 s: the fault found while re-cutting in section 7. The ledger counts their seconds. One final render was stopped by hand after about 80 s, because a file it imports had changed under it, and restarted. At the time a stopped render left no record, so those seconds are not counted; since section 8, Ctrl+C and SIGTERM are recorded.
+The film's figures include the re-cuts of sections 6 to 11. On this CPU a frame took about 0.08 to 0.11 s at preview, 0.22 to 0.32 s at draft and 0.75 to 1.18 s at final; the slowest of each are section 10's renders, made while other work ran on the machine. Three renders failed, one per tier, each after 0.3 s: the fault found while re-cutting in section 7. The ledger counts their seconds. One final render was stopped by hand after about 80 s, because a file it imports had changed under it, and restarted. At the time a stopped render left no record, so those seconds are not counted; since section 8, Ctrl+C and SIGTERM are recorded.
 
-## 12. Honest limits
+## 13. Honest limits
 
 - **One of three test films was made.** FetchProof and 1Town2Hearts, also named in GPT's plan, were not produced.
 - **No three-way comparison.** GPT's plan compares the previous generative pipeline, code-first and a hybrid on each film. V40 made only the code-first film. No generated footage was used or paid for, so there is no measured comparison.
@@ -315,4 +331,5 @@ The film's figures include the re-cuts of sections 6 to 10. On this CPU a frame 
 - **A render killed outright is not counted.** Ctrl+C and SIGTERM are recorded, but if the studio's own process is killed with SIGKILL, the render it started records nothing and its renderer runs on in its own process group until it ends.
 - **The stored openings review is anchored only by its folder.** Its commitment was not recorded anywhere else before its ballots were read; the pack and the ballots entered Git together. Later packs should have their pack id recorded when they are made.
 - **A grade cannot change time.** A grade may use only filters that keep every frame where it is. A frame blend, a speed ramp or a freeze would need the telemetry and the sound changed with the picture, which the studio does not do.
+- **A quiet sound counts as a sound.** A sound starts wherever the level rises 10 dB within 5 ms, however quiet it is. A faint bed that starts again after silence, as after a gap in the sound's timestamps, is heard as a sound starting, and could stand in for an event's sound.
 - **Preview stutter is unexplained.** The likely cause is aliasing at 270 px, but this was not proven.
