@@ -619,6 +619,24 @@ class TestFilm(unittest.TestCase):
             self.assertEqual(filmlib.validate({**self.film, "finish": bad}, ROOT), ["finish must be an object"], bad)
         self.assertEqual(filmlib.validate({**self.film, "finish": {}}, ROOT), [])
 
+    def test_mux_refuses_the_grades_and_grains_the_film_spec_refuses(self):
+        # GPT review R9-F2: cut.mux put any grade and grain it was handed into FFmpeg's filter
+        # graph, so a caller of its own could run what the film spec refuses, reverse for one.
+        # It now checks both as film.validate does, before FFmpeg runs; cut._mux is the unchecked
+        # form, for tests of what the checks find in a master made another way
+        with tempfile.TemporaryDirectory() as d:
+            picture, out = os.path.join(d, "missing.mp4"), os.path.join(d, "master.mp4")
+            for grade in ("reverse", "shuffleframes=1 0", "setpts=PTS+1/TB", "fps=15,fps=30", "vignette",
+                          "eq=brightness='0.1*sin(t)':eval=frame", "negate@x,reverse", "eq=/brightness=b.txt", ["eq"]):
+                self.assertTrue(filmlib.validate({**self.film, "finish": {"grade": grade}}, ROOT), grade)
+                with self.assertRaisesRegex(ValueError, r"^film spec: finish\.grade", msg=grade):
+                    cut.mux(picture, None, out, grade=grade)
+            for grain in ("1,reverse,noise=alls=1", "8", -5, True, 2.5, 101, None):
+                self.assertTrue(filmlib.validate({**self.film, "finish": {"grain": grain}}, ROOT), grain)
+                with self.assertRaisesRegex(ValueError, r"^film spec: finish\.grain must be a whole number", msg=repr(grain)):
+                    cut.mux(picture, None, out, grain=grain)
+            self.assertEqual(os.listdir(d), [])
+
     def test_tier_sizes(self):
         self.assertEqual([filmlib.size(self.film, t) for t in ("preview", "draft", "final")],
                          [(270, 480), (540, 960), (1080, 1920)])
@@ -874,8 +892,8 @@ class TestMedia(unittest.TestCase):
                         "-c:v", "libx264", "-crf", "1", "-pix_fmt", "yuv420p", picture],
                        input=(np.stack(fr) * 255).astype(np.uint8).tobytes(), check=True)
         master = os.path.join(self.dir, "master.mp4")
-        cut.mux(picture, None, master, crf=1,
-                grade="colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,eq=brightness='0.12*sin(2*PI*t*5)':eval=frame")
+        cut._mux(picture, None, master, crf=1,     # a grade the spec refuses (it changes with t)
+                 grade="colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,eq=brightness='0.12*sin(2*PI*t*5)':eval=frame")
         film = {"title": "t", "format": "square", "fps": 30, "never": ["purple glow"],
                 "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
         tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
@@ -907,7 +925,7 @@ class TestMedia(unittest.TestCase):
             film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade, "grain": 30},
                     "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
             master, view = os.path.join(self.dir, f"{name}.mp4"), os.path.join(self.dir, f"{name}.graded.mkv")
-            tag = cut.mux(picture, None, master, crf=1, grade=grade, grain=30, view=view)
+            tag = cut._mux(picture, None, master, crf=1, grade=grade, grain=30, view=view)   # fps: refused by the spec
             rep = checks.run(film, {"tier": "final", "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
             found[name] = [d for d in rep["defects"] if d["check"] == "stutter"]
         self.assertEqual(found["clean"], [])
@@ -927,7 +945,7 @@ class TestMedia(unittest.TestCase):
                     "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
             master = os.path.join(self.dir, f"master-{grade or 'clean'}.mp4")
             view = os.path.join(self.dir, f"master-{grade or 'clean'}.graded.mkv")
-            tag = cut.mux(picture, None, master, crf=1, grade=grade, view=view)
+            tag = cut._mux(picture, None, master, crf=1, grade=grade, view=view)   # a dithered vignette: refused by the spec
             rep = checks.run(film, {"tier": "draft", "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
             stalls = [d for d in rep["defects"] if d["check"] == "stall"]
             self.assertEqual(len(stalls), 1, (grade, rep["defects"]))
@@ -1036,7 +1054,8 @@ class TestMedia(unittest.TestCase):
             self.assertEqual(filmlib.validate({**filmlib.load(FILM), "finish": spec["finish"]}, ROOT) == [], accepted, grade)
             for tier in ("draft", "final"):
                 master, view = os.path.join(self.dir, f"{tier}.mp4"), os.path.join(self.dir, f"{tier}.graded.mkv")
-                tag = cut.mux(picture, None, master, crf=16, grade=grade, grain=filmlib.grain(spec, tier), view=view)
+                tag = (cut.mux if accepted else cut._mux)(picture, None, master, crf=16, grade=grade,
+                                                          grain=filmlib.grain(spec, tier), view=view)
                 rep = checks.run(spec, {"tier": tier, "picture": picture, "master": master, "graded_view": view, "mux": tag}, tel)
                 stalls = [d for d in rep["defects"] if d["check"] == "stall"]
                 if frozen:
@@ -1374,16 +1393,16 @@ class TestMedia(unittest.TestCase):
         for k in range(9):
             frames[k, 24:40, 4 + 6 * k:10 + 6 * k] = 0.9
         picture = self.encode(frames, "march.mp4")
-        def places(grain):
+        def places(grain, checked=True):
             out = os.path.join(self.dir, "grained.mp4")
-            cut.mux(picture, None, out, crf=1, grain=grain)
+            (cut.mux if checked else cut._mux)(picture, None, out, crf=1, grain=grain)
             fr = perception.qc.frames(out, width=64)
             dev = np.abs(fr - np.median(fr, axis=(1, 2), keepdims=True)).mean(1)
             return [float(np.average(np.arange(64), weights=d * (d > d.max() / 2))) for d in dev]
         def near(got, want):     # the noise moves a square's measured place by up to a pixel
             return len(got) == len(want) and all(abs(g - w) < 1.5 for g, w in zip(got, want))
         want = [6.5 + 6 * k for k in range(9)]
-        got = places("1,reverse,noise=alls=1")
+        got = places("1,reverse,noise=alls=1", checked=False)   # mux itself refuses it now
         self.assertTrue(near(got, want[::-1]), ("the example should reverse the frames in FFmpeg", got))
         film = filmlib.load(FILM)
         for bad in ("1,reverse,noise=alls=1", "8", True, 2.5, -1, 101, None):
@@ -1403,7 +1422,7 @@ class TestMedia(unittest.TestCase):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-vf", "setpts=PTS+eq(N\\,45)*0.5/30/TB",
                         "-fps_mode", "vfr", "-enc_time_base", "1/15360", "-c:v", "libx264", "-crf", "1", late], check=True)
         delayed = os.path.join(self.dir, "delayed.mp4")
-        cut.mux(picture, None, delayed, crf=1, grade="setpts=PTS+1/TB")   # validate() refuses this grade
+        cut._mux(picture, None, delayed, crf=1, grade="setpts=PTS+1/TB")   # validate() refuses this grade
         self.assertEqual(perception.misaligned(perception.frame_times(picture), 30, 90), None)
         self.assertEqual(perception.misaligned(perception.frame_times(late), 30, 90), {"frame": 45, "t": 1.517, "off": 0.5})
         self.assertEqual(perception.misaligned(perception.frame_times(delayed), 30, 90), {"frame": 0, "t": 1.0, "off": 30.0})

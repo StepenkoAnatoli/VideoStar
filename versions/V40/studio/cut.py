@@ -44,9 +44,40 @@ def design_sound(root: str, film: dict, tel: list[dict], duration: float) -> np.
     return x
 
 
+def refuse_grade(grade) -> None:
+    """Raise ValueError, worded as the film spec's errors are, if the spec would refuse the grade:
+    one that is not text, or one film.grade_problem finds wrong (a filter not in
+    film.GRADE_FILTERS, or one whose own text shows it can change from frame to frame)."""
+    if not isinstance(grade, str):
+        raise ValueError("film spec: finish.grade must be text")
+    if not grade:
+        return
+    try:
+        problem = filmlib.grade_problem(grade)
+    except ValueError as e:
+        raise ValueError(f"film spec: finish.grade {e}") from None
+    if problem:
+        raise ValueError(f"film spec: finish.grade: {problem}")
+
+
 def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", grain: int = 0,
         view: str | None = None) -> str | None:
-    """The master: the picture through the grade, then the grain, with the sound. With a grade
+    """_mux, for a grade and a grain the film spec allows: both are checked as film.validate
+    checks them, before FFmpeg runs, and a ValueError names the one it would refuse. The cut has
+    validated its spec already; this keeps a caller that hands mux a grade or a grain of its own
+    from putting into the filter graph what the spec refuses."""
+    refuse_grade(grade)
+    problem = filmlib.grain_problem(grain)
+    if problem:
+        raise ValueError(f"film spec: finish.grain {problem}")
+    return _mux(video, wav, out, crf, grade, grain, view)
+
+
+def _mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", grain: int = 0,
+         view: str | None = None) -> str | None:
+    """The master: the picture through the grade, then the grain, with the sound. Nothing here
+    checks the grade or the grain: use mux, unless the point is a master the film spec would
+    refuse, as for tests of what the checks find in one made another way. With a grade
     and a view path, the graded frames are also written there before the grain, at the analysis
     width as Y, U and V (4:2:0, FFV1 in Matroska), from the same run: the checks time the grade
     on that view, in colour as well as brightness (perception.frames), so the grade, and any
@@ -159,12 +190,7 @@ def check_grade(film: dict, tier: str) -> None:
     grade = film.get("finish", {}).get("grade", "")
     if not grade:
         return
-    try:
-        problem = filmlib.grade_problem(grade)
-    except ValueError as e:
-        raise ValueError(f"film spec: finish.grade {e}") from None
-    if problem:
-        raise ValueError(f"film spec: finish.grade: {problem}")
+    refuse_grade(grade)
     try:
         k = filmlib.grade_changes_a_still(grade, film["fps"], filmlib.total_frames(film),
                                          filmlib.size(film, tier))

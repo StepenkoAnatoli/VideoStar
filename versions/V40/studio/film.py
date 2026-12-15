@@ -296,11 +296,10 @@ def validate(film: dict, root: str) -> list[str]:
                 errs.append(f"finish.grade: {problem}")
         except ValueError as e:
             errs.append(f"finish.grade {e}")
-    # the final cut writes the grain into the filter graph as noise=alls=<grain>: anything but a
-    # whole number in FFmpeg's range for it could carry a filter of its own, such as reverse
     grain = finish.get("grain", 0) if isinstance(finish, dict) else 0
-    if isinstance(grain, bool) or not isinstance(grain, int) or not 0 <= grain <= 100:
-        errs.append("finish.grain must be a whole number from 0 to 100")
+    problem = grain_problem(grain)
+    if problem:
+        errs.append(f"finish.grain {problem}")
     if film.get("subject") is not None and not isinstance(film["subject"], str):
         errs.append("subject must be a body id")
     return errs
@@ -325,6 +324,15 @@ def grade_changes_a_still(grade: str, fps: int, frames: int, size: tuple[int, in
     if len(sums) != frames:
         raise ValueError(f"the grade gave {len(sums)} frames of a still picture's {frames}")
     return next((k for k, m in enumerate(sums) if m != sums[0]), None)
+
+
+def grain_problem(grain) -> str | None:
+    """What is wrong with a grain, or None. The final cut writes the grain into the filter graph
+    as noise=alls=<grain>: anything but a whole number in FFmpeg's range for it could carry a
+    filter of its own, such as reverse."""
+    if isinstance(grain, bool) or not isinstance(grain, int) or not 0 <= grain <= 100:
+        return "must be a whole number from 0 to 100"
+    return None
 
 
 def grain(film: dict, tier: str) -> int:
