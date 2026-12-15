@@ -89,8 +89,9 @@ def _pair(want: list[tuple[int, float]], onsets: list[int], hop: float, lo: floa
     """Pair wanted times with onsets whose offset (sound minus picture) is in [lo, hi], each
     onset to one time: as many pairs as possible, and of those the smallest total offset.
     Every window is the same length, so a best pairing that keeps both lists in time order
-    exists (swapping two crossed pairs keeps both in their windows and costs no more), and
-    one pass over the two sorted lists finds it."""
+    exists (swapping two crossed pairs keeps both in their windows and costs no more), and a
+    dynamic programme over the two sorted lists finds it, in O(N*M) time and memory for N
+    times and M onsets (the Holdshort final: 6 events, 15 onsets)."""
     want, ons = sorted(want, key=lambda w: w[1]), sorted(onsets)
     n, m = len(want), len(ons)
     best = [[(0, 0.0)] * (m + 1) for _ in range(n + 1)]   # (pairs, minus total offset)
