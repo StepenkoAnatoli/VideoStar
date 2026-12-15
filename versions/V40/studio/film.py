@@ -45,31 +45,52 @@ GRADE_FILTERS = frozenset({
     "unsharp", "vibrance", "vignette"})
 
 
-def grade_filters(grade: str) -> list[str]:
-    """The filter names in a grade: one chain, split at commas outside quotes and escapes the
-    way FFmpeg splits a filter graph. Raises ValueError for anything but one plain chain."""
-    parts, cur, quoted, i = [], "", False, 0
-    while i < len(grade):
-        c = grade[i]
+_SPACE = " \n\t\r"   # FFmpeg's WHITESPACES
+
+
+def _token(text: str, i: int, term: str) -> int:
+    """Where FFmpeg's av_get_token, reading text from i, stops: at the first character of term
+    outside quotes. A backslash outside quotes takes the next character as it is; a quote runs
+    to the next quote, and a backslash inside it is just a backslash."""
+    while i < len(text) and text[i] not in term:
+        c = text[i]
         if c == "\\":
-            cur, i = cur + grade[i:i + 2], i + 2
-            continue
-        if c == "'":
-            quoted = not quoted
-        elif not quoted and c in ";[]":
+            if i + 1 == len(text):
+                # joined to the filters that follow it (",format=..."), it would take their comma
+                raise ValueError("ends with a backslash")
+            i += 2
+        elif c == "'":
+            end = text.find("'", i + 1)
+            if end < 0:
+                raise ValueError("has a quote that is not closed")
+            i = end + 1
+        else:
+            i += 1
+    return i
+
+
+def grade_filters(grade: str) -> list[str]:
+    """The filter names in a grade, read the way FFmpeg's filter-graph parser reads them: a name
+    up to '=', ',', ';' or '[', its options up to ',', ';', '[' or ']'. A name must be a plain
+    word (no instance id after '@', no quote, no backslash), and the grade one chain, with no
+    labels and no second chain. Raises ValueError otherwise."""
+    names, i = [], 0
+    while True:
+        end = _token(grade, i, "=,;[")
+        name = grade[i:end].strip(_SPACE)
+        if not re.fullmatch(r"[a-z0-9_]+", name):
+            raise ValueError(f"has a filter name that is not a plain word: {name!r}" if name else "has an empty filter")
+        names.append(name)
+        i = end
+        if i < len(grade) and grade[i] == "=":
+            i = _token(grade, i + 1, "[],;")
+        while i < len(grade) and grade[i] in _SPACE:
+            i += 1
+        if i == len(grade):
+            return names
+        if grade[i] != ",":
             raise ValueError("must be one chain of filters, without labels or a second chain")
-        elif not quoted and c == ",":
-            parts.append(cur)
-            cur, i = "", i + 1
-            continue
-        cur, i = cur + c, i + 1
-    if quoted:
-        raise ValueError("has a quote that is not closed")
-    parts.append(cur)
-    names = [re.split(r"[=@]", p.strip(), maxsplit=1)[0] for p in parts]
-    if "" in names:
-        raise ValueError("has an empty filter")
-    return names
+        i += 1
 
 
 def validate(film: dict, root: str) -> list[str]:

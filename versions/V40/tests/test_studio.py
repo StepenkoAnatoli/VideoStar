@@ -433,11 +433,13 @@ class TestFilm(unittest.TestCase):
             return filmlib.validate({**self.film, "finish": {"grade": grade, "grain": 30}}, ROOT)
         for good in ("", "eq=contrast=1.1:saturation=0.9", "colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,vignette=PI/5",
                      "eq=brightness='0.12*sin(2*PI*t*5)':eval=frame", "curves=preset=lighter, unsharp=5:5:0.5",
-                     "eq@look=gamma=1.1", "hue=s=0", "lut3d=file='grade,v2.cube'"):
+                     "hue=s=0", "lut3d=file='grade,v2.cube'", "lut3d=file=grade\\,v2.cube"):
             self.assertEqual(errs(good), [], good)
         for bad in ("reverse", "setpts=PTS+1/TB", "fps=15,fps=30", "eq=contrast=1.1,shuffleframes=1 0",
                     "tmix=frames=3", "minterpolate=fps=60", "select='not(eq(n\\,3))'", "hflip", "crop=100:100",
-                    "re\\verse", "'reverse'", "eq;reverse", "[in]eq[out]", "eq,,hue=s=0", "eq='1"):
+                    "re\\verse", "'reverse'", "eq;reverse", "[in]eq[out]", "eq,,hue=s=0", "eq='1",
+                    "eq@look=gamma=1.1", "negate@'x\\',reverse,negate@x'\\'",          # GPT review R4-F1
+                    "eq=gamma='1\\',reverse,eq=gamma='1", "negate,eq=brightness='0.1\\',reverse,eq=brightness=0'"):
             e = errs(bad)
             self.assertEqual(len(e), 1, bad)
             self.assertTrue(e[0].startswith("finish.grade"), e)
@@ -730,6 +732,48 @@ class TestMedia(unittest.TestCase):
         self.assertTrue(found["held"], "a grade that halves the frame rate should read as stutter")
         self.assertTrue(all(abs(float(d["message"].split("about ")[1].split(" fps")[0]) - 15) <= 2 for d in found["held"]),
                         found["held"])
+
+    def test_no_grade_the_film_spec_accepts_moves_a_frame_in_ffmpeg(self):
+        # GPT review R4-F1: the grade parser read quotes and escapes differently from FFmpeg, so
+        # negate@'x\\',reverse,negate@x'\\' read as one negate while FFmpeg ran reverse. Judge the
+        # parser by what FFmpeg does: a square steps right one place a frame, and whatever grade
+        # the film spec accepts must leave every frame in its place.
+        frames = np.full((9, 64, 64), 0.3, np.float32)
+        for k in range(9):
+            frames[k, 24:40, 4 + 6 * k:10 + 6 * k] = 0.9
+        picture = self.encode(frames, "march.mp4")
+        def places(grade, bypass=False):
+            out = os.path.join(self.dir, "graded.mp4")
+            if bypass:   # FFmpeg alone, as an unvalidated spec would run
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-vf", grade, "-c:v", "libx264", "-crf", "1",
+                                out], check=True)
+            else:
+                cut.mux(picture, None, out, crf=1, grade=grade)
+            fr = perception.qc.frames(out, width=64)
+            dev = np.abs(fr - np.median(fr, axis=(1, 2), keepdims=True)).mean(1)    # per column
+            return [float(np.average(np.arange(64), weights=d * (d > d.max() / 2))) for d in dev]
+        want = [6.5 + 6 * k for k in range(9)]
+        gpt = "negate@'x\\',reverse,negate@x'\\'"
+        self.assertEqual([round(p) for p in places(gpt, bypass=True)], [round(w) for w in want[::-1]],
+                         "the example should reverse the frames in FFmpeg")
+        film = filmlib.load(FILM)
+        tried = 0
+        for grade in ("eq=contrast=1.1:saturation=0.9", "colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,vignette=PI/5",
+                      "eq=brightness='0.12*sin(2*PI*t*5)':eval=frame", "curves=preset=lighter, unsharp=5:5:0.5",
+                      "hue=s=0", "negate", "gblur=sigma=1", "boxblur=1", gpt, "negate@x,reverse",
+                      "eq=gamma='1\\',reverse,eq=gamma='1", "negate,eq=brightness='0.1\\',reverse,eq=brightness=0'",
+                      "negate\\,reverse", "negate,'reverse'", "negate,re\\verse", "negate , reverse", "negate,\\ reverse",
+                      "eq=gamma=1:eval='frame',reverse", "eq=gamma='1',reverse,negate"):
+            if filmlib.validate({**film, "finish": {"grade": grade}}, ROOT):
+                continue
+            tried += 1
+            try:
+                got = places(grade)
+            except subprocess.CalledProcessError:
+                continue                          # FFmpeg refused it: the cut fails loudly
+            self.assertEqual(len(got), 9, grade)
+            self.assertTrue(all(abs(g - w) < 1.5 for g, w in zip(got, want)), (grade, got))
+        self.assertEqual(tried, 8)               # the plain grades above, each run through FFmpeg
 
     def test_a_master_whose_frames_are_not_at_their_times_is_reported(self):
         # GPT review R3-F3: telemetry row k is frame k at k/30 s. A master whose 46th frame comes
