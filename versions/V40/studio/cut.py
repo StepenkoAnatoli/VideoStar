@@ -4,7 +4,7 @@ The preview tier is a quarter of the final size at the final frame rate, so the 
 film, with sound, can be watched and checked before anything is rendered at full size.
 """
 from __future__ import annotations
-import hashlib, importlib.util, json, os, re, subprocess
+import hashlib, importlib.util, json, os, re, secrets, subprocess
 import numpy as np
 from videostar import audio, mix
 from . import ROOT, film as filmlib, perception, render
@@ -45,15 +45,18 @@ def design_sound(root: str, film: dict, tel: list[dict], duration: float) -> np.
 
 
 def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", grain: int = 0,
-        view: str | None = None) -> None:
+        view: str | None = None) -> str | None:
     """The master: the picture through the grade, then the grain, with the sound. With a grade
     and a view path, the graded frames are also written there before the grain, at the analysis
     width in grey (FFV1), from the same run: the checks time the grade on that view, so the
-    grade, and any file it reads, such as lut3d's, is applied once, to the frames the master has."""
+    grade, and any file it reads, such as lut3d's, is applied once, to the frames the master has.
+    Both files then carry one new id in their comment (perception.mux_id), which is returned:
+    the checks take a view only with the master it was written with."""
     after = [f for f in (f"noise=alls={grain}:allf=t" if grain else "", "format=yuv420p") if f]
     cmd = ["ffmpeg", "-v", "error", "-y", "-i", video]
     if wav:
         cmd += ["-i", wav]
+    tag = secrets.token_hex(8) if grade and view else None
     if grade and view:
         cmd += ["-filter_complex", f"[0:v]{grade},split=2[m][v];[m]{','.join(after)}[master];"
                                    f"[v]scale={perception.ANALYSIS_WIDTH}:-2,format=gray[view]", "-map", "[master]"]
@@ -64,10 +67,14 @@ def mux(video: str, wav: str | None, out: str, crf: int = 16, grade: str = "", g
         cmd += ["-vf", ",".join(f for f in (grade, *after) if f)]
     cmd += ["-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
             "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart",
-            "-shortest", out]
-    if grade and view:
-        cmd += ["-map", "[view]", "-c:v", "ffv1", view]
+            "-shortest"]
+    if tag:
+        cmd += ["-metadata", f"comment={perception.MUX_TAG}{tag}"]
+    cmd += [out]
+    if tag:
+        cmd += ["-map", "[view]", "-c:v", "ffv1", "-metadata", f"comment={perception.MUX_TAG}{tag}", view]
     subprocess.run(cmd, check=True)
+    return tag
 
 
 def loudness(path: str) -> dict:
@@ -113,6 +120,9 @@ def tier_lock(work: str, tier: str):
     return locked(os.path.join(work, tier, ".cut.lock"), f"another {tier} cut is running in {work}: waiting for it")
 
 
+REPORTS = ("cut.json", "checks.json", "checks.md")   # the cut record (_make) and the check report (checks.save)
+
+
 def _publish(path: str, text: str) -> None:
     """Write a file whole or not at all: a reader never sees half of it."""
     tmp = f"{path}.{os.getpid()}.tmp"
@@ -130,6 +140,14 @@ def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float
     if not os.path.exists(picture):
         concat([s["video"] for s in shots], picture + ".partial.mp4")
         os.replace(picture + ".partial.mp4", picture)
+    # The cut record and the check report describe one master. Take them away before anything
+    # they describe is replaced: a cut stopped part way then leaves no report that reads as the
+    # check of a master it half made. They are written again once the new files are all in place.
+    for name in REPORTS:
+        try:
+            os.remove(os.path.join(cut_dir, name))
+        except FileNotFoundError:
+            pass
     tel = film_telemetry(film, shots)
     duration = filmlib.total_frames(film) / film["fps"]
     x = design_sound(root, film, tel, duration)
@@ -144,12 +162,12 @@ def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float
     grade = film.get("finish", {}).get("grade", "")
     # with a grade, the frames the grade made, for the checks to time (see mux)
     view = os.path.join(cut_dir, f"{film.get('slug', 'film')}-{tier}.graded.nut") if grade else None
-    mux(picture, wav, master + ".partial.mp4", grade=grade, grain=filmlib.grain(film, tier),
-        view=view and view + ".partial.nut")
+    tag = mux(picture, wav, master + ".partial.mp4", grade=grade, grain=filmlib.grain(film, tier),
+              view=view and view + ".partial.nut")
     os.replace(master + ".partial.mp4", master)
     if view:
         os.replace(view + ".partial.nut", view)
-    result = {"tier": tier, "master": master, "picture": picture, "shots": shots, **({"graded_view": view} if view else {}),
+    result = {"tier": tier, "master": master, "picture": picture, "shots": shots, **({"graded_view": view, "mux": tag} if view else {}),
               "rendered": [s["shot"] for s in shots if not s["cached"]],
               "reused": [s["shot"] for s in shots if s["cached"]],
               "loudness": loud and {**loudness(master), "loudnorm_reads_master_wav": float(loud["input_i"])}}

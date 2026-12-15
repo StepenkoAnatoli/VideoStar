@@ -126,6 +126,17 @@ def watch(path: str, cut_frames: set[int] | None = None, moving: list[bool] | No
     return {"info": info, **watch_frames(qc.frames(path, width=width), info["fps"], cut_frames, moving, flashes)}
 
 
+MUX_TAG = "vs-mux "   # cut.mux writes this, then one id, into the comment of the master and of its graded view
+
+
+def mux_id(path: str) -> str | None:
+    """The id of the mux run that wrote a file (cut.mux), or None."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=comment", "-of", "csv=p=0", path],
+                       capture_output=True, text=True, check=True)
+    c = r.stdout.strip()
+    return c[len(MUX_TAG):] if c.startswith(MUX_TAG) else None
+
+
 def frame_times(path: str) -> list[float]:
     """The presentation times of the first video stream's frames, in order."""
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time",

@@ -788,7 +788,8 @@ class TestMedia(unittest.TestCase):
                 "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
         tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
         with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
-             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]):
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
+             mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
             rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
                                     "graded_view": "graded.nut"}, tel)
         stutter = [d for d in rep["defects"] if d["check"] == "stutter"]
@@ -800,7 +801,8 @@ class TestMedia(unittest.TestCase):
         # the other way round, the renders' worse fault is the one reported, with no note
         views["picture.mp4"], views["graded.nut"] = views["graded.nut"], views["picture.mp4"]
         with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
-             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]):
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
+             mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
             rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
                                     "graded_view": "graded.nut"}, tel)
         self.assertEqual([d["message"] for d in rep["defects"] if d["check"] in ("stutter", "stall")],
@@ -842,6 +844,46 @@ class TestMedia(unittest.TestCase):
         stalls = [d for d in checks.run(plain, {"tier": "draft", "picture": picture, "master": frozen}, tel)["defects"]
                   if d["check"] == "stall"]
         self.assertEqual([d["message"] for d in stalls], ["picture holds 30 frames while the scene moves in the master"])
+
+    def test_a_cut_stopped_between_master_and_view_leaves_no_report_of_either(self):
+        # GPT review R6-F2: a re-cut stopped after the new master replaced the old one but before
+        # the new graded view did left the old view, the old cut record and the old check report
+        # beside the new master; the record still named both files, so the old report read as
+        # this master's and the checks would time its grade on the old view
+        from unittest import mock
+        picture = self.encode(drift(60), "moving.mp4")
+        tel = os.path.join(self.dir, "a.telemetry.jsonl")
+        with open(tel, "w") as f:
+            for k in range(60):
+                f.write(json.dumps({"t": k / 30, "frame": k, "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}}) + "\n")
+        shot = {"shot": "a", "key": "0" * 64, "video": picture, "telemetry": tel, "frames": 60, "size": [64, 64],
+                "cached": True}
+        work = os.path.join(self.dir, "work")
+        cut_dir = os.path.join(work, "draft")
+        film = {"title": "t", "slug": "t", "format": "square", "fps": 30, "finish": {"grade": "eq=gamma=1"},
+                "shots": [{"id": "a", "scene": "a.js", "duration": 2}]}
+        grey = {**film, "finish": {"grade": "lut=y=128:u=128:v=128"}}
+        real = os.replace
+        def replace(src, dst):
+            if str(dst).endswith(".graded.nut"):
+                raise KeyboardInterrupt            # stopped between the master and the view
+            return real(src, dst)
+        with mock.patch.object(cut.render, "render_shot", return_value=shot):
+            first = cut.make(film, "draft", work)
+            rep = checks.run(film, first, cut.film_telemetry(film, first["shots"]))   # a pair from one mux
+            checks.save(rep, cut_dir, "t")
+            with mock.patch("os.replace", replace), self.assertRaises(KeyboardInterrupt):
+                cut.make(grey, "draft", work)
+        for name in ("cut.json", "checks.json", "checks.md"):
+            self.assertFalse(os.path.exists(os.path.join(cut_dir, name)), f"{name} outlived the master it described")
+        # the record's files are now the new master and the old view: the checks refuse the pair
+        with self.assertRaises(ValueError):
+            checks.run(grey, first, cut.film_telemetry(grey, first["shots"]))
+        with mock.patch.object(cut.render, "render_shot", return_value=shot):
+            again = cut.make(grey, "draft", work)          # cut again: a pair once more
+        stalls = [d for d in checks.run(grey, again, cut.film_telemetry(grey, again["shots"]))["defects"]
+                  if d["check"] == "stall"]
+        self.assertTrue(stalls)                            # and the grey grade's frozen picture is found
 
     def test_no_grade_the_film_spec_accepts_moves_a_frame_in_ffmpeg(self):
         # GPT review R4-F1: the grade parser read quotes and escapes differently from FFmpeg, so
