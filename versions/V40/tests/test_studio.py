@@ -1158,15 +1158,18 @@ class TestMedia(unittest.TestCase):
         from unittest import mock
         film = filmlib.load(FILM)
         geq = "geq=lum='if(eq(lum(X,Y),123),123+20*mod(N,2),lum(X,Y))':cb='cb(X,Y)':cr='cr(X,Y)'"
-        for grade in ("shuffleframes=1 0", geq):
+        gpts = "geq=lum='if(eq(lum(X,Y),123),if(lt(mod(X+N*4,64),32),40,210),lum(X,Y))':cb='cb(X,Y)':cr='cr(X,Y)'"   # GPT's
+        for grade in ("shuffleframes=1 0", geq, gpts):
             self.assertIsNone(filmlib.grade_changes_a_still(grade, 30, 60, (64, 64)), grade)
-        grey = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:size=64x64:rate=30", "-vf",
-                               f"format=yuv420p,lut=y=123:u=128:v=128,{geq},format=yuv420p",
-                               "-frames:v", "4", "-f", "framemd5", "-"], capture_output=True, text=True, check=True).stdout
-        self.assertEqual(len({line.rsplit(",", 1)[1] for line in grey.splitlines() if not line.startswith("#")}), 2)
+        for grade in (geq, gpts):
+            grey = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:size=64x64:rate=30", "-vf",
+                                   f"format=yuv420p,lut=y=123:u=128:v=128,{grade},format=yuv420p",
+                                   "-frames:v", "4", "-f", "framemd5", "-"], capture_output=True, text=True, check=True).stdout
+            self.assertGreater(len({line.rsplit(",", 1)[1] for line in grey.splitlines() if not line.startswith("#")}), 1, grade)
         shot = film["shots"][0]
         for change, message in ((("finish", {"grade": "shuffleframes=1 0"}), "not among the filters a grade may use"),
                                 (("finish", {"grade": geq}), "not among the filters a grade may use"),
+                                (("finish", {"grade": gpts}), "not among the filters a grade may use"),
                                 (("finish", {"grain": "1,reverse"}), "finish.grain must be a whole number"),
                                 (("finish", {"grain": -5}), "finish.grain must be a whole number"),
                                 (("finish", {"grain": True}), "finish.grain must be a whole number"),
@@ -1177,7 +1180,7 @@ class TestMedia(unittest.TestCase):
                     cut.make({**film, change[0]: change[1]}, "preview", work)
             self.assertFalse(os.path.exists(os.path.join(work, "ledger.json")), change)
         # and the cut's own reading of the grade, before it runs one, knows the filters a grade may use
-        for grade in ("shuffleframes=1 0", geq, "reverse"):
+        for grade in ("shuffleframes=1 0", geq, gpts, "reverse"):
             with self.assertRaisesRegex(ValueError, "not among the filters a grade may use", msg=grade):
                 cut.check_grade({**film, "finish": {"grade": grade}}, "preview")
 
