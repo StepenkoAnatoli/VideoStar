@@ -48,49 +48,177 @@ GRADE_FILTERS = frozenset({
 _SPACE = " \n\t\r"   # FFmpeg's WHITESPACES
 
 
-def _token(text: str, i: int, term: str) -> int:
-    """Where FFmpeg's av_get_token, reading text from i, stops: at the first character of term
-    outside quotes. A backslash outside quotes takes the next character as it is; a quote runs
-    to the next quote, and a backslash inside it is just a backslash."""
+def _token(text: str, i: int, term: str, whole: bool = True) -> tuple[str, int]:
+    """FFmpeg's av_get_token: the text from i up to the first character of term outside quotes,
+    unquoted, and where it stopped. White space at the start is skipped; a backslash takes the
+    next character as it is; a quote runs to the next quote, and a backslash inside it is just a
+    backslash; white space at the end that neither protects is dropped. Read over the whole
+    grade (whole), a backslash at the end or a quote that is not closed is refused: joined to
+    the filters that follow it (",format=..."), it would take their comma."""
+    while i < len(text) and text[i] in _SPACE:
+        i += 1
+    out, kept = [], 0
     while i < len(text) and text[i] not in term:
         c = text[i]
-        if c == "\\":
-            if i + 1 == len(text):
-                # joined to the filters that follow it (",format=..."), it would take their comma
-                raise ValueError("ends with a backslash")
-            i += 2
-        elif c == "'":
-            end = text.find("'", i + 1)
-            if end < 0:
-                raise ValueError("has a quote that is not closed")
-            i = end + 1
-        else:
+        i += 1
+        if c == "\\" and i < len(text):
+            out.append(text[i])
             i += 1
-    return i
+            kept = len(out)
+        elif c == "\\" and whole:
+            raise ValueError("ends with a backslash")
+        elif c == "'":
+            end = text.find("'", i)
+            if end < 0 and whole:
+                raise ValueError("has a quote that is not closed")
+            out.extend(text[i:] if end < 0 else text[i:end])
+            i = len(text) if end < 0 else end + 1
+            kept = len(out) if end >= 0 else kept
+        else:
+            out.append(c)
+    while len(out) > kept and out[-1] in _SPACE:
+        out.pop()
+    return "".join(out), i
 
 
-def grade_filters(grade: str) -> list[str]:
-    """The filter names in a grade, read the way FFmpeg's filter-graph parser reads them: a name
-    up to '=', ',', ';' or '[', its options up to ',', ';', '[' or ']'. A name must be a plain
-    word (no instance id after '@', no quote, no backslash), and the grade one chain, with no
-    labels and no second chain. Raises ValueError otherwise."""
-    names, i = [], 0
+def grade_chain(grade: str) -> list[tuple[str, str | None]]:
+    """The filters in a grade, each with the option text FFmpeg's filter-graph parser hands it
+    (None for none), read the way that parser reads them: a name up to '=', ',', ';' or '[',
+    its options up to ',', ';', '[' or ']'. A name must be a plain word (no instance id after
+    '@', no quote, no backslash), and the grade one chain, with no labels and no second chain.
+    Raises ValueError otherwise."""
+    chain, i = [], 0
     while True:
-        end = _token(grade, i, "=,;[")
+        _, end = _token(grade, i, "=,;[")
         name = grade[i:end].strip(_SPACE)
         if not re.fullmatch(r"[a-z0-9_]+", name):
             raise ValueError(f"has a filter name that is not a plain word: {name!r}" if name else "has an empty filter")
-        names.append(name)
-        i = end
+        i, args = end, None
         if i < len(grade) and grade[i] == "=":
-            i = _token(grade, i + 1, "[],;")
+            args, i = _token(grade, i + 1, "[],;")
+        chain.append((name, args))
         while i < len(grade) and grade[i] in _SPACE:
             i += 1
         if i == len(grade):
-            return names
+            return chain
         if grade[i] != ",":
             raise ValueError("must be one chain of filters, without labels or a second chain")
         i += 1
+
+
+def grade_filters(grade: str) -> list[str]:
+    """The filter names in a grade (grade_chain)."""
+    return [name for name, _ in grade_chain(grade)]
+
+
+_KEY = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_/.")
+
+
+def _settings(args: str) -> list[tuple[str | None, str]]:
+    """A filter's options as FFmpeg reads its option text (av_opt_get_key_value): each runs to
+    the next ':' outside quotes and is unquoted once more; it is named when it starts with a
+    name (letters, digits, '-', '_', '/', '.', or none) and '=', and unnamed otherwise."""
+    out, i = [], 0
+    while i < len(args):
+        j = i
+        while j < len(args) and args[j] in _SPACE:
+            j += 1
+        k = j
+        while k < len(args) and args[k] in _KEY:
+            k += 1
+        m = k
+        while m < len(args) and args[m] in _SPACE:
+            m += 1
+        key = args[j:k] if m < len(args) and args[m] == "=" else None
+        value, i = _token(args, m + 1 if key is not None else i, ":", whole=False)
+        out.append((key, value))
+        i += i < len(args)
+    return out
+
+
+# The grade filters with options that can change from frame to frame, as FFmpeg 6.1 lists them:
+# in the order an unnamed value takes them (an alias, which takes no place, is mapped to the
+# option it names), and which of them are expressions (evaluated with the frame's number and
+# time, the picture's size and so on). Every other grade filter does the same to every frame.
+_TIMED = {
+    "eq": (("contrast", "brightness", "saturation", "gamma", "gamma_r", "gamma_g", "gamma_b", "gamma_weight", "eval"),
+           {}, {"contrast", "brightness", "saturation", "gamma", "gamma_r", "gamma_g", "gamma_b", "gamma_weight"}),
+    "hue": (("h", "s", "H", "b"), {}, {"h", "s", "H", "b"}),
+    "vignette": (("angle", "x0", "y0", "mode", "eval", "dither", "aspect"), {"a": "angle"}, {"angle", "x0", "y0"}),
+}
+# FFmpeg's expression functions that give the same answer every time for the same arguments
+# (not time, random, randomi, st, ld, while, root, taylor, integral or print)
+_PURE = frozenset({
+    "abs", "acos", "asin", "atan", "atan2", "between", "bitand", "bitor", "ceil", "clip", "cos", "cosh", "eq", "exp",
+    "floor", "gauss", "gcd", "gt", "gte", "hypot", "if", "ifnot", "isinf", "isnan", "lerp", "log", "lt", "lte", "max",
+    "min", "mod", "not", "pow", "round", "sgn", "sin", "sinh", "sqrt", "squish", "tan", "tanh", "trunc"})
+_NUMBER = re.compile(r"(?:0[xX][0-9a-fA-F]+|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)(?:dB|[yzafpnumcdhkKMGTPEZY]i?)?B?")
+_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_OFF = re.compile(r"[+-]?0+|false|no|n|off|disable|disabled", re.I)   # a boolean FFmpeg reads as off
+
+
+def _not_constant(expr: str) -> str | None:
+    """The first word of an FFmpeg expression that is neither a constant (PI, E, PHI) nor a pure
+    function, or the first character no expression has; None if it is numbers, PI, E, PHI,
+    arithmetic and pure functions of them alone. FFmpeg drops all white space from an
+    expression before it reads it, so this does too."""
+    s = "".join(c for c in expr if c not in " \t\n\v\f\r")
+    i = 0
+    while i < len(s):
+        m = _NUMBER.match(s, i) or _WORD.match(s, i)
+        if m:
+            i = m.end()
+            word = m.group()
+            if not (word[0] in "0123456789." or word in (_PURE if s[i:i + 1] == "(" else ("PI", "E", "PHI"))):
+                return word
+        elif s[i] in "+-*/^(),;":
+            i += 1
+        else:
+            return s[i]
+    return None
+
+
+def grade_problem(grade: str) -> str | None:
+    """What in a grade could change a picture that froze, read from the grade itself as FFmpeg
+    reads it, or None. A grade must do the same to every frame: eq, hue and vignette may use only
+    numbers, PI, E, PHI and pure functions of them (no t, n, pts, pos, w, h..., no time() or
+    random()), vignette's dither must be off, and no filter may have enable= or read an option
+    from a file ('/' before its name, FFmpeg 6.1). Such a grade would turn a held picture into
+    one that changes on every frame, so its hold would not be found; a still picture run through
+    the grade (grade_changes_a_still) cannot see all of them: time() depends on how fast the run
+    is, and a vignette's dither on what the grade leaves of the picture. Raises ValueError if the
+    grade is not one chain of plain filter names (grade_chain)."""
+    for name, args in grade_chain(grade):
+        order, alias, exprs = _TIMED.get(name, ((), {}, set()))
+        place, named, dither = 0, False, True
+        for key, value in _settings(args or ""):
+            if key is None and name in _TIMED:
+                if named or place == len(order):
+                    return (f"{name} has a value without an option name after a named one or after its last option, "
+                            "which FFmpeg gives to an option the grade does not name")
+                key, place = order[place], place + 1
+            elif key is not None:
+                named = True
+            if key is None:
+                continue          # one of the filter's own options, which do the same to every frame
+            if key.startswith("/"):
+                return f"{name} reads {key[1:]} from a file ({key}=), which the film spec does not show"
+            if key == "enable":
+                return f"{name} has enable=, which turns it on and off over time"
+            if name not in _TIMED:
+                continue
+            key = alias.get(key, key)
+            if key not in order:
+                return f"{name} has an option the cut does not know: {key!r}"
+            word = _not_constant(value) if key in exprs else None
+            if word:
+                return (f"{name}'s {key} uses {word!r}: eq, hue and vignette may use only numbers, PI, E, PHI and "
+                        "functions of them such as sin or if")
+            if key == "dither":
+                dither = not _OFF.fullmatch(value)
+        if name == "vignette" and dither:
+            return "vignette dithers every frame unless its dither is off (dither=0)"
+    return None
 
 
 def validate(film: dict, root: str) -> list[str]:
@@ -151,9 +279,13 @@ def validate(film: dict, root: str) -> list[str]:
     elif grade:
         try:
             odd = [n for n in grade_filters(grade) if n not in GRADE_FILTERS]
+            problem = None if odd else grade_problem(grade)
             if odd:
                 errs.append(f"finish.grade: {', '.join(odd)} can move, drop, repeat or reshape frames; "
                             f"a grade may use {', '.join(sorted(GRADE_FILTERS))}")
+            elif problem:
+                errs.append(f"finish.grade: {problem}; a grade must do the same to every frame, or a picture "
+                            "that froze could read as moving")
         except ValueError as e:
             errs.append(f"finish.grade {e}")
     # the final cut writes the grain into the filter graph as noise=alls=<grain>: anything but a
@@ -171,12 +303,12 @@ def grade_changes_a_still(grade: str, fps: int, frames: int, size: tuple[int, in
 
     A still picture (colour bars, in the picture's own format and at its size, as the grade sees
     it in the mux) is held for the film's frames at its frame rate and run through the grade. A
-    grade that changes it (vignette's dither, which is on by default and new on every frame; an
-    eq, hue or vignette driven by t or n) changes a picture that froze as well, and a contrast or
-    a blur after the dither turns it into a texture that changes, so the frozen picture reads as
-    moving and its hold is not found. The whole length is run, since a grade can change only late
-    in the film. Raises CalledProcessError (with FFmpeg's message) if FFmpeg cannot run the
-    grade."""
+    grade that changes it changes a picture that froze as well, and a contrast or a blur after it
+    turns the change into a texture that changes, so the frozen picture reads as moving and its
+    hold is not found. The whole length is run, since a grade can change only late in the film.
+    This backs up grade_problem, which reads the grade for what can change from frame to frame;
+    a run cannot see all of it (grade_problem says what). Raises CalledProcessError (with
+    FFmpeg's message) if FFmpeg cannot run the grade."""
     vf = f"format=yuv420p,{grade},format=yuv420p"
     r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", f"smptehdbars=size={size[0]}x{size[1]}:rate={fps}",
                         "-vf", vf, "-frames:v", str(frames), "-f", "framemd5", "-"],

@@ -140,12 +140,23 @@ def _sha256(path: str) -> str:
 
 
 def check_grade(film: dict, tier: str) -> None:
-    """Refuse a grade that changes a still picture (film.grade_changes_a_still): it could hide a
-    picture that froze. Run before anything is rendered, and before the ledger is opened, so a
-    refused cut spends nothing and starts no deadline."""
+    """Refuse a grade that could make a picture that froze read as moving: one that the grade's
+    own text shows can change from frame to frame (film.grade_problem), then one that changes a
+    still picture of the tier's size when run (film.grade_changes_a_still), which also catches
+    what that reading does not know. Run before anything is rendered, and before the ledger is
+    opened, so a refused cut spends nothing and starts no deadline. A film spec read from a file
+    has been through film.validate, which reads the grade the same way; one handed to make() as
+    a dict has not."""
     grade = film.get("finish", {}).get("grade", "")
     if not grade:
         return
+    try:
+        problem = filmlib.grade_problem(grade)
+    except ValueError as e:
+        raise ValueError(f"film spec: finish.grade {e}") from None
+    if problem:
+        raise ValueError(f"film spec: finish.grade: {problem}; a grade must do the same to every frame, or a picture "
+                         "that froze could read as moving")
     try:
         k = filmlib.grade_changes_a_still(grade, film["fps"], filmlib.total_frames(film),
                                          filmlib.size(film, tier))
@@ -153,8 +164,7 @@ def check_grade(film: dict, tier: str) -> None:
         raise ValueError(f"film spec: FFmpeg cannot run finish.grade: {(e.stderr or '').strip()[-400:]}") from None
     if k is not None:
         raise ValueError(f"film spec: finish.grade changes a still picture over time (frame {k} differs from frame 0), "
-                         "so a picture that froze could read as moving; turn vignette's dither off (dither=0) and "
-                         "drive nothing in the grade by t or n")
+                         "so a picture that froze could read as moving; a grade must do the same to every frame")
 
 
 def _make(film: dict, tier: str, work: str, cut_dir: str, root: str, lufs: float) -> dict:

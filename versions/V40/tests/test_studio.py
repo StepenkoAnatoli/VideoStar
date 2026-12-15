@@ -3,7 +3,7 @@
 Pure tests run anywhere with numpy and Pillow; tests that decode or write media skip
 without FFmpeg, and the JS maths test skips without Node.
 """
-import copy, hashlib, json, math, os, shutil, subprocess, sys, tempfile, threading, time, unittest
+import copy, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile, threading, time, unittest
 import numpy as np
 
 from studio import ROOT, physics, perception, checks, concepts, render
@@ -525,8 +525,8 @@ class TestFilm(unittest.TestCase):
         # retimes or moves frames puts the master out of step with the telemetry and the sound
         def errs(grade):
             return filmlib.validate({**self.film, "finish": {"grade": grade, "grain": 30}}, ROOT)
-        for good in ("", "eq=contrast=1.1:saturation=0.9", "colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,vignette=PI/5",
-                     "eq=brightness='0.12*sin(2*PI*t*5)':eval=frame", "curves=preset=lighter, unsharp=5:5:0.5",
+        for good in ("", "eq=contrast=1.1:saturation=0.9", "colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,vignette=PI/5:dither=0",
+                     "eq=brightness='0.12*sin(2*PI*0.3)':eval=frame", "curves=preset=lighter, unsharp=5:5:0.5",
                      "hue=s=0", "lut3d=file='grade,v2.cube'", "lut3d=file=grade\\,v2.cube"):
             self.assertEqual(errs(good), [], good)
         for bad in ("reverse", "setpts=PTS+1/TB", "fps=15,fps=30", "eq=contrast=1.1,shuffleframes=1 0",
@@ -539,6 +539,45 @@ class TestFilm(unittest.TestCase):
             self.assertTrue(e[0].startswith("finish.grade"), e)
         self.assertEqual(filmlib.validate({**self.film, "finish": {"grade": 3}}, ROOT), ["finish.grade must be text"])
         self.assertEqual(filmlib.validate({**self.film, "finish": "eq"}, ROOT), ["finish must be an object"])
+
+    def test_a_grade_must_do_the_same_to_every_frame(self):
+        # Review before GPT's eighth round: the cut ran a grade on a 64-by-64 still picture with
+        # a time base of 1/fps and no byte positions, and refused it if the picture changed; a
+        # grade that used the picture's size, its pts, time base or byte position, or enable=,
+        # was something else there than in the mux, and could hide a picture that froze there.
+        # The grade is now read for anything that can change from frame to frame, as FFmpeg reads
+        # it, through both levels of quoting and unnamed values.
+        def errs(grade):
+            return filmlib.validate({**self.film, "finish": {"grade": grade}}, ROOT)
+        for bad in (
+                # the review's grades, which a 64-by-64 still picture let through
+                "lut=y=128:u=128:v=128,vignette=angle='PI/5*gt(w,64)',eq=contrast=5,gblur=sigma=2",
+                "lut=y=128:u=128:v=128,vignette=angle='0.1*gt(w,64)':dither=0,lut=y='if(gte(val,128),180,80)',gblur=sigma=3",
+                "vignette=dither=0:angle='PI/5+0.1*sin(2*PI*t)*gt(w,64)':eval=frame,eq=contrast=5",
+                "vignette=dither=0:angle='PI/5+0.1*sin(2*PI*t)*gt(pts,1000)':eval=frame,eq=contrast=5",
+                "eq=brightness='0.05*gt(pos,0)':eval=frame",
+                # driven by the frame, as the spec used to allow
+                "colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,vignette=PI/5", "eq=brightness='0.12*sin(2*PI*t*5)':eval=frame",
+                "hue=H=t", "hue='t*10'", "eq=1:'0.1*gt(n,3)'", "vignette='PI/5*gt(tb,0.01)':dither=0",
+                "eq=brightness='0.1*mod(floor(time(0)*20),2)':eval=frame",      # the clock: a still run can be too quick
+                "eq=gamma='1+0.0001*st(0,ld(0)+1)':eval=frame", "eq=brightness='0.05*random(0)':eval=frame",
+                # quoted and escaped as FFmpeg unquotes them, at both levels
+                "eq=brightness='0.1*g t(t,1)':eval=frame", "eq=brightness=0.1*g\\ t(t\\,1):eval=frame",
+                "eq=brightness=\\'0.1*gt(t\\,1)\\':eval=frame", "hue=H=PI/2\\:s=t",
+                # switched on and off, or read from a file
+                "negate=enable='gt(t,3)'", "vignette=dither=0:enable='gt(w,64)'", "boxblur=2:enable=1",
+                "eq=/brightness=look.txt", "curves=/master=curve.txt",
+                # dithered, or an option FFmpeg would place where the grade does not say
+                "vignette", "vignette=dither=y", "vignette=dither=0:dither=1", "vignette=PI/5:w/2:h/2:forward:init:0",
+                "eq=gamma=1:0.2", "eq=x=1", "vignette=dither=0:foo=1"):
+            e = errs(bad)
+            self.assertEqual(len(e), 1, (bad, e))
+            self.assertTrue(e[0].startswith("finish.grade"), e)
+        for good in ("vignette=dither=0", "vignette=PI/5:dither=off", "vignette=a=PI/4:dither=FALSE",
+                     "vignette=PI/5:dither=+00:mode=backward:eval=frame", "eq=brightness=0.1*sin(1)+P\\ I/9",
+                     "eq=brightness='0.05*sin(2*PI*0.3)':eval=frame", "eq=1.1:0.02:0.9", "hue=s=0:H=PI/2", "boxblur=20",
+                     "lut=y='if(gte(val,128),180,80)'", "eq=contrast=1.2:brightness=-3e-2", "unsharp=5:5:0.5"):
+            self.assertEqual(errs(good), [], good)
 
     def test_a_finish_that_is_not_an_object_is_refused(self):
         # GPT review R4-F6: a finish of null, [] or false read as "no finish" here, while the cut
@@ -949,7 +988,10 @@ class TestMedia(unittest.TestCase):
                               ("lut=y=128:u=128:v=128,vignette=angle=0.1:dither=0,lut=y='if(gte(val,128),180,80)',"
                                "gblur=sigma=3", True)):
             spec = {**film, "finish": {"grade": grade, "grain": 30}}
-            self.assertEqual(filmlib.validate({**filmlib.load(FILM), "finish": spec["finish"]}, ROOT), [], grade)
+            # the film spec takes only the grades without the dither (test_a_grade_must_do_the_same_to_every_frame);
+            # the checks still find what they can in a cut record handed to them straight
+            accepted = "vignette" not in grade or "dither=0" in grade
+            self.assertEqual(filmlib.validate({**filmlib.load(FILM), "finish": spec["finish"]}, ROOT) == [], accepted, grade)
             for tier in ("draft", "final"):
                 master, view = os.path.join(self.dir, f"{tier}.mp4"), os.path.join(self.dir, f"{tier}.graded.nut")
                 tag = cut.mux(picture, None, master, crf=16, grade=grade, grain=filmlib.grain(spec, tier), view=view)
@@ -976,23 +1018,69 @@ class TestMedia(unittest.TestCase):
             works.append(tempfile.mkdtemp(dir=self.dir))
             with mock.patch.object(cut.render, "render_shot", side_effect=Rendered):
                 cut.make({**film, "finish": {"grade": grade}}, "preview", works[-1])
+        # Review before GPT's eighth round: the cut also reads the grade for what can change from
+        # frame to frame (film.grade_problem), since a still picture cannot show all of it: the
+        # review's grades used the picture's size, pts or byte position, or enable=
         for grade in ("vignette", "vignette=PI/5", "lut=y=128:u=128:v=128,vignette,eq=contrast=5,gblur=sigma=2",
                       "lut=y=128:u=128:v=128,vignette=angle=0.1,lut=y='if(gte(val,128),180,80)',gblur=sigma=3",
                       "eq=brightness='0.12*sin(2*PI*t*5)':eval=frame", "hue=H=t",
                       "vignette=dither=0:angle='PI/5+0.1*t':eval=frame",
-                      "eq=gamma='1+0.1*gt(n,400)':eval=frame"):          # from frame 401 of 450 only
-            with self.assertRaisesRegex(ValueError, "changes a still picture", msg=grade):
+                      "eq=gamma='1+0.1*gt(n,400)':eval=frame",           # from frame 401 of 450 only
+                      "lut=y=128:u=128:v=128,vignette=angle='PI/5*gt(w,64)',eq=contrast=5,gblur=sigma=2",
+                      "vignette=dither=0:angle='PI/5+0.1*sin(2*PI*t)*gt(pts,1000)':eval=frame,eq=contrast=5",
+                      "eq=brightness='0.05*gt(pos,0)':eval=frame", "negate=enable='gt(t,3)'",
+                      "eq=brightness='0.1*mod(floor(time(0)*20),2)':eval=frame"):
+            with self.assertRaisesRegex(ValueError, "a grade must do the same to every frame", msg=grade):
                 cut_with(grade)
             # refused before the ledger is opened, so a refused cut starts no deadline
             self.assertFalse(os.path.exists(os.path.join(works[-1], "ledger.json")), grade)
+        # and still runs the grade on a still picture, for what that reading does not know
+        with mock.patch.object(filmlib, "grade_problem", return_value=None):
+            for grade in ("vignette", "eq=gamma='1+0.1*gt(n,400)':eval=frame"):
+                with self.assertRaisesRegex(ValueError, "changes a still picture", msg=grade):
+                    cut_with(grade)
+                self.assertFalse(os.path.exists(os.path.join(works[-1], "ledger.json")), grade)
         for grade in ("vignette=dither=0", "vignette=PI/5:dither=0", "lut=y=128:u=128:v=128,vignette=dither=0,eq=contrast=5",
                       "eq=contrast=1.1:saturation=0.9", "hue=s=0", "curves=preset=lighter, unsharp=5:5:0.5"):
             with self.assertRaises(Rendered, msg=grade):
                 cut_with(grade)
             self.assertTrue(os.path.exists(os.path.join(works[-1], "ledger.json")), grade)
         with self.assertRaisesRegex(ValueError, "FFmpeg cannot run finish.grade"):   # it failed after rendering
-            cut_with("eq=nosuchoption=1")
+            cut_with("negate=nosuchoption=1")
         self.assertFalse(os.path.exists(os.path.join(works[-1], "ledger.json")))
+
+    def test_the_grade_is_read_as_ffmpeg_reads_it(self):
+        # Review before GPT's eighth round: the rule that a grade does the same to every frame
+        # (film.grade_problem) is only as good as its reading of the grade's options, so judge that
+        # reading by FFmpeg's own: at -v debug, FFmpeg logs every option it sets, and to what
+        def ffmpeg(grade):
+            r = subprocess.run(["ffmpeg", "-nostdin", "-v", "debug", "-f", "lavfi", "-i", "color", "-vf", grade,
+                                "-frames:v", "1", "-f", "null", "-"], capture_output=True, text=True)
+            got, graph = [], None
+            for m in re.finditer(r"^\[AVFilterGraph @ (\w+)\] Setting '(.*)' to value '(.*)'$", r.stderr, re.M):
+                graph = graph or m.group(1)           # FFmpeg reads the graph twice; one reading is enough
+                if m.group(1) == graph:
+                    got.append((m.group(2), m.group(3)))
+            return got
+        def ours(grade):
+            got = []
+            for name, args in filmlib.grade_chain(grade):
+                order, alias, _ = filmlib._TIMED.get(name, ((), {}, set()))
+                place = 0
+                for key, value in filmlib._settings(args or ""):
+                    if key is None:                   # unnamed: the filter's next option, in FFmpeg's order
+                        key, place = order[place], place + 1
+                    got.append((key, value))
+            return got
+        for grade in ("eq=  brightness  =  0.1", "eq=brightness=' 0.1 ':contrast=\\ 1\\ ", "eq=0.5:0.1", "eq=::0.5",
+                      "eq=brightness='0.1'\\:gamma=2", "eq=brightness=\\'0.1*gt(t\\,1)\\':eval=frame",
+                      "eq=brightness=0.1*g\\ t(t\\,1):eval=frame", "hue=H=PI/2\\:s=t", "hue='t*10'", "eq=1:'0.1*gt(n,3)'",
+                      "vignette=PI/5:w/2:h/2:forward:init:0", "vignette=a=1:dither=0:dither=1",
+                      "vignette=dither=0:enable='gt(w,64)'", "negate=enable='gt(t,3)'", "eq=/brightness=look.txt",
+                      "lut=y='if(gte(val\\,128)\\,180\\,80)'", "curves=preset=lighter, unsharp=luma_msize_x=5:luma_amount=0.5",
+                      "colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,vignette=PI/5:dither=off"):
+            self.assertTrue(ours(grade), grade)
+            self.assertEqual(ours(grade), ffmpeg(grade), grade)
 
     def test_the_still_picture_is_the_size_the_grade_runs_at(self):
         # Review before GPT's eighth round: the still picture was 64 by 64 whatever the tier, so a
@@ -1118,8 +1206,8 @@ class TestMedia(unittest.TestCase):
                          "the example should reverse the frames in FFmpeg")
         film = filmlib.load(FILM)
         tried = 0
-        for grade in ("eq=contrast=1.1:saturation=0.9", "colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,vignette=PI/5",
-                      "eq=brightness='0.12*sin(2*PI*t*5)':eval=frame", "curves=preset=lighter, unsharp=5:5:0.5",
+        for grade in ("eq=contrast=1.1:saturation=0.9", "colorchannelmixer=rr=0.6:gg=0.1:bb=1.0,vignette=PI/5:dither=0",
+                      "eq=brightness='0.12*sin(2*PI*0.3)':eval=frame", "curves=preset=lighter, unsharp=5:5:0.5",
                       "hue=s=0", "negate", "gblur=sigma=1", "boxblur=1", gpt, "negate@x,reverse",
                       "eq=gamma='1\\',reverse,eq=gamma='1", "negate,eq=brightness='0.1\\',reverse,eq=brightness=0'",
                       "negate\\,reverse", "negate,'reverse'", "negate,re\\verse", "negate , reverse", "negate,\\ reverse",
