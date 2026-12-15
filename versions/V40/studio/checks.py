@@ -57,12 +57,15 @@ def audio_onsets(path: str, sr: int = 48000, hop: float = 0.005) -> tuple[np.nda
     first_pts, read from the file, would then point past the picture's start.
     first_pts counts samples at the rate of the audio going in, so the samples are placed at
     the stream's own rate and only then converted: counted at 48 kHz, the start of 44.1 kHz
-    audio would be 9% off, 90 ms for a picture that starts a second in."""
+    audio would be 9% off, 90 ms for a picture that starts a second in.
+    aresample fills a gap, or trims an overlap, only where the timestamps and the samples
+    disagree by more than min_hard_comp, 100 ms by default: an 80 ms gap vanished and every
+    sound after it was heard 80 ms early. Half a hop is the most a sound can now be misplaced."""
     rate = _probe(path, "a:0", "sample_rate")
     if rate is None:
         raise ValueError(f"{path} has no sound track")
     rate = int(rate)
-    af = f"aresample=async=1:first_pts={round(_video_start(path) * rate)},aresample={sr}"
+    af = f"aresample=async=1:min_hard_comp={hop / 2}:first_pts={round(_video_start(path) * rate)},aresample={sr}"
     raw = subprocess.run(["ffmpeg", "-v", "error", "-copyts", "-i", path, "-map", "0:a:0", "-af", af, "-ac", "1",
                           "-f", "f32le", "-"], capture_output=True, check=True).stdout
     x = np.frombuffer(raw, np.float32).astype(np.float64)

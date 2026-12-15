@@ -1018,6 +1018,30 @@ class TestMedia(unittest.TestCase):
             together = mux(f"together-{rate}.mp4", rate)
             self.assertEqual(checks.av_sync(together, [{"t": 1.0, "id": "click"}]), [], rate)
 
+    def test_a_gap_in_the_sounds_timestamps_moves_what_follows_it(self):
+        # GPT review R5-F1: aresample fills or trims only where the timestamps and the samples
+        # disagree by more than its min_hard_comp, 100 ms by default, so a smaller gap vanished
+        # and every sound after it was heard early
+        from videostar import audio
+        picture = self.encode(drift(60), "picture.mp4")
+        x = np.zeros((audio.SR, 2))
+        audio.place(x, audio.click(seed=1), 0.5, gain=0.8)        # 0.5 s into the samples
+        wav = os.path.join(self.dir, "click.wav")
+        audio.write_wav(wav, x)
+        for ext in ("mp4", "mkv"):
+            gapped = os.path.join(self.dir, f"gap.{ext}")
+            # the samples after 0.3 s are stamped 80 ms later, so the click plays at 0.58 s
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+                            "-af", "asetpts='if(gte(T,0.3),PTS+0.08/TB,PTS)'", "-c:a", "aac", "-b:a", "192k", gapped], check=True)
+            hits = reference.sound_hits(gapped)
+            self.assertEqual(len(hits), 1, (ext, hits))
+            self.assertAlmostEqual(hits[0], 0.58, delta=0.006, msg=ext)    # MKV keeps whole milliseconds
+            # 180 ms after an event at 0.4 s is late; heard at 0.5 s it passed as 100 ms. The
+            # offset is measured in 5 ms hops, and AAC spreads the click's attack into the hop
+            # before it, so it reads 175 or 180 ms
+            found = [d["message"] for d in checks.av_sync(gapped, [{"t": 0.4, "id": "x"}])]
+            self.assertIn(found, (["sound for 'x' is 175 ms late"], ["sound for 'x' is 180 ms late"]), ext)
+
     def test_a_sound_exactly_at_a_limit_is_in_sync(self):
         # GPT review R3-F6: 1 x 0.005 - 0.05 is -0.045000000000000005 in floating point, which
         # fell outside the 45 ms lead though the sound is exactly 45 ms early
