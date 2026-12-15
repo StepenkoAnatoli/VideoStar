@@ -12,8 +12,9 @@ encoded video:
 - flicker: global brightness pumping (V38's measure).
 
 The video is decoded as Y, U and V (frames()). Cadence and stalls watch all three, since a
-coloured shape can move over a picture of one brightness; pops and flicker watch the
-brightness (Y) alone. Frames are an (n, h, w) array of one plane, or a tuple of such arrays,
+coloured shape can move over a picture of one brightness: stalls by the most any plane
+changes, cadence in each plane on its own, since colour moving on every frame must not hide
+a brightness that steps. Pops and flicker watch the brightness (Y) alone. Frames are an (n, h, w) array of one plane, or a tuple of such arrays,
 one for each plane, whose sizes may differ (frames() gives Y whole and U and V at half size). Thresholds are relative to each tile's own motion, so slow and fast
 material are judged on the same terms. Times are in seconds from the start of the video.
 """
@@ -24,10 +25,7 @@ from videostar import qc
 
 
 def tile_diffs(fr: np.ndarray, grid: tuple[int, int]) -> np.ndarray:
-    """Mean absolute difference between consecutive frames per tile: (n-1, gy, gx). Frames of
-    several planes give, in each tile, the largest of the planes' differences."""
-    if isinstance(fr, tuple):
-        return np.max([tile_diffs(p, grid) for p in fr], axis=0)
+    """Mean absolute difference between consecutive frames per tile, in one plane: (n-1, gy, gx)."""
     n, h, w = fr.shape
     gy, gx = grid
     hh, ww = h // gy * gy, w // gx * gx
@@ -35,33 +33,19 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int]) -> np.ndarray:
     return d.reshape(n - 1, gy, hh // gy, gx, ww // gx).mean(axis=(2, 4))
 
 
-def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = None, hold_ratio: float = 0.2,
-            min_motion: float = 0.004, window: float = 1.0, min_hold_fraction: float = 0.15,
-            cut_frames: set[int] | None = None) -> list[dict]:
-    """Find moving regions whose picture updates at a lower rate than the video.
-
-    In each tile and window, a frame "moves" when its change exceeds half the tile's typical
-    moving change, and is "held" when its change is below hold_ratio x that typical change.
-    Only holds with movement on both sides (within two frames) count, so an object that
-    stops, or a light that switches once, is not stepping. With h interleaved holds and m
-    moving frames, the effective update rate is fps x m / (m + h): motion updated on 24 of
-    60 frames reads 24 fps; 24 of 30 frames reads 24 fps (held fraction 0.2). With several
-    planes, a tile changes by the most any plane does (tile_diffs).
-    """
-    if grid is None:
-        first = fr[0] if isinstance(fr, tuple) else fr
-        grid = (max(1, int(round(8 * first.shape[1] / first.shape[2]))), 8)
-    dif = tile_diffs(fr, grid)
+def _stepping(dif: np.ndarray, fps: float, hold_ratio: float, min_motion: float, window: float,
+              min_hold_fraction: float, cut_frames: set[int]) -> dict[int, tuple[list[int], dict]]:
+    """For one plane's tile differences: each window's frames and the held fraction of each tile
+    that steps there, {window start: (frames, {(y, x): held fraction})}."""
     n = len(dif)
     win = max(4, int(round(window * fps)))
-    cut_frames = cut_frames or set()
-    out = []
+    out = {}
     for s in range(0, n - win // 2, win):
         idx = [i for i in range(s, min(n, s + win)) if (i + 1) not in cut_frames]
         if len(idx) < 4:
             continue
         seg = dif[idx]
-        hits = []
+        hits = {}
         for y in range(seg.shape[1]):
             for x in range(seg.shape[2]):
                 v = seg[:, y, x]
@@ -75,12 +59,48 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
                 m = int(mov.sum())
                 frac = len(inter) / (len(inter) + m) if m else 0.0
                 if frac >= min_hold_fraction:
-                    hits.append((frac, y, x))
-        if hits:
+                    hits[(y, x)] = frac
+        out[s] = (idx, hits)
+    return out
+
+
+def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = None, hold_ratio: float = 0.2,
+            min_motion: float = 0.004, window: float = 1.0, min_hold_fraction: float = 0.15,
+            cut_frames: set[int] | None = None) -> list[dict]:
+    """Find moving regions whose picture updates at a lower rate than the video.
+
+    In each tile and window, a frame "moves" when its change exceeds half the tile's typical
+    moving change, and is "held" when its change is below hold_ratio x that typical change.
+    Only holds with movement on both sides (within two frames) count, so an object that
+    stops, or a light that switches once, is not stepping. With h interleaved holds and m
+    moving frames, the effective update rate is fps x m / (m + h): motion updated on 24 of
+    60 frames reads 24 fps; 24 of 30 frames reads 24 fps (held fraction 0.2).
+
+    With several planes, each is judged on its own, on the same tiles of the picture, and a
+    tile steps in a window when it steps in any plane, at the largest held fraction it shows.
+    Taking the largest change of the planes first would let colour that moves on every frame
+    fill in the frames where the brightness holds, and the stepping would not be seen.
+    """
+    planes = fr if isinstance(fr, tuple) else (fr,)
+    if grid is None:
+        grid = (max(1, int(round(8 * planes[0].shape[1] / planes[0].shape[2]))), 8)
+    found: dict[int, tuple[list[int], dict]] = {}
+    for p in planes:
+        steps = _stepping(tile_diffs(p, grid), fps, hold_ratio, min_motion, window, min_hold_fraction,
+                          cut_frames or set())
+        for s, (idx, hits) in steps.items():
+            tiles = found.setdefault(s, (idx, {}))[1]
+            for k, frac in hits.items():
+                tiles[k] = max(frac, tiles.get(k, 0.0))
+    out = []
+    for s in sorted(found):
+        idx, tiles = found[s]
+        if tiles:
+            hits = sorted(((frac, y, x) for (y, x), frac in tiles.items()), reverse=True)
             held = float(np.median([h[0] for h in hits]))
             out.append({"t0": round(idx[0] / fps, 3), "t1": round((idx[-1] + 1) / fps, 3), "tiles": len(hits),
                         "held_fraction": round(held, 3), "effective_fps": round(fps * (1 - held), 1),
-                        "where": [[int(h[2]), int(h[1])] for h in sorted(hits, reverse=True)[:6]]})
+                        "where": [[int(h[2]), int(h[1])] for h in hits[:6]]})
     return out
 
 
@@ -248,7 +268,7 @@ def flicker(fr: np.ndarray, cut_frames: set[int] | None = None) -> float:
 def watch_frames(fr: np.ndarray | tuple, fps: float, cut_frames: set[int] | None = None,
                  moving: list[bool] | None = None, flashes: set[int] | None = None) -> dict:
     """fr: (n, h, w) grey, or planes with Y first (frames()). Cadence and stalls watch every
-    plane; pops and flicker the brightness alone."""
+    plane (cadence each plane on its own); pops and flicker the brightness alone."""
     luma = fr[0] if isinstance(fr, tuple) else fr
     return {"frames": int(len(luma)),
             "cadence": cadence(fr, fps, cut_frames=cut_frames),

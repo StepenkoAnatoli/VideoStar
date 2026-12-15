@@ -39,6 +39,36 @@ class TestPerception(unittest.TestCase):
         self.assertTrue(all(abs(c["effective_fps"] - 24) <= 1 for c in found), found)
         self.assertGreaterEqual(max(c["tiles"] for c in found), 32)
 
+    def test_colour_moving_on_every_frame_does_not_hide_stepping(self):
+        # GPT review R9-F1: the cadence took, in each tile, the largest of the planes' changes
+        # before it looked for held frames, so colour moving on every frame filled in the frames
+        # where the brightness held, and brightness stepping at 15 fps read as smooth; colour
+        # stepping under smooth brightness was hidden the same way. Planes as frames() gives them,
+        # at the 160 px analysis width of a preview in each format
+        def planes(w, h, luma_step, colour_step, n=60):
+            """Y: vertical stripes moving 2 px a frame on average; U: horizontal stripes moving 1 px
+            a frame on average; V flat. A step of k moves every k-th frame; 0 never moves."""
+            x, yc = np.arange(w)[None, :], np.arange((h + 1) // 2)[:, None]
+            q = lambda a: (np.round(a * 255) / 255).astype(np.float32)
+            at = lambda k, step, speed: (k // step) * step * speed if step else 0
+            Y = [np.repeat(q(0.5 + 0.39 * np.sin(2 * np.pi * (x - at(k, luma_step, 2)) / 32)), h, axis=0) for k in range(n)]
+            U = [np.repeat(q(0.5 + 0.31 * np.sin(2 * np.pi * (yc - at(k, colour_step, 1)) / 16)), (w + 1) // 2, axis=1)
+                 for k in range(n)]
+            return np.array(Y), np.array(U), np.full((n, (h + 1) // 2, (w + 1) // 2), 0.5, np.float32)
+        for fmt, (w, h), tiles in (("short", (160, 284), 112), ("portrait", (160, 200), 80),
+                                   ("square", (160, 160), 64), ("cinematic", (160, 90), 32)):
+            for name, luma_step, colour_step, steps in (("brightness steps under smooth colour", 2, 1, True),
+                                                        ("colour steps under smooth brightness", 1, 2, True),
+                                                        ("colour steps alone", 0, 2, True),
+                                                        ("colour moves smoothly alone", 0, 1, False),
+                                                        ("both move smoothly", 1, 1, False)):
+                found = perception.cadence(planes(w, h, luma_step, colour_step), 30)
+                if not steps:
+                    self.assertEqual(found, [], (fmt, name))
+                    continue
+                self.assertEqual([c["tiles"] for c in found], [tiles, tiles], (fmt, name))
+                self.assertTrue(all(abs(c["effective_fps"] - 15) <= 1 for c in found), (fmt, name, found))
+
     def test_stall_only_counts_when_something_moved(self):
         fr = drift()
         fr[11:16] = fr[10]
