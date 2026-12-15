@@ -1215,15 +1215,20 @@ class TestMedia(unittest.TestCase):
                              (grade, picture))
             return found[0]["fix"]
         advice = "render each frame after the scene update; check frame capture"
-        self.assertEqual(stall("lut=y=128,hue=s=3", []),
-                         "the grade holds no frames, but flattens the picture until its motion no longer shows (a lut or a "
-                         "curve that maps it to one level): grade less strongly")
+        # The next review: format=gray and hue=s=0, which the spec allows, hold a coloured square
+        # moving over grey of its brightness for 59 frames once graded, and have no lut, no curve
+        # and nothing to make less strong. Every way such a grade takes the motion away is named
+        for allowed_grade in ("lut=y=128,hue=s=3", "format=gray", "hue=s=0"):
+            self.assertEqual(stall(allowed_grade, []),
+                             "the grade holds no frames, but takes away the change the motion makes (a lut or a curve that "
+                             "maps the picture to one level, or taking the colour away where only the colour moves): grade "
+                             "so that what moves still changes")
         self.assertEqual(stall("fps=15,fps=30", []), "the grade holds frames: use only filters that keep every frame")
         renders = [{"t0": 1.2, "frames": 6}]
         self.assertEqual(stall("lut=y=128,hue=s=3", renders),
                          advice + "; the renders hold here too, for 6 frames: fix them first. The grade holds no frames, "
-                         "but it flattens the picture around their hold; if a hold stays once the renders are fixed, "
-                         "grade less strongly")
+                         "but it takes away the change around their hold; if a hold stays once the renders are fixed, "
+                         "grade so that what moves still changes")
         self.assertEqual(stall("fps=15,fps=30", renders),
                          advice + "; the renders hold here too, for 6 frames, and the grade holds frames: use only filters "
                          "that keep every frame")

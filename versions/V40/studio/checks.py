@@ -341,10 +341,12 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
                                 "message": f"{count(c['tiles'], 'picture tile')} {'updates' if c['tiles'] == 1 else 'update'} at about {c['effective_fps']:.0f} fps in a {fps} fps film{note}",
                                 "fix": fix, "t_end": c["t1"]}, tl, fps))
-    # Stalls the same way. A grade the spec allows holds no frames, but one that flattens the
-    # picture (a lut or a curve mapping it to one level) can leave too little change to see, and
-    # the picture reads as held where the renders move
+    # Stalls the same way. A grade the spec allows holds no frames, but it can take away the change
+    # the motion makes, and the picture reads as held where the renders move: a lut or a curve
+    # mapping the picture to one level, or a grade that takes the colour away where only the
+    # colour moves (format=gray, hue=s=0)
     in_renders_stall = "render each frame after the scene update; check frame capture"
+    keep_change = "grade so that what moves still changes"
     for h, note in holds:
         too = [r for r in held["picture"]["stalls"] if r["t0"] < h["t1"] and h["t0"] < r["t0"] + r["frames"] / fps] \
             if note else []
@@ -352,10 +354,10 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         if not note:
             fix = in_renders_stall
         elif note == " once graded" and allowed:
-            fix = (in_renders_stall + here + ": fix them first. The grade holds no frames, but it flattens the picture "
-                   "around their hold; if a hold stays once the renders are fixed, grade less strongly") if too else \
-                  ("the grade holds no frames, but flattens the picture until its motion no longer shows (a lut or a "
-                   "curve that maps it to one level): grade less strongly")
+            fix = (in_renders_stall + here + ": fix them first. The grade holds no frames, but it takes away the change "
+                   "around their hold; if a hold stays once the renders are fixed, " + keep_change) if too else \
+                  ("the grade holds no frames, but takes away the change the motion makes (a lut or a curve that maps the "
+                   "picture to one level, or taking the colour away where only the colour moves): " + keep_change)
         elif too:
             fix = in_renders_stall + here + ", and " + later[note]
         else:
