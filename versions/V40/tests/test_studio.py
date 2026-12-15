@@ -166,6 +166,32 @@ class TestPerception(unittest.TestCase):
             self.assertEqual([c["tiles"] for c in held], [112, 112])
             self.assertTrue(all(c["effective_fps"] <= 45 for c in held), held)
 
+    def test_a_soft_light_held_on_some_frames_is_found(self):
+        # The breaker's review of the median measure: a soft light (a glow, a pool of light, a
+        # soft shadow) moves most of a tile together, so taking away the change most of a tile's
+        # pixels share took the light's motion away with a fade's steps, and a light held every
+        # second or third frame read smooth. Where the light shades a tile from light to dark,
+        # the tile is not plain, and its whole change is judged as well
+        W, H = 270, 480
+        yy, xx = np.mgrid[0:H, 0:W].astype(float)
+        def clip(path, sigma, speed, amp, hold_every):
+            frames = []
+            for i in range(60):
+                k = i - 1 if hold_every and i % hold_every == hold_every - 1 else i
+                v = 0.12 + amp * np.exp(-((xx - 40 - speed * k / 30) ** 2 + (yy - H / 2) ** 2) / (2 * sigma ** 2))
+                frames.append(np.clip(np.round(v[..., None] * np.array([1.0, 0.9, 0.7]) * 255), 0, 255).astype(np.uint8))
+            return x264(path, frames)
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            for light in ((40, 30, 0.4), (80, 120, 0.3)):     # radius px, speed px/s, brightness
+                self.assertEqual(perception.cadence(clip(v, *light, 0), 30), [], light)
+                for every, fps in ((2, 15), (3, 20)):
+                    held = perception.cadence(clip(v, *light, every), 30)
+                    self.assertEqual(len(held), 2, (light, every, held))
+                    # 4 tiles or more is a major stutter in the report
+                    self.assertTrue(all(c["tiles"] >= 4 and abs(c["effective_fps"] - fps) <= 3 for c in held),
+                                    (light, every, held))
+
     def test_stall_only_counts_when_something_moved(self):
         fr = drift()
         fr[11:16] = fr[10]
