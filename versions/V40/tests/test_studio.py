@@ -286,6 +286,16 @@ class TestPerception(unittest.TestCase):
                 self.assertEqual(len(found), 2, (width, speed, step, found))
                 self.assertTrue(all(c["tiles"] >= 8 for c in found), (width, speed, step, found))
 
+    def test_stepping_that_a_shift_gives_is_not_uncertain(self):
+        # The breaker's review of 981f6d7: a sine grating drifting, updated 15 times a second in a
+        # 60 fps video, read as stepping in 64 tiles, all of them uncertain, so the fault was not
+        # major: within a tile it moves a fraction of its period, and keeps the order of its pixels
+        # as a change of tone does. A shift of the tile gives its change, and does so for every rate
+        for fps, step in ((60, 15), (30, 15), (30, 10), (30, 20), (50, 25), (25, 15), (60, 12)):
+            found = perception.cadence(drift(n=2 * fps, fps=fps, step_fps=step), fps)
+            self.assertEqual([(c["tiles"], c["uncertain"]) for c in found], [(64, 0)] * 2, (fps, step))
+            self.assertTrue(all(abs(c["effective_fps"] - step) <= 0.5 for c in found), (fps, step, found))
+
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
         # leaves a textured block changing slowly as it was for a frame and then catches it up, as

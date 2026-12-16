@@ -84,7 +84,9 @@ def _measure(t: np.ndarray, g: tuple[np.ndarray, np.ndarray], photometric: float
     later = t[1:]
     order = np.lexsort((-later, p), axis=-1)
     tone = np.abs(np.take_along_axis(later, order, axis=-1) - np.sort(later, axis=-1)).mean(axis=-1)
-    return out, np.where(med > 0, tone / np.where(med > 0, med, 1.0), np.nan)
+    left = np.where(med > 0, tone / np.where(med > 0, med, 1.0), np.nan)
+    # a shift that gives at least half the change, and more of it than a gain does, is motion
+    return out, np.where((med > 0) & (moved <= photometric * med) & (moved < gain), np.maximum(left, 1.0), left)
 
 
 def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photometric: float = 0.5,
@@ -131,8 +133,12 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
     of one level put in the worst order), over the first measure. Motion carries values to other
     pixels and leaves about 1; a change of tone leaves only the encoder's noise. A soft light,
     a ramp, or a texture whose features are larger than the tile, moving, keeps much of its
-    order too, and nothing tells it from a change of tone, so the share is not taken away: the
-    cadence calls stepping whose moving frames keep their order uncertain.
+    order too. Where a shift of the tile (_flow) gives at least `photometric` (half) of the
+    change, and more of it than a gain and an offset do, the change is motion, and its share is
+    at least 1: a sine grating drifting a quarter of a pixel a frame, updated 15 times a second
+    in 60 fps, read as stepping in 64 tiles, all of them uncertain (the breaker's review of
+    981f6d7). Where no shift gives it, nothing tells it from a change of tone, so the share is
+    not taken away: the cadence calls stepping whose moving frames keep their order uncertain.
 
     A change that is the same over most of a tile is not judged here, and nothing in the
     decoded video tells it apart from the encoder's holds: a soft light, a glow or a shadow
@@ -262,9 +268,10 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     Each window found gives "uncertain": how many of its tiles step where their moving frames
     mostly keep the order of their pixels, as a change of tone does (tile_diffs: their median
     share below photometric). Those may be a change of tone of a still picture that is not a
-    gain (a curve, a gamma) which the encode steps, and not motion; a smooth texture or a soft
-    light moving within a tile keeps its order too (a grating twice as wide as a tile, held
-    every other frame, is all uncertain), and nothing in one tile's frames tells them apart.
+    gain (a curve, a gamma) which the encode steps, and not motion. A smooth texture or a soft
+    light moving within a tile keeps its order too, but where a shift of the tile gives most of
+    its change, more closely than a gain does, it is motion and not uncertain; where nothing
+    does, nothing in one tile's frames tells them apart.
     """
     planes = fr if isinstance(fr, tuple) else (fr,)
     if grid is None:
