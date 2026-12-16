@@ -288,9 +288,12 @@ def _slows(vel: np.ndarray, shifts: np.ndarray, a: int, b: int, keep: float = 0.
 
 def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min_cycles: int = 3,
           pos: np.ndarray | None = None, vel: np.ndarray | None = None,
-          shifts: np.ndarray | None = None) -> tuple[float, np.ndarray | None]:
+          shifts: np.ndarray | None = None) -> tuple[float, np.ndarray | None, tuple[int, int] | None]:
     """For one tile's changes in a window: the held fraction, or 0 if the tile does not step,
-    and the moving frames of the shots where it steps (None where it steps in none).
+    the moving frames of the shots where it steps, and the first and last of those shots'
+    changes (both None where it steps in none). A window that a cut divides is reported where
+    its stepping shots are: from the window's start, a stutter after a cut was put in the shot
+    before it (GPT's review R12-F4).
 
     Each shot in the window (pos gives each change's frame; a cut breaks the run of frames) is
     judged on its own: a frame moves when its change exceeds half the tile's typical moving change
@@ -329,7 +332,7 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
     review of 981f6d7)."""
     bounds = [0, len(v)] if pos is None else [0, *(np.flatnonzero(np.diff(pos) != 1) + 1), len(v)]
     h = m = 0
-    mov = np.zeros(len(v), bool)
+    mov, span = np.zeros(len(v), bool), None
     for s0, s1 in zip(bounds[:-1], bounds[1:]):
         held, moved, moving = _shot_held(v[s0:s1], hold_ratio, min_motion, max_run, min_cycles,
                                          None if vel is None else vel[s0:s1],
@@ -337,7 +340,8 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
         if held:
             h, m = h + held, m + moved
             mov[s0:s1] = moving
-    return (h / (h + m), mov) if h else (0.0, None)
+            span = (s0 if span is None else span[0], s1 - 1)
+    return (h / (h + m), mov, span) if h else (0.0, None, None)
 
 
 def _shot_held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min_cycles: int,
@@ -386,7 +390,8 @@ def _stepping(dif: np.ndarray, left: np.ndarray, vel: np.ndarray, shifts: np.nda
     """For one plane's tile differences, the share a change of tone leaves of them and the tiles'
     shifts (tile_diffs): each window's frames and, for each tile that steps there, its held fraction and
     whether its moving frames are mostly a change of tone (the median share below photometric),
-    {window start: (frames, {(y, x): (held fraction, uncertain)})}."""
+    and the first and last changes of the shots where it steps (_held),
+    {window start: (frames, {(y, x): (held fraction, uncertain, (first, last))})}."""
     n = len(dif)
     win = max(4, int(round(window * fps)))
     max_run = max(1, int(round(max_hold * fps)))
@@ -398,10 +403,11 @@ def _stepping(dif: np.ndarray, left: np.ndarray, vel: np.ndarray, shifts: np.nda
         hits, pos = {}, np.array(idx)
         for y in range(dif.shape[1]):
             for x in range(dif.shape[2]):
-                frac, mov = _held(dif[idx, y, x], hold_ratio, min_motion, max_run, pos=pos, vel=vel[idx, y, x],
-                                  shifts=shifts[idx, y, x])
+                frac, mov, span = _held(dif[idx, y, x], hold_ratio, min_motion, max_run, pos=pos,
+                                        vel=vel[idx, y, x], shifts=shifts[idx, y, x])
                 if frac >= min_hold_fraction:
-                    hits[(y, x)] = (frac, bool(np.nanmedian(left[idx, y, x][mov]) < photometric))
+                    hits[(y, x)] = (frac, bool(np.nanmedian(left[idx, y, x][mov]) < photometric),
+                                    (idx[span[0]], idx[span[1]]))
         out[s] = (idx, hits)
     return out
 
@@ -452,7 +458,10 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     or a texture held over a fade is found; a soft light, a glow or a shadow that moves most of
     a tile together is not.
 
-    Each window found gives "uncertain": how many of its tiles step where their moving frames
+    Each window found gives t0 and t1, the time of the first change and the end of the last of
+    the shots in it where its tiles step: in a window a cut divides, a stutter after the cut is
+    reported from the cut, in its own shot, and not from the window's start (GPT's review
+    R12-F4). And it gives "uncertain": how many of its tiles step where their moving frames
     mostly keep the order of their pixels, as a change of tone does (tile_diffs: their median
     share below photometric). Those may be a change of tone of a still picture that is not a
     gain (a curve, a gamma) which the encode steps, and not motion. A smooth texture or a soft
@@ -470,21 +479,24 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
                           hold_ratio, min_motion, window, min_hold_fraction, cut_frames or set(), max_hold, photometric)
         for s, (idx, hits) in steps.items():
             tiles = found.setdefault(s, (idx, {}))[1]
-            for k, (frac, unsure) in hits.items():
+            for k, (frac, unsure, span) in hits.items():
                 # a plane where the tile steps for certain gives its rate; one where it may be a
                 # change of tone does not lend it a lower one (GPT's review R11-F5)
                 was = tiles.get(k)
                 if was is None or (was[1] and not unsure) or (was[1] == unsure and frac > was[0]):
-                    tiles[k] = (frac, unsure)
+                    tiles[k] = (frac, unsure, span)
     out = []
     for s in sorted(found):
         idx, tiles = found[s]
         if tiles:
-            hits = sorted(((frac, y, x) for (y, x), (frac, _) in tiles.items()), reverse=True)
+            hits = sorted(((frac, y, x) for (y, x), (frac, _, _) in tiles.items()), reverse=True)
             held = float(np.median([h[0] for h in hits]))
-            out.append({"t0": round(idx[0] / fps, 3), "t1": round((idx[-1] + 1) / fps, 3), "tiles": len(hits),
+            # from the first change to the last of the shots where the tiles step, not the
+            # window's edges, so a stutter after a cut is put in its own shot (GPT's review R12-F4)
+            first, last = min(t[2][0] for t in tiles.values()), max(t[2][1] for t in tiles.values())
+            out.append({"t0": round(first / fps, 3), "t1": round((last + 1) / fps, 3), "tiles": len(hits),
                         "held_fraction": round(held, 3), "effective_fps": round(fps * (1 - held), 1),
-                        "uncertain": sum(unsure for _, unsure in tiles.values()),
+                        "uncertain": sum(unsure for _, unsure, _ in tiles.values()),
                         "where": [[int(h[2]), int(h[1])] for h in hits[:6]]})
     return out
 

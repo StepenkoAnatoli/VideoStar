@@ -536,6 +536,28 @@ class TestPerception(unittest.TestCase):
             self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 30.0, 0)])
             self.assertEqual(perception.cadence(film(first, lambda j: j), 60, cut_frames={36}), [])
 
+    def test_a_stutter_after_a_cut_is_reported_in_its_own_shot(self):
+        # GPT review R12-F4: a window's stutter was timed from the window's start, so a grating
+        # stepped at 30 fps after a cut at 0.6 s was reported at 0, and checks._locate put it in
+        # the shot before the cut. It is timed from the first change to the last of the shots
+        # where it steps; stepped before the cut, it ends where that shot does
+        x = np.arange(160)
+        def grating(period, off):
+            return np.tile(0.5 + 0.4 * np.sin(2 * np.pi * (x - off) / period), (160, 1))
+        def film(first, second):
+            fr = [grating(12, first(k)) if k < 36 else grating(32, second(k - 36)) for k in range(60)]
+            return (np.round(np.array(fr) * 255) / 255).astype(np.float32)
+        stepped, still, pan = (lambda k: 2 * (k // 2)), (lambda k: 0), (lambda k: 3 * k)
+        tl = [{"id": "a", "start_t": 0.0, "frames": 36}, {"id": "b", "start_t": 0.6, "frames": 24}]
+        for first, second, want, shot in ((still, stepped, (0.6, 0.983), "b"), (pan, stepped, (0.6, 0.983), "b"),
+                                          (stepped, still, (0.0, 0.583), "a"), (stepped, pan, (0.0, 0.583), "a")):
+            found = perception.cadence(film(first, second), 60, cut_frames={36})
+            self.assertEqual([(c["t0"], c["t1"], c["tiles"], c["effective_fps"]) for c in found], [(*want, 64, 30.0)])
+            self.assertEqual(checks._locate({"check": "stutter", "t": found[0]["t0"]}, tl, 60)["shot"], shot)
+        # stepped in both shots, it covers both
+        found = perception.cadence(film(stepped, stepped), 60, cut_frames={36})
+        self.assertEqual([(c["t0"], c["t1"], c["tiles"]) for c in found], [(0.0, 0.983, 64)])
+
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
         # leaves a textured block changing slowly as it was for a frame and then catches it up, as
