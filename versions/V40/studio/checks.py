@@ -395,14 +395,14 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         encode = ("cut again, and if it still does, the motion here is too faint for the master's encode to keep: "
                   "make what moves change more")
         in_master = "the master holds frames its renders do not: " + encode
-    for h, note in holds:
-        too = [r for r in held["picture"]["stalls"] if r["t0"] < h["t1"] and h["t0"] < r["t0"] + r["frames"] / fps] \
+    for hold, note in holds:
+        too = [r for r in held["picture"]["stalls"] if r["t0"] < hold["t1"] and hold["t0"] < r["t0"] + r["frames"] / fps] \
             if note else []
         here = f"; the renders hold here too, for {count(max(r['frames'] for r in too), 'frame')}" if too else ""
         # A grade the spec refuses can hold frames itself (a master made another way; the cut
         # refuses such a grade). Where the master holds longer around them, the hold is the
         # master's, and the grade's own is named before the master's encode
-        own = [g for g in held["graded picture"]["stalls"] if g["t0"] < h["t1"] and h["t0"] < g["t0"] + g["frames"] / fps] \
+        own = [g for g in held["graded picture"]["stalls"] if g["t0"] < hold["t1"] and hold["t0"] < g["t0"] + g["frames"] / fps] \
             if note == " in the master" and grade and not allowed else []
         many = count(max(g['frames'] for g in own), 'frame') if own else ""
         grade_own = {"holds": f"the grade holds {many} here: use only filters that keep every frame",
@@ -428,8 +428,8 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
             fix = grade_own + f"; if the master still holds {once}, " + encode if own else in_master
         else:
             fix = later[note]
-        defects.append(_locate({"check": "stall", "t": h["t0"], "t_end": round(h["t1"], 3), "severity": 3,
-                                "message": f"picture holds {h['frames']} frames while the scene moves{note}",
+        defects.append(_locate({"check": "stall", "t": hold["t0"], "t_end": round(hold["t1"], 3), "severity": 3,
+                                "message": f"picture holds {hold['frames']} frames while the scene moves{note}",
                                 "fix": fix}, tl, fps))
     for p in seen["pops"]:
         defects.append(_locate({"check": "pop", "t": p["t"], "severity": 2,

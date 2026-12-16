@@ -1520,6 +1520,24 @@ class TestMedia(unittest.TestCase):
         self.assertTrue(any(abs(t - 40 / 30) < 0.05 for t in pops(None)), pops(None))
         self.assertEqual(pops(40), [])
 
+    def test_a_hold_does_not_stop_the_checks_of_cuts_and_type(self):
+        # the loop over holds named each one h, the name of the frame's height, so once a hold was
+        # reported the cut checks divided by it and the type check multiplied by it, and the checks
+        # stopped with a TypeError: any film of two shots, or with text, that held a frame
+        from unittest import mock
+        view = {"frames": 60, "info": {"fps": 30.0}, "cadence": [], "stalls": [{"t0": 0.5, "frames": 4}], "pops": [],
+                "flicker": 0.0}
+        film = {"title": "t", "format": "square", "fps": 30,
+                "shots": [{"id": "a", "scene": "a.js", "duration": 1}, {"id": "b", "scene": "b.js", "duration": 1}]}
+        caption = {"id": "cap", "text": "HOLD SHORT", "opacity": 1.0, "x": 0.2, "y": 0.3, "w": 0.3, "h": 0.05, "font_px": 4}
+        tel = [{"t": k / 30, "t_shot": k % 30 / 30, "shot": "ab"[k // 30], "frame": k,
+                "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}, **({"overlay": [caption]} if k >= 30 else {})} for k in range(60)]
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: view), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(60)]):
+            rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+        self.assertEqual(sorted((d["check"], d["shot"]) for d in rep["defects"] if d["check"] in ("stall", "type_size")),
+                         [("stall", "a"), ("type_size", "b")])
+
     def test_the_picture_checks_judge_the_master_as_graded(self):
         # the rendered picture is clean; the film's grade tints it purple and pumps its brightness
         fr = drift()
