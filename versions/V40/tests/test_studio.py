@@ -2635,6 +2635,45 @@ class TestRenderKeys(unittest.TestCase):
         # the same file spelled another way is the same scene
         self.assertEqual(render.shot_key(self.root, self.film, {**self.shot, "scene": "scenes/./a.js"}, "draft"), ka)
 
+    def test_a_render_from_before_params_were_sorted_is_reused_only_where_order_cannot_matter(self):
+        # GPT review R13-F8: R12-F1 hands the scene its params sorted, but the key did not change,
+        # so a render made before, of {red, blue} in that order, was still taken for {blue, red}
+        from unittest import mock
+        work = os.path.join(self.base, "work")
+        lg = Ledger(os.path.join(work, "ledger.json"))
+        rendered = []
+        def fake(film, shot, tier, key, frames, w, h, stem, *rest):
+            rendered.append(shot["id"])
+            return {}
+        def old_marker(shot):
+            key = render.shot_key(self.root, self.film, shot, "draft")
+            stem = os.path.join(work, "draft", "shots", f"{shot['id']}-{key}")
+            os.makedirs(os.path.dirname(stem), exist_ok=True)
+            for ext in (".mp4", ".telemetry.jsonl"):
+                with open(stem + ext, "w") as f:
+                    f.write("")
+            with open(stem + ".meta.json", "w") as f:
+                json.dump({"key": key, "seconds": 1.0, "frames": 30, "size": [1, 1]}, f)
+            return stem
+        colours = {**self.shot, "id": "c", "params": {"look": {"red": 1, "blue": 2}}}
+        with mock.patch.object(render, "_render", fake):
+            old_marker(colours)
+            self.assertFalse(render.render_shot(self.root, self.film, colours, "draft", work, lg)["cached"])
+            self.assertEqual(rendered, ["c"])
+            # where no object has two keys, the order could not differ: the film's {t0} is reused
+            old_marker(self.shot)
+            self.assertTrue(render.render_shot(self.root, self.film, self.shot, "draft", work, lg)["cached"])
+            # a marker written since names the order, and is reused whatever the params
+            stem = old_marker(colours)
+            with open(stem + ".meta.json") as f:
+                marker = json.load(f)
+            with open(stem + ".meta.json", "w") as f:
+                json.dump({**marker, "params_order": render.PARAMS_ORDER}, f)
+            self.assertTrue(render.render_shot(self.root, self.film, colours, "draft", work, lg)["cached"])
+            self.assertEqual(rendered, ["c"])
+        self.assertTrue(render._order_free({"t0": 0}) and render._order_free({"a": [{"b": 1}, {"c": 2}]}))
+        self.assertFalse(render._order_free({"a": [{"b": 1, "c": 2}]}))
+
     def test_imports_outside_root_or_missing_are_refused(self):
         self.edit("scenes/a.js", "import '../../escape.js';")
         with self.assertRaises(ValueError):

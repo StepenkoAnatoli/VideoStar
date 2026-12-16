@@ -130,6 +130,20 @@ def canonical_params(params):
     return json.loads(json.dumps(params, sort_keys=True))
 
 
+# Written into each cache marker since the scene got its params in canonical order (R12-F1). A
+# render whose marker lacks it was handed the params in the order the spec gave them.
+PARAMS_ORDER = "sorted"
+
+
+def _order_free(params) -> bool:
+    """Whether no object in the params has two keys or more, so no order of them can differ."""
+    if isinstance(params, dict):
+        return len(params) < 2 and all(_order_free(v) for v in params.values())
+    if isinstance(params, list):
+        return all(_order_free(v) for v in params)
+    return True
+
+
 def shot_key(root: str, film: dict, shot: dict, tier: str, files: dict[str, bytes] | None = None,
              renderer: bytes | None = None, crf: int = 12) -> str:
     """files and renderer, when given, are the bytes to hash (as sources() and _read() return
@@ -162,10 +176,15 @@ def render_shot(root: str, film: dict, shot: dict, tier: str, work: str, ledger:
     result = {"shot": shot["id"], "key": key, "video": stem + ".mp4", "telemetry": stem + ".telemetry.jsonl",
               "frames": frames, "size": [w, h]}
     def cached() -> bool:
-        # the metadata file is the marker, written last, and it must hold this key
+        # the metadata file is the marker, written last, and it must hold this key. A render made
+        # before the scene got its params in canonical order drew them in the spec's order, which
+        # the key does not fix: {red, blue} rendered then is no render of {blue, red} now. It is
+        # reused only where the params have no order to differ (GPT's review R13-F8)
         try:
             with open(stem + ".meta.json", encoding="utf-8") as f:
-                same = json.load(f).get("key") == key
+                marker = json.load(f)
+            same = marker.get("key") == key and (marker.get("params_order") == PARAMS_ORDER
+                                                 or _order_free(shot.get("params", {})))
         except (OSError, ValueError, AttributeError):
             same = False
         if same and os.path.exists(result["video"]) and os.path.exists(result["telemetry"]):
@@ -304,7 +323,8 @@ def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledg
             os.replace(job["out"], stem + ".mp4")
             os.replace(job["telemetry"], stem + ".telemetry.jsonl")
             with open(run + ".meta.json", "w", encoding="utf-8") as f:
-                json.dump({"key": key, "seconds": secs, "frames": frames, "size": [w, h]}, f)
+                json.dump({"key": key, "seconds": secs, "frames": frames, "size": [w, h],
+                           "params_order": PARAMS_ORDER}, f)
             os.replace(run + ".meta.json", stem + ".meta.json")
             published = True
     except BaseException as e:
