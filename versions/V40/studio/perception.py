@@ -218,33 +218,72 @@ def _turns(pos: np.ndarray | None, vel: np.ndarray, shifts: np.ndarray, a: int, 
     return float(u @ w) < -0.5 * float(np.linalg.norm(u) * np.linalg.norm(w))
 
 
-def _slows(vel: np.ndarray, shifts: np.ndarray, a: int, b: int, keep: float = 0.1) -> bool:
+def _slows(vel: np.ndarray, shifts: np.ndarray, a: int, b: int, keep: float = 0.1, fall: float = 0.75,
+           change: np.ndarray | None = None) -> bool:
     """Whether the held run [a, b) of one tile's changes in a window is motion slowing down and
-    speeding up again, and not a hold: a shift of the tile gives the change just before the run
-    and the one just after it (vel and shifts, from tile_diffs), and each held frame's shift
-    points within 60 degrees of both and is at least keep (a tenth) of the smaller. A held frame's shift is taken as the fit gives it, even where it leaves more than
-    half the change: at a tenth of a pixel the 8-bit rounding is much of what changes, and the
-    encoder moves slow motion unevenly (0.08 px and then 0.18 px where 0.14 px a frame was
-    drawn, beside 0.51 px either side).
+    speeding up again, and not a hold. A shift of the tile gives the change just before the run
+    and the one just after it (vel and shifts, from tile_diffs), and either each held frame's
+    shift points within 60 degrees of both and is at least keep (a tenth) of the smaller, or the
+    motion eases into the run and out of it: the two point within 60 degrees of each other, the
+    shift before the run is at most `fall` (three quarters) of the one before that, the shift
+    after it at most `fall` of the one after that, all four the same way (where no shift gives
+    the frame further out, motion too fast for the fit, its change, `change`, against the near
+    frame's, as fast motion changes a tile more; a side past a cut or the window's edge is not held
+    against it); from the frame before the run to the frame after it the speed falls to a single
+    least and rises again, give or take keep of the motion either side; and no held frame's shift
+    points back against them.
 
     Smooth motion that eases, a camera or an object slowing and speeding up again without
     turning back, can change by less than hold_ratio of its typical change on its slowest
     frames, which then read as held: a texture moving 90 px a second, slowing five times a
     second to 0.14 px a frame in 60 fps video, stepped in 64 tiles at 50 fps (GPT's review
-    R11-F2). The shift still gives those frames, in the direction the motion keeps. A picture
-    held changes by nothing, or by the encoder's noise, which no shift gives; a held frame
-    whose change is a shift far smaller than the motion either side, or that points elsewhere,
-    is still a hold."""
+    R11-F2). The shift still gives those frames, in the direction the motion keeps, and a held
+    frame's shift is taken as the fit gives it, even where it leaves more than half the change:
+    at a tenth of a pixel the 8-bit rounding is much of what changes. But how small the slowest
+    frame is depends on where the frames fall on the ease: sampled half a frame later, the same
+    motion moves 0.28, 0.09 and 0.28 px on its three held frames between frames of 0.8, the
+    middle one at a ninth, and x264 holds it outright (a shift of 0), so the same easing
+    stepped in 16 to 59 tiles at 45 to 50 fps (GPT's review R12-F3). What tells it from a
+    picture held is the motion around the run: smooth motion slows over frames into it (1.5,
+    then 0.8 px a frame) and speeds up over frames out of it, where a picture updated at half
+    the frame rate or less holds on the frame before each update, and one updated faster moves
+    by about as much on each frame it moves. A picture updated above half the frame rate whose
+    updates themselves shrink by a quarter from one to the next, around a hold, is taken for
+    slowing there. A held frame whose change is a shift far smaller than the motion either
+    side, in motion that does not ease into it, or that points elsewhere, is still a hold."""
     if not (shifts[a - 1] and shifts[b]):
         return False
     u, w = vel[a - 1], vel[b]
     nu, nw = float(np.linalg.norm(u)), float(np.linalg.norm(w))
-    for i in range(a, b):
-        s = vel[i]
-        n = float(np.linalg.norm(s))
-        if n < keep * min(nu, nw) or float(s @ u) < 0.5 * n * nu or float(s @ w) < 0.5 * n * nw:
-            return False
-    return True
+    if all(float(np.linalg.norm(vel[i])) >= keep * min(nu, nw)
+           and float(vel[i] @ u) >= 0.5 * float(np.linalg.norm(vel[i])) * nu
+           and float(vel[i] @ w) >= 0.5 * float(np.linalg.norm(vel[i])) * nw for i in range(a, b)):
+        return True
+    if float(u @ w) < 0.5 * nu * nw:
+        return False
+
+    def eases(out: int, near: int) -> bool:
+        # the motion a frame further out is faster, the same way; past the window's edge (or a
+        # cut, where _held's shot ends) nothing is known, and it is not held against the run
+        if out < 0 or out >= len(vel):
+            return True
+        if not shifts[out]:
+            return change is not None and change[near] <= fall * change[out]
+        m, n = float(np.linalg.norm(vel[out])), float(np.linalg.norm(vel[near]))
+        return n <= fall * m and float(vel[out] @ vel[near]) >= 0.5 * m * n
+
+    if not (eases(a - 2, a - 1) and eases(b + 1, b)):
+        return False
+    # one dip: from the frame before the run to the frame after it the speed falls to its least
+    # and then rises, give or take keep of the motion either side; a picture updated faster than
+    # half the rate holds, moves a little and holds again where its motion is slowest
+    sp = np.linalg.norm(vel[a - 1:b + 1], axis=1)
+    k, tol = int(np.argmin(sp)), keep * min(nu, nw)
+    if np.any(np.diff(sp[:k + 1]) > tol) or np.any(np.diff(sp[k:]) < -tol):
+        return False
+    way = u / nu + w / nw
+    way /= float(np.linalg.norm(way))
+    return all(float(vel[i] @ way) >= -keep * min(nu, nw) for i in range(a, b))
 
 
 def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min_cycles: int = 3,
@@ -319,7 +358,7 @@ def _shot_held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int
         (pa, pb), (a, b), (na, nb) = segs[j - 1], segs[j], segs[j + 1]
         if not (hold[a] and b - a <= max_run and mov[pa:a].any() and mov[b:nb].any()):
             continue
-        if vel is not None and (_turns(None, vel, shifts, a, b, pa, nb) or _slows(vel, shifts, a, b)):
+        if vel is not None and (_turns(None, vel, shifts, a, b, pa, nb) or _slows(vel, shifts, a, b, change=v)):
             kind[a:b] = 1             # the turn of a swing, or motion slowing: it changes
             continue
         kind[a:b] = 2
@@ -392,9 +431,10 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     or more in a second with pauses no longer than max_hold, reads as stepping too; a hold where
     the motion turns back between runs of changing frames, as smooth motion swinging back and
     forth does at each turn, does not (_turns), nor does one where smooth motion only slows and
-    speeds up again, a shift still giving each of its frames in the direction the motion keeps
-    (_slows). A picture updated at half the rate or less, which moves on one frame and holds the
-    next, steps wherever it turns, as a stepped shake does.
+    speeds up again: a shift still gives each of its frames in the direction the motion keeps, or
+    the motion eases into it over frames and out of it again (_slows). A picture updated at half
+    the rate or less, which moves on one frame and holds the next, steps wherever it turns, as a
+    stepped shake does.
 
     With several planes, each is judged on its own, on the same tiles of the picture, and a
     tile steps in a window when it steps in any plane: at the largest held fraction of the planes
