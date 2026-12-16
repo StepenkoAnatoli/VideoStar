@@ -15,8 +15,8 @@ The video is decoded as Y, U and V (frames()). Cadence and stalls watch all thre
 coloured shape can move over a picture of one brightness: stalls by the most any plane
 changes, cadence in each plane on its own, since colour moving on every frame must not hide
 a brightness that steps; cadence measures what changes in a tile apart from the change most of
-its pixels share, and apart from a gain and an offset of them (an exposure or a contrast
-changing over a still texture), since a fade, a dip to a colour or a light ramping changes a tile's pixels together a level at
+its pixels share, and apart from a gain and an offset of them where they explain it better than
+motion does (an exposure or a contrast changing over a still texture), since a fade, a dip to a colour or a light ramping changes a tile's pixels together a level at
 a time, and the encoder holds such a slow change for a frame and catches it up, which is not
 motion. Pops and flicker watch the brightness (Y) alone. Frames are an (n, h, w) array of one plane, or a tuple of such arrays,
 one for each plane, whose sizes may differ (frames() gives Y whole and U and V at half size). Thresholds are relative to each tile's own motion, so slow and fast
@@ -43,8 +43,29 @@ def tile_edges(size: int, parts: int, full: int | None = None) -> list[int]:
     return edges
 
 
-def _measure(t: np.ndarray, photometric: float, share: bool) -> tuple[np.ndarray, np.ndarray | None]:
-    """tile_diffs for tiles of one size: t is (frames, ..., pixels of a tile)."""
+def _flow(dc: np.ndarray, g: tuple[np.ndarray, np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    """What motion leaves of a tile's change, and the motion: dc is the change with its mean taken
+    away, (..., pixels), and g the gradients across and down the picture at the pixels, the
+    mean of the two frames'. The motion is the one shift (vx, vy), in pixels, that best gives the
+    change as the picture moving, d = a - vx gx - vy gy (least squares over the tile, with an
+    offset; to first order a shift of the picture, and to second order with the mean gradient).
+    A tile whose edges run one way gives no motion along them, and fits only across them."""
+    gx = g[0] - g[0].mean(axis=-1, keepdims=True)
+    gy = g[1] - g[1].mean(axis=-1, keepdims=True)
+    sxx, syy, sxy = (gx * gx).mean(-1), (gy * gy).mean(-1), (gx * gy).mean(-1)
+    sxd, syd = (gx * dc).mean(-1), (gy * dc).mean(-1)
+    lam = 1e-3 * (sxx + syy) + 1e-12
+    det = (sxx + lam) * (syy + lam) - sxy * sxy
+    vx = -((syy + lam) * sxd - sxy * syd) / det
+    vy = -((sxx + lam) * syd - sxy * sxd) / det
+    left = np.abs(dc + vx[..., None] * gx + vy[..., None] * gy).mean(axis=-1)
+    return left, np.stack([vx, vy], axis=-1)
+
+
+def _measure(t: np.ndarray, g: tuple[np.ndarray, np.ndarray], photometric: float,
+             share: bool) -> tuple[np.ndarray, np.ndarray | None]:
+    """tile_diffs for tiles of one size: t is (frames, ..., pixels of a tile), and g the gradients
+    of each pair of frames (_flow), (frames - 1, ..., pixels) each."""
     p, d = t[:-1], np.diff(t, axis=0)
     med = np.abs(d - np.median(d, axis=-1, keepdims=True)).mean(axis=-1)
     pc = p - p.mean(axis=-1, keepdims=True)
@@ -54,7 +75,8 @@ def _measure(t: np.ndarray, photometric: float, share: bool) -> tuple[np.ndarray
     # negative, so 1 + b >= 0; a 2-level pattern jumping most of its period would fit as one
     slope = np.maximum((pc * dc).mean(axis=-1, keepdims=True) / np.where(var > 1e-10, var, np.inf), -1.0)
     gain = np.abs(dc - slope * pc).mean(axis=-1)
-    out = np.where(gain <= photometric * med, gain, med)
+    moved, _ = _flow(dc, g)
+    out = np.where((gain <= photometric * med) & (gain <= moved), gain, med)
     if not share:
         return out, None
     # pixels of one level put in the worst order, falling: a hard edge that moves changes some
@@ -69,8 +91,8 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
                share: bool = False, full: tuple[int, int] | None = None):
     """How much each tile changes between consecutive frames, in one plane, (n-1, gy, gx): the
     mean absolute difference after taking away the difference most of the tile's pixels share
-    (its median), or, where a gain and an offset leave at most `photometric` (half) of that,
-    what they leave. With share, also how much of each change is not a change of tone (below):
+    (its median), or, where a gain and an offset leave at most `photometric` (half) of that and
+    less than motion does (_flow), what they leave. With share, also how much of each change is not a change of tone (below):
     what is left over the first measure, in each tile and frame (NaN where nothing changes).
     The tiles cover the whole plane (tile_edges); full is the (height, width) of the full-size
     plane a half-size one belongs to, so their tiles cover the same parts of the picture.
@@ -90,10 +112,16 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
     steps it as it steps a fade: a checkerboard fading by multiplying read as stepping in 22
     tiles (GPT's review R10-F2). So a gain and an offset of the earlier frame's pixels are
     fitted to the change (least squares, the gain never turning the picture to its negative)
-    and taken away where they explain at least half of it. Motion is not a gain of the picture
-    before it: the fit leaves it, or more of it than the median does, and its measure is kept;
-    a moving picture under a fade is measured apart from the fade on the frames where the
-    motion holds.
+    and taken away where they explain at least half of it and explain it better than motion
+    does (_flow, the one shift of the tile that best gives the change). A hard edge or a fine
+    texture moving is no gain of the picture before it, but a soft edge, a ramp or a smooth
+    texture moving within a tile nearly is: its change follows its level, as a gain's does, and
+    taken away it read as no motion, so a soft horizon held every other frame was not found
+    (the breaker's review of 981f6d7). A shift gives such a change more closely than a gain
+    does, and leaves a still picture fading nearly whole. A moving picture under a fade is
+    measured apart from the fade on the frames where the motion holds. Where what the tile's
+    shared step leaves is about a level, as it is of an edge 12 px soft moving 2 px a frame,
+    both fits leave the 8-bit rounding, and nothing tells the edge from a fade.
 
     A change of tone that is not a gain and an offset (a curve, a gamma, highlights that clip)
     is not taken away. Like any change of tone of a still picture it keeps the order of the
@@ -120,18 +148,24 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
     left = np.empty((max(0, n - 1), gy, gx), np.float32)
     for a in range(0, n - 1, chunk):
         b = min(n - 1, a + chunk)
+        part = fr[a:b + 1]
+        # gradients over the whole plane, so a tile's edge pixels see their neighbours
+        dy, dx = np.gradient(part, axis=(1, 2)) if h > 1 and w > 1 else (np.zeros_like(part),) * 2
+        pairs = ((dx[:-1] + dx[1:]) / 2, (dy[:-1] + dy[1:]) / 2)
         for y in range(gy):
-            band = fr[a:b + 1, ys[y]:ys[y + 1]]
+            band = part[:, ys[y]:ys[y + 1]]
+            grads = [q[:, ys[y]:ys[y + 1]] for q in pairs]
             if len(widths) == 1:      # a band's tiles all one size: measured together
                 cw = next(iter(widths))
-                t = band.reshape(b - a + 1, band.shape[1], gx, cw).transpose(0, 2, 1, 3).reshape(b - a + 1, gx, -1)
-                o, l = _measure(t, photometric, share)
+                tiles = lambda q: q.reshape(len(q), q.shape[1], gx, cw).transpose(0, 2, 1, 3).reshape(len(q), gx, -1)
+                o, l = _measure(tiles(band), [tiles(q) for q in grads], photometric, share)
                 out[a:b, y] = o
                 if share:
                     left[a:b, y] = l
                 continue
             for x in range(gx):
-                o, l = _measure(band[:, :, xs[x]:xs[x + 1]].reshape(b - a + 1, -1), photometric, share)
+                tile = lambda q: q[:, :, xs[x]:xs[x + 1]].reshape(len(q), -1)
+                o, l = _measure(tile(band), [tile(q) for q in grads], photometric, share)
                 out[a:b, y, x] = o
                 if share:
                     left[a:b, y, x] = l
@@ -220,7 +254,8 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     a fade, a dip to a colour or a light ramping moves a tile's pixels together a level at a
     time, and the encoder holds such a change for a frame and catches it up, which is not
     motion. Where a gain and an offset (an exposure or a contrast changing over a still texture)
-    explain at least `photometric` (half) of it, it is measured apart from them too. A light
+    explain at least `photometric` (half) of it, and explain it better than the tile moving
+    does, it is measured apart from them too. A light
     or a texture held over a fade is found; a soft light, a glow or a shadow that moves most of
     a tile together is not.
 

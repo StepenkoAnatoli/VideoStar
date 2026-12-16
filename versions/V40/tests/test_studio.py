@@ -268,6 +268,24 @@ class TestPerception(unittest.TestCase):
         found = perception.cadence(moving, 30)
         self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 15.0, 0)] * 2)
 
+    def test_a_soft_edge_moving_is_not_taken_for_a_change_of_tone(self):
+        # The breaker's review of 981f6d7: a soft edge moving within a tile changes each pixel by an
+        # amount that follows its level, as a gain and an offset do, and taking them away left no
+        # motion: a soft horizon 8 px wide, tilting 30 px a second, updated 20 or 15 times a second
+        # in a 30 fps short, read as smooth, and 4 px wide as uncertain. Planes as frames() gives
+        # them, at a short's analysis size
+        yy = np.arange(284)[:, None] * np.ones((1, 160))
+        def tilt(width, step, speed=30.0):
+            times = [math.floor(k / 30 * step + 1e-9) / step if step else k / 30 for k in range(60)]
+            return np.array([np.round((0.12 + 0.6 / (1 + np.exp((yy - 120 - speed * t) / width))) * 255) / 255
+                             for t in times], np.float32)
+        for width, speed, steps in ((4, 30.0, (20, 15)), (8, 30.0, (20, 15)), (8, 60.0, (24,))):
+            self.assertEqual(perception.cadence(tilt(width, None, speed), 30), [], (width, speed))
+            for step in steps:
+                found = perception.cadence(tilt(width, step, speed), 30)
+                self.assertEqual(len(found), 2, (width, speed, step, found))
+                self.assertTrue(all(c["tiles"] >= 8 for c in found), (width, speed, step, found))
+
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
         # leaves a textured block changing slowly as it was for a frame and then catches it up, as
