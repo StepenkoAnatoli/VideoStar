@@ -110,6 +110,30 @@ class TestPerception(unittest.TestCase):
                 self.assertEqual([c["tiles"] for c in found], [tiles, tiles], (fmt, name))
                 self.assertTrue(all(abs(c["effective_fps"] - 15) <= 1 for c in found), (fmt, name, found))
 
+    def test_stepping_in_the_last_rows_of_the_picture_is_found(self):
+        # GPT review R10-F5: the tiles were whole multiples of the grid, and the rows left over were
+        # not watched: 4 of a short preview's 284 rows (2 of its colour's 142), 2 of a cinematic
+        # preview's 90. Stripes moving 2 px a frame, held every other frame, in those rows alone
+        # of a still grey picture, as frames() gives the planes at the 160 px analysis width
+        def planes(h, rows, colour=False, n=60):
+            x = np.arange(160)[None, :]
+            Y = np.full((n, h, 160), 0.5, np.float32)
+            U = np.full((n, (h + 1) // 2, 80), 0.5, np.float32)
+            for k in range(n):
+                at = k // 2 * 2 * 2
+                if colour:
+                    U[k, -(rows // 2):] = (np.round((0.5 + 0.3 * np.sin(2 * np.pi * (x[:, :80] - at / 2) / 8)) * 255) / 255)
+                else:
+                    Y[k, -rows:] = (np.round((0.5 + 0.4 * np.sin(2 * np.pi * (x - at) / 16)) * 255) / 255)
+            return Y, U, np.full_like(U, 0.5)
+        for fmt, h, rows, colour in (("short", 284, 4, False), ("short colour", 284, 4, True),
+                                     ("cinematic", 90, 2, False)):
+            found = perception.cadence(planes(h, rows, colour), 30)
+            gy = max(1, int(round(8 * h / 160)))
+            self.assertEqual([c["tiles"] for c in found], [8, 8], fmt)
+            self.assertTrue(all(abs(c["effective_fps"] - 15) <= 0.5 for c in found), (fmt, found))
+            self.assertTrue(all(y == gy - 1 for c in found for _, y in c["where"]), (fmt, found))
+
     @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
     def test_a_slow_8bit_fade_is_not_stepping(self):
         # The breaker's review of the per-plane cadence: a fade or a dip to a colour, drawn in

@@ -28,13 +28,52 @@ import numpy as np
 from videostar import qc
 
 
+def tile_edges(size: int, parts: int, full: int | None = None) -> list[int]:
+    """Where tiles start along one side of a plane of `size` pixels split into `parts`, and where
+    the last ends: every pixel is in a tile, the tiles as near the same size as can be. A plane at
+    half size (size == ceil(full / 2), as U and V are to Y) has exactly half the edges of the
+    full one, so the planes' tiles cover the same parts of the picture; the full plane's edges
+    are on even pixels for it. Dropping the rows left after whole tiles left the bottom four of
+    a short preview's 284 unwatched (GPT's review R10-F5)."""
+    half = (full + 1) // 2 if full and size != full else (size + 1) // 2
+    edges = [int(k * half / parts + 0.5) for k in range(parts + 1)]
+    if not full or size == full:
+        edges = [min(size, 2 * e) for e in edges]
+    edges[-1] = size
+    return edges
+
+
+def _measure(t: np.ndarray, photometric: float, share: bool) -> tuple[np.ndarray, np.ndarray | None]:
+    """tile_diffs for tiles of one size: t is (frames, ..., pixels of a tile)."""
+    p, d = t[:-1], np.diff(t, axis=0)
+    med = np.abs(d - np.median(d, axis=-1, keepdims=True)).mean(axis=-1)
+    pc = p - p.mean(axis=-1, keepdims=True)
+    dc = d - d.mean(axis=-1, keepdims=True)
+    var = (pc * pc).mean(axis=-1, keepdims=True)
+    # d = a + b p: the later frame (1 + b) p + a, which no exposure or contrast turns to its
+    # negative, so 1 + b >= 0; a 2-level pattern jumping most of its period would fit as one
+    slope = np.maximum((pc * dc).mean(axis=-1, keepdims=True) / np.where(var > 1e-10, var, np.inf), -1.0)
+    gain = np.abs(dc - slope * pc).mean(axis=-1)
+    out = np.where(gain <= photometric * med, gain, med)
+    if not share:
+        return out, None
+    # pixels of one level put in the worst order, falling: a hard edge that moves changes some
+    # of them and not others, and must not read as in order
+    later = t[1:]
+    order = np.lexsort((-later, p), axis=-1)
+    tone = np.abs(np.take_along_axis(later, order, axis=-1) - np.sort(later, axis=-1)).mean(axis=-1)
+    return out, np.where(med > 0, tone / np.where(med > 0, med, 1.0), np.nan)
+
+
 def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photometric: float = 0.5,
-               share: bool = False):
+               share: bool = False, full: tuple[int, int] | None = None):
     """How much each tile changes between consecutive frames, in one plane, (n-1, gy, gx): the
     mean absolute difference after taking away the difference most of the tile's pixels share
     (its median), or, where a gain and an offset leave at most `photometric` (half) of that,
     what they leave. With share, also how much of each change is not a change of tone (below):
     what is left over the first measure, in each tile and frame (NaN where nothing changes).
+    The tiles cover the whole plane (tile_edges); full is the (height, width) of the full-size
+    plane a half-size one belongs to, so their tiles cover the same parts of the picture.
     Worked out a chunk of frames at a time, so a long video needs little memory.
 
     A change slower than one 8-bit level a frame (a fade, a dip to a colour, a light ramping)
@@ -74,30 +113,28 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
     picture fading slowly as stepping in nearly every tile (EVALUATION.md section 15)."""
     n, h, w = fr.shape
     gy, gx = grid
-    hh, ww = h // gy * gy, w // gx * gx
+    ys = tile_edges(h, gy, full[0] if full else None)
+    xs = tile_edges(w, gx, full[1] if full else None)
+    widths = {xs[j + 1] - xs[j] for j in range(gx)}
     out = np.empty((max(0, n - 1), gy, gx), np.float32)
     left = np.empty((max(0, n - 1), gy, gx), np.float32)
     for a in range(0, n - 1, chunk):
         b = min(n - 1, a + chunk)
-        t = fr[a:b + 1, :hh, :ww].reshape(b - a + 1, gy, hh // gy, gx, ww // gx).transpose(0, 1, 3, 2, 4)
-        t = t.reshape(b - a + 1, gy, gx, -1)
-        p, d = t[:-1], np.diff(t, axis=0)
-        med = np.abs(d - np.median(d, axis=-1, keepdims=True)).mean(axis=-1)
-        pc = p - p.mean(axis=-1, keepdims=True)
-        dc = d - d.mean(axis=-1, keepdims=True)
-        var = (pc * pc).mean(axis=-1, keepdims=True)
-        # d = a + b p: the later frame (1 + b) p + a, which no exposure or contrast turns to its
-        # negative, so 1 + b >= 0; a 2-level pattern jumping most of its period would fit as one
-        slope = np.maximum((pc * dc).mean(axis=-1, keepdims=True) / np.where(var > 1e-10, var, np.inf), -1.0)
-        gain = np.abs(dc - slope * pc).mean(axis=-1)
-        out[a:b] = np.where(gain <= photometric * med, gain, med)
-        if share:
-            # pixels of one level put in the worst order, falling: a hard edge that moves changes
-            # some of them and not others, and must not read as in order
-            later = t[1:]
-            order = np.lexsort((-later, p), axis=-1)
-            tone = np.abs(np.take_along_axis(later, order, axis=-1) - np.sort(later, axis=-1)).mean(axis=-1)
-            left[a:b] = np.where(med > 0, tone / np.where(med > 0, med, 1.0), np.nan)
+        for y in range(gy):
+            band = fr[a:b + 1, ys[y]:ys[y + 1]]
+            if len(widths) == 1:      # a band's tiles all one size: measured together
+                cw = next(iter(widths))
+                t = band.reshape(b - a + 1, band.shape[1], gx, cw).transpose(0, 2, 1, 3).reshape(b - a + 1, gx, -1)
+                o, l = _measure(t, photometric, share)
+                out[a:b, y] = o
+                if share:
+                    left[a:b, y] = l
+                continue
+            for x in range(gx):
+                o, l = _measure(band[:, :, xs[x]:xs[x + 1]].reshape(b - a + 1, -1), photometric, share)
+                out[a:b, y, x] = o
+                if share:
+                    left[a:b, y, x] = l
     return (out, left) if share else out
 
 
@@ -199,8 +236,8 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
         grid = (max(1, int(round(8 * planes[0].shape[1] / planes[0].shape[2]))), 8)
     found: dict[int, tuple[list[int], dict]] = {}
     for p in planes:
-        steps = _stepping(*tile_diffs(p, grid, photometric=photometric, share=True), fps, hold_ratio, min_motion,
-                          window, min_hold_fraction, cut_frames or set(), max_hold, photometric)
+        steps = _stepping(*tile_diffs(p, grid, photometric=photometric, share=True, full=planes[0].shape[1:]), fps,
+                          hold_ratio, min_motion, window, min_hold_fraction, cut_frames or set(), max_hold, photometric)
         for s, (idx, hits) in steps.items():
             tiles = found.setdefault(s, (idx, {}))[1]
             for k, (frac, unsure) in hits.items():
