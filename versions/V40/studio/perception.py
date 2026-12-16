@@ -305,7 +305,9 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     moves on one frame and holds the next, steps wherever it turns, as a stepped shake does.
 
     With several planes, each is judged on its own, on the same tiles of the picture, and a
-    tile steps in a window when it steps in any plane, at the largest held fraction it shows.
+    tile steps in a window when it steps in any plane: at the largest held fraction of the planes
+    where it steps for certain, or, where it is uncertain in every plane, at the largest of them,
+    uncertain. An uncertain plane does not lend its rate to a certain one.
     Taking the largest change of the planes first would let colour that moves on every frame
     fill in the frames where the brightness holds, and the stepping would not be seen.
 
@@ -337,8 +339,11 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
         for s, (idx, hits) in steps.items():
             tiles = found.setdefault(s, (idx, {}))[1]
             for k, (frac, unsure) in hits.items():
-                was = tiles.get(k, (0.0, True))
-                tiles[k] = (max(frac, was[0]), unsure and was[1])
+                # a plane where the tile steps for certain gives its rate; one where it may be a
+                # change of tone does not lend it a lower one (GPT's review R11-F5)
+                was = tiles.get(k)
+                if was is None or (was[1] and not unsure) or (was[1] == unsure and frac > was[0]):
+                    tiles[k] = (frac, unsure)
     out = []
     for s in sorted(found):
         idx, tiles = found[s]

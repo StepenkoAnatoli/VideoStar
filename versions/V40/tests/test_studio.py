@@ -268,6 +268,25 @@ class TestPerception(unittest.TestCase):
         found = perception.cadence(moving, 30)
         self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 15.0, 0)] * 2)
 
+    def test_a_plane_stepping_for_certain_gives_the_rate_it_steps_at(self):
+        # GPT review R11-F5: the planes were merged tile by tile at the largest held fraction any
+        # showed, and uncertain only where all were, so a tone curve stepped on every other frame in
+        # the brightness (15 fps, uncertain) gave its rate to a texture stepping for certain at 24
+        # fps in the colour, and the tiles read 15 fps for certain
+        yy, xx = np.mgrid[0:160, 0:160]
+        q = lambda a: (np.round(np.clip(a, 0, 1) * 255) / 255).astype(np.float32)
+        lv = ((xx // 8 + 2 * (yy // 8)) % 4) / 3.0
+        y = np.array([q(0.5 + (lv - 0.5) * (1 + 2 * a) - 2.5 * a * (lv - 0.5) ** 3) for a in np.arange(60) // 2 * 2 / 59])
+        cy, cx = np.mgrid[0:80, 0:80]
+        u = np.array([q(0.3 + 0.4 * (((cx + 2 * (k * 24 // 30)) // 8 + 2 * (cy // 8)) % 4) / 3.0) for k in range(60)])
+        v = np.full_like(u, 0.5)
+        self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in perception.cadence(y, 30)],
+                         [(64, 15.0, 64)] * 2)
+        self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in perception.cadence((u, u, v), 30)],
+                         [(64, 24.0, 0)] * 2)
+        found = perception.cadence((y, u, v), 30)
+        self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 24.0, 0)] * 2)
+
     def test_a_soft_edge_moving_is_not_taken_for_a_change_of_tone(self):
         # The breaker's review of 981f6d7: a soft edge moving within a tile changes each pixel by an
         # amount that follows its level, as a gain and an offset do, and taking them away left no
