@@ -218,6 +218,35 @@ def _turns(pos: np.ndarray | None, vel: np.ndarray, shifts: np.ndarray, a: int, 
     return float(u @ w) < -0.5 * float(np.linalg.norm(u) * np.linalg.norm(w))
 
 
+def _slows(vel: np.ndarray, shifts: np.ndarray, a: int, b: int, keep: float = 0.1) -> bool:
+    """Whether the held run [a, b) of one tile's changes in a window is motion slowing down and
+    speeding up again, and not a hold: a shift of the tile gives the change just before the run
+    and the one just after it (vel and shifts, from tile_diffs), and each held frame's shift
+    points within 60 degrees of both and is at least keep (a tenth) of the smaller. A held frame's shift is taken as the fit gives it, even where it leaves more than
+    half the change: at a tenth of a pixel the 8-bit rounding is much of what changes, and the
+    encoder moves slow motion unevenly (0.08 px and then 0.18 px where 0.14 px a frame was
+    drawn, beside 0.51 px either side).
+
+    Smooth motion that eases, a camera or an object slowing and speeding up again without
+    turning back, can change by less than hold_ratio of its typical change on its slowest
+    frames, which then read as held: a texture moving 90 px a second, slowing five times a
+    second to 0.14 px a frame in 60 fps video, stepped in 64 tiles at 50 fps (GPT's review
+    R11-F2). The shift still gives those frames, in the direction the motion keeps. A picture
+    held changes by nothing, or by the encoder's noise, which no shift gives; a held frame
+    whose change is a shift far smaller than the motion either side, or that points elsewhere,
+    is still a hold."""
+    if not (shifts[a - 1] and shifts[b]):
+        return False
+    u, w = vel[a - 1], vel[b]
+    nu, nw = float(np.linalg.norm(u)), float(np.linalg.norm(w))
+    for i in range(a, b):
+        s = vel[i]
+        n = float(np.linalg.norm(s))
+        if n < keep * min(nu, nw) or float(s @ u) < 0.5 * n * nu or float(s @ w) < 0.5 * n * nw:
+            return False
+    return True
+
+
 def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min_cycles: int = 3,
           pos: np.ndarray | None = None, vel: np.ndarray | None = None,
           shifts: np.ndarray | None = None) -> tuple[float, np.ndarray | None]:
@@ -262,6 +291,8 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
             continue
         if vel is not None and _turns(pos, vel, shifts, a, b, pa, nb):
             continue                  # the turn of a swing
+        if vel is not None and _slows(vel, shifts, a, b):
+            continue                  # motion slowing and speeding up again
         r = runs.setdefault(int(shot[a]), [0, 0, 0])
         r[0], r[1], r[2] = r[0] + b - a, r[1] + a - pa, r[2] + 1
     kept = [r for r in runs.values() if r[2] >= min_cycles]
@@ -312,8 +343,10 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     fraction 0.2). A light that blinks, or anything that moves and pauses in turn, three times
     or more in a second with pauses no longer than max_hold, reads as stepping too; a hold where
     the motion turns back between runs of changing frames, as smooth motion swinging back and
-    forth does at each turn, does not (_turns). A picture updated at half the rate or less, which
-    moves on one frame and holds the next, steps wherever it turns, as a stepped shake does.
+    forth does at each turn, does not (_turns), nor does one where smooth motion only slows and
+    speeds up again, a shift still giving each of its frames in the direction the motion keeps
+    (_slows). A picture updated at half the rate or less, which moves on one frame and holds the
+    next, steps wherever it turns, as a stepped shake does.
 
     With several planes, each is judged on its own, on the same tiles of the picture, and a
     tile steps in a window when it steps in any plane: at the largest held fraction of the planes

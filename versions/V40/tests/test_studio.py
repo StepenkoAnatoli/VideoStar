@@ -423,6 +423,40 @@ class TestPerception(unittest.TestCase):
                 fr.append(np.round((0.1 + 0.8 * np.array([np.interp(np.arange(160) + 32 + dx, xs, r) for r in tex])) * 255) / 255)
             self.assertEqual(perception.cadence(np.array(fr, np.float32), 30, cut_frames={15, 45}), [], px)
 
+    def test_motion_that_eases_without_stopping_is_not_stepping(self):
+        # GPT review R11-F2: a texture moving x(t) = 90 (t - 0.95 sin(10 pi t) / (10 pi)) px slows
+        # five times a second to 0.14 px a frame in 60 fps video, and never stops or turns back;
+        # its slowest frames change by a tenth of the rest and read as held, and it stepped in 64
+        # tiles at 50 fps, encoded or not. A shift still gives those frames, in the direction the
+        # motion keeps. The same motion updated 15 or 20 times a second holds, and is found
+        x = lambda t: 90 * (t - 0.95 * math.sin(10 * math.pi * t) / (10 * math.pi))
+        def grating(size):
+            xs = np.arange(size)[None, :] * np.ones((size, 1))
+            return lambda dx: 0.5 + 0.4 * np.sin(2 * np.pi * (xs + size / 160 * dx) / (size / 5))
+        def texture(size):
+            f = np.fft.rfft2(np.random.default_rng(5).standard_normal((size, 3 * size)))
+            f *= np.exp(-(np.fft.rfftfreq(3 * size)[None, :] ** 2 + np.fft.fftfreq(size)[:, None] ** 2)
+                        * (size / 40 * np.pi) ** 2 / 2)
+            t = np.fft.irfft2(f, s=(size, 3 * size))
+            t, xs = (t - t.min()) / (t.max() - t.min()), np.arange(3 * size)
+            return lambda dx: 0.1 + 0.8 * np.array([np.interp(np.arange(size) + size / 160 * dx, xs, r) for r in t])
+        def at(updates):
+            return [math.floor(k / 60 * updates + 1e-9) / updates if updates else k / 60 for k in range(120)]
+        q = lambda frames: (np.round(np.clip(np.array(frames), 0, 1) * 255) / 255).astype(np.float32)
+        for picture in (grating(160), texture(160)):
+            self.assertEqual(perception.cadence(q([picture(x(t)) for t in at(None)]), 60), [])
+            for updates in (15, 20):
+                found = perception.cadence(q([picture(x(t)) for t in at(updates)]), 60)
+                self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, updates, 0)] * 2)
+        # twice the analysis size, encoded as the renderer encodes
+        rgb = lambda f: np.repeat(np.clip(np.round(f * 255), 0, 255).astype(np.uint8)[..., None], 3, 2)
+        with tempfile.TemporaryDirectory() as d:
+            for name, picture in (("grating", grating(320)), ("texture", texture(320))):
+                for updates, want in ((None, []), (20, [(64, 20.0, 0)] * 2)):
+                    fr = x264(os.path.join(d, f"{name}{updates}.mp4"), [rgb(picture(x(t))) for t in at(updates)], 60)
+                    found = perception.cadence(fr, 60)
+                    self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], want, (name, updates))
+
     def test_pauses_in_shots_cut_together_are_not_stepping(self):
         # GPT review R11-F3: a held run never crossed a cut, but the runs of different shots were
         # counted together, so three shots of a third of a second in 60 fps, each moving with one
