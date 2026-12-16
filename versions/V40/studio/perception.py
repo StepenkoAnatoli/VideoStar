@@ -231,9 +231,11 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
     moves, holds, moves and holds again, however few frames it moves on (12 of 60, 24 of 120).
     One pause, an object that stops, or a light that switches once, is not stepping. Only runs
     of consecutive frames count (pos gives each change's frame, so a run does not join the
-    frames either side of a cut). The held fraction is h / (h + m), with h the frames in those
-    runs and m the changing frames that come before each of them: n cycles of an update and a
-    held run.
+    frames either side of a cut), the changing frames either side of a run are taken in its own
+    shot, and each shot's runs are counted on their own: three shots cut together, each with one
+    pause, are not stepping (GPT's review R11-F3). The held fraction is h / (h + m), with h the
+    frames in the runs of the shots that step and m the changing frames that come before each
+    of them: n cycles of an update and a held run.
 
     A run that is the turn of a swing is not counted (_turns): smooth motion that swings back and
     forth slows to nothing at each turn, and a frame or two there change by less than hold_ratio
@@ -247,15 +249,24 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
     hold = v < hold_ratio * typical
     cut = np.flatnonzero(np.diff(hold.astype(np.int8))) + 1
     segs = list(zip(np.r_[0, cut], np.r_[cut, len(v)]))     # alternately held and changing
-    h = m = cycles = 0
+    shot = np.zeros(len(v), int) if pos is None else np.r_[0, np.cumsum(np.diff(pos) != 1)]
+    runs: dict[int, list[int]] = {}   # each shot's held frames, changing frames and cycles
     for j in range(1, len(segs) - 1):
         (pa, pb), (a, b), (na, nb) = segs[j - 1], segs[j], segs[j + 1]
-        if (hold[a] and b - a <= max_run and mov[pa:pb].any() and mov[na:nb].any()
-                and (pos is None or pos[b] - pos[a - 1] == b - a + 1)):
-            if vel is not None and _turns(pos, vel, shifts, a, b, pa, nb):
-                continue              # the turn of a swing
-            h, m, cycles = h + b - a, m + pb - pa, cycles + 1
-    return (h / (h + m) if cycles >= min_cycles else 0.0), mov
+        if not (hold[a] and b - a <= max_run and (pos is None or pos[b] - pos[a - 1] == b - a + 1)):
+            continue
+        # the changing frames either side are taken in the run's own shot only
+        pa = max(pa, int(np.searchsorted(shot, shot[a])))
+        nb = min(nb, int(np.searchsorted(shot, shot[a], "right")))
+        if not (mov[pa:a].any() and mov[b:nb].any()):
+            continue
+        if vel is not None and _turns(pos, vel, shifts, a, b, pa, nb):
+            continue                  # the turn of a swing
+        r = runs.setdefault(int(shot[a]), [0, 0, 0])
+        r[0], r[1], r[2] = r[0] + b - a, r[1] + a - pa, r[2] + 1
+    kept = [r for r in runs.values() if r[2] >= min_cycles]
+    h, m = sum(r[0] for r in kept), sum(r[1] for r in kept)
+    return (h / (h + m) if kept else 0.0), mov
 
 
 def _stepping(dif: np.ndarray, left: np.ndarray, vel: np.ndarray, shifts: np.ndarray, fps: float,
@@ -293,9 +304,9 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     In each tile and window, a frame "moves" when its change exceeds half the tile's typical
     moving change, and is "held" when its change is below hold_ratio x that typical change.
     A tile steps where runs of held frames, each at most max_hold seconds (1/6 s: updates
-    down to about 5 a second), lie between moving frames at least three times in the window
-    (_held), so an object that stops, one pause, or a light that switches once, is not
-    stepping. With h held frames in those runs and m changing frames before them, the
+    down to about 5 a second), lie between moving frames at least three times in one shot in
+    the window (_held), so an object that stops, one pause, or a light that switches once, is
+    not stepping, nor are pauses in shots cut together. With h held frames in those runs and m changing frames before them, the
     effective update rate is fps x m / (m + h): motion updated on 24 of 60 frames reads 24 fps,
     on 12 of 60 reads 12 fps, on 24 of 120 reads 24 fps; 24 of 30 frames reads 24 fps (held
     fraction 0.2). A light that blinks, or anything that moves and pauses in turn, three times

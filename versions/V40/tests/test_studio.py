@@ -423,6 +423,29 @@ class TestPerception(unittest.TestCase):
                 fr.append(np.round((0.1 + 0.8 * np.array([np.interp(np.arange(160) + 32 + dx, xs, r) for r in tex])) * 255) / 255)
             self.assertEqual(perception.cadence(np.array(fr, np.float32), 30, cut_frames={15, 45}), [], px)
 
+    def test_pauses_in_shots_cut_together_are_not_stepping(self):
+        # GPT review R11-F3: a held run never crossed a cut, but the runs of different shots were
+        # counted together, so three shots of a third of a second in 60 fps, each moving with one
+        # pause of its own, cut together at frames 20 and 40, read as stepping in 64 tiles at 45 fps.
+        # Each shot's runs are counted on their own. The same shots stepped on every other frame
+        # are found, in each shot
+        def texture(seed):
+            f = np.fft.rfft2(np.random.default_rng(seed).standard_normal((160, 224)))
+            f *= np.exp(-(np.fft.rfftfreq(224)[None, :] ** 2 + np.fft.fftfreq(160)[:, None] ** 2) * (4 * np.pi) ** 2 / 2)
+            t = np.fft.irfft2(f, s=(160, 224))
+            return (t - t.min()) / (t.max() - t.min())
+        shots, xs = (texture(5), texture(6), texture(7)), np.arange(224)
+        def film(at):
+            fr = []
+            for k in range(60):
+                tex, j = shots[k // 20], k % 20
+                fr.append(np.round((0.1 + 0.8 * np.array([np.interp(np.arange(160) + 16 + at(j), xs, r) for r in tex])) * 255) / 255)
+            return np.array(fr, np.float32)
+        paused = film(lambda j: 1.5 * (j - min(max(j - 8, 0), 4)))       # still from frame 8 to 12
+        self.assertEqual(perception.cadence(paused, 60, cut_frames={20, 40}), [])
+        found = perception.cadence(film(lambda j: 3.0 * (j // 2)), 60, cut_frames={20, 40})
+        self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 30.0, 0)])
+
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
         # leaves a textured block changing slowly as it was for a frame and then catches it up, as
