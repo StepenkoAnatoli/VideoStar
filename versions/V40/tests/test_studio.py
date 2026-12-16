@@ -505,6 +505,23 @@ class TestPerception(unittest.TestCase):
         found = perception.cadence(film(lambda j: 3.0 * (j // 2)), 60, cut_frames={20, 40})
         self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 30.0, 0)])
 
+    def test_motion_in_another_shot_does_not_hide_stepping(self):
+        # GPT review R12-F2: the typical change, and the moving and hold lines drawn from it, were
+        # worked out over the whole window, so a fast pan in one shot set them for the next shot
+        # too. A grating stepped at 30 fps in 60 fps video after a cut at frame 36 was found in 64
+        # tiles after a still shot and in none after a pan of 3 px a frame. Each shot is judged on
+        # its own; the same shot moving on every frame after the pan is not stepping
+        x = np.arange(160)
+        def grating(period, off):
+            return np.tile(0.5 + 0.4 * np.sin(2 * np.pi * (x - off) / period), (160, 1))
+        def film(first, second):
+            fr = [grating(12, first(k)) if k < 36 else grating(32, second(k - 36)) for k in range(60)]
+            return (np.round(np.array(fr) * 255) / 255).astype(np.float32)
+        for first in (lambda k: 0, lambda k: 3 * k, lambda k: 1.5 * k):
+            found = perception.cadence(film(first, lambda j: 2 * (j // 2)), 60, cut_frames={36})
+            self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 30.0, 0)])
+            self.assertEqual(perception.cadence(film(first, lambda j: j), 60, cut_frames={36}), [])
+
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
         # leaves a textured block changing slowly as it was for a frame and then catches it up, as
