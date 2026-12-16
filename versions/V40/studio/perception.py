@@ -190,9 +190,11 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
 def _turns(v: np.ndarray, pos: np.ndarray | None, vel: np.ndarray, shifts: np.ndarray, a: int, b: int) -> bool:
     """Whether the held run v[a:b] of one tile is the turn of a swing: the change slows into it and
     grows out of it (the frame two before it changes more than the frame just before it, and the
-    frame just after it less than the next), the frames either side are consecutive (pos), a
-    shift of the tile gives the change just before it and the one just after (vel and shifts,
-    from tile_diffs), and the two shifts point more than 120 degrees apart.
+    frame just after it less than the next), a shift of the tile gives the change just before
+    it and the one just after (vel and shifts, from tile_diffs), and the two shifts point more
+    than 120 degrees apart. A side past the window's edge or a cut (pos) is not known, and is
+    not held against the turn: held against it, a smooth swing cut twice in a second stepped in
+    64 tiles (the breaker's review of bf0e98e).
 
     Smooth motion slows into its turn and speeds out of it. A picture updated at a lower rate
     jumps from a hold to a whole update, so a shake or a vibration whose updates reverse at
@@ -200,11 +202,12 @@ def _turns(v: np.ndarray, pos: np.ndarray | None, vel: np.ndarray, shifts: np.nd
     15 times a second in 30 fps video and encoded as the renderer encodes, stepped in 3 tiles of
     64 when only the direction was asked (the breaker's review of 5eb11d4). A shift too far for
     the fit to give gives no turn."""
-    if a < 2 or b + 1 >= len(v) or not (shifts[a - 1] and shifts[b]):
+    if not (shifts[a - 1] and shifts[b]):
         return False
-    if pos is not None and (pos[a - 1] - pos[a - 2] != 1 or pos[b + 1] - pos[b] != 1):
+    gap = lambda i, j: pos is not None and pos[j] - pos[i] != 1
+    if a >= 2 and not gap(a - 2, a - 1) and not v[a - 2] > v[a - 1]:
         return False
-    if not (v[a - 2] > v[a - 1] and v[b + 1] > v[b]):
+    if b + 1 < len(v) and not gap(b, b + 1) and not v[b + 1] > v[b]:
         return False
     u, w = vel[a - 1], vel[b]
     return float(u @ w) < -0.5 * float(np.linalg.norm(u) * np.linalg.norm(w))

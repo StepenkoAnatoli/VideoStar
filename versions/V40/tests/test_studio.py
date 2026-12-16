@@ -357,6 +357,25 @@ class TestPerception(unittest.TestCase):
                 found = perception.cadence(x264(os.path.join(d, f"{updates}.mp4"), frames, 60), 60)
                 self.assertEqual([(c["tiles"], c["uncertain"]) for c in found], want, (updates, found))
 
+    def test_a_smooth_swing_across_cuts_is_not_stepping(self):
+        # The breaker's review of bf0e98e: the turn rule took a side of a hold past a cut, or past
+        # the window's edge, as motion that does not slow, so the hold counted. Two shots, each a
+        # soft texture swinging smoothly 3.75 times a second in 30 fps, cut together at frames 15
+        # and 45, read as stepping in 64 tiles
+        def texture(seed):
+            f = np.fft.rfft2(np.random.default_rng(seed).standard_normal((160, 224)))
+            f *= np.exp(-(np.fft.rfftfreq(224)[None, :] ** 2 + np.fft.fftfreq(160)[:, None] ** 2) * (4 * np.pi) ** 2 / 2)
+            t = np.fft.irfft2(f, s=(160, 224))
+            return (t - t.min()) / (t.max() - t.min())
+        shots, xs = (texture(5), texture(6)), np.arange(224)
+        for px in (1, 2):
+            fr = []
+            for k in range(60):
+                dx = px * math.sin(2 * math.pi * 3.75 * k / 30 + 1.2)
+                tex = shots[15 <= k < 45]
+                fr.append(np.round((0.1 + 0.8 * np.array([np.interp(np.arange(160) + 32 + dx, xs, r) for r in tex])) * 255) / 255)
+            self.assertEqual(perception.cadence(np.array(fr, np.float32), 30, cut_frames={15, 45}), [], px)
+
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
         # leaves a textured block changing slowly as it was for a frame and then catches it up, as
