@@ -79,6 +79,33 @@ class TestProbeRender(unittest.TestCase):
             self.assertEqual(json.load(f)["key"], first["key"])
         self.assertTrue(render.render_shot(ROOT, FILM, self.shot(), "preview", self.work, lg)["cached"])
 
+    def test_a_cached_render_is_what_its_params_draw_in_any_key_order(self):
+        # GPT review R12-F1: the key hashed the params with their keys sorted, but the scene got
+        # them in the order given, which JavaScript can see. A scene drawing its background from
+        # the first of params.look.colors drew red for {red, blue}, and {blue, red} then hit that
+        # red render, where a fresh render of it drew blue.
+        def shot(colors):
+            return {"id": "order", "scene": "tests/scenes/order.js", "duration": 0.2,
+                    "params": {"look": {"colors": colors}}}
+        def rgb(path):
+            return list(subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1", "-vf", "scale=1:1",
+                                        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout)
+        red, blue = {"red": 0xff0000, "blue": 0x0000ff}, {"blue": 0x0000ff, "red": 0xff0000}
+        lg = Ledger(os.path.join(self.work, "ledger.json"))
+        first = render.render_shot(ROOT, FILM, shot(red), "preview", self.work, lg)
+        again = render.render_shot(ROOT, FILM, shot(blue), "preview", self.work, lg)
+        self.assertEqual(again["key"], first["key"])
+        self.assertTrue(again["cached"])
+        other = os.path.join(self.work, "fresh")
+        fresh = render.render_shot(ROOT, FILM, shot(blue), "preview", other, Ledger(os.path.join(other, "l.json")))
+        self.assertFalse(fresh["cached"])
+        self.assertEqual(fresh["key"], again["key"])
+        got, want = rgb(again["video"]), rgb(fresh["video"])
+        self.assertTrue(all(abs(a - b) <= 4 for a, b in zip(got, want)), (got, want))
+        # both name blue first, the keys sorted as the key hashes them, whatever order they came in
+        self.assertGreater(want[2], 200)
+        self.assertLess(want[0], 50)
+
     def test_a_failed_replacement_cannot_leave_another_keys_marker_on_new_footage(self):
         # GPT review R4-F4: two keys sharing a 12-character prefix shared their files. Render A;
         # render B, whose telemetry cannot be moved into place; ask for A again: it must get A's

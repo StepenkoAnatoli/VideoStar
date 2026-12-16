@@ -121,6 +121,15 @@ def _read(path: str) -> bytes:
         return f.read()
 
 
+def canonical_params(params):
+    """A shot's params as its key hashes them: every object's keys sorted. The renderer is handed
+    exactly this, since a scene can see the order of its params' keys (Object.values, for ... in),
+    and the key cannot: {red, blue} and {blue, red} share a key, and a scene drawing the first
+    colour drew red for one and blue for the other, so the second was served the first's render
+    (GPT's review R12-F1). One key now draws one picture whatever order the params came in."""
+    return json.loads(json.dumps(params, sort_keys=True))
+
+
 def shot_key(root: str, film: dict, shot: dict, tier: str, files: dict[str, bytes] | None = None,
              renderer: bytes | None = None, crf: int = 12) -> str:
     """files and renderer, when given, are the bytes to hash (as sources() and _read() return
@@ -267,7 +276,8 @@ def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf, files,
 
 
 def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, script) -> dict:
-    job = {"root": snap_root, "routes": routes, "resolve_from": RENDERER, "scene": shot["scene"], "params": shot.get("params", {}),
+    job = {"root": snap_root, "routes": routes, "resolve_from": RENDERER, "scene": shot["scene"],
+           "params": canonical_params(shot.get("params", {})),
            "width": w, "height": h, "fps": film["fps"], "scale": filmlib.TIERS[tier], "start_frame": 0,
            "frames": frames, "crf": crf, "out": run + ".partial.mp4", "telemetry": run + ".partial.jsonl",
            "frame_timeout_s": film.get("frame_timeout_s", FRAME_TIMEOUT_S)}
