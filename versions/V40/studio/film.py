@@ -46,13 +46,16 @@ GRADE_FILTERS = frozenset({
 # The filters FFmpeg 6.1 has whose work is to change frames in time: to drop, repeat, reorder or
 # retime them, to weave or split fields, or to make a frame from others. A grade the cut refuses
 # with one of these is said to hold frames; one refused for any other filter (hflip, crop, geq)
-# may or may not, and the timing checks say they cannot tell (grade_timing).
+# may or may not, and the timing checks say they cannot tell (grade_timing). Pad, tile or untile
+# frames, pick one of many, zoom over several, or mix a frame with those around it: each of tpad
+# to tlut2 below changes frames in time too (the breaker's review of 981f6d7).
 FRAME_FILTERS = frozenset({
-    "atadenoise", "bwdif", "decimate", "deflicker", "dejudder", "detelecine", "doubleweave", "estdif", "fieldmatch",
-    "fps", "framerate", "framestep", "freezeframes", "hqdn3d", "interlace", "lagfun", "loop", "minterpolate",
-    "mpdecimate", "photosensitivity", "pullup", "random", "reverse", "select", "separatefields", "setpts",
-    "shuffleframes", "telecine", "tblend", "tinterlace", "tmedian", "tmidequalizer", "tmix", "trim", "w3fdif",
-    "weave", "yadif"})
+    "amplify", "atadenoise", "bwdif", "decimate", "dedot", "deflicker", "dejudder", "detelecine", "doubleweave",
+    "estdif", "fieldhint", "fieldmatch", "fps", "framerate", "framestep", "freezeframes", "hqdn3d", "interlace",
+    "lagfun", "loop", "mcdeint", "minterpolate", "mpdecimate", "phase", "photosensitivity", "pullup", "random",
+    "repeatfields", "reverse", "select", "separatefields", "setpts", "shuffleframes", "telecine", "tblend",
+    "thumbnail", "tile", "tinterlace", "tlut2", "tmedian", "tmidequalizer", "tmix", "tpad", "trim", "untile",
+    "w3fdif", "weave", "yadif", "zoompan"})
 
 
 _SPACE = " \n\t\r"   # FFmpeg's WHITESPACES

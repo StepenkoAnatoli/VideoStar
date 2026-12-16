@@ -747,6 +747,21 @@ class TestFilm(unittest.TestCase):
         self.assertEqual(filmlib.validate(self.film, ROOT), [])
         self.assertEqual(filmlib.total_frames(self.film), 450)
 
+    def test_a_grade_with_a_filter_that_changes_frames_in_time_is_said_to_hold_them(self):
+        # The breaker's review of 981f6d7: tpad=stop=10:stop_mode=clone,hflip clones the last frame
+        # ten times, and the report said it could not tell what the grade does to the frames. Each
+        # of these pads, tiles, picks, zooms over or mixes frames, as FFmpeg 6.1 has them
+        for name in ("tpad", "repeatfields", "tile", "untile", "thumbnail", "zoompan", "amplify", "phase",
+                     "fieldhint", "dedot", "tlut2", "mcdeint"):
+            self.assertEqual(filmlib.grade_timing(f"{name},hflip")[0], "holds", name)
+        self.assertEqual(filmlib.grade_timing("tpad=stop=10:stop_mode=clone,hflip")[0], "holds")
+        self.assertEqual(filmlib.grade_timing("hflip")[0], "unknown")
+        if HAVE_FFMPEG:
+            have = {line.split()[1] for line in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True,
+                                                               text=True).stdout.splitlines()
+                    if len(line.split()) > 2 and "->" in line.split()[2]}
+            self.assertEqual(sorted(filmlib.FRAME_FILTERS - have), [])
+
     def test_story_clock_must_match_the_timeline(self):
         f = copy.deepcopy(self.film)
         first = {**f["shots"][0], "id": "a", "duration": 8.7, "params": {"t0": 0}}
