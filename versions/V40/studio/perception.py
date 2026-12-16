@@ -101,7 +101,7 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
     change.
     The tiles cover the whole plane (tile_edges); full is the (height, width) of the full-size
     plane a half-size one belongs to, so their tiles cover the same parts of the picture.
-    Worked out a chunk of frames at a time, so a long video needs little memory.
+    Worked out a chunk of frames at a time; the frames themselves are held whole (frames()).
 
     A change slower than one 8-bit level a frame (a fade, a dip to a colour, a light ramping)
     shows in 8-bit video as one level on some frames and none on the others, and the encoder,
