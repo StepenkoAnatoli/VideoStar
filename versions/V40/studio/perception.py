@@ -263,8 +263,21 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
     frames either side of a cut), the changing frames either side of a run are taken in its own
     shot, and each shot's runs are counted on their own: three shots cut together, each with one
     pause, are not stepping (GPT's review R11-F3). The held fraction is h / (h + m), with h the
-    frames in the runs of the shots that step and m the changing frames that come before each
-    of them: n cycles of an update and a held run.
+    frames in the runs of the shots that step and m the frames where they change: before each
+    run counted, back to the run before it (a hold taken for the turn of a swing, below, or for
+    motion slowing, _slows, is change), n cycles of an update and a held run; and any other
+    stretch of change in the shot (after its last run counted, or before a hold not counted)
+    that is longer than its cycles' changes (their median) by more than a frame. A picture updated at a lower rate holds throughout the time it
+    moves, and changes for about the same few frames before each hold, so steady stepping reads
+    as it did; motion that goes on changing for longer, after holds bunched in part of the
+    window, moved there without holding. x264 in FFmpeg 7.1.6 held a faint texture panning on
+    every frame of 60 fps video on three frames bunched early in a second (7, 12 and 17) and on
+    none after, in some tiles: counted with only the changes just before them, those three read
+    as a hold in six frames, stepping in 26 tiles at 49 fps (GPT's review R11-F4). So stepping
+    for only part of a window, where the tile moves on every frame for the rest, reads at the
+    rate over the whole time it moves: a picture updated 30 times a second for a third of a
+    second in 60 fps video, then on every frame, reads about 50 fps, and held on every fifth
+    frame for half a second it is not found, as the encoder's bunched holds are not.
 
     A run that is the turn of a swing is not counted (_turns): smooth motion that swings back and
     forth slows to nothing at each turn, and a frame or two there change by less than hold_ratio
@@ -279,7 +292,7 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
     cut = np.flatnonzero(np.diff(hold.astype(np.int8))) + 1
     segs = list(zip(np.r_[0, cut], np.r_[cut, len(v)]))     # alternately held and changing
     shot = np.zeros(len(v), int) if pos is None else np.r_[0, np.cumsum(np.diff(pos) != 1)]
-    runs: dict[int, list[int]] = {}   # each shot's held frames, changing frames and cycles
+    kind = np.where(hold, 0, 1)       # 1 changes, 2 a held run counted, 0 any other hold
     for j in range(1, len(segs) - 1):
         (pa, pb), (a, b), (na, nb) = segs[j - 1], segs[j], segs[j + 1]
         if not (hold[a] and b - a <= max_run and (pos is None or pos[b] - pos[a - 1] == b - a + 1)):
@@ -289,15 +302,29 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
         nb = min(nb, int(np.searchsorted(shot, shot[a], "right")))
         if not (mov[pa:a].any() and mov[b:nb].any()):
             continue
-        if vel is not None and _turns(pos, vel, shifts, a, b, pa, nb):
-            continue                  # the turn of a swing
-        if vel is not None and _slows(vel, shifts, a, b):
-            continue                  # motion slowing and speeding up again
-        r = runs.setdefault(int(shot[a]), [0, 0, 0])
-        r[0], r[1], r[2] = r[0] + b - a, r[1] + a - pa, r[2] + 1
-    kept = [r for r in runs.values() if r[2] >= min_cycles]
-    h, m = sum(r[0] for r in kept), sum(r[1] for r in kept)
-    return (h / (h + m) if kept else 0.0), mov
+        if vel is not None and (_turns(pos, vel, shifts, a, b, pa, nb) or _slows(vel, shifts, a, b)):
+            kind[a:b] = 1             # the turn of a swing, or motion slowing: it changes
+            continue
+        kind[a:b] = 2
+    h = m = 0
+    for k in np.unique(shot):
+        held, parts, tails, run = 0, [], [], 0
+        for c in kind[shot == k]:
+            if c == 1:
+                run += 1
+            elif c == 2:
+                held += 1
+                if run:                   # the first frame of a counted run
+                    parts.append(run)
+                run = 0
+            elif run:
+                tails.append(run)
+                run = 0
+        tails.append(run)
+        if len(parts) >= min_cycles:
+            h += held
+            m += sum(parts) + sum(t for t in tails if t > np.median(parts) + 1)
+    return (h / (h + m) if h else 0.0), mov
 
 
 def _stepping(dif: np.ndarray, left: np.ndarray, vel: np.ndarray, shifts: np.ndarray, fps: float,
@@ -337,8 +364,9 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     A tile steps where runs of held frames, each at most max_hold seconds (1/6 s: updates
     down to about 5 a second), lie between moving frames at least three times in one shot in
     the window (_held), so an object that stops, one pause, or a light that switches once, is
-    not stepping, nor are pauses in shots cut together. With h held frames in those runs and m changing frames before them, the
-    effective update rate is fps x m / (m + h): motion updated on 24 of 60 frames reads 24 fps,
+    not stepping, nor are pauses in shots cut together. With h held frames in those runs and m
+    the frames around them where the picture changes (_held), the effective update rate is
+    fps x m / (m + h): motion updated on 24 of 60 frames reads 24 fps,
     on 12 of 60 reads 12 fps, on 24 of 120 reads 24 fps; 24 of 30 frames reads 24 fps (held
     fraction 0.2). A light that blinks, or anything that moves and pauses in turn, three times
     or more in a second with pauses no longer than max_hold, reads as stepping too; a hold where

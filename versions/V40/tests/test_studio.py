@@ -221,6 +221,31 @@ class TestPerception(unittest.TestCase):
             self.assertEqual([c["tiles"] for c in held], [112, 112])
             self.assertTrue(all(c["effective_fps"] <= 45 for c in held), held)
 
+    def test_a_few_holds_bunched_in_part_of_a_second_are_not_stepping(self):
+        # GPT review R11-F4: x264 in FFmpeg 7.1.6 held the faint texture above, drawn on every
+        # frame at 60 fps, on frames 7, 12 and 17 of a second and on none after, in some tiles;
+        # counted with only the changes just before them, three holds read as one frame in six,
+        # stepping in 26 tiles at 49 fps, and the test above failed there. A picture updated at a
+        # lower rate holds throughout the time it moves. The same holds bunched in part of each
+        # second are not stepping; held on every fifth frame throughout, it is found at 48 fps
+        f = np.fft.rfft2(np.random.default_rng(5).standard_normal((160, 480)))
+        f *= np.exp(-(np.fft.rfftfreq(480)[None, :] ** 2 + np.fft.fftfreq(160)[:, None] ** 2) * (4 * np.pi) ** 2 / 2)
+        tex = np.fft.irfft2(f, s=(160, 480))
+        tex, xs = (tex - tex.min()) / (tex.max() - tex.min()), np.arange(480)
+        def clip(held):
+            out, k = [], 0
+            for i in range(120):
+                if i % 60 not in held:
+                    k = i
+                out.append(np.round((0.1 + 0.8 * np.array([np.interp(np.arange(160) + 20 + 1.5 * k, xs, r)
+                                                           for r in tex])) * 255) / 255)
+            return np.array(out, np.float32)
+        for held in ({7, 12, 17}, {3, 8, 13, 18}):
+            self.assertEqual(perception.cadence(clip(held), 60), [], held)
+        found = perception.cadence(clip(set(range(4, 60, 5))), 60)
+        self.assertEqual([(c["tiles"], c["uncertain"]) for c in found], [(64, 0)] * 2)
+        self.assertTrue(all(abs(c["effective_fps"] - 48) <= 0.5 for c in found), found)
+
     @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
     def test_a_still_texture_fading_by_multiplying_is_not_stepping(self):
         # GPT review R10-F2: a still checkerboard fading by multiplying changes its light squares
