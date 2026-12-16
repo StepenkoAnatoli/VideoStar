@@ -1558,6 +1558,32 @@ class TestMedia(unittest.TestCase):
                          [(in_master, "the grade holds 30 frames here: use only filters that keep every frame; if the "
                            "master still holds once it keeps every frame, " + drops)])
 
+    def test_a_certain_stutter_is_not_downgraded_by_an_uncertain_one_in_another_view(self):
+        # GPT review R11-F1: the views' stutters in the same second were merged by their tiles, the
+        # uncertain ones too, and the severity was then read from the winner's certain tiles: 8
+        # certain tiles in the renders lost to 64 uncertain ones once graded, and a major stutter
+        # was reported as minor, as maybe nothing to fix
+        from unittest import mock
+        def view(cadence):
+            return {"frames": 90, "info": {"fps": 30.0}, "cadence": cadence, "stalls": [], "pops": [], "flicker": 0.0}
+        film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": "eq=contrast=1.1", "grain": 30},
+                "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        certain = [{"t0": 1.0, "t1": 2.0, "tiles": 8, "effective_fps": 15.0, "uncertain": 0}]
+        unsure = [{"t0": 1.0, "t1": 2.0, "tiles": 64, "effective_fps": 20.0, "uncertain": 64}]
+        for picture, graded, want in (
+                (certain, unsure, [(2, "8 picture tiles update at about 15 fps in a 30 fps film")]),
+                (unsure, certain, [(2, "8 picture tiles update at about 15 fps in a 30 fps film once graded")])):
+            views = {"picture.mp4": view(picture), "graded.mkv": view(graded), "master.mp4": view([])}
+            with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
+                 mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
+                rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
+                                        "graded_view": "graded.mkv", "mux": "one mux"}, tel)
+            stutter = [d for d in rep["defects"] if d["check"] == "stutter"]
+            self.assertEqual([(d["severity"], d["message"]) for d in stutter], want)
+            self.assertFalse(stutter[0]["fix"].startswith("if nothing moves here"), stutter[0]["fix"])
+
     def test_stepping_that_may_be_a_change_of_tone_is_said_so_and_is_not_major(self):
         # GPT review R10-F2: a smooth fade was reported as major stutter. Tiles whose stepping
         # keeps the order of their pixels may be a change of tone the encode steps; they are said

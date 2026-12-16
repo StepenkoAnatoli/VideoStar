@@ -326,8 +326,12 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
             else:
                 out.append([{"t0": f["t0"], "t1": f["t1"]}, (f, note)])
         return [({**w, **span}, note) for span, (w, note) in out]
+    # the worst is the one with the most tiles stepping for certain: the severity is read from
+    # them, and uncertain ones in another view must not stand in for a certain fault (GPT's review
+    # R11-F1: 64 uncertain tiles once graded hid 8 certain ones in the renders, and the major
+    # stutter was reported as minor, as maybe nothing to fix)
     stutters = merged([(c, notes[name]) for name, got in views.items() for c in got["cadence"]],
-                      lambda c: (c["tiles"], -c["effective_fps"]))
+                      lambda c: (c["tiles"] - c.get("uncertain", 0), c["tiles"], -c["effective_fps"]))
     holds = merged([({**h, "t1": h["t0"] + h["frames"] / fps}, notes[name]) for name, got in held.items()
                     for h in got["stalls"]], lambda h: h["frames"])
     in_renders = ("animate from the frame clock; do not quantize time or reuse stale poses"
