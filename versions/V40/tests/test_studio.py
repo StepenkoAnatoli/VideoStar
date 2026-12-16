@@ -1220,17 +1220,22 @@ class TestMedia(unittest.TestCase):
         # The next review: format=gray and hue=s=0, which the spec allows, hold a coloured square
         # moving over grey of its brightness for 59 frames once graded, and have no lut, no curve
         # and nothing to make less strong. Every way such a grade takes the motion away is named
-        for allowed_grade in ("lut=y=128,hue=s=3", "format=gray", "hue=s=0"):
+        # The review after that: colortemperature=temperature=5000 does neither, yet holds a faint
+        # texture (0.018 of full scale) for 59 frames once graded: it lessens the change about a
+        # fifth, and the renders' motion was close to what reads as held. So the renders' faint
+        # motion is named beside the grade, and making what moves change more comes first
+        for allowed_grade in ("lut=y=128,hue=s=3", "format=gray", "hue=s=0", "colortemperature=temperature=5000"):
             self.assertEqual(stall(allowed_grade, []),
                              "the grade holds no frames, but takes away the change the motion makes (a lut or a curve that "
-                             "maps the picture to one level, or taking the colour away where only the colour moves): grade "
-                             "so that what moves still changes")
+                             "maps the picture to one level, or taking the colour away where only the colour moves), or "
+                             "lessens motion that is faint in the renders until it reads as held: make what moves change "
+                             "more, or grade so that it still changes")
         self.assertEqual(stall("fps=15,fps=30", []), "the grade holds frames: use only filters that keep every frame")
         renders = [{"t0": 1.2, "frames": 6}]
         self.assertEqual(stall("lut=y=128,hue=s=3", renders),
                          advice + "; the renders hold here too, for 6 frames: fix them first. The grade holds no frames, "
-                         "but it takes away the change around their hold; if a hold stays once the renders are fixed, "
-                         "grade so that what moves still changes")
+                         "but it takes away or lessens the change around their hold; if a hold stays once the renders are "
+                         "fixed, make what moves change more, or grade so that it still changes")
         self.assertEqual(stall("fps=15,fps=30", renders),
                          advice + "; the renders hold here too, for 6 frames, and the grade holds frames: use only filters "
                          "that keep every frame")
@@ -1246,8 +1251,11 @@ class TestMedia(unittest.TestCase):
         # master, encoded again from it, held for 59 frames; the report said "the master holds
         # frames its renders and grade do not: cut again", and each cut made the same master. With
         # no grade, a texture 0.018 of full scale from dark to light moved in the renders and held
-        # 15 frames in the master. Cutting again stays the advice only where the master may have
-        # been made wrong (no grade, so no tag ties it to its renders)
+        # in the master for 2 and 13 frames. Cutting again stays the advice only where the master
+        # may have been made wrong (no grade, so no tag ties it to its renders). The next review:
+        # the same texture under eq=saturation=1.2, which leaves its motion alone, moved in the
+        # graded view and held 15 frames in the master, and the advice put it down to the grade
+        # alone. The renders' faint motion is named beside it
         from unittest import mock
         def view(stalls):
             return {"frames": 90, "info": {"fps": 30.0}, "cadence": [], "stalls": stalls, "pops": [], "flicker": 0.0}
@@ -1267,9 +1275,10 @@ class TestMedia(unittest.TestCase):
             self.assertEqual([d["message"] for d in found],
                              [f"picture holds {master[0]['frames']} frames while the scene moves in the master"], grade)
             return found[0]["fix"]
-        drops = ("the master's encode drops the motion here, which the grade leaves too faint to keep: grade so that "
-                 "what moves still changes")
+        drops = ("the master's encode drops the motion here, too faint to keep as the renders make it or as the grade "
+                 "leaves it: make what moves change more, or grade so that it still changes")
         self.assertEqual(stall("eq=contrast=0.015", [], [{"t0": 0.033, "frames": 59}]), "the grade holds no frames, but " + drops)
+        self.assertEqual(stall("eq=saturation=1.2", [], [{"t0": 1.5, "frames": 15}]), "the grade holds no frames, but " + drops)
         # held a frame longer in the master than in the graded view
         self.assertEqual(stall("eq=contrast=0.015", [{"t0": 1.0, "frames": 30}], [{"t0": 1.0, "frames": 31}]),
                          "the grade holds no frames, but " + drops)

@@ -343,18 +343,22 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # Stalls the same way. A grade the spec allows holds no frames, but it can take away the change
     # the motion makes, and the picture reads as held where the renders move: a lut or a curve
     # mapping the picture to one level, or a grade that takes the colour away where only the
-    # colour moves (format=gray, hue=s=0)
+    # colour moves (format=gray, hue=s=0). Where the renders' motion is faint, close to what
+    # reads as held, any grade that lessens the change a little (colortemperature) does it too,
+    # and so the renders' faint motion is named beside the grade
     in_renders_stall = "render each frame after the scene update; check frame capture"
-    keep_change = "grade so that what moves still changes"
+    keep_change = "make what moves change more, or grade so that it still changes"
     # A hold only in the master (watched for holds when it has no grain) is not one the renders
     # or the grade make. The master is encoded again (crf 16) from the graded frames, and the
     # encode drops motion too faint to keep: a grade near flat leaves the graded view moving and
-    # the master held, and so can faint motion with no grade (the renders are crf 12). With a
+    # the master held, and so can the renders' own faint motion (they are crf 12), under a grade
+    # that does not touch it (eq=saturation=1.2 on a grey texture) or with no grade. With a
     # grade, the view and the master come from one mux run (their tags are checked above), so
     # cutting again gives the same master; without one, the master may also have been made wrong.
     # Where the renders hold inside it, theirs is fixed first, and the master's part follows
     if grade:
-        encode = "the master's encode drops the motion here, which the grade leaves too faint to keep: " + keep_change
+        encode = ("the master's encode drops the motion here, too faint to keep as the renders make it or as the grade "
+                  "leaves it: " + keep_change)
         in_master = ("the grade holds no frames, but " if allowed else "") + encode
     else:
         encode = ("cut again, and if it still does, the motion here is too faint for the master's encode to keep: "
@@ -367,10 +371,11 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         if not note:
             fix = in_renders_stall
         elif note == " once graded" and allowed:
-            fix = (in_renders_stall + here + ": fix them first. The grade holds no frames, but it takes away the change "
-                   "around their hold; if a hold stays once the renders are fixed, " + keep_change) if too else \
+            fix = (in_renders_stall + here + ": fix them first. The grade holds no frames, but it takes away or lessens "
+                   "the change around their hold; if a hold stays once the renders are fixed, " + keep_change) if too else \
                   ("the grade holds no frames, but takes away the change the motion makes (a lut or a curve that maps the "
-                   "picture to one level, or taking the colour away where only the colour moves): " + keep_change)
+                   "picture to one level, or taking the colour away where only the colour moves), or lessens motion that "
+                   "is faint in the renders until it reads as held: " + keep_change)
         elif too and note == " in the master":
             fix = in_renders_stall + here + ": fix them first; if the master still holds once they are fixed, " + encode
         elif too:
