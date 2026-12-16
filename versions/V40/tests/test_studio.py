@@ -505,6 +505,25 @@ class TestPerception(unittest.TestCase):
                         self.assertEqual([(f["tiles"], f["effective_fps"], f["uncertain"]) for f in found], want,
                                          (name, phase, c, updates))
 
+    def test_repeats_that_motion_eases_into_are_stepping(self):
+        # GPT review R13-F1: the easing rule took a run for motion slowing from the shifts either
+        # side of it alone, so a grating moved 3, 1, 0, 0, 0, 0, 1 and 3 px a frame, over and over,
+        # which shows each fourth picture four times, eased into each repeat and was not found.
+        # Smooth motion moves on at least half the frames of a run; a run that stands still on
+        # more is held. The other half of the picture moves a pixel a frame
+        x = np.arange(160)
+        q = lambda frames: (np.round(np.clip(np.array(frames), 0, 1) * 255) / 255).astype(np.float32)
+        for seq, want in (([3, 1, 0, 0, 0, 0, 1, 3], [28.9, 30.0]), ([3, 1, 0, 0, 0, 1, 3], [33.3, 34.3]),
+                          ([3, 1, 0, 0, 1, 3], [39.3, 39.3]), ([3, 1, 0, 1, 3], [])):
+            pos = np.r_[0, np.cumsum((seq * 40)[:119])]
+            fr = [np.tile(np.where(x < 80, 0.5 + 0.4 * np.sin(2 * np.pi * (x - pos[k]) / 32),
+                                   0.5 + 0.4 * np.sin(2 * np.pi * (x - k) / 32)), (160, 1)) for k in range(120)]
+            found = perception.cadence(q(fr), 60)
+            # one frame standing still is how smooth motion slowest at a frame can look once
+            # encoded (GPT's review R12-F3), and is still taken for easing
+            self.assertEqual([(c["t0"], c["tiles"], c["effective_fps"], c["uncertain"]) for c in found],
+                             [(t, 32, r, 0) for t, r in zip((0.0, 1.0), want)], seq)
+
     def test_the_85_percent_line_wherever_the_updates_fall(self):
         # GPT review R11-F6 and R12-F7: at least 15% of a tile's moving frames must be held, and
         # near that line whether a second is found depends on where its holds fall in it: 51
