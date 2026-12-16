@@ -142,6 +142,9 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
     in 60 fps, read as stepping in 64 tiles, all of them uncertain (the breaker's review of
     981f6d7). Where no shift gives it, nothing tells it from a change of tone, so the share is
     not taken away: the cadence calls stepping whose moving frames keep their order uncertain.
+    Over a soft edge, a glow or a sky falling away, a curve moves each level to where a shift of
+    the picture would move it, so a shift gives the change, and it is taken for motion: nothing
+    in one tile tells the two apart (the breaker's review of 5eb11d4).
 
     A change that is the same over most of a tile is not judged here, and nothing in the
     decoded video tells it apart from the encoder's holds: a soft light, a glow or a shadow
@@ -313,7 +316,8 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     gain (a curve, a gamma) which the encode steps, and not motion. A smooth texture or a soft
     light moving within a tile keeps its order too, but where a shift of the tile gives most of
     its change, more closely than a gain does, it is motion and not uncertain; where nothing
-    does, nothing in one tile's frames tells them apart.
+    does, nothing in one tile's frames tells them apart. A curve over a soft picture (an edge,
+    a glow, a sky) moves its levels as a shift would, and is taken for motion.
     """
     planes = fr if isinstance(fr, tuple) else (fr,)
     if grid is None:
