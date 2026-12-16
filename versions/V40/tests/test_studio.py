@@ -744,6 +744,22 @@ class TestPhysics(unittest.TestCase):
         low = [row(k / 30, camera={**CAM, "pos": [0, -0.5, 0]}) for k in range(30)]
         self.assertIn("camera_ground", [d["check"] for d in physics.camera(low, 30)])
 
+    def test_a_row_missing_is_not_a_jump(self):
+        # GPT review R12-F6: dynamics took the rows that report a body as a frame apart, so a car
+        # moving a steady 1 m/s, missing from one row, read as accelerating at 30 m/s² against a
+        # limit of 8; the camera's moves were worked out the same way. Each is judged over the
+        # runs of rows that report it, and a jump within a run is still found
+        steady = [row(k / 30, {"car": {"pos": [k / 30, 0, 0]}}) if k != 2 else row(k / 30) for k in range(6)]
+        self.assertEqual(physics.dynamics(steady, 30), [])
+        jump = [row(k / 30, {"car": {"pos": [k / 30 + (k >= 5), 0, 0]}}) if k != 2 else row(k / 30) for k in range(9)]
+        self.assertEqual([(d["t"], d["message"].split(":")[0]) for d in physics.dynamics(jump, 30)],
+                         [(round(4 / 30, 3), "car jumps")])     # the frame before it, as with no row missing
+        cam = lambda k, off=0.0: {**CAM, "pos": [0, 1.5, -0.5 * k / 30 - off], "target": [0, 1.5, -10 - 0.5 * k / 30 - off]}
+        missing = [row(k / 30, camera=cam(k)) if not 10 <= k < 14 else row(k / 30) for k in range(30)]
+        self.assertNotIn("camera_pop", [d["check"] for d in physics.camera(missing, 30)])
+        popped = [row(k / 30, camera=cam(k, float(k >= 20))) if not 10 <= k < 14 else row(k / 30) for k in range(30)]
+        self.assertEqual([d["t"] for d in physics.camera(popped, 30) if d["check"] == "camera_pop"], [round(20 / 30, 3)])
+
     def test_moving_flags_are_screen_space(self):
         def rows(z, step):
             return [row(k / 30, {"b": {"pos": [0, 1, z - step * k]}}, camera=CAM) for k in range(3)]

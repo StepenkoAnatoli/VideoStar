@@ -26,6 +26,21 @@ def _defect(check, t, severity, message, fix, **extra):
     return {"check": check, "t": round(float(t), 3), "severity": severity, "message": message, "fix": fix, **extra}
 
 
+def _spans(tel: list[dict], has) -> list[list[dict]]:
+    """The rows of tel where has(row), in runs of consecutive rows. A row without it ends a run:
+    nothing says what happened over it, and a rate worked out across it as if the rows were one
+    frame apart read a body moving steadily, missing from one row, as accelerating at 30 m/s²
+    (GPT's review R12-F6)."""
+    out, run = [], []
+    for r in tel:
+        if has(r):
+            run.append(r)
+        elif run:
+            out.append(run)
+            run = []
+    return out + [run] if run else out
+
+
 def _runs(flags: list[bool]) -> list[tuple[int, int]]:
     out, i = [], 0
     while i < len(flags):
@@ -144,25 +159,28 @@ def grounding(tel: list[dict], ground: float = 0.0, tol: float = 0.03) -> list[d
 
 
 def dynamics(tel: list[dict], fps: float, default_accel: dict | None = None) -> list[dict]:
-    """Acceleration within each body's limit; heavy bodies start and stop slowly."""
+    """Acceleration within each body's limit; heavy bodies start and stop slowly. Rows are a
+    frame apart, so a body is judged over each run of rows that report it (_spans)."""
     default_accel = default_accel or {"heavy": 3.0, "medium": 8.0, "light": 30.0}
     out = []
     bodies = sorted({b for r in tel for b in r.get("bodies", {})})
     for b in bodies:
-        rows = [(r["t"], r["bodies"][b]) for r in tel if b in r.get("bodies", {})]
-        if len(rows) < 3:
-            continue
-        pos = np.array([q["pos"] for _, q in rows], dtype=float)
-        lim = rows[0][1].get("limits", {}).get("accel") or default_accel.get(rows[0][1].get("mass", "medium"), 8.0)
-        v = np.diff(pos, axis=0) * fps
-        a = np.linalg.norm(np.diff(v, axis=0), axis=1) * fps
-        for i, j in _runs(list(a > lim)):
-            peak = float(a[i:j].max())
-            kind = "jumps" if peak > 20 * lim else "accelerates too hard"
-            out.append(_defect("dynamics", rows[i + 1][0], 3 if peak > 4 * lim else 2,
-                               f"{b} {kind}: {peak:.1f} m/s² against a limit of {lim:.1f}",
-                               "ease the speed in and out (minimum-jerk ramps); a heavy body needs seconds to stop",
-                               body=b))
+        spans = _spans(tel, lambda r: b in r.get("bodies", {}))
+        first = spans[0][0]["bodies"][b]
+        lim = first.get("limits", {}).get("accel") or default_accel.get(first.get("mass", "medium"), 8.0)
+        for rows in spans:
+            if len(rows) < 3:
+                continue
+            pos = np.array([r["bodies"][b]["pos"] for r in rows], dtype=float)
+            v = np.diff(pos, axis=0) * fps
+            a = np.linalg.norm(np.diff(v, axis=0), axis=1) * fps
+            for i, j in _runs(list(a > lim)):
+                peak = float(a[i:j].max())
+                kind = "jumps" if peak > 20 * lim else "accelerates too hard"
+                out.append(_defect("dynamics", rows[i + 1]["t"], 3 if peak > 4 * lim else 2,
+                                   f"{b} {kind}: {peak:.1f} m/s² against a limit of {lim:.1f}",
+                                   "ease the speed in and out (minimum-jerk ramps); a heavy body needs seconds to stop",
+                                   body=b))
     return out
 
 
@@ -214,42 +232,51 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
 
     A frame's move components are translation (m/s), turning of the view direction (deg/s)
     and zoom (fov deg/s). Two large components together are a compound move (minor);
-    a shot whose camera never holds still for `hold` seconds is noted (minor).
+    a shot whose camera never holds still for `hold` seconds is noted (minor). Rows are a frame
+    apart, so the moves are worked out over each run of rows that report the camera (_spans).
     """
-    rows = [r for r in tel if "camera" in r]
+    spans = _spans(tel, lambda r: "camera" in r)
     out = []
-    if len(rows) < 3:
+    if sum(len(rows) for rows in spans) < 3:
         return out
-    pos = np.array([r["camera"]["pos"] for r in rows], dtype=float)
-    view = np.array([_view(r["camera"]) for r in rows])
-    fov = np.array([r["camera"].get("fov", 0.0) for r in rows], dtype=float)
-    low = [i for i, r in enumerate(rows) if pos[i, 1] < min_height]
+    low = [r for rows in spans for r in rows if r["camera"]["pos"][1] < min_height]
     if low:
-        out.append(_defect("camera_ground", rows[low[0]]["t"], 3, f"camera {pos[low[0], 1]:.2f} m high, below the ground",
+        out.append(_defect("camera_ground", low[0]["t"], 3, f"camera {low[0]['camera']['pos'][1]:.2f} m high, below the ground",
                            "raise the camera above the ground plane"))
-    sp = np.linalg.norm(np.diff(pos, axis=0), axis=1) * fps
-    turn = np.degrees(np.arccos(np.clip((view[1:] * view[:-1]).sum(1), -1, 1))) * fps
-    zoom = np.abs(np.diff(fov)) * fps
-    # pops: a speed spike against its neighbours
-    for series, name, unit in ((sp, "position", "m/s"), (turn, "direction", "deg/s")):
-        for i in range(1, len(series) - 1):
-            nb = np.concatenate([series[max(0, i - 4):i], series[i + 1:i + 5]])
-            if series[i] > max(4 * np.median(nb), 3 * (move_speed if name == "position" else turn_rate)):
-                out.append(_defect("camera_pop", rows[i + 1]["t"], 3, f"camera {name} jumps ({series[i]:.1f} {unit} for one frame)",
-                                   "interpolate the camera continuously across this frame"))
-                break
-    active = np.stack([sp > move_speed, turn > turn_rate, zoom > zoom_rate], 1)
-    compound = active.sum(1) >= 2
-    big = np.stack([sp > 4 * move_speed, turn > 4 * turn_rate, zoom > 4 * zoom_rate], 1).sum(1) >= 2
-    for i, j in _runs(list(compound & big)):
-        if (j - i) / fps >= 0.25:
-            out.append(_defect("camera_compound", rows[i + 1]["t"], 1,
-                               f"camera combines {', '.join(n for n, a in zip(['travel', 'turn', 'zoom'], active[i]) if a)} for {(j - i) / fps:.1f}s",
-                               "one camera move at a time, then hold still", t_end=round(rows[j]["t"], 3)))
-    still = [not a.any() for a in active]
-    longest = max((j - i for i, j in _runs(still)), default=0) / fps
-    if longest < hold and (len(rows) - 1) / fps >= 2 * hold:
-        out.append(_defect("camera_no_hold", rows[0]["t"], 1, f"camera never holds still for {hold}s (longest {longest:.2f}s)",
+    popped, longest, moving = set(), 0, 0
+    for rows in spans:
+        if len(rows) < 2:
+            continue
+        pos = np.array([r["camera"]["pos"] for r in rows], dtype=float)
+        view = np.array([_view(r["camera"]) for r in rows])
+        fov = np.array([r["camera"].get("fov", 0.0) for r in rows], dtype=float)
+        sp = np.linalg.norm(np.diff(pos, axis=0), axis=1) * fps
+        turn = np.degrees(np.arccos(np.clip((view[1:] * view[:-1]).sum(1), -1, 1))) * fps
+        zoom = np.abs(np.diff(fov)) * fps
+        # pops: a speed spike against its neighbours (the first of each kind in the shot)
+        for series, name, unit in ((sp, "position", "m/s"), (turn, "direction", "deg/s")):
+            for i in range(1, len(series) - 1):
+                if name in popped:
+                    break
+                nb = np.concatenate([series[max(0, i - 4):i], series[i + 1:i + 5]])
+                if series[i] > max(4 * np.median(nb), 3 * (move_speed if name == "position" else turn_rate)):
+                    popped.add(name)
+                    out.append(_defect("camera_pop", rows[i + 1]["t"], 3, f"camera {name} jumps ({series[i]:.1f} {unit} for one frame)",
+                                       "interpolate the camera continuously across this frame"))
+        active = np.stack([sp > move_speed, turn > turn_rate, zoom > zoom_rate], 1)
+        compound = active.sum(1) >= 2
+        big = np.stack([sp > 4 * move_speed, turn > 4 * turn_rate, zoom > 4 * zoom_rate], 1).sum(1) >= 2
+        for i, j in _runs(list(compound & big)):
+            if (j - i) / fps >= 0.25:
+                out.append(_defect("camera_compound", rows[i + 1]["t"], 1,
+                                   f"camera combines {', '.join(n for n, a in zip(['travel', 'turn', 'zoom'], active[i]) if a)} for {(j - i) / fps:.1f}s",
+                                   "one camera move at a time, then hold still", t_end=round(rows[j]["t"], 3)))
+        still = [not a.any() for a in active]
+        longest = max([longest] + [j - i for i, j in _runs(still)])
+        moving += len(rows) - 1
+    longest /= fps
+    if longest < hold and moving / fps >= 2 * hold:
+        out.append(_defect("camera_no_hold", spans[0][0]["t"], 1, f"camera never holds still for {hold}s (longest {longest:.2f}s)",
                            "end the move and hold, so the viewer can read the frame"))
     return out
 

@@ -66,10 +66,10 @@ Runs may share a work folder. Each ledger write re-reads the file under a lock a
 | wheel slip | horizontal travel of each contact equals angle × radius, summed over the last 0.5 s, so a slow skid is caught at any frame rate; each wheel is followed by its id, and only while the body is grounded |
 | planted contacts | a planted foot stays within 5 mm of where it landed until it lifts (measured from the landing, not frame to frame) |
 | grounding | wheels of a grounded body touch the ground (3 cm) |
-| dynamics | acceleration within the body's limit (heavy: 3 m/s² by default) |
+| dynamics | acceleration within the body's limit (heavy: 3 m/s² by default), over each run of rows that report the body: a row without it is no frame to measure across (GPT's review R12-F6) |
 | intersections | bounding spheres of different bodies never overlap |
 | barriers | the story's rule, e.g. the nose stays behind the hold line until clearance |
-| camera | above the ground, no one-frame jumps, no two large moves at once, and a hold of at least 0.3 s |
+| camera | above the ground, no one-frame jumps, no two large moves at once, and a hold of at least 0.3 s, over each run of rows that report the camera |
 | cut continuity | screen direction kept across a cut; the declared connecting shape lands within 8% of the frame |
 | typography | text inside the format's safe area and at least 1.8% of the frame height, HTML and 3D labels alike |
 | NEVER list | text that types itself (a caption growing a few characters a frame, three times or more while it stays on screen), fat outlined captions, everything bouncing at once (from telemetry); purple glow (from pixels). The rest go to a person. |
