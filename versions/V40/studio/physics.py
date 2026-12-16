@@ -253,12 +253,17 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
         sp = np.linalg.norm(np.diff(pos, axis=0), axis=1) * fps
         turn = np.degrees(np.arccos(np.clip((view[1:] * view[:-1]).sum(1), -1, 1))) * fps
         zoom = np.abs(np.diff(fov)) * fps
-        # pops: a speed spike against its neighbours (the first of each kind in the shot)
+        # pops: a speed spike against its neighbours (the first of each kind in the shot). The
+        # first and last speeds of a run are judged against the neighbours on one side: a jump
+        # on the frame before a row missing, or on the frame after it, is a jump between two rows
+        # that report the camera, and skipping a run's ends missed it (GPT's review R13-F6)
         for series, name, unit in ((sp, "position", "m/s"), (turn, "direction", "deg/s")):
-            for i in range(1, len(series) - 1):
+            for i in range(len(series)):
                 if name in popped:
                     break
                 nb = np.concatenate([series[max(0, i - 4):i], series[i + 1:i + 5]])
+                if len(nb) < 2:
+                    continue
                 if series[i] > max(4 * np.median(nb), 3 * (move_speed if name == "position" else turn_rate)):
                     popped.add(name)
                     out.append(_defect("camera_pop", rows[i + 1]["t"], 3, f"camera {name} jumps ({series[i]:.1f} {unit} for one frame)",

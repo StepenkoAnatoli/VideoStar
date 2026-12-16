@@ -779,6 +779,16 @@ class TestPhysics(unittest.TestCase):
         self.assertNotIn("camera_pop", [d["check"] for d in physics.camera(missing, 30)])
         popped = [row(k / 30, camera=cam(k, float(k >= 20))) if not 10 <= k < 14 else row(k / 30) for k in range(30)]
         self.assertEqual([d["t"] for d in physics.camera(popped, 30) if d["check"] == "camera_pop"], [round(20 / 30, 3)])
+        # GPT review R13-F6: the pop check skipped the first and last speeds of each run, so a 1 m
+        # jump between rows 8 and 9, just before the missing rows, or between 14 and 15, just
+        # after them, was missed, though both rows report the camera. A run's ends are judged
+        # against the neighbours on one side; a jump across the missing rows (at 14) is not seen.
+        # So are a shot's own first and last frames
+        for at, rows, want in ((9, 30, [9]), (14, 30, []), (15, 30, [15]), (16, 30, [16]), (1, 30, [1]), (29, 30, [29])):
+            gap = range(10, 14) if rows == 30 and at not in (1, 29) else range(0)
+            tel = [row(k / 30, camera=cam(k, float(k >= at))) if k not in gap else row(k / 30) for k in range(rows)]
+            self.assertEqual([d["t"] for d in physics.camera(tel, 30) if d["check"] == "camera_pop"],
+                             [round(k / 30, 3) for k in want], at)
 
     def test_moving_flags_are_screen_space(self):
         def rows(z, step):
