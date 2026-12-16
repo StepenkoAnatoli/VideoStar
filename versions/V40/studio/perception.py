@@ -368,7 +368,13 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     the frames around them where the picture changes (_held), the effective update rate is
     fps x m / (m + h): motion updated on 24 of 60 frames reads 24 fps,
     on 12 of 60 reads 12 fps, on 24 of 120 reads 24 fps; 24 of 30 frames reads 24 fps (held
-    fraction 0.2). A light that blinks, or anything that moves and pauses in turn, three times
+    fraction 0.2). The held fraction must also be at least min_hold_fraction (0.15), so only a
+    picture updated on 85% of the frames or fewer is found: 25 of 30, 42 of 50, 51 of 60 and
+    102 of 120 are, 24 of 25 (24 fps animation in 25 fps video), 26 of 30, 43 of 50, 52 of 60
+    and 103 of 120 are not (GPT's review R11-F6). A frame repeated now and then, a second or so
+    apart, is no lower update rate this can tell from the encoder's holds, and is not a stall
+    (stalls: a whole picture held two frames or more); finding it would need a check of its
+    own. A light that blinks, or anything that moves and pauses in turn, three times
     or more in a second with pauses no longer than max_hold, reads as stepping too; a hold where
     the motion turns back between runs of changing frames, as smooth motion swinging back and
     forth does at each turn, does not (_turns), nor does one where smooth motion only slows and
