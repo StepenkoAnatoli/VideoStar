@@ -311,6 +311,15 @@ class TestPerception(unittest.TestCase):
                          [(64, 24.0, 0)] * 2)
         found = perception.cadence((y, u, v), 30)
         self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 24.0, 0)] * 2)
+        # GPT review R12-F5: with the colour's texture in the top row of tiles alone, the other 56
+        # tiles stepped uncertain at 15 fps, and the window took the median of all 64, and its
+        # place from them: 15 fps, all six "where" tiles uncertain. The tiles that step for
+        # certain give the window's rate and place; the uncertain ones are still counted
+        u[:, 10:] = 0.5
+        found = perception.cadence((y, u, v), 30)
+        self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 24.0, 56)] * 2)
+        self.assertEqual([sorted({row for _, row in c["where"]}) for c in found], [[0]] * 2)
+        self.assertEqual([len(c["where"]) for c in found], [6] * 2)
 
     def test_a_soft_edge_moving_is_not_taken_for_a_change_of_tone(self):
         # The breaker's review of 981f6d7: a soft edge moving within a tile changes each pixel by an

@@ -445,7 +445,10 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     With several planes, each is judged on its own, on the same tiles of the picture, and a
     tile steps in a window when it steps in any plane: at the largest held fraction of the planes
     where it steps for certain, or, where it is uncertain in every plane, at the largest of them,
-    uncertain. An uncertain plane does not lend its rate to a certain one.
+    uncertain. An uncertain plane does not lend its rate to a certain one, nor an uncertain tile
+    to the window: where any tile steps for certain, the window's held fraction (the median of
+    its tiles'), its rate, its time and "where" (the six tiles that hold most) are those of the
+    tiles that step for certain, and of all its tiles only where none does.
     Taking the largest change of the planes first would let colour that moves on every frame
     fill in the frames where the brightness holds, and the stepping would not be seen.
 
@@ -489,12 +492,16 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     for s in sorted(found):
         idx, tiles = found[s]
         if tiles:
-            hits = sorted(((frac, y, x) for (y, x), (frac, _, _) in tiles.items()), reverse=True)
+            # the tiles that step for certain give the window's rate, time and place; uncertain
+            # ones only where no tile is certain, so a change of tone over most of the picture
+            # does not lend its rate to motion stepping in a part of it (GPT's review R12-F5)
+            sure = {k: t for k, t in tiles.items() if not t[1]} or tiles
+            hits = sorted(((frac, y, x) for (y, x), (frac, _, _) in sure.items()), reverse=True)
             held = float(np.median([h[0] for h in hits]))
             # from the first change to the last of the shots where the tiles step, not the
             # window's edges, so a stutter after a cut is put in its own shot (GPT's review R12-F4)
-            first, last = min(t[2][0] for t in tiles.values()), max(t[2][1] for t in tiles.values())
-            out.append({"t0": round(first / fps, 3), "t1": round((last + 1) / fps, 3), "tiles": len(hits),
+            first, last = min(t[2][0] for t in sure.values()), max(t[2][1] for t in sure.values())
+            out.append({"t0": round(first / fps, 3), "t1": round((last + 1) / fps, 3), "tiles": len(tiles),
                         "held_fraction": round(held, 3), "effective_fps": round(fps * (1 - held), 1),
                         "uncertain": sum(unsure for _, unsure, _ in tiles.values()),
                         "where": [[int(h[2]), int(h[1])] for h in hits[:6]]})
