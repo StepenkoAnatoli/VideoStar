@@ -336,9 +336,20 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         else:
             fix = later[note]
         # a few tiles (distant point lights stepping a pixel at a time) are minor; a moving
-        # subject updating at a low rate covers more of the picture
-        defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] >= 4 else 1,
-                                "message": f"{count(c['tiles'], 'picture tile')} {'updates' if c['tiles'] == 1 else 'update'} at about {c['effective_fps']:.0f} fps in a {fps} fps film{note}",
+        # subject updating at a low rate covers more of the picture. Tiles whose moving frames
+        # keep the order of their pixels may be a change of tone the encode steps, a curve or a
+        # gamma over a still picture, and not motion (perception.tile_diffs): they are said to be
+        # uncertain, and do not make the fault major
+        unsure = c.get("uncertain", 0)
+        maybe = ""
+        if unsure:
+            maybe = (" (it may be a change of tone over a still picture, a curve, a gamma or a light ramping, which "
+                     "the encode steps, and not motion: a smooth texture moving keeps its order too)"
+                     if unsure == c["tiles"] else
+                     f" ({unsure} of them may be a change of tone over a still picture, which the encode steps, and not motion)")
+            fix = "if nothing moves here, the encode steps a change of tone and nothing needs fixing; otherwise " + fix
+        defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] - unsure >= 4 else 1,
+                                "message": f"{count(c['tiles'], 'picture tile')} {'updates' if c['tiles'] == 1 else 'update'} at about {c['effective_fps']:.0f} fps in a {fps} fps film{note}{maybe}",
                                 "fix": fix, "t_end": c["t1"]}, tl, fps))
     # Stalls the same way. A grade the spec allows holds no frames, but it can take away the change
     # the motion makes, and the picture reads as held where the renders move: a lut or a curve

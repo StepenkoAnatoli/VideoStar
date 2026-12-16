@@ -197,6 +197,53 @@ class TestPerception(unittest.TestCase):
             self.assertEqual([c["tiles"] for c in held], [112, 112])
             self.assertTrue(all(c["effective_fps"] <= 45 for c in held), held)
 
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_a_still_texture_fading_by_multiplying_is_not_stepping(self):
+        # GPT review R10-F2: a still checkerboard fading by multiplying changes its light squares
+        # more than its dark ones, so taking away a tile's shared change left the difference, and
+        # the encoder steps it: as encoded it read as stepping in 22 tiles at about 23 fps (rate
+        # 1) and in 32 at about 24 fps (rate 2). Motion held every third frame over the same
+        # fade, in the whole picture or its top half, must still be found, and motion on every
+        # frame over it must not
+        W = 270
+        yy, xx = np.mgrid[0:W, 0:W]
+        def clip(path, rate, move=False, hold_every=0, rows=W):
+            frames = []
+            for i in range(60):
+                k = i - 1 if hold_every and i % hold_every == hold_every - 1 else i
+                shift = 3 * k // 2 if move else 0          # 1.5 px a frame
+                m = np.where(yy < rows, ((xx + shift) // 16 + yy // 16) % 2, (xx // 16 + yy // 16) % 2)
+                f = np.clip(np.round(16 + (30 + 160 * m) * (0.25 + rate * i / 190)), 0, 255).astype(np.uint8)
+                frames.append(np.repeat(f[..., None], 3, 2))
+            return x264(path, frames)
+        with tempfile.TemporaryDirectory() as d:
+            v = os.path.join(d, "v.mp4")
+            for rate in (1.0, 2.0):
+                self.assertEqual(perception.cadence(clip(v, rate), 30), [], rate)
+                self.assertEqual(perception.cadence(clip(v, rate, move=True), 30), [], rate)
+                for rows, tiles in ((W, 64), (W // 2, 32)):
+                    found = perception.cadence(clip(v, rate, move=True, hold_every=3, rows=rows), 30)
+                    self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found],
+                                     [(tiles, 20.0, 0)] * 2, (rate, rows))
+
+    def test_stepping_that_keeps_the_order_of_its_pixels_is_uncertain(self):
+        # GPT review R10-F2: where the cause cannot be established, say so. A change of tone that
+        # is not a gain (a curve, here, over a still picture of four levels, two of them clipping)
+        # is not taken away, and stepping (the curve updated on every other frame, as an encoder
+        # steps a slow change) reads as such; but a change of tone keeps the order of the
+        # picture's pixels, and the tiles are said to be uncertain. The same picture moving,
+        # held on every other frame, is motion
+        yy, xx = np.mgrid[0:160, 0:160]
+        q = lambda a: (np.round(np.clip(a, 0, 1) * 255) / 255).astype(np.float32)
+        lv = ((xx // 8 + 2 * (yy // 8)) % 4) / 3.0
+        curve = np.array([q(0.5 + (lv - 0.5) * (1 + 2 * a) - 2.5 * a * (lv - 0.5) ** 3) for a in np.arange(60) // 2 * 2 / 59])
+        found = perception.cadence(curve, 30)
+        self.assertEqual([c["tiles"] for c in found], [64, 64])
+        self.assertTrue(all(c["uncertain"] == c["tiles"] for c in found), found)
+        moving = np.array([q(((xx + k // 2 * 2) // 8 + 2 * (yy // 8)) % 4 / 3.0) for k in range(60)])
+        found = perception.cadence(moving, 30)
+        self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 15.0, 0)] * 2)
+
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
         # leaves a textured block changing slowly as it was for a frame and then catches it up, as
@@ -1276,6 +1323,32 @@ class TestMedia(unittest.TestCase):
         self.assertTrue(stall("lut=y=128,hue=s=3", [{"t0": 2.5, "frames": 6}]).startswith("the grade holds no frames"))
         self.assertEqual([(d["t"], d["message"], d["fix"]) for d in stalls("lut=y=128,hue=s=3", [{"t0": 2.5, "frames": 6}])
                           if d["t"] >= 2.0], [(2.5, "picture holds 6 frames while the scene moves", advice)])
+
+    def test_stepping_that_may_be_a_change_of_tone_is_said_so_and_is_not_major(self):
+        # GPT review R10-F2: a smooth fade was reported as major stutter. Tiles whose stepping
+        # keeps the order of their pixels may be a change of tone the encode steps; they are said
+        # to be uncertain and do not make the fault major
+        from unittest import mock
+        def view(cadence):
+            return {"frames": 90, "info": {"fps": 30.0}, "cadence": cadence, "stalls": [], "pops": [], "flicker": 0.0}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        film = {"title": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+        advice = "animate from the frame clock; do not quantize time or reuse stale poses"
+        maybe = "if nothing moves here, the encode steps a change of tone and nothing needs fixing; otherwise " + advice
+        for unsure, severity, said, fix in (
+                (0, 2, "", advice),
+                (2, 2, " (2 of them may be a change of tone over a still picture, which the encode steps, and not motion)", maybe),
+                (3, 1, " (3 of them may be a change of tone over a still picture, which the encode steps, and not motion)", maybe),
+                (6, 1, " (it may be a change of tone over a still picture, a curve, a gamma or a light ramping, which the "
+                       "encode steps, and not motion: a smooth texture moving keeps its order too)", maybe)):
+            views = {"picture.mp4": view([{"t0": 0.0, "t1": 1.0, "tiles": 6, "effective_fps": 15.0, "uncertain": unsure}]),
+                     "master.mp4": view([])}
+            with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]):
+                rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+            found = [d for d in rep["defects"] if d["check"] == "stutter"]
+            self.assertEqual([(d["severity"], d["message"], d["fix"]) for d in found],
+                             [(severity, "6 picture tiles update at about 15 fps in a 30 fps film" + said, fix)], unsure)
 
     def test_a_hold_only_in_the_master_is_not_sent_to_cut_again_for_ever(self):
         # The breaker's review of 7b23d59: at draft (no grain, so the master is watched for holds),

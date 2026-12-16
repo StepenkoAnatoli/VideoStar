@@ -15,9 +15,10 @@ The video is decoded as Y, U and V (frames()). Cadence and stalls watch all thre
 coloured shape can move over a picture of one brightness: stalls by the most any plane
 changes, cadence in each plane on its own, since colour moving on every frame must not hide
 a brightness that steps; cadence measures what changes in a tile apart from the change most of
-its pixels share, since a fade, a dip to a colour or a light ramping moves a tile's pixels
-together a level at a time, and the encoder holds such a slow change for a frame and catches it
-up, which is not motion. Pops and flicker watch the brightness (Y) alone. Frames are an (n, h, w) array of one plane, or a tuple of such arrays,
+its pixels share, and apart from a gain and an offset of them (an exposure or a contrast
+changing over a still texture), since a fade, a dip to a colour or a light ramping changes a tile's pixels together a level at
+a time, and the encoder holds such a slow change for a frame and catches it up, which is not
+motion. Pops and flicker watch the brightness (Y) alone. Frames are an (n, h, w) array of one plane, or a tuple of such arrays,
 one for each plane, whose sizes may differ (frames() gives Y whole and U and V at half size). Thresholds are relative to each tile's own motion, so slow and fast
 material are judged on the same terms. Times are in seconds from the start of the video.
 """
@@ -27,10 +28,14 @@ import numpy as np
 from videostar import qc
 
 
-def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120) -> np.ndarray:
-    """How much each tile changes between consecutive frames, in one plane: the mean absolute
-    difference after taking away the difference most of the tile's pixels share (its median),
-    (n-1, gy, gx). Worked out a chunk of frames at a time, so a long video needs little memory.
+def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photometric: float = 0.5,
+               share: bool = False):
+    """How much each tile changes between consecutive frames, in one plane, (n-1, gy, gx): the
+    mean absolute difference after taking away the difference most of the tile's pixels share
+    (its median), or, where a gain and an offset leave at most `photometric` (half) of that,
+    what they leave. With share, also how much of each change is not a change of tone (below):
+    what is left over the first measure, in each tile and frame (NaN where nothing changes).
+    Worked out a chunk of frames at a time, so a long video needs little memory.
 
     A change slower than one 8-bit level a frame (a fade, a dip to a colour, a light ramping)
     shows in 8-bit video as one level on some frames and none on the others, and the encoder,
@@ -41,6 +46,27 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120) -> np.nd
     tile, or a texture's motion, which change some pixels and not others. The stall measure
     (held_change) likewise takes away the whole frame's median.
 
+    A change of exposure or contrast over a still texture (a fade that multiplies the picture)
+    changes light pixels more than dark ones, so no shared step takes it away, and the encoder
+    steps it as it steps a fade: a checkerboard fading by multiplying read as stepping in 22
+    tiles (GPT's review R10-F2). So a gain and an offset of the earlier frame's pixels are
+    fitted to the change (least squares, the gain never turning the picture to its negative)
+    and taken away where they explain at least half of it. Motion is not a gain of the picture
+    before it: the fit leaves it, or more of it than the median does, and its measure is kept;
+    a moving picture under a fade is measured apart from the fade on the frames where the
+    motion holds.
+
+    A change of tone that is not a gain and an offset (a curve, a gamma, highlights that clip)
+    is not taken away. Like any change of tone of a still picture it keeps the order of the
+    tile's pixels, the later frame a rising function of the earlier one, and the share says
+    how far it is from that: how far the later frame's pixels, put in the order of the earlier
+    frame's, are from being in order (their mean difference from the later pixels sorted; pixels
+    of one level put in the worst order), over the first measure. Motion carries values to other
+    pixels and leaves about 1; a change of tone leaves only the encoder's noise. A soft light,
+    a ramp, or a texture whose features are larger than the tile, moving, keeps much of its
+    order too, and nothing tells it from a change of tone, so the share is not taken away: the
+    cadence calls stepping whose moving frames keep their order uncertain.
+
     A change that is the same over most of a tile is not judged here, and nothing in the
     decoded video tells it apart from the encoder's holds: a soft light, a glow or a shadow
     that moves most of a tile together, or a pan over a smooth gradient, is not found held.
@@ -50,16 +76,35 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120) -> np.nd
     gy, gx = grid
     hh, ww = h // gy * gy, w // gx * gx
     out = np.empty((max(0, n - 1), gy, gx), np.float32)
+    left = np.empty((max(0, n - 1), gy, gx), np.float32)
     for a in range(0, n - 1, chunk):
         b = min(n - 1, a + chunk)
-        d = np.diff(fr[a:b + 1, :hh, :ww], axis=0).reshape(b - a, gy, hh // gy, gx, ww // gx)
-        out[a:b] = np.abs(d - np.median(d, axis=(2, 4), keepdims=True)).mean(axis=(2, 4))
-    return out
+        t = fr[a:b + 1, :hh, :ww].reshape(b - a + 1, gy, hh // gy, gx, ww // gx).transpose(0, 1, 3, 2, 4)
+        t = t.reshape(b - a + 1, gy, gx, -1)
+        p, d = t[:-1], np.diff(t, axis=0)
+        med = np.abs(d - np.median(d, axis=-1, keepdims=True)).mean(axis=-1)
+        pc = p - p.mean(axis=-1, keepdims=True)
+        dc = d - d.mean(axis=-1, keepdims=True)
+        var = (pc * pc).mean(axis=-1, keepdims=True)
+        # d = a + b p: the later frame (1 + b) p + a, which no exposure or contrast turns to its
+        # negative, so 1 + b >= 0; a 2-level pattern jumping most of its period would fit as one
+        slope = np.maximum((pc * dc).mean(axis=-1, keepdims=True) / np.where(var > 1e-10, var, np.inf), -1.0)
+        gain = np.abs(dc - slope * pc).mean(axis=-1)
+        out[a:b] = np.where(gain <= photometric * med, gain, med)
+        if share:
+            # pixels of one level put in the worst order, falling: a hard edge that moves changes
+            # some of them and not others, and must not read as in order
+            later = t[1:]
+            order = np.lexsort((-later, p), axis=-1)
+            tone = np.abs(np.take_along_axis(later, order, axis=-1) - np.sort(later, axis=-1)).mean(axis=-1)
+            left[a:b] = np.where(med > 0, tone / np.where(med > 0, med, 1.0), np.nan)
+    return (out, left) if share else out
 
 
 def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min_cycles: int = 3,
-          pos: np.ndarray | None = None) -> float:
-    """For one tile's changes in a window: the held fraction, or 0 if the tile does not step.
+          pos: np.ndarray | None = None) -> tuple[float, np.ndarray | None]:
+    """For one tile's changes in a window: the held fraction, or 0 if the tile does not step,
+    and which frames move (None where too few change to judge).
 
     A frame moves when its change exceeds half the tile's typical moving change, and is held
     when its change is below hold_ratio x that. The tile steps where runs of held frames, each
@@ -72,7 +117,7 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
     runs and m the changing frames that come before each of them: n cycles of an update and a
     held run."""
     if int((v > min_motion).sum()) < min_cycles + 1:
-        return 0.0
+        return 0.0, None
     typical = float(np.median(v[v > min_motion]))
     mov = v > max(min_motion, 0.5 * typical)
     hold = v < hold_ratio * typical
@@ -84,13 +129,16 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
         if (hold[a] and b - a <= max_run and mov[pa:pb].any() and mov[na:nb].any()
                 and (pos is None or pos[b] - pos[a - 1] == b - a + 1)):
             h, m, cycles = h + b - a, m + pb - pa, cycles + 1
-    return h / (h + m) if cycles >= min_cycles else 0.0
+    return (h / (h + m) if cycles >= min_cycles else 0.0), mov
 
 
-def _stepping(dif: np.ndarray, fps: float, hold_ratio: float, min_motion: float, window: float,
-              min_hold_fraction: float, cut_frames: set[int], max_hold: float) -> dict[int, tuple[list[int], dict]]:
-    """For one plane's tile differences (tile_diffs): each window's frames and the held fraction
-    of each tile that steps there, {window start: (frames, {(y, x): held fraction})}."""
+def _stepping(dif: np.ndarray, left: np.ndarray, fps: float, hold_ratio: float, min_motion: float, window: float,
+              min_hold_fraction: float, cut_frames: set[int], max_hold: float,
+              photometric: float) -> dict[int, tuple[list[int], dict]]:
+    """For one plane's tile differences and the share a change of tone leaves of them
+    (tile_diffs): each window's frames and, for each tile that steps there, its held fraction and
+    whether its moving frames are mostly a change of tone (the median share below photometric),
+    {window start: (frames, {(y, x): (held fraction, uncertain)})}."""
     n = len(dif)
     win = max(4, int(round(window * fps)))
     max_run = max(1, int(round(max_hold * fps)))
@@ -102,16 +150,17 @@ def _stepping(dif: np.ndarray, fps: float, hold_ratio: float, min_motion: float,
         hits, pos = {}, np.array(idx)
         for y in range(dif.shape[1]):
             for x in range(dif.shape[2]):
-                frac = _held(dif[idx, y, x], hold_ratio, min_motion, max_run, pos=pos)
+                frac, mov = _held(dif[idx, y, x], hold_ratio, min_motion, max_run, pos=pos)
                 if frac >= min_hold_fraction:
-                    hits[(y, x)] = frac
+                    hits[(y, x)] = (frac, bool(np.nanmedian(left[idx, y, x][mov]) < photometric))
         out[s] = (idx, hits)
     return out
 
 
 def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = None, hold_ratio: float = 0.2,
             min_motion: float = 0.004, window: float = 1.0, min_hold_fraction: float = 0.15,
-            cut_frames: set[int] | None = None, max_hold: float = 1 / 6) -> list[dict]:
+            cut_frames: set[int] | None = None, max_hold: float = 1 / 6,
+            photometric: float = 0.5) -> list[dict]:
     """Find moving regions whose picture updates at a lower rate than the video.
 
     In each tile and window, a frame "moves" when its change exceeds half the tile's typical
@@ -133,28 +182,39 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     Each tile's change is measured apart from the change most of its pixels share (tile_diffs):
     a fade, a dip to a colour or a light ramping moves a tile's pixels together a level at a
     time, and the encoder holds such a change for a frame and catches it up, which is not
-    motion. A light or a texture held over a fade is found; a soft light, a glow or a shadow
-    that moves most of a tile together is not.
+    motion. Where a gain and an offset (an exposure or a contrast changing over a still texture)
+    explain at least `photometric` (half) of it, it is measured apart from them too. A light
+    or a texture held over a fade is found; a soft light, a glow or a shadow that moves most of
+    a tile together is not.
+
+    Each window found gives "uncertain": how many of its tiles step where their moving frames
+    mostly keep the order of their pixels, as a change of tone does (tile_diffs: their median
+    share below photometric). Those may be a change of tone of a still picture that is not a
+    gain (a curve, a gamma) which the encode steps, and not motion; a smooth texture or a soft
+    light moving within a tile keeps its order too (a grating twice as wide as a tile, held
+    every other frame, is all uncertain), and nothing in one tile's frames tells them apart.
     """
     planes = fr if isinstance(fr, tuple) else (fr,)
     if grid is None:
         grid = (max(1, int(round(8 * planes[0].shape[1] / planes[0].shape[2]))), 8)
     found: dict[int, tuple[list[int], dict]] = {}
     for p in planes:
-        steps = _stepping(tile_diffs(p, grid), fps, hold_ratio, min_motion, window, min_hold_fraction,
-                          cut_frames or set(), max_hold)
+        steps = _stepping(*tile_diffs(p, grid, photometric=photometric, share=True), fps, hold_ratio, min_motion,
+                          window, min_hold_fraction, cut_frames or set(), max_hold, photometric)
         for s, (idx, hits) in steps.items():
             tiles = found.setdefault(s, (idx, {}))[1]
-            for k, frac in hits.items():
-                tiles[k] = max(frac, tiles.get(k, 0.0))
+            for k, (frac, unsure) in hits.items():
+                was = tiles.get(k, (0.0, True))
+                tiles[k] = (max(frac, was[0]), unsure and was[1])
     out = []
     for s in sorted(found):
         idx, tiles = found[s]
         if tiles:
-            hits = sorted(((frac, y, x) for (y, x), frac in tiles.items()), reverse=True)
+            hits = sorted(((frac, y, x) for (y, x), (frac, _) in tiles.items()), reverse=True)
             held = float(np.median([h[0] for h in hits]))
             out.append({"t0": round(idx[0] / fps, 3), "t1": round((idx[-1] + 1) / fps, 3), "tiles": len(hits),
                         "held_fraction": round(held, 3), "effective_fps": round(fps * (1 - held), 1),
+                        "uncertain": sum(unsure for _, unsure in tiles.values()),
                         "where": [[int(h[2]), int(h[1])] for h in hits[:6]]})
     return out
 
