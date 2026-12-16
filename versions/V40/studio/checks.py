@@ -280,10 +280,11 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # none on others; that can read as stutter which the same scene at draft size does not have.
     preview_note = " (preview tier: thin lines alias at this size, so confirm at draft before fixing)"
     # Each fault once. Faults that overlap in time, in one view or several, are one fault: it is
-    # reported as the worst of them (the most tiles, then the lowest rate; the longest hold), over
-    # all the time they cover, and said to be in the grade or the master only when that view's is
-    # worse than the renders'. Keeping the first found let one stuttering tile in the renders
-    # hide eight once graded.
+    # reported as the worst of them (for stutter, the most tiles that step for certain, then the
+    # most tiles, then the lowest rate; for stalls, the longest hold), over all the time they
+    # cover, and said to be in the grade or the master only when that view's is worse than the
+    # renders'. Keeping the first found let one stuttering tile in the renders hide eight once
+    # graded.
     notes = {"picture": "", "graded picture": " once graded", "master": " in the master"}
     # A grade the film spec allows keeps every frame and does the same to each, so the stepping it
     # shows is not frames it holds. It makes bigger the 8-bit steps, a level on some frames and
