@@ -1242,8 +1242,11 @@ class TestMedia(unittest.TestCase):
                              "8-bit steps of a slow change of colour or brightness, or shows frames the renders hold too "
                              "faintly to find without it, and a weaker grade lessens both: check that the renders animate "
                              "from the frame clock here, then grade less strongly (or confirm at draft)")
-        for grade in ("fps=15", "eq=brightness=0.1*sin(t)"):
-            self.assertEqual(fixes[grade], "the grade holds frames: use only filters that keep every frame")
+        self.assertEqual(fixes["fps=15"], "the grade holds frames: use only filters that keep every frame")
+        # a grade refused for an expression of time holds no frames (GPT's review R10-F4)
+        self.assertEqual(fixes["eq=brightness=0.1*sin(t)"],
+                         "the grade holds no frames, but may not do the same to every frame (eq's brightness uses 't'), "
+                         "which can read as stepping or as held: grade the same way on every frame")
 
     def test_stepping_in_the_renders_keeps_its_advice_when_a_grade_shows_it_more(self):
         # The breaker's review of the fix above: when the renders stepped too, the fault was
@@ -1347,6 +1350,62 @@ class TestMedia(unittest.TestCase):
         self.assertTrue(stall("lut=y=128,hue=s=3", [{"t0": 2.5, "frames": 6}]).startswith("the grade holds no frames"))
         self.assertEqual([(d["t"], d["message"], d["fix"]) for d in stalls("lut=y=128,hue=s=3", [{"t0": 2.5, "frames": 6}])
                           if d["t"] >= 2.0], [(2.5, "picture holds 6 frames while the scene moves", advice)])
+
+    def test_a_refused_grade_is_said_to_hold_frames_only_where_it_has_a_filter_that_does(self):
+        # GPT's review R10-F4: a master made another way under hflip,lut=y=128 held 59 frames once
+        # graded, and the report said "the grade holds frames: use only filters that keep every
+        # frame". hflip moves no frame in time, and a lut that maps the picture to one level takes
+        # the change away; of a filter the cut does not know it cannot tell which, and says so. A
+        # grade with a filter that changes frames in time is still said to hold them, and one
+        # refused only for not doing the same to every frame is said to hold none
+        from unittest import mock
+        def view(stalls=(), cadence=()):
+            return {"frames": 90, "info": {"fps": 30.0}, "cadence": list(cadence), "stalls": list(stalls), "pops": [],
+                    "flicker": 0.0}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}} for k in range(90)]
+        def fixes(grade, graded, master=()):
+            views = {"picture.mp4": view(), "master.mp4": view(master), "graded.mkv": graded}
+            film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": grade},
+                    "shots": [{"id": "a", "scene": "a.js", "duration": 3}]}
+            with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(90)]), \
+                 mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
+                rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4",
+                                        "graded_view": "graded.mkv", "mux": "one mux"}, tel)
+            return [(d["message"], d["fix"]) for d in rep["defects"] if d["check"] in ("stall", "stutter")]
+        held = view(stalls=[{"t0": 0.5, "frames": 59}])
+        stepped = view(cadence=[{"t0": 0.0, "t1": 1.0, "tiles": 6, "effective_fps": 17.0}])
+        hold, step = ("picture holds 59 frames while the scene moves once graded",
+                      "6 picture tiles update at about 17 fps in a 30 fps film once graded")
+        cannot = ("the cut cannot tell what the grade does to the frames ({}): it may hold them, step a slow change or "
+                  "take away the change the motion makes; grade only with the filters a grade may use")
+        hflip = cannot.format("hflip is not among the filters a grade may use")
+        self.assertEqual(fixes("hflip,lut=y=128", held), [(hold, hflip)])
+        self.assertEqual(fixes("hflip,lut=y=128", stepped), [(step, hflip)])
+        # nor can it tell of a grade it cannot read
+        self.assertEqual(fixes("lut=y='128", held), [(hold, cannot.format("it has a quote that is not closed"))])
+        holds = "the grade holds frames: use only filters that keep every frame"
+        for grade in ("fps=15", "hflip,fps=15", "reverse", "tmix"):
+            self.assertEqual(fixes(grade, held), [(hold, holds)], grade)
+            self.assertEqual(fixes(grade, stepped), [(step, holds)], grade)
+        varies = ("the grade holds no frames, but may not do the same to every frame (eq has enable=), which can read "
+                  "as stepping or as held: grade the same way on every frame")
+        self.assertEqual(fixes("eq=contrast=0:enable=gt(t\\,1)", held), [(hold, varies)])
+        # and the graded view's own hold, named before the master's longer one, the same way
+        drops = ("the master's encode drops the motion here, too faint to keep as the renders make it or as the grade "
+                 "leaves it: grade so that what moves still changes, or, where the grade leaves the motion near as it is, "
+                 "make what moves change more")
+        own, master = view(stalls=[{"t0": 1.0, "frames": 30}]), [{"t0": 1.0, "frames": 31}]
+        in_master = "picture holds 31 frames while the scene moves in the master"
+        self.assertEqual(fixes("hflip,lut=y=128", own, master),
+                         [(in_master, "the graded view holds 30 frames here, and " + hflip +
+                           "; if the master still holds once it uses only the filters a grade may use, " + drops)])
+        self.assertEqual(fixes("eq=contrast=0:enable=gt(t\\,1)", own, master),
+                         [(in_master, "the graded view holds 30 frames here; " + varies +
+                           "; if the master still holds once it does the same to every frame, " + drops)])
+        self.assertEqual(fixes("fps=15,fps=30", own, master),
+                         [(in_master, "the grade holds 30 frames here: use only filters that keep every frame; if the "
+                           "master still holds once it keeps every frame, " + drops)])
 
     def test_stepping_that_may_be_a_change_of_tone_is_said_so_and_is_not_major(self):
         # GPT review R10-F2: a smooth fade was reported as major stutter. Tiles whose stepping

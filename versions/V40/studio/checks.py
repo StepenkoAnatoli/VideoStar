@@ -285,7 +285,6 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # worse than the renders'. Keeping the first found let one stuttering tile in the renders
     # hide eight once graded.
     notes = {"picture": "", "graded picture": " once graded", "master": " in the master"}
-    later = {" once graded": "the grade holds frames: use only filters that keep every frame"}
     # A grade the film spec allows keeps every frame and does the same to each, so the stepping it
     # shows is not frames it holds. It makes bigger the 8-bit steps, a level on some frames and
     # none on others, in which the renders show a slow change (a saturation of 2 makes each step
@@ -296,6 +295,19 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         allowed = bool(grade) and filmlib.grade_problem(grade) is None
     except ValueError:
         allowed = False
+    # A grade the spec refuses (a master made another way) is named for what it is known to do
+    # (film.grade_timing): one with a filter that changes frames in time holds them; one whose
+    # filters all keep every frame, but that may not do the same to each, holds none, though it
+    # can step or take the change away for a time; and of one with a filter the cut does not know
+    # (hflip), or that it cannot read, the cut cannot tell whether it holds frames, and says so
+    kind, why = (filmlib.grade_timing(grade) if grade and not allowed else None) or ("holds", "")
+    later = {" once graded": {
+        "holds": "the grade holds frames: use only filters that keep every frame",
+        "varies": f"the grade holds no frames, but may not do the same to every frame ({why}), which can read as "
+                  "stepping or as held: grade the same way on every frame",
+        "unknown": f"the cut cannot tell what the grade does to the frames ({why}): it may hold them, step a slow "
+                   "change or take away the change the motion makes; grade only with the filters a grade may use",
+    }[kind]}
     allowed_alone = ("the grade holds no frames: it makes bigger (more saturation or contrast) the 8-bit steps of a slow "
                      "change of colour or brightness, or shows frames the renders hold too faintly to find without it, and a "
                      "weaker grade lessens both: check that the renders animate from the frame clock here, then grade less "
@@ -387,8 +399,12 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         # master's, and the grade's own is named before the master's encode
         own = [g for g in held["graded picture"]["stalls"] if g["t0"] < h["t1"] and h["t0"] < g["t0"] + g["frames"] / fps] \
             if note == " in the master" and grade and not allowed else []
-        grade_own = (f"the grade holds {count(max(g['frames'] for g in own), 'frame')} here: use only filters that keep "
-                     "every frame") if own else ""
+        many = count(max(g['frames'] for g in own), 'frame') if own else ""
+        grade_own = {"holds": f"the grade holds {many} here: use only filters that keep every frame",
+                     "varies": f"the graded view holds {many} here; {later[' once graded']}",
+                     "unknown": f"the graded view holds {many} here, and {later[' once graded']}"}[kind] if own else ""
+        once = {"holds": "once it keeps every frame", "varies": "once it does the same to every frame",
+                "unknown": "once it uses only the filters a grade may use"}[kind]
         if not note:
             fix = in_renders_stall
         elif note == " once graded" and allowed:
@@ -404,7 +420,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         elif too:
             fix = in_renders_stall + here + ", and " + later[note]
         elif note == " in the master":
-            fix = grade_own + "; if the master still holds once it keeps every frame, " + encode if own else in_master
+            fix = grade_own + f"; if the master still holds {once}, " + encode if own else in_master
         else:
             fix = later[note]
         defects.append(_locate({"check": "stall", "t": h["t0"], "t_end": round(h["t1"], 3), "severity": 3,

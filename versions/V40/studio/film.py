@@ -43,6 +43,16 @@ GRADE_FILTERS = frozenset({
     "colorize", "colorlevels", "colortemperature", "curves", "eq", "exposure", "format", "gblur", "hue",
     "huesaturation", "lut", "lut1d", "lut3d", "lutrgb", "lutyuv", "monochrome", "negate", "selectivecolor",
     "unsharp", "vibrance", "vignette"})
+# The filters FFmpeg 6.1 has whose work is to change frames in time: to drop, repeat, reorder or
+# retime them, to weave or split fields, or to make a frame from others. A grade the cut refuses
+# with one of these is said to hold frames; one refused for any other filter (hflip, crop, geq)
+# may or may not, and the timing checks say they cannot tell (grade_timing).
+FRAME_FILTERS = frozenset({
+    "atadenoise", "bwdif", "decimate", "deflicker", "dejudder", "detelecine", "doubleweave", "estdif", "fieldmatch",
+    "fps", "framerate", "framestep", "freezeframes", "hqdn3d", "interlace", "lagfun", "loop", "minterpolate",
+    "mpdecimate", "photosensitivity", "pullup", "random", "reverse", "select", "separatefields", "setpts",
+    "shuffleframes", "telecine", "tblend", "tinterlace", "tmedian", "tmidequalizer", "tmix", "trim", "w3fdif",
+    "weave", "yadif"})
 
 
 _SPACE = " \n\t\r"   # FFmpeg's WHITESPACES
@@ -195,11 +205,35 @@ def grade_problem(grade: str) -> str | None:
     cannot see all of them: time() depends on how fast the run is, and a vignette's dither on
     what the grade leaves of the picture. Raises ValueError if the grade is not one chain of
     plain filter names (grade_chain)."""
+    fault = _grade_fault(grade)
+    return fault and fault[1] + fault[2]
+
+
+def grade_timing(grade: str) -> tuple[str, str] | None:
+    """What a grade the cut refuses can do to the frames the timing checks watch, read from the
+    grade alone, with why, or None for a grade the film spec allows: "holds" where it has a
+    filter that drops, repeats, reorders, retimes or mixes frames (FRAME_FILTERS); "varies"
+    where every filter in it keeps every frame where it is but it may not do the same to every
+    frame (an expression of time or of the frame, enable=, a vignette's dither), which holds
+    none but can step or take the change away for a time; "unknown" where it has a filter the
+    cut does not know (hflip), an option it cannot read, or cannot be read at all: it may hold
+    frames or not, and the cut cannot tell which."""
+    try:
+        fault = _grade_fault(grade)
+    except ValueError as e:
+        return "unknown", f"it {e}"
+    return fault and fault[:2]
+
+
+def _grade_fault(grade: str) -> tuple[str, str, str] | None:
+    """grade_problem's reason, as grade_timing's kind, a short reason and the rest of it."""
     chain = grade_chain(grade)
+    held = [name for name, _ in chain if name in FRAME_FILTERS]
     odd = [name for name, _ in chain if name not in GRADE_FILTERS]
     if odd:
-        return (f"{', '.join(odd)} {'is' if len(odd) == 1 else 'are'} not among the filters a grade may use "
-                f"({', '.join(sorted(GRADE_FILTERS))}): each keeps every frame where it is, made from that frame "
+        return ("holds" if held else "unknown",
+                f"{', '.join(odd)} {'is' if len(odd) == 1 else 'are'} not among the filters a grade may use",
+                f" ({', '.join(sorted(GRADE_FILTERS))}): each keeps every frame where it is, made from that frame "
                 "alone, and the cut can read it for anything that changes from frame to frame")
     for name, args in chain:
         order, alias, exprs = _TIMED.get(name, ((), {}, set()))
@@ -207,30 +241,30 @@ def grade_problem(grade: str) -> str | None:
         for key, value in _settings(args or ""):
             if key is None and name in _TIMED:
                 if named or place == len(order):
-                    return (f"{name} has a value without an option name after a named one or after its last option, "
-                            f"which FFmpeg gives to an option the grade does not name{_SAME}")
+                    return ("unknown", f"{name} has a value without an option name after a named one or after its "
+                            "last option", f", which FFmpeg gives to an option the grade does not name{_SAME}")
                 key, place = order[place], place + 1
             elif key is not None:
                 named = True
             if key is None:
                 continue          # one of the filter's own options, which do the same to every frame
             if key.startswith("/"):
-                return f"{name} reads {key[1:]} from a file ({key}=), which the film spec does not show{_SAME}"
+                return "unknown", f"{name} reads {key[1:]} from a file ({key}=)", f", which the film spec does not show{_SAME}"
             if key == "enable":
-                return f"{name} has enable=, which turns it on and off over time{_SAME}"
+                return "varies", f"{name} has enable=", f", which turns it on and off over time{_SAME}"
             if name not in _TIMED:
                 continue
             key = alias.get(key, key)
             if key not in order:
-                return f"{name} has an option the cut does not know: {key!r}{_SAME}"
+                return "unknown", f"{name} has an option the cut does not know: {key!r}", _SAME
             word = _not_constant(value) if key in exprs else None
             if word:
-                return (f"{name}'s {key} uses {word!r}: an expression in eq, hue or vignette may use only "
-                        f"numbers, PI, E, PHI and functions of them such as sin or if{_SAME}")
+                return ("varies", f"{name}'s {key} uses {word!r}", f": an expression in eq, hue or vignette may use "
+                        f"only numbers, PI, E, PHI and functions of them such as sin or if{_SAME}")
             if key == "dither":
                 dither = not _OFF.fullmatch(value)
         if name == "vignette" and dither:
-            return f"vignette dithers every frame unless its dither is off (dither=0){_SAME}"
+            return "varies", "vignette dithers every frame", f" unless its dither is off (dither=0){_SAME}"
     return None
 
 
