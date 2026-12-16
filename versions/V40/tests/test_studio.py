@@ -524,6 +524,25 @@ class TestPerception(unittest.TestCase):
             self.assertEqual([(c["t0"], c["tiles"], c["effective_fps"], c["uncertain"]) for c in found],
                              [(t, 32, r, 0) for t, r in zip((0.0, 1.0), want)], seq)
 
+    def test_the_last_part_of_a_second_is_judged(self):
+        # GPT review R13-F7: a window started only where more than half a second was left, so
+        # the last 23 changes of an 84-frame clip at 60 fps were never judged: a shot of 24 frames
+        # stepped at 30 fps after a cut at frame 60 was not found, where in a clip of 60 frames it
+        # was. The last part is judged as any shot is, however short
+        x = np.arange(160)
+        grating = lambda period, off: np.tile(0.5 + 0.4 * np.sin(2 * np.pi * (x - off) / period), (160, 1))
+        q = lambda frames: (np.round(np.clip(np.array(frames), 0, 1) * 255) / 255).astype(np.float32)
+        for n, want in ((60, [(0.6, 0.983)]), (84, [(1.0, 1.383)])):
+            cut_at = n - 24
+            fr = [grating(12, 0) if k < cut_at else grating(32, 2 * ((k - cut_at) // 2)) for k in range(n)]
+            found = perception.cadence(q(fr), 60, cut_frames={cut_at})
+            self.assertEqual([(c["t0"], c["t1"], c["tiles"], c["effective_fps"]) for c in found],
+                             [(*w, 64, 30.0) for w in want], n)
+        # stepped throughout, with no cut: each second, and the part of one left
+        found = perception.cadence(q([grating(32, 2 * (k // 2)) for k in range(84)]), 60)
+        self.assertEqual([(c["t0"], c["t1"], c["tiles"], c["effective_fps"]) for c in found],
+                         [(0.0, 1.0, 64, 30.0), (1.0, 1.383, 64, 30.0)])
+
     def test_the_85_percent_line_wherever_the_updates_fall(self):
         # GPT review R11-F6 and R12-F7: at least 15% of a tile's moving frames must be held, and
         # near that line whether a second is found depends on where its holds fall in it: 51

@@ -400,7 +400,10 @@ def _stepping(dif: np.ndarray, left: np.ndarray, vel: np.ndarray, shifts: np.nda
     win = max(4, int(round(window * fps)))
     max_run = max(1, int(round(max_hold * fps)))
     out = {}
-    for s in range(0, n - win // 2, win):
+    # every window of win changes, and the part of one left at the end, however short: a window
+    # that started only with more than half of one left skipped the last 23 changes of 84 frames
+    # at 60 fps, and a shot stepping in them (GPT's review R13-F7)
+    for s in range(0, n, win):
         idx = [i for i in range(s, min(n, s + win)) if (i + 1) not in cut_frames]
         bounds = [0, *(np.flatnonzero(np.diff(idx) != 1) + 1), len(idx)]
         for a, b in zip(bounds[:-1], bounds[1:]):
@@ -424,8 +427,8 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
             photometric: float = 0.5) -> list[dict]:
     """Find moving regions whose picture updates at a lower rate than the video.
 
-    The video is judged a window at a time, and each shot in a window (the frames between its
-    cuts) on its own (_stepping). In each tile and shot of a window, a frame "moves" when its
+    The video is judged a window at a time, the last window whatever is left at the end, and
+    each shot in a window (the frames between its cuts) on its own (_stepping). In each tile and shot of a window, a frame "moves" when its
     change exceeds half the tile's typical moving change, and is "held" when its change is below
     hold_ratio x that typical change.
     A tile steps where runs of held frames, each at most max_hold seconds (1/6 s: updates
