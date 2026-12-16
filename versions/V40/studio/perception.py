@@ -57,35 +57,52 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120) -> np.nd
     return out
 
 
-def _held(v: np.ndarray, hold_ratio: float, min_motion: float) -> tuple[float, np.ndarray | None]:
-    """For one tile's changes in a window: the held fraction (interleaved holds over holds and
-    moving frames) and which frames move, or (0, None) if too few frames move to judge."""
-    active = v[v > min_motion]
-    if len(active) < max(3, len(v) // 4):
-        return 0.0, None
-    typical = float(np.median(active))
+def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min_cycles: int = 3,
+          pos: np.ndarray | None = None) -> float:
+    """For one tile's changes in a window: the held fraction, or 0 if the tile does not step.
+
+    A frame moves when its change exceeds half the tile's typical moving change, and is held
+    when its change is below hold_ratio x that. The tile steps where runs of held frames, each
+    at most max_run frames, lie between changing frames, at least min_cycles times, with a
+    moving frame among the changing frames on each side: a picture updated at a lower rate
+    moves, holds, moves and holds again, however few frames it moves on (12 of 60, 24 of 120).
+    One pause, an object that stops, or a light that switches once, is not stepping. Only runs
+    of consecutive frames count (pos gives each change's frame, so a run does not join the
+    frames either side of a cut). The held fraction is h / (h + m), with h the frames in those
+    runs and m the changing frames that come before each of them: n cycles of an update and a
+    held run."""
+    if int((v > min_motion).sum()) < min_cycles + 1:
+        return 0.0
+    typical = float(np.median(v[v > min_motion]))
     mov = v > max(min_motion, 0.5 * typical)
     hold = v < hold_ratio * typical
-    inter = [i for i in range(len(v)) if hold[i] and mov[max(0, i - 2):i].any() and mov[i + 1:i + 3].any()]
-    m = int(mov.sum())
-    return (len(inter) / (len(inter) + m) if m else 0.0), mov
+    cut = np.flatnonzero(np.diff(hold.astype(np.int8))) + 1
+    segs = list(zip(np.r_[0, cut], np.r_[cut, len(v)]))     # alternately held and changing
+    h = m = cycles = 0
+    for j in range(1, len(segs) - 1):
+        (pa, pb), (a, b), (na, nb) = segs[j - 1], segs[j], segs[j + 1]
+        if (hold[a] and b - a <= max_run and mov[pa:pb].any() and mov[na:nb].any()
+                and (pos is None or pos[b] - pos[a - 1] == b - a + 1)):
+            h, m, cycles = h + b - a, m + pb - pa, cycles + 1
+    return h / (h + m) if cycles >= min_cycles else 0.0
 
 
 def _stepping(dif: np.ndarray, fps: float, hold_ratio: float, min_motion: float, window: float,
-              min_hold_fraction: float, cut_frames: set[int]) -> dict[int, tuple[list[int], dict]]:
+              min_hold_fraction: float, cut_frames: set[int], max_hold: float) -> dict[int, tuple[list[int], dict]]:
     """For one plane's tile differences (tile_diffs): each window's frames and the held fraction
     of each tile that steps there, {window start: (frames, {(y, x): held fraction})}."""
     n = len(dif)
     win = max(4, int(round(window * fps)))
+    max_run = max(1, int(round(max_hold * fps)))
     out = {}
     for s in range(0, n - win // 2, win):
         idx = [i for i in range(s, min(n, s + win)) if (i + 1) not in cut_frames]
         if len(idx) < 4:
             continue
-        hits = {}
+        hits, pos = {}, np.array(idx)
         for y in range(dif.shape[1]):
             for x in range(dif.shape[2]):
-                frac, _ = _held(dif[idx, y, x], hold_ratio, min_motion)
+                frac = _held(dif[idx, y, x], hold_ratio, min_motion, max_run, pos=pos)
                 if frac >= min_hold_fraction:
                     hits[(y, x)] = frac
         out[s] = (idx, hits)
@@ -94,15 +111,19 @@ def _stepping(dif: np.ndarray, fps: float, hold_ratio: float, min_motion: float,
 
 def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = None, hold_ratio: float = 0.2,
             min_motion: float = 0.004, window: float = 1.0, min_hold_fraction: float = 0.15,
-            cut_frames: set[int] | None = None) -> list[dict]:
+            cut_frames: set[int] | None = None, max_hold: float = 1 / 6) -> list[dict]:
     """Find moving regions whose picture updates at a lower rate than the video.
 
     In each tile and window, a frame "moves" when its change exceeds half the tile's typical
     moving change, and is "held" when its change is below hold_ratio x that typical change.
-    Only holds with movement on both sides (within two frames) count, so an object that
-    stops, or a light that switches once, is not stepping. With h interleaved holds and m
-    moving frames, the effective update rate is fps x m / (m + h): motion updated on 24 of
-    60 frames reads 24 fps; 24 of 30 frames reads 24 fps (held fraction 0.2).
+    A tile steps where runs of held frames, each at most max_hold seconds (1/6 s: updates
+    down to about 5 a second), lie between moving frames at least three times in the window
+    (_held), so an object that stops, one pause, or a light that switches once, is not
+    stepping. With h held frames in those runs and m changing frames before them, the
+    effective update rate is fps x m / (m + h): motion updated on 24 of 60 frames reads 24 fps,
+    on 12 of 60 reads 12 fps, on 24 of 120 reads 24 fps; 24 of 30 frames reads 24 fps (held
+    fraction 0.2). A light that blinks, or anything that moves and pauses in turn, three times
+    or more in a second with pauses no longer than max_hold, reads as stepping too.
 
     With several planes, each is judged on its own, on the same tiles of the picture, and a
     tile steps in a window when it steps in any plane, at the largest held fraction it shows.
@@ -121,7 +142,7 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     found: dict[int, tuple[list[int], dict]] = {}
     for p in planes:
         steps = _stepping(tile_diffs(p, grid), fps, hold_ratio, min_motion, window, min_hold_fraction,
-                          cut_frames or set())
+                          cut_frames or set(), max_hold)
         for s, (idx, hits) in steps.items():
             tiles = found.setdefault(s, (idx, {}))[1]
             for k, frac in hits.items():

@@ -49,6 +49,37 @@ class TestPerception(unittest.TestCase):
         self.assertTrue(all(abs(c["effective_fps"] - 24) <= 1 for c in found), found)
         self.assertGreaterEqual(max(c["tiles"] for c in found), 32)
 
+    def test_low_update_rates_in_high_frame_rate_video_are_found(self):
+        # GPT review R10-F1: a hold counted only with motion within two frames on both sides,
+        # and a tile was judged only where a quarter of its frames moved, so motion updated on
+        # 15 of 60 frames read about 31 fps, and on 12 of 60 or 24 of 120 was not found at all
+        for fps, step in ((60, 15), (60, 12), (60, 10), (60, 6), (120, 24), (120, 12)):
+            found = perception.cadence(drift(n=2 * fps, fps=fps, step_fps=step), fps)
+            self.assertEqual([c["tiles"] for c in found], [64, 64], (fps, step))
+            self.assertTrue(all(abs(c["effective_fps"] - step) <= 0.5 for c in found), (fps, step, found))
+        # moving on every frame, with one pause of a tenth of a second, or two in the same
+        # second, is not stepping: it takes three moves and holds in a second
+        smooth = drift(n=200, fps=60)
+        for pauses in ((30,), (20, 45)):
+            seq = [k for k in range(120) for _ in range(7 if k in pauses else 1)][:120]
+            self.assertEqual(perception.cadence(smooth[seq], 60), [], pauses)
+
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_12fps_motion_in_60fps_video_is_found_as_encoded(self):
+        # GPT review R10-F1, as GPT made it: the left half a checkerboard updating on every fifth
+        # frame, the right half moving on every frame, encoded as the renderer encodes
+        W = 320
+        yy, xx = np.mgrid[0:W, 0:W]
+        def frame(i):
+            k = i // 5 * 5
+            g = np.where(xx < W // 2, ((xx + 2 * k) // 16 + yy // 16) % 2, ((xx + 2 * i) // 16 + yy // 16) % 2)
+            return np.repeat((g * 200 + 28)[..., None], 3, 2).astype(np.uint8)
+        with tempfile.TemporaryDirectory() as d:
+            found = perception.cadence(x264(os.path.join(d, "v.mp4"), [frame(i) for i in range(120)], 60), 60)
+        self.assertEqual([c["tiles"] for c in found], [32, 32])
+        self.assertTrue(all(abs(c["effective_fps"] - 12) <= 0.5 for c in found), found)
+        self.assertTrue(all(x < 4 for c in found for x, _ in c["where"]), found)
+
     def test_colour_moving_on_every_frame_does_not_hide_stepping(self):
         # GPT review R9-F1: the cadence took, in each tile, the largest of the planes' changes
         # before it looked for held frames, so colour moving on every frame filled in the frames
