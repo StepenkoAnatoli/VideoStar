@@ -305,19 +305,37 @@ def validate(film: dict, root: str) -> list[str]:
     return errs
 
 
+STILL_SECONDS = 120
+
+
 def grade_changes_a_still(grade: str, fps: int, frames: int, size: tuple[int, int]) -> int | None:
     """The first frame at which the grade changes a still picture, or None if it never does.
 
-    A still picture (colour bars, in the picture's own format and at its size, as the grade sees
-    it in the mux) is held for the film's frames at its frame rate and run through the grade. A
-    grade that changes it changes a picture that froze as well, and a contrast or a blur after it
-    turns the change into a texture that changes, so the frozen picture reads as moving and its
-    hold is not found. The whole length is run, since a grade can change only late in the film.
-    This backs up grade_problem, which reads the grade for what can change from frame to frame;
-    a run cannot see all of it (grade_problem says what). Raises CalledProcessError (with
-    FFmpeg's message) if FFmpeg cannot run the grade."""
+    The grade is read first (grade_problem), and one the film spec refuses raises ValueError
+    without reaching FFmpeg: put into the filter graph unread, "reverse" held back every frame
+    of a source that did not end, and FFmpeg read it for ever (GPT's review R10-F3). A still
+    picture (colour bars, in the picture's own format and at its size, as the grade sees it in
+    the mux) is then held for the film's frames, at most STILL_SECONDS of them, at its frame
+    rate and run through the grade; the source ends with those frames. A grade that changes it
+    changes a picture that froze as well, and a contrast or a blur after it turns the change into
+    a texture that changes, so the frozen picture reads as moving and its hold is not found. What
+    grade_problem lets through does the same to every frame, so a change FFmpeg makes that
+    reading cannot see is expected to show from the start, not late; a long film's whole length
+    at its tier's size could take longer than its renders. This backs up grade_problem, which reads the grade for what can
+    change from frame to frame; a run cannot see all of it (grade_problem says what). Raises
+    CalledProcessError (with FFmpeg's message) if FFmpeg cannot run the grade."""
+    problem = grade_problem(grade)
+    if problem:
+        raise ValueError(f"finish.grade {problem}")
+    return _still_run(grade, fps, min(frames, STILL_SECONDS * fps), size)
+
+
+def _still_run(grade: str, fps: int, frames: int, size: tuple[int, int]) -> int | None:
+    """grade_changes_a_still's run, with the grade unread: only for a grade grade_problem allows,
+    or to show what a run alone cannot see."""
     vf = f"format=yuv420p,{grade},format=yuv420p"
-    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i", f"smptehdbars=size={size[0]}x{size[1]}:rate={fps}",
+    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "lavfi", "-i",
+                        f"smptehdbars=size={size[0]}x{size[1]}:rate={fps}:duration={frames / fps!r}",
                         "-vf", vf, "-frames:v", str(frames), "-f", "framemd5", "-"],
                        capture_output=True, text=True, check=True)
     sums = [line.rsplit(",", 1)[1].strip() for line in r.stdout.splitlines() if line and not line.startswith("#")]

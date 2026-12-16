@@ -1652,6 +1652,32 @@ class TestMedia(unittest.TestCase):
                     self.assertTrue(stalls, grade)
                     self.assertGreaterEqual(max(int(d["message"].split()[2]) for d in stalls), n - 2, (grade, stalls))
 
+    def test_a_refused_grade_never_reaches_ffmpeg_in_the_still_check(self):
+        # GPT review R10-F3: grade_changes_a_still put the grade into the filter graph unread, so
+        # "reverse" reached FFmpeg, where it holds back every frame of a colour-bar source that
+        # never ended. A grade the spec refuses is now refused before FFmpeg runs, and the source
+        # ends with the frames run, at most STILL_SECONDS of them
+        from unittest import mock
+        geq = "geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)'"
+        with mock.patch.object(filmlib.subprocess, "run") as run:
+            for grade in ("reverse", "fps=15", "select=0", "shuffleframes=1 0", "loop=loop=-1:size=1", "hflip",
+                          geq, "eq=brightness=0.1*sin(t)", "eq=contrast=1.1:enable=gt(t\\,1)"):
+                with self.assertRaises(ValueError, msg=grade):
+                    filmlib.grade_changes_a_still(grade, 30, 60, (64, 64))
+            run.assert_not_called()
+        calls = []
+        real = subprocess.run
+        def spy(args, **kw):
+            calls.append(args)
+            return real(args, **kw)
+        with mock.patch.object(filmlib.subprocess, "run", spy):
+            self.assertIsNone(filmlib.grade_changes_a_still("eq=contrast=1.2", 24, 7, (64, 64)))
+            self.assertIsNone(filmlib.grade_changes_a_still("eq=contrast=1.2", 30, 10 ** 7, (32, 32)))
+        source = [a[a.index("-i") + 1] for a in calls]
+        self.assertEqual([a[a.index("-frames:v") + 1] for a in calls], ["7", str(filmlib.STILL_SECONDS * 30)])
+        self.assertTrue(source[0].endswith(f":duration={7 / 24!r}") and source[1].endswith(f":duration={filmlib.STILL_SECONDS * 1.0!r}"),
+                        source)
+
     def test_a_film_handed_to_the_cut_is_checked_as_one_read_from_a_file_is(self):
         # GPT review R8-F1: cut.make() validated a film spec only when it read it from a file, so a
         # spec handed over as a dict reached the renders, and the master's filter graph, with a
@@ -1663,7 +1689,7 @@ class TestMedia(unittest.TestCase):
         geq = "geq=lum='if(eq(lum(X,Y),123),123+20*mod(N,2),lum(X,Y))':cb='cb(X,Y)':cr='cr(X,Y)'"
         gpts = "geq=lum='if(eq(lum(X,Y),123),if(lt(mod(X+N*4,64),32),40,210),lum(X,Y))':cb='cb(X,Y)':cr='cr(X,Y)'"   # GPT's
         for grade in ("shuffleframes=1 0", geq, gpts):
-            self.assertIsNone(filmlib.grade_changes_a_still(grade, 30, 60, (64, 64)), grade)
+            self.assertIsNone(filmlib._still_run(grade, 30, 60, (64, 64)), grade)
         for grade in (geq, gpts):
             grey = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:size=64x64:rate=30", "-vf",
                                    f"format=yuv420p,lut=y=123:u=128:v=128,{grade},format=yuv420p",
