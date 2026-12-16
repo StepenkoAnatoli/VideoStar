@@ -505,6 +505,26 @@ class TestPerception(unittest.TestCase):
                         self.assertEqual([(f["tiles"], f["effective_fps"], f["uncertain"]) for f in found], want,
                                          (name, phase, c, updates))
 
+    def test_the_85_percent_line_wherever_the_updates_fall(self):
+        # GPT review R11-F6 and R12-F7: at least 15% of a tile's moving frames must be held, and
+        # near that line whether a second is found depends on where its holds fall in it: 51
+        # updates in 60 frames, found at phase 0, were not with each update a frame earlier. Well
+        # inside the line a picture is found at every phase, at its rate; well past it, at none
+        size = 160
+        f = np.fft.rfft2(np.random.default_rng(5).standard_normal((size, 3 * size)))
+        f *= np.exp(-(np.fft.rfftfreq(3 * size)[None, :] ** 2 + np.fft.fftfreq(size)[:, None] ** 2)
+                    * (size / 40 * np.pi) ** 2 / 2)
+        t = np.fft.irfft2(f, s=(size, 3 * size))
+        t, xs = (t - t.min()) / (t.max() - t.min()), np.arange(3 * size)
+        picture = lambda dx: 0.1 + 0.8 * np.array([np.interp(np.arange(size) + dx, xs, r) for r in t])
+        for updates, fps, found in ((24, 30, True), (25, 30, True), (42, 50, True), (48, 60, True),
+                                    (24, 25, False), (52, 60, False)):
+            for phase in sorted({*range(0, fps, fps // 5), fps - 1}):
+                pose = (np.arange(2 * fps) * updates + phase) // fps
+                fr = (np.round(np.array([picture(2.0 * p) for p in pose]) * 255) / 255).astype(np.float32)
+                got = [(c["tiles"], abs(c["effective_fps"] - updates) <= 1) for c in perception.cadence(fr, fps)]
+                self.assertEqual(got, [(64, True)] * 2 if found else [], (updates, fps, phase))
+
     def test_pauses_in_shots_cut_together_are_not_stepping(self):
         # GPT review R11-F3: a held run never crossed a cut, but the runs of different shots were
         # counted together, so three shots of a third of a second in 60 fps, each moving with one

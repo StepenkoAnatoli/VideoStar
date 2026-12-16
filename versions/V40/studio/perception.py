@@ -427,10 +427,15 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     the frames around them where the picture changes (_held), the effective update rate is
     fps x m / (m + h): motion updated on 24 of 60 frames reads 24 fps,
     on 12 of 60 reads 12 fps, on 24 of 120 reads 24 fps; 24 of 30 frames reads 24 fps (held
-    fraction 0.2). The held fraction must also be at least min_hold_fraction (0.15), so only a
-    picture updated on 85% of the frames or fewer is found: 25 of 30, 42 of 50, 51 of 60 and
-    102 of 120 are, 24 of 25 (24 fps animation in 25 fps video), 26 of 30, 43 of 50, 52 of 60
-    and 103 of 120 are not (GPT's review R11-F6). A frame repeated now and then, a second or so
+    fraction 0.2). The held fraction must also be at least min_hold_fraction (0.15), so a
+    picture updated on more than about 85% of the frames is not found. A hold at the window's
+    start or end is not counted, nor are the changes after the last counted hold unless they run
+    longer than a cycle's, so near the line it depends on where the holds fall in the window:
+    over every phase of the updates, a soft texture
+    updated on 24 or 25 of 30 frames, 42 of 50 or 45 or 48 of 60 was found in every second; 51
+    of 60 in 108 of 120 seconds and 102 of 120 in 228 of 240; 26 of 30 in 20 of 60, 43 of 50 in
+    30 of 100 and 103 of 120 in 25 of 240; 24 of 25 (24 fps animation in 25 fps video) and 52 of
+    60 in none (GPT's reviews R11-F6 and R12-F7). A frame repeated now and then, a second or so
     apart, is no lower update rate this can tell from the encoder's holds, and is not a stall
     (stalls: a whole picture held two frames or more); finding it would need a check of its
     own. A light that blinks, or anything that moves and pauses in turn, three times
