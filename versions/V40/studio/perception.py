@@ -184,6 +184,29 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
     return (out, left, vel, shifts) if share else out
 
 
+def _turns(v: np.ndarray, pos: np.ndarray | None, vel: np.ndarray, shifts: np.ndarray, a: int, b: int) -> bool:
+    """Whether the held run v[a:b] of one tile is the turn of a swing: the change slows into it and
+    grows out of it (the frame two before it changes more than the frame just before it, and the
+    frame just after it less than the next), the frames either side are consecutive (pos), a
+    shift of the tile gives the change just before it and the one just after (vel and shifts,
+    from tile_diffs), and the two shifts point more than 120 degrees apart.
+
+    Smooth motion slows into its turn and speeds out of it. A picture updated at a lower rate
+    jumps from a hold to a whole update, so a shake or a vibration whose updates reverse at
+    every hold is still stepping: a soft texture shaking 5 times a second, its position updated
+    15 times a second in 30 fps video and encoded as the renderer encodes, stepped in 3 tiles of
+    64 when only the direction was asked (the breaker's review of 5eb11d4). A shift too far for
+    the fit to give gives no turn."""
+    if a < 2 or b + 1 >= len(v) or not (shifts[a - 1] and shifts[b]):
+        return False
+    if pos is not None and (pos[a - 1] - pos[a - 2] != 1 or pos[b + 1] - pos[b] != 1):
+        return False
+    if not (v[a - 2] > v[a - 1] and v[b + 1] > v[b]):
+        return False
+    u, w = vel[a - 1], vel[b]
+    return float(u @ w) < -0.5 * float(np.linalg.norm(u) * np.linalg.norm(w))
+
+
 def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min_cycles: int = 3,
           pos: np.ndarray | None = None, vel: np.ndarray | None = None,
           shifts: np.ndarray | None = None) -> tuple[float, np.ndarray | None]:
@@ -201,14 +224,11 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
     runs and m the changing frames that come before each of them: n cycles of an update and a
     held run.
 
-    A run where the motion turns back is not counted: where a shift of the tile gives the change
-    just before it and the one just after (vel and shifts, from tile_diffs), and the two shifts
-    point more than 120 degrees apart. Smooth motion that swings back and forth slows to nothing
-    at each turn, and a frame or two there change by less than hold_ratio of the rest: a texture
-    swinging 2.5 times a second read as stepping in 64 tiles at 50 fps in 60 fps video, and at
-    2 to 4 swings a second in 24, 25, 30 and 48 fps alike (the breaker's review of 981f6d7). A
-    picture that steps does not turn at each hold, and a shift too far for the fit to give gives
-    no turn."""
+    A run that is the turn of a swing is not counted (_turns): smooth motion that swings back and
+    forth slows to nothing at each turn, and a frame or two there change by less than hold_ratio
+    of the rest. A texture swinging 2.5 times a second read as stepping in 64 tiles at 50 fps in
+    60 fps video, and at 2 to 4 swings a second in 24, 25, 30 and 48 fps alike (the breaker's
+    review of 981f6d7)."""
     if int((v > min_motion).sum()) < min_cycles + 1:
         return 0.0, None
     typical = float(np.median(v[v > min_motion]))
@@ -221,10 +241,8 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
         (pa, pb), (a, b), (na, nb) = segs[j - 1], segs[j], segs[j + 1]
         if (hold[a] and b - a <= max_run and mov[pa:pb].any() and mov[na:nb].any()
                 and (pos is None or pos[b] - pos[a - 1] == b - a + 1)):
-            if vel is not None and shifts[a - 1] and shifts[b]:
-                u, w = vel[a - 1], vel[b]
-                if float(u @ w) < -0.5 * float(np.linalg.norm(u) * np.linalg.norm(w)):
-                    continue          # the turn of a swing
+            if vel is not None and _turns(v, pos, vel, shifts, a, b):
+                continue              # the turn of a swing
             h, m, cycles = h + b - a, m + pb - pa, cycles + 1
     return (h / (h + m) if cycles >= min_cycles else 0.0), mov
 
@@ -271,8 +289,9 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     on 12 of 60 reads 12 fps, on 24 of 120 reads 24 fps; 24 of 30 frames reads 24 fps (held
     fraction 0.2). A light that blinks, or anything that moves and pauses in turn, three times
     or more in a second with pauses no longer than max_hold, reads as stepping too; a hold where
-    the motion turns back, as smooth motion swinging back and forth slows to nothing at each
-    turn, does not (_held).
+    the motion slows, turns back and speeds up again, as smooth motion swinging back and forth
+    does at each turn, does not (_turns). A stepped shake, which jumps into each hold and
+    reverses there, still steps.
 
     With several planes, each is judged on its own, on the same tiles of the picture, and a
     tile steps in a window when it steps in any plane, at the largest held fraction it shows.

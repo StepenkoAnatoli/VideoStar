@@ -322,6 +322,41 @@ class TestPerception(unittest.TestCase):
             self.assertTrue(all(c["tiles"] >= 32 and abs(c["effective_fps"] - fps / 2) <= 2 for c in found),
                             (fps, rate, found))
 
+    def test_a_stepped_shake_is_stepping(self):
+        # The breaker's review of 5eb11d4: a shake or a vibration whose position is updated at a
+        # lower rate reverses at nearly every hold, and the turn rule took each hold for the turn
+        # of a swing: a soft texture shaking 5 times a second, updated 15 times a second in 30 fps
+        # video, read as smooth, and encoded as the renderer encodes, stepped in 3 tiles of 64.
+        # Smooth motion slows into its turn; a stepped shake jumps into its holds
+        def texture(h, w, blur):
+            f = np.fft.rfft2(np.random.default_rng(5).standard_normal((h, w)))
+            f *= np.exp(-(np.fft.rfftfreq(w)[None, :] ** 2 + np.fft.fftfreq(h)[:, None] ** 2) * (blur * np.pi) ** 2 / 2)
+            t = np.fft.irfft2(f, s=(h, w))
+            return (t - t.min()) / (t.max() - t.min())
+        def shake(tex, fps, updates, rate, px):
+            size, xs, out = tex.shape[0], np.arange(tex.shape[1]), []
+            for k in range(2 * fps):
+                t = math.floor(k / fps * updates + 1e-9) / updates if updates else k / fps
+                dx = px * math.sin(2 * math.pi * rate * t + 0.3)
+                out.append(0.1 + 0.8 * np.array([np.interp(np.arange(size) + size // 5 + dx, xs, r) for r in tex]))
+            return out
+        tex = texture(160, 224, 4)
+        q = lambda frames: (np.round(np.array(frames) * 255) / 255).astype(np.float32)
+        for fps, updates, rate, px in ((30, 15, 5, 2), (30, 10, 5, 4), (24, 12, 6, 4), (60, 20, 6, 2), (60, 15, 5, 2)):
+            found = perception.cadence(q(shake(tex, fps, updates, rate, px)), fps)
+            self.assertEqual([(c["tiles"], c["uncertain"]) for c in found], [(64, 0)] * 2, (fps, updates, rate, px))
+            self.assertTrue(all(abs(c["effective_fps"] - updates) <= 0.5 for c in found), found)
+            self.assertEqual(perception.cadence(q(shake(tex, fps, None, rate, px)), fps), [], (fps, rate, px))
+        # twice the analysis size, 2 px of shake at it, 5 times a second in 60 fps: x264 flattens the
+        # frames at each turn of the smooth shake, which still slows into them
+        tex = texture(320, 448, 8)
+        with tempfile.TemporaryDirectory() as d:
+            for updates, want in ((15, [(64, 0)] * 2), (None, [])):
+                frames = [np.repeat(np.clip(np.round(f * 255), 0, 255).astype(np.uint8)[..., None], 3, 2)
+                          for f in shake(tex, 60, updates, 5, 4)]
+                found = perception.cadence(x264(os.path.join(d, f"{updates}.mp4"), frames, 60), 60)
+                self.assertEqual([(c["tiles"], c["uncertain"]) for c in found], want, (updates, found))
+
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
         # leaves a textured block changing slowly as it was for a frame and then catches it up, as
