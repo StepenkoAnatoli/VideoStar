@@ -327,7 +327,8 @@ class TestPerception(unittest.TestCase):
         # lower rate reverses at nearly every hold, and the turn rule took each hold for the turn
         # of a swing: a soft texture shaking 5 times a second, updated 15 times a second in 30 fps
         # video, read as smooth, and encoded as the renderer encodes, stepped in 3 tiles of 64.
-        # Smooth motion slows into its turn; a stepped shake jumps into its holds
+        # Smooth motion moves on two frames or more between its turns; a shake updated at half the
+        # rate or less moves on one frame and holds the next
         def texture(h, w, blur):
             f = np.fft.rfft2(np.random.default_rng(5).standard_normal((h, w)))
             f *= np.exp(-(np.fft.rfftfreq(w)[None, :] ** 2 + np.fft.fftfreq(h)[:, None] ** 2) * (blur * np.pi) ** 2 / 2)
@@ -348,7 +349,7 @@ class TestPerception(unittest.TestCase):
             self.assertTrue(all(abs(c["effective_fps"] - updates) <= 0.5 for c in found), found)
             self.assertEqual(perception.cadence(q(shake(tex, fps, None, rate, px)), fps), [], (fps, rate, px))
         # twice the analysis size, 2 px of shake at it, 5 times a second in 60 fps: x264 flattens the
-        # frames at each turn of the smooth shake, which still slows into them
+        # frames at each turn of the smooth shake, which still moves on two frames or more between them
         tex = texture(320, 448, 8)
         with tempfile.TemporaryDirectory() as d:
             for updates, want in ((15, [(64, 0)] * 2), (None, [])):
@@ -356,6 +357,33 @@ class TestPerception(unittest.TestCase):
                           for f in shake(tex, 60, updates, 5, 4)]
                 found = perception.cadence(x264(os.path.join(d, f"{updates}.mp4"), frames, 60), 60)
                 self.assertEqual([(c["tiles"], c["uncertain"]) for c in found], want, (updates, found))
+
+    def test_a_smooth_shake_is_not_stepping_wherever_its_frames_fall(self):
+        # The breaker's review of bf0e98e: asking that the change slow into a hold before taking it
+        # for a turn read a smooth shake of six frames a cycle as stepping, in up to 64 tiles, where
+        # the frame before its turn changes as much as the one before it (5 times a second in 30
+        # fps, phase 0) or more (phase 0.9). Smooth motion moves on two frames or more between its
+        # turns; a picture updated at half the rate or less moves on one and holds the next
+        def texture(h, w, blur):
+            f = np.fft.rfft2(np.random.default_rng(5).standard_normal((h, w)))
+            f *= np.exp(-(np.fft.rfftfreq(w)[None, :] ** 2 + np.fft.fftfreq(h)[:, None] ** 2) * (blur * np.pi) ** 2 / 2)
+            t = np.fft.irfft2(f, s=(h, w))
+            return (t - t.min()) / (t.max() - t.min())
+        def shake(tex, fps, rate, px, phase):
+            size, xs = tex.shape[0], np.arange(tex.shape[1])
+            return [0.1 + 0.8 * np.array([np.interp(np.arange(size) + size // 5 + px * math.sin(2 * math.pi * rate * k / fps + phase), xs, r)
+                                          for r in tex]) for k in range(2 * fps)]
+        tex = texture(160, 224, 4)
+        for fps, rate in ((30, 5), (60, 10), (24, 4)):
+            for phase in (0.0, 0.3, 0.6, 0.9, 1.2, 1.5):
+                fr = (np.round(np.array(shake(tex, fps, rate, 2, phase)) * 255) / 255).astype(np.float32)
+                self.assertEqual(perception.cadence(fr, fps), [], (fps, rate, phase))
+        tex = texture(320, 448, 8)       # twice the analysis size, encoded as the renderer encodes
+        with tempfile.TemporaryDirectory() as d:
+            for phase in (0.0, 0.9):
+                frames = [np.repeat(np.clip(np.round(f * 255), 0, 255).astype(np.uint8)[..., None], 3, 2)
+                          for f in shake(tex, 30, 5, 4, phase)]
+                self.assertEqual(perception.cadence(x264(os.path.join(d, f"{phase}.mp4"), frames, 30), 30), [], phase)
 
     def test_a_smooth_swing_across_cuts_is_not_stepping(self):
         # The breaker's review of bf0e98e: the turn rule took a side of a hold past a cut, or past
