@@ -1538,6 +1538,46 @@ class TestMedia(unittest.TestCase):
         self.assertEqual(sorted((d["check"], d["shot"]) for d in rep["defects"] if d["check"] in ("stall", "type_size")),
                          [("stall", "a"), ("type_size", "b")])
 
+    def test_a_fault_from_the_first_frame_after_a_cut_is_put_in_the_shot_after_it(self):
+        # GPT review R13-F4: the checks gave each fault the shot its time falls in, and times are
+        # rounded to the millisecond, so after a cut at frame 20 of a 60 fps film (0.3333 s) a
+        # stutter from frame 20, given at 0.333, was put in the shot before the cut. So were a hold
+        # from that frame, a line crossed on it and a purple frame. Each is placed by its frame
+        from unittest import mock
+        x = np.arange(160)
+        grating = lambda period, off: np.tile(0.5 + 0.4 * np.sin(2 * np.pi * (x - off) / period), (160, 1))
+        q = lambda fr: (np.round(np.array(fr) * 255) / 255).astype(np.float32)
+        for cut_at in (20, 32):
+            # the second shot steps at 30 fps; its first three frames hold the first shot's last
+            # picture; the jet crosses the line on its first frame, and its first frame is purple
+            steps = perception.cadence(q([grating(12, 0) if k < cut_at else grating(32, 2 * ((k - cut_at) // 2))
+                                          for k in range(60)]), 60, cut_frames={cut_at})
+            holds = perception.stalls(q([grating(12, 1.5 * min(k, cut_at - 1) if k < cut_at + 3 else 1.5 * k)
+                                         for k in range(60)]), 60)
+            view = {"frames": 60, "info": {"fps": 60.0}, "cadence": steps, "stalls": holds, "pops": [], "flicker": 0.0}
+            rgb = np.zeros((60, 64, 64, 3), np.uint8)
+            rgb[:, :, :] = (40, 40, 40)
+            rgb[cut_at] = (150, 25, 230)
+            master = os.path.join(self.dir, f"purple{cut_at}.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "64x64", "-r", "60",
+                            "-i", "-", "-c:v", "libx264", "-crf", "1", "-pix_fmt", "yuv420p", master],
+                           input=rgb.tobytes(), check=True)
+            film = {"title": "t", "format": "square", "fps": 60, "never": ["purple glow"],
+                    "rules": [{"body": "jet", "point": "nose", "axis": "x", "limit": 1.0, "side": -1, "until": 1.0}],
+                    "shots": [{"id": "a", "scene": "a.js", "duration": cut_at / 60},
+                              {"id": "b", "scene": "b.js", "duration": (60 - cut_at) / 60}]}
+            tl = filmlib.timeline(film)
+            tel = [{"t": round(s["start_t"] + k / 60, 6), "t_shot": k / 60, "shot": s["id"], "frame": s["start_frame"] + k,
+                    "bodies": {"jet": {"pos": [0.0 if s["id"] == "a" else 2.0, 0, 0]}}} for s in tl for k in range(s["frames"])]
+            with mock.patch.object(checks.perception, "watch", lambda path, **kw: view if path == "picture.mp4" else
+                                   {**view, "cadence": [], "stalls": []}), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 60 for k in range(60)]):
+                rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": master}, tel)
+            placed = sorted((d["check"], d["shot"], d["t_shot"]) for d in rep["defects"]
+                            if d["check"] in ("stutter", "stall", "barrier", "never"))
+            self.assertEqual(placed, [("barrier", "b", 0.0), ("never", "b", 0.0), ("stall", "b", 0.0),
+                                      ("stutter", "b", 0.0)], cut_at)
+
     def test_the_picture_checks_judge_the_master_as_graded(self):
         # the rendered picture is clean; the film's grade tints it purple and pumps its brightness
         fr = drift()

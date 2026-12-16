@@ -31,7 +31,7 @@ def purple_glow(path: str, width: int = 96, hue=(255, 300), sat: float = 0.45, v
     purple = (hp >= hue[0]) & (hp <= hue[1]) & (s > sat) & (mx > val) & (c > 0)
     frac = purple.reshape(len(rgb), -1).mean(1)
     i = int(frac.argmax())
-    return {"t": round(i / info["fps"], 3), "fraction": round(float(frac[i]), 4)} if frac[i] > limit else None
+    return {"t": round(i / info["fps"], 3), "frame": i, "fraction": round(float(frac[i]), 4)} if frac[i] > limit else None
 
 
 def _probe(path: str, stream: str, entry: str) -> str | None:
@@ -208,12 +208,26 @@ def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.1
 
 
 def _locate(defect: dict, tl: list[dict], fps: int, shot: str | None = None, film_time: bool = False) -> dict:
+    """Put a defect in its shot: by its film frame ("frame") where it has one, else by its film
+    time. The times are rounded to the millisecond, so the first frame after a cut that does not
+    fall on a whole millisecond (frame 20 of 60 fps, at 0.3333 s, given as 0.333) read as the
+    shot before it (GPT's review R13-F4); a time without a frame is taken as up to half a
+    millisecond late, less than any frame lasts."""
     if shot is not None:
-        start = next(x["start_t"] for x in tl if x["id"] == shot)
-        t_shot = defect["t"] - start if film_time else defect["t"]
-        return {**defect, "shot": shot, "t_shot": round(t_shot, 3), "t": round(start + t_shot, 3)}
-    t = defect["t"]
-    sid = next((x["id"] for x in tl if x["start_t"] <= t + 1e-9 < x["start_t"] + x["frames"] / fps), tl[-1]["id"])
+        x = next(x for x in tl if x["id"] == shot)
+        if not film_time:
+            t_shot = defect["t"]
+        elif "frame" in defect:
+            t_shot = (defect["frame"] - x["start_frame"]) / fps
+        else:
+            t_shot = max(0.0, defect["t"] - x["start_t"])
+        return {**defect, "shot": shot, "t_shot": round(t_shot, 3), "t": round(x["start_t"] + t_shot, 3)}
+    if "frame" in defect:
+        f = defect["frame"]
+        sid = next((x["id"] for x in tl if x["start_frame"] <= f < x["start_frame"] + x["frames"]), tl[-1]["id"])
+    else:
+        t = defect["t"]
+        sid = next((x["id"] for x in tl if x["start_t"] <= t + 5e-4 < x["start_t"] + x["frames"] / fps), tl[-1]["id"])
     return _locate(defect, tl, fps, sid, film_time=True)
 
 
@@ -271,7 +285,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                             "fix": lost})
     elif miss:
         k, off = miss["frame"], miss["off"]
-        defects.append(_locate({"check": "frames", "t": k / fps, "severity": 3,
+        defects.append(_locate({"check": "frames", "t": k / fps, "frame": k, "severity": 3,
                                 "message": f"the master shows frame {k} at {miss['t']:.3f} s, {abs(off):g} "
                                            f"{'frame' if abs(off) == 1 else 'frames'} {'late' if off > 0 else 'early'} "
                                            f"(the film puts it at {k / fps:.3f} s)",
@@ -318,14 +332,15 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     order = list(notes.values())
     def merged(found, rank):
         out = []
-        for f, note in sorted(found, key=lambda x: x[0]["t0"]):
+        for f, note in sorted(found, key=lambda x: (x[0]["t0"], x[0].get("f0", 0))):
             if out and f["t0"] < out[-1][0]["t1"]:
                 span, (w, wnote) = out[-1][0], out[-1][1]
                 span["t1"] = max(span["t1"], f["t1"])
                 if (rank(f), -order.index(note)) > (rank(w), -order.index(wnote)):
                     out[-1][1] = (f, note)
             else:
-                out.append([{"t0": f["t0"], "t1": f["t1"]}, (f, note)])
+                # the span starts where its earliest fault does, and is placed by that frame
+                out.append([{"t0": f["t0"], "t1": f["t1"], **({"f0": f["f0"]} if "f0" in f else {})}, (f, note)])
         return [({**w, **span}, note) for span, (w, note) in out]
     # the worst is the one with the most tiles stepping for certain: the severity is read from
     # them, and uncertain ones in another view must not stand in for a certain fault (GPT's review
@@ -365,7 +380,8 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                      if unsure == c["tiles"] else
                      f" ({unsure} of them may be a change of tone over a still picture, which the encode steps, and not motion)")
             fix = "if nothing moves here, the encode steps a change of tone and nothing needs fixing; otherwise " + fix
-        defects.append(_locate({"check": "stutter", "t": c["t0"], "severity": 2 if c["tiles"] - unsure >= 4 else 1,
+        defects.append(_locate({"check": "stutter", "t": c["t0"], **({"frame": c["f0"]} if "f0" in c else {}),
+                                "severity": 2 if c["tiles"] - unsure >= 4 else 1,
                                 "message": f"{count(c['tiles'], 'picture tile')} {'updates' if c['tiles'] == 1 else 'update'} at about {c['effective_fps']:.0f} fps in a {fps} fps film{note}{maybe}",
                                 "fix": fix, "t_end": c["t1"]}, tl, fps))
     # Stalls the same way. A grade the spec allows holds no frames, but it can take away the change
@@ -428,11 +444,12 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
             fix = grade_own + f"; if the master still holds {once}, " + encode if own else in_master
         else:
             fix = later[note]
-        defects.append(_locate({"check": "stall", "t": hold["t0"], "t_end": round(hold["t1"], 3), "severity": 3,
+        defects.append(_locate({"check": "stall", "t": hold["t0"], **({"frame": hold["f0"]} if "f0" in hold else {}),
+                                "t_end": round(hold["t1"], 3), "severity": 3,
                                 "message": f"picture holds {hold['frames']} frames while the scene moves{note}",
                                 "fix": fix}, tl, fps))
     for p in seen["pops"]:
-        defects.append(_locate({"check": "pop", "t": p["t"], "severity": 2,
+        defects.append(_locate({"check": "pop", "t": p["t"], **({"frame": p["frame"]} if "frame" in p else {}), "severity": 2,
                                 "message": f"picture jumps (change {p['change']} against {p['local']} around it)",
                                 "fix": "find the value that snaps on this frame and ease it"}, tl, fps))
     if seen["flicker"] > 0.01:
@@ -456,7 +473,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     if any(n.lower().strip() == "purple glow" for n in film.get("never", [])):
         pg = purple_glow(cut["master"])
         if pg:
-            defects.append(_locate({"check": "never", "t": pg["t"], "severity": 2,
+            defects.append(_locate({"check": "never", "t": pg["t"], "frame": pg["frame"], "severity": 2,
                                     "message": f"purple glow covers {pg['fraction'] * 100:.1f}% of the frame",
                                     "fix": "take the purple out of the palette"}, tl, fps))
     # An event sounds at its frame's time, plus an optional sub-frame offset "dt".

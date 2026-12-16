@@ -499,8 +499,10 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
             hits = sorted(((frac, y, x) for (y, x), (frac, _) in sure.items()), reverse=True)
             held = float(np.median([h[0] for h in hits]))
             # from the shot's first change in the window to its last, so a stutter after a cut is
-            # put in its own shot (GPT's review R12-F4)
-            out.append({"t0": round(part[0] / fps, 3), "t1": round((part[-1] + 1) / fps, 3), "tiles": len(tiles),
+            # put in its own shot (GPT's review R12-F4); f0 is that first frame, by which the checks
+            # place it, since t0 is rounded and may fall before the cut (GPT's review R13-F4)
+            out.append({"t0": round(part[0] / fps, 3), "t1": round((part[-1] + 1) / fps, 3), "f0": int(part[0]),
+                        "tiles": len(tiles),
                         "held_fraction": round(held, 3), "effective_fps": round(fps * (1 - held), 1),
                         "uncertain": sum(unsure for _, unsure in tiles.values()),
                         "where": [[int(h[2]), int(h[1])] for h in hits[:6]]})
@@ -564,7 +566,7 @@ def stalls(fr: np.ndarray | tuple, fps: float, moving: list[bool] | None = None,
             while j < len(held) and held[j]:
                 j += 1
             if j - i >= min_frames and (moving is None or any(moving[k + 1] for k in range(i, j) if k + 1 < len(moving))):
-                out.append({"t0": round((i + 1) / fps, 3), "frames": j - i})
+                out.append({"t0": round((i + 1) / fps, 3), "f0": i + 1, "frames": j - i})
             i = j
         else:
             i += 1

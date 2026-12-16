@@ -216,7 +216,8 @@ def barriers(tel: list[dict], rules: list[dict]) -> list[dict]:
             if (p[ax[rule["axis"]]] - rule["limit"]) * rule["side"] < 0:
                 out.append(_defect("barrier", r["t"], 3, f"{rule['body']} {rule['point']} crosses {rule.get('name', 'the line')} "
                                    f"{abs(p[ax[rule['axis']]] - rule['limit']):.2f} m before {rule['until']:.2f}s",
-                                   "stop earlier or move the clearance earlier", body=rule["body"]))
+                                   "stop earlier or move the clearance earlier", body=rule["body"],
+                                   **({"frame": r["frame"]} if "frame" in r else {})))
                 break
     return out
 
