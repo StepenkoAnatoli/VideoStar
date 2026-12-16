@@ -253,16 +253,17 @@ def _slows(vel: np.ndarray, shifts: np.ndarray, a: int, b: int, keep: float = 0.
     slowing there. A held frame whose change is a shift far smaller than the motion either
     side, in motion that does not ease into it, or that points elsewhere, is still a hold.
 
-    Easing into a run does not make a picture repeated in it motion: a grating moved 3, 1, 0,
-    0, 0, 0, 1 and 3 px a frame, which shows each picture it reaches four times, eased into
-    every run and was not found, and with three or two repeats it was found in 8 of the 32 tiles
-    it steps in, in one second of two (GPT's review R13-F1). A run that stands still on more than half its frames is held. Smooth
-    easing measured raw moved on at least half of every run's frames; x264 holds more of some
-    runs outright, and of 480 smooth easings through it, one more now steps, in one tile at 46
-    fps: a grating at 60 fps easing 3.5 times a second by 0.999, nearly to a stop. One frame
-    standing still between frames that ease into it is still taken for slowing, since x264
-    holds the slowest frame of smooth easing outright (R12-F3), so a picture repeated once in
-    motion that eases into it is not found."""
+    Easing into a run does not make a picture repeated in it motion: a grating moved 3, 1, 0, 0,
+    0, 0, 1 and 3 px a frame, which shows each picture it reaches four times, eased into every
+    run and was not found raw, and through x264 in one tile or none, and with three or two
+    repeats it was found in 8 of the 32 tiles it steps in, in one second of two (GPT's review
+    R13-F1). A run that stands still on more than half its frames is held. Smooth easing
+    measured raw moved on at least half of every run's frames; x264 holds more of some runs
+    outright, and of 480 smooth easings through it, one more now steps, in one tile at 46 fps: a
+    grating at 60 fps easing 3.5 times a second by 0.999, nearly to a stop. One frame standing
+    still between frames that ease into it is still taken for slowing, since x264 holds the
+    slowest frame of smooth easing outright (R12-F3), so a picture repeated once in motion that
+    eases into it is not found."""
     if not (shifts[a - 1] and shifts[b]):
         return False
     u, w = vel[a - 1], vel[b]
@@ -298,7 +299,7 @@ def _slows(vel: np.ndarray, shifts: np.ndarray, a: int, b: int, keep: float = 0.
     # smooth motion easing into the run still moves on at least half its frames, by more than
     # keep of the motion either side; a picture repeated in the run stands still on more of them
     # (GPT's review R13-F1: a grating moved 3, 1, 0, 0, 0, 0, 1 and 3 px a frame eased into four
-    # repeats, and was not found)
+    # repeats, and was not found raw, and through x264 in one tile or none)
     along = [float(vel[i] @ way) for i in range(a, b)]
     if sum(s < keep * min(nu, nw) for s in along) > max(1, (b - a) // 2):
         return False
