@@ -371,6 +371,13 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         too = [r for r in held["picture"]["stalls"] if r["t0"] < h["t1"] and h["t0"] < r["t0"] + r["frames"] / fps] \
             if note else []
         here = f"; the renders hold here too, for {count(max(r['frames'] for r in too), 'frame')}" if too else ""
+        # A grade the spec refuses can hold frames itself (a master made another way; the cut
+        # refuses such a grade). Where the master holds longer around them, the hold is the
+        # master's, and the grade's own is named before the master's encode
+        own = [g for g in held["graded picture"]["stalls"] if g["t0"] < h["t1"] and h["t0"] < g["t0"] + g["frames"] / fps] \
+            if note == " in the master" and grade and not allowed else []
+        grade_own = (f"the grade holds {count(max(g['frames'] for g in own), 'frame')} here: use only filters that keep "
+                     "every frame") if own else ""
         if not note:
             fix = in_renders_stall
         elif note == " once graded" and allowed:
@@ -380,11 +387,15 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                    "picture to one level, or taking the colour away where only the colour moves), or lessens motion that "
                    "is faint in the renders until it reads as held: " + keep_change)
         elif too and note == " in the master":
-            fix = in_renders_stall + here + ": fix them first; if the master still holds once they are fixed, " + encode
+            fix = (in_renders_stall + here + ": fix them first; " +
+                   (grade_own + "; if the master still holds once both are fixed, " if own else
+                    "if the master still holds once they are fixed, ") + encode)
         elif too:
             fix = in_renders_stall + here + ", and " + later[note]
+        elif note == " in the master":
+            fix = grade_own + "; if the master still holds once it keeps every frame, " + encode if own else in_master
         else:
-            fix = in_master if note == " in the master" else later[note]
+            fix = later[note]
         defects.append(_locate({"check": "stall", "t": h["t0"], "t_end": round(h["t1"], 3), "severity": 3,
                                 "message": f"picture holds {h['frames']} frames while the scene moves{note}",
                                 "fix": fix}, tl, fps))

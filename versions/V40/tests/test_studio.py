@@ -1287,6 +1287,16 @@ class TestMedia(unittest.TestCase):
         self.assertEqual(stall("eq=contrast=0.015", [{"t0": 1.0, "frames": 30}], [{"t0": 1.0, "frames": 31}]),
                          "the grade holds no frames, but " + drops)
         self.assertEqual(stall("fps=15,fps=30", [], [{"t0": 1.0, "frames": 30}]), drops)
+        # The review after that: a grade the spec refuses held 4 frames of its own in the graded view
+        # (a master made another way), the master held 9 around them, and the report gave only the
+        # master's encode. The grade's own hold is named first
+        refused_own = ("the grade holds 30 frames here: use only filters that keep every frame; if the master still "
+                       "holds once it keeps every frame, ")
+        self.assertEqual(stall("fps=15,fps=30", [{"t0": 1.0, "frames": 30}], [{"t0": 1.0, "frames": 31}]), refused_own + drops)
+        self.assertEqual(stall("fps=15,fps=30", [{"t0": 1.0, "frames": 30}], [{"t0": 1.0, "frames": 31}], [{"t0": 1.2, "frames": 6}]),
+                         "render each frame after the scene update; check frame capture; the renders hold here too, for 6 "
+                         "frames: fix them first; the grade holds 30 frames here: use only filters that keep every frame; if "
+                         "the master still holds once both are fixed, " + drops)
         self.assertEqual(stall("", [], [{"t0": 1.0, "frames": 30}]),
                          "the master holds frames its renders do not: cut again, and if it still does, the motion here is "
                          "too faint for the master's encode to keep: make what moves change more")
