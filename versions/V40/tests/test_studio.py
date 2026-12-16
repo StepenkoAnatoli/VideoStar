@@ -530,7 +530,7 @@ class TestPerception(unittest.TestCase):
         # counted together, so three shots of a third of a second in 60 fps, each moving with one
         # pause of its own, cut together at frames 20 and 40, read as stepping in 64 tiles at 45 fps.
         # Each shot's runs are counted on their own. The same shots stepped on every other frame
-        # are found, in each shot
+        # are found in each shot, each its own finding (GPT review R13-F2)
         def texture(seed):
             f = np.fft.rfft2(np.random.default_rng(seed).standard_normal((160, 224)))
             f *= np.exp(-(np.fft.rfftfreq(224)[None, :] ** 2 + np.fft.fftfreq(160)[:, None] ** 2) * (4 * np.pi) ** 2 / 2)
@@ -546,7 +546,8 @@ class TestPerception(unittest.TestCase):
         paused = film(lambda j: 1.5 * (j - min(max(j - 8, 0), 4)))       # still from frame 8 to 12
         self.assertEqual(perception.cadence(paused, 60, cut_frames={20, 40}), [])
         found = perception.cadence(film(lambda j: 3.0 * (j // 2)), 60, cut_frames={20, 40})
-        self.assertEqual([(c["tiles"], c["effective_fps"], c["uncertain"]) for c in found], [(64, 30.0, 0)])
+        self.assertEqual([(c["t0"], c["tiles"], c["effective_fps"], c["uncertain"]) for c in found],
+                         [(0.0, 64, 30.0, 0), (0.333, 64, 30.0, 0), (0.667, 64, 30.0, 0)])
 
     def test_motion_in_another_shot_does_not_hide_stepping(self):
         # GPT review R12-F2: the typical change, and the moving and hold lines drawn from it, were
@@ -583,9 +584,64 @@ class TestPerception(unittest.TestCase):
             found = perception.cadence(film(first, second), 60, cut_frames={36})
             self.assertEqual([(c["t0"], c["t1"], c["tiles"], c["effective_fps"]) for c in found], [(*want, 64, 30.0)])
             self.assertEqual(checks._locate({"check": "stutter", "t": found[0]["t0"]}, tl, 60)["shot"], shot)
-        # stepped in both shots, it covers both
+        # stepped in both shots, it is found in each, in its own shot (GPT review R13-F5: each
+        # shot of a window is its own finding)
         found = perception.cadence(film(stepped, stepped), 60, cut_frames={36})
-        self.assertEqual([(c["t0"], c["t1"], c["tiles"]) for c in found], [(0.0, 0.983, 64)])
+        self.assertEqual([(c["t0"], c["t1"], c["tiles"]) for c in found], [(0.0, 0.583, 64), (0.6, 0.983, 64)])
+
+    def test_a_shot_that_holds_now_and_then_does_not_water_down_one_that_steps(self):
+        # GPT review R13-F2: each shot's typical change was its own, but its held fraction was
+        # pooled over the shots of the window before the 15% line. Ten frames stepped at 30 fps,
+        # then 50 frames moving on every frame but three, which repeat: the first shot alone is
+        # found, and beside the repeats the window's fraction fell under the line
+        x = np.arange(160)
+        def film(repeats):
+            fr = [np.tile(0.5 + 0.4 * np.sin(2 * np.pi * (x - 2 * (k // 2)) / 32), (160, 1)) for k in range(10)]
+            off = 0.0
+            for j in range(50):
+                fr.append(np.tile(0.5 + 0.4 * np.sin(2 * np.pi * (x - off) / 12), (160, 1)))
+                off += 0 if j + 1 in repeats else 1.5
+            return (np.round(np.array(fr) * 255) / 255).astype(np.float32)
+        for repeats in ((), (8, 18, 30)):
+            found = perception.cadence(film(repeats), 60, cut_frames={10})
+            self.assertEqual([(c["t0"], c["t1"], c["tiles"], c["effective_fps"]) for c in found],
+                             [(0.0, 0.15, 64, 30.0)], repeats)
+
+    def test_a_change_of_tone_in_one_shot_does_not_make_stepping_in_another_uncertain(self):
+        # GPT review R13-F3: whether a tile's moving frames keep the order of their pixels was
+        # taken over the shots of the window together, so a grating stepped at 30 fps before a cut
+        # at frame 20, and a tone curve stepped over a still pattern after it, read as 64 tiles all
+        # uncertain: minor. Each shot has its own certainty, and its own finding
+        x = np.arange(160)
+        yy, xx = np.mgrid[0:160, 0:160]
+        lv = ((xx // 8 + 2 * (yy // 8)) % 4) / 3.0
+        tone = lambda a: 0.5 + (lv - 0.5) * (1 + 2 * a) - 2.5 * a * (lv - 0.5) ** 3
+        def film(steps, tones):
+            fr = [np.tile(0.5 + 0.4 * np.sin(2 * np.pi * (x - (2 * (k // 2) if steps else 0)) / 32), (160, 1))
+                  for k in range(20)]
+            fr += [tone((j // 2 * 2) / 59 if tones else 0) for j in range(40)]
+            return (np.round(np.clip(np.array(fr), 0, 1) * 255) / 255).astype(np.float32)
+        got = lambda steps, tones: [(c["t0"], c["tiles"], c["uncertain"])
+                                    for c in perception.cadence(film(steps, tones), 60, cut_frames={20})]
+        self.assertEqual(got(True, False), [(0.0, 64, 0)])
+        self.assertEqual(got(False, True), [(0.333, 64, 64)])
+        self.assertEqual(got(True, True), [(0.0, 64, 0), (0.333, 64, 64)])
+
+    def test_planes_stepping_in_different_shots_are_both_found(self):
+        # GPT review R13-F5: the planes were merged tile by tile over the whole window, so with a
+        # cut at 0.5 s, the brightness stepping at 30 fps before it and the colour at 15 fps after
+        # it, each tile kept one plane's finding, and the first shot's stepping was not reported
+        x = np.arange(160)
+        cy, cx = np.mgrid[0:80, 0:80]
+        q = lambda a: (np.round(np.clip(a, 0, 1) * 255) / 255).astype(np.float32)
+        y = q(np.array([np.tile(0.5 + 0.4 * np.sin(2 * np.pi * (x - (2 * (k // 2) if k < 30 else 0)) / 32), (160, 1))
+                        for k in range(60)]))
+        u = q(np.array([np.full((80, 80), 0.5) if k < 30 else 0.5 + 0.3 * np.sin(2 * np.pi * (cx - 4 * ((k - 30) // 4)) / 16)
+                        for k in range(60)]))
+        v = np.full_like(u, 0.5)
+        found = perception.cadence((y, u, v), 60, cut_frames={30})
+        self.assertEqual([(c["t0"], c["t1"], c["tiles"], c["effective_fps"], c["uncertain"]) for c in found],
+                         [(0.0, 0.483, 64, 30.0, 0), (0.5, 0.983, 64, 15.0, 0)])
 
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
