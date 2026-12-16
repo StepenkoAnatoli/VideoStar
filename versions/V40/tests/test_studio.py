@@ -296,6 +296,32 @@ class TestPerception(unittest.TestCase):
             self.assertEqual([(c["tiles"], c["uncertain"]) for c in found], [(64, 0)] * 2, (fps, step))
             self.assertTrue(all(abs(c["effective_fps"] - step) <= 0.5 for c in found), (fps, step, found))
 
+    def test_smooth_motion_swinging_back_and_forth_is_not_stepping(self):
+        # The breaker's review of 981f6d7: smooth motion slows to nothing where it turns, and a frame
+        # or two there change by less than a fifth of the rest, so a soft texture swinging 2.5
+        # times a second, drawn on every frame of a 60 fps video, read as stepping in 64 tiles at
+        # 50 fps, and so at 2 to 4.25 swings a second in 24, 25, 30 and 48 fps. The same swing
+        # updated on every other frame still steps
+        rng = np.random.default_rng(5)
+        f = np.fft.rfft2(rng.standard_normal((160, 224)))
+        f *= np.exp(-(np.fft.rfftfreq(224)[None, :] ** 2 + np.fft.fftfreq(160)[:, None] ** 2) * (4 * np.pi) ** 2 / 2)
+        tex = np.fft.irfft2(f, s=(160, 224))
+        tex = (tex - tex.min()) / (tex.max() - tex.min())
+        xs = np.arange(224)
+        def swing(fps, rate, step=1):
+            out = []
+            for k in range(2 * fps):
+                dx = 4 * (1 - math.cos(2 * math.pi * rate * (k // step * step) / fps)) / 2
+                out.append(np.round((0.1 + 0.8 * np.array([np.interp(np.arange(160) + 20 + dx, xs, r) for r in tex])) * 255) / 255)
+            return np.array(out, np.float32)
+        for fps, rate in ((60, 2.5), (48, 2.0), (25, 3.0), (24, 2.25), (30, 4.25)):
+            self.assertEqual(perception.cadence(swing(fps, rate), fps), [], (fps, rate))
+        for fps, rate in ((60, 2.5), (30, 1.5)):
+            found = perception.cadence(swing(fps, rate, step=2), fps)
+            self.assertEqual(len(found), 2, (fps, rate, found))
+            self.assertTrue(all(c["tiles"] >= 32 and abs(c["effective_fps"] - fps / 2) <= 2 for c in found),
+                            (fps, rate, found))
+
     def test_a_textured_picture_fading_slowly_is_not_stepping(self):
         # The breaker's review of judging a tile's whole change where it is not plain: the encoder
         # leaves a textured block changing slowly as it was for a frame and then catches it up, as

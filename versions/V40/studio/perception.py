@@ -63,7 +63,7 @@ def _flow(dc: np.ndarray, g: tuple[np.ndarray, np.ndarray]) -> tuple[np.ndarray,
 
 
 def _measure(t: np.ndarray, g: tuple[np.ndarray, np.ndarray], photometric: float,
-             share: bool) -> tuple[np.ndarray, np.ndarray | None]:
+             share: bool) -> tuple[np.ndarray, np.ndarray | None, np.ndarray, np.ndarray]:
     """tile_diffs for tiles of one size: t is (frames, ..., pixels of a tile), and g the gradients
     of each pair of frames (_flow), (frames - 1, ..., pixels) each."""
     p, d = t[:-1], np.diff(t, axis=0)
@@ -75,10 +75,11 @@ def _measure(t: np.ndarray, g: tuple[np.ndarray, np.ndarray], photometric: float
     # negative, so 1 + b >= 0; a 2-level pattern jumping most of its period would fit as one
     slope = np.maximum((pc * dc).mean(axis=-1, keepdims=True) / np.where(var > 1e-10, var, np.inf), -1.0)
     gain = np.abs(dc - slope * pc).mean(axis=-1)
-    moved, _ = _flow(dc, g)
+    moved, vel = _flow(dc, g)
     out = np.where((gain <= photometric * med) & (gain <= moved), gain, med)
+    shifts = (med > 0) & (moved <= photometric * med)
     if not share:
-        return out, None
+        return out, None, vel, shifts
     # pixels of one level put in the worst order, falling: a hard edge that moves changes some
     # of them and not others, and must not read as in order
     later = t[1:]
@@ -86,7 +87,7 @@ def _measure(t: np.ndarray, g: tuple[np.ndarray, np.ndarray], photometric: float
     tone = np.abs(np.take_along_axis(later, order, axis=-1) - np.sort(later, axis=-1)).mean(axis=-1)
     left = np.where(med > 0, tone / np.where(med > 0, med, 1.0), np.nan)
     # a shift that gives at least half the change, and more of it than a gain does, is motion
-    return out, np.where((med > 0) & (moved <= photometric * med) & (moved < gain), np.maximum(left, 1.0), left)
+    return out, np.where(shifts & (moved < gain), np.maximum(left, 1.0), left), vel, shifts
 
 
 def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photometric: float = 0.5,
@@ -95,7 +96,9 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
     mean absolute difference after taking away the difference most of the tile's pixels share
     (its median), or, where a gain and an offset leave at most `photometric` (half) of that and
     less than motion does (_flow), what they leave. With share, also how much of each change is not a change of tone (below):
-    what is left over the first measure, in each tile and frame (NaN where nothing changes).
+    what is left over the first measure, in each tile and frame (NaN where nothing changes), the
+    tile's shift ((n-1, gy, gx, 2), _flow) and whether it gives at least `photometric` of the
+    change.
     The tiles cover the whole plane (tile_edges); full is the (height, width) of the full-size
     plane a half-size one belongs to, so their tiles cover the same parts of the picture.
     Worked out a chunk of frames at a time, so a long video needs little memory.
@@ -152,6 +155,8 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
     widths = {xs[j + 1] - xs[j] for j in range(gx)}
     out = np.empty((max(0, n - 1), gy, gx), np.float32)
     left = np.empty((max(0, n - 1), gy, gx), np.float32)
+    vel = np.zeros((max(0, n - 1), gy, gx, 2), np.float32)
+    shifts = np.zeros((max(0, n - 1), gy, gx), bool)
     for a in range(0, n - 1, chunk):
         b = min(n - 1, a + chunk)
         part = fr[a:b + 1]
@@ -164,22 +169,24 @@ def tile_diffs(fr: np.ndarray, grid: tuple[int, int], chunk: int = 120, photomet
             if len(widths) == 1:      # a band's tiles all one size: measured together
                 cw = next(iter(widths))
                 tiles = lambda q: q.reshape(len(q), q.shape[1], gx, cw).transpose(0, 2, 1, 3).reshape(len(q), gx, -1)
-                o, l = _measure(tiles(band), [tiles(q) for q in grads], photometric, share)
+                o, l, vel[a:b, y], shifts[a:b, y] = _measure(tiles(band), [tiles(q) for q in grads], photometric, share)
                 out[a:b, y] = o
                 if share:
                     left[a:b, y] = l
                 continue
             for x in range(gx):
                 tile = lambda q: q[:, :, xs[x]:xs[x + 1]].reshape(len(q), -1)
-                o, l = _measure(tile(band), [tile(q) for q in grads], photometric, share)
+                o, l, vel[a:b, y, x], shifts[a:b, y, x] = _measure(tile(band), [tile(q) for q in grads], photometric,
+                                                                  share)
                 out[a:b, y, x] = o
                 if share:
                     left[a:b, y, x] = l
-    return (out, left) if share else out
+    return (out, left, vel, shifts) if share else out
 
 
 def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min_cycles: int = 3,
-          pos: np.ndarray | None = None) -> tuple[float, np.ndarray | None]:
+          pos: np.ndarray | None = None, vel: np.ndarray | None = None,
+          shifts: np.ndarray | None = None) -> tuple[float, np.ndarray | None]:
     """For one tile's changes in a window: the held fraction, or 0 if the tile does not step,
     and which frames move (None where too few change to judge).
 
@@ -192,7 +199,16 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
     of consecutive frames count (pos gives each change's frame, so a run does not join the
     frames either side of a cut). The held fraction is h / (h + m), with h the frames in those
     runs and m the changing frames that come before each of them: n cycles of an update and a
-    held run."""
+    held run.
+
+    A run where the motion turns back is not counted: where a shift of the tile gives the change
+    just before it and the one just after (vel and shifts, from tile_diffs), and the two shifts
+    point more than 120 degrees apart. Smooth motion that swings back and forth slows to nothing
+    at each turn, and a frame or two there change by less than hold_ratio of the rest: a texture
+    swinging 2.5 times a second read as stepping in 64 tiles at 50 fps in 60 fps video, and at
+    2 to 4 swings a second in 24, 25, 30 and 48 fps alike (the breaker's review of 981f6d7). A
+    picture that steps does not turn at each hold, and a shift too far for the fit to give gives
+    no turn."""
     if int((v > min_motion).sum()) < min_cycles + 1:
         return 0.0, None
     typical = float(np.median(v[v > min_motion]))
@@ -205,15 +221,19 @@ def _held(v: np.ndarray, hold_ratio: float, min_motion: float, max_run: int, min
         (pa, pb), (a, b), (na, nb) = segs[j - 1], segs[j], segs[j + 1]
         if (hold[a] and b - a <= max_run and mov[pa:pb].any() and mov[na:nb].any()
                 and (pos is None or pos[b] - pos[a - 1] == b - a + 1)):
+            if vel is not None and shifts[a - 1] and shifts[b]:
+                u, w = vel[a - 1], vel[b]
+                if float(u @ w) < -0.5 * float(np.linalg.norm(u) * np.linalg.norm(w)):
+                    continue          # the turn of a swing
             h, m, cycles = h + b - a, m + pb - pa, cycles + 1
     return (h / (h + m) if cycles >= min_cycles else 0.0), mov
 
 
-def _stepping(dif: np.ndarray, left: np.ndarray, fps: float, hold_ratio: float, min_motion: float, window: float,
-              min_hold_fraction: float, cut_frames: set[int], max_hold: float,
-              photometric: float) -> dict[int, tuple[list[int], dict]]:
-    """For one plane's tile differences and the share a change of tone leaves of them
-    (tile_diffs): each window's frames and, for each tile that steps there, its held fraction and
+def _stepping(dif: np.ndarray, left: np.ndarray, vel: np.ndarray, shifts: np.ndarray, fps: float,
+              hold_ratio: float, min_motion: float, window: float, min_hold_fraction: float, cut_frames: set[int],
+              max_hold: float, photometric: float) -> dict[int, tuple[list[int], dict]]:
+    """For one plane's tile differences, the share a change of tone leaves of them and the tiles'
+    shifts (tile_diffs): each window's frames and, for each tile that steps there, its held fraction and
     whether its moving frames are mostly a change of tone (the median share below photometric),
     {window start: (frames, {(y, x): (held fraction, uncertain)})}."""
     n = len(dif)
@@ -227,7 +247,8 @@ def _stepping(dif: np.ndarray, left: np.ndarray, fps: float, hold_ratio: float, 
         hits, pos = {}, np.array(idx)
         for y in range(dif.shape[1]):
             for x in range(dif.shape[2]):
-                frac, mov = _held(dif[idx, y, x], hold_ratio, min_motion, max_run, pos=pos)
+                frac, mov = _held(dif[idx, y, x], hold_ratio, min_motion, max_run, pos=pos, vel=vel[idx, y, x],
+                                  shifts=shifts[idx, y, x])
                 if frac >= min_hold_fraction:
                     hits[(y, x)] = (frac, bool(np.nanmedian(left[idx, y, x][mov]) < photometric))
         out[s] = (idx, hits)
@@ -249,7 +270,9 @@ def cadence(fr: np.ndarray | tuple, fps: float, grid: tuple[int, int] | None = N
     effective update rate is fps x m / (m + h): motion updated on 24 of 60 frames reads 24 fps,
     on 12 of 60 reads 12 fps, on 24 of 120 reads 24 fps; 24 of 30 frames reads 24 fps (held
     fraction 0.2). A light that blinks, or anything that moves and pauses in turn, three times
-    or more in a second with pauses no longer than max_hold, reads as stepping too.
+    or more in a second with pauses no longer than max_hold, reads as stepping too; a hold where
+    the motion turns back, as smooth motion swinging back and forth slows to nothing at each
+    turn, does not (_held).
 
     With several planes, each is judged on its own, on the same tiles of the picture, and a
     tile steps in a window when it steps in any plane, at the largest held fraction it shows.
