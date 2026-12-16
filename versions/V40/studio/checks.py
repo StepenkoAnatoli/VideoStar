@@ -345,9 +345,12 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # mapping the picture to one level, or a grade that takes the colour away where only the
     # colour moves (format=gray, hue=s=0). Where the renders' motion is faint, close to what
     # reads as held, any grade that lessens the change a little (colortemperature) does it too,
-    # and so the renders' faint motion is named beside the grade
+    # and so the renders' faint motion is named beside the grade. Regrading comes first: it is
+    # the cheap step (a new mux from the cached renders) and the only one that helps where the
+    # grade takes the change away, while more motion helps only where the grade leaves it alone
     in_renders_stall = "render each frame after the scene update; check frame capture"
-    keep_change = "make what moves change more, or grade so that it still changes"
+    keep_change = ("grade so that what moves still changes, or, where the grade leaves the motion near as it is, "
+                   "make what moves change more")
     # A hold only in the master (watched for holds when it has no grain) is not one the renders
     # or the grade make. The master is encoded again (crf 16) from the graded frames, and the
     # encode drops motion too faint to keep: a grade near flat leaves the graded view moving and
