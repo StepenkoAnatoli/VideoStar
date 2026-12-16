@@ -243,7 +243,7 @@ def _slows(vel: np.ndarray, shifts: np.ndarray, a: int, b: int, keep: float = 0.
     frame is depends on where the frames fall on the ease: sampled half a frame later, the same
     motion moves 0.28, 0.09 and 0.28 px on its three held frames between frames of 0.8, the
     middle one at a ninth, and x264 holds it outright (a shift of 0), so the same easing
-    stepped in 16 to 59 tiles at 45 to 50 fps (GPT's review R12-F3). What tells it from a
+    stepped in 5 to 64 tiles at 45 to 51 fps (GPT's review R12-F3). What tells it from a
     picture held is the motion around the run: smooth motion slows over frames into it (1.5,
     then 0.8 px a frame) and speeds up over frames out of it, where a picture updated at half
     the frame rate or less holds on the frame before each update, and one updated faster moves

@@ -464,8 +464,8 @@ class TestPerception(unittest.TestCase):
         # tiles at 50 fps, encoded or not. A shift still gives those frames, in the direction the
         # motion keeps. The same motion updated 15 or 20 times a second holds, and is found.
         # GPT review R12-F3: sampled half a frame later, the slowest frames move 0.28, 0.09 and
-        # 0.28 px between frames of 0.8, and x264 holds the middle one outright; it stepped in 16
-        # to 64 tiles at 45 to 50 fps, and more where the easing is sharper (0.99). The motion
+        # 0.28 px between frames of 0.8, and x264 holds the middle one outright; it stepped in 5
+        # to 64 tiles at 45 to 51 fps, the most where the easing is sharper (0.99). The motion
         # slows over frames into the run and speeds up out of it, which a picture held does not:
         # at four phases, eased by 0.95 and by 0.99, it is not stepping, and stepped it is found
         ease = lambda c: lambda t: 90 * (t - c * math.sin(10 * math.pi * t) / (10 * math.pi))
