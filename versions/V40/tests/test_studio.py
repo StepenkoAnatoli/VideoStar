@@ -969,6 +969,25 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual(pops(tel([math.sin(2 * math.pi * k / 8) for k in range(30)])), [])
         self.assertEqual(pops(tel([0.02 * k for k in range(4)])), [])
 
+    def test_a_row_without_the_field_of_view_is_not_a_zoom_in_the_moves(self):
+        # GPT review R16-F2: the pops judged the zoom only where fov is known, but the moves read
+        # a row without it as 0, so a camera travelling at 1 m/s with fov on every other row
+        # combined travel and zoom, and a still one never held still
+        def tel(speed, n, fov_every=2, zoom=0.0):
+            out = []
+            for k in range(n):
+                cam = {"pos": [speed * k / 30, 1.5, 0.0], "target": [speed * k / 30, 1.5, -10.0]}
+                if k % fov_every == 0:
+                    cam["fov"] = 35.0 + zoom * k / 30
+                out.append(row(k / 30, camera=cam))
+            return out
+        checks = lambda t: [d["check"] for d in physics.camera(t, 30)]
+        self.assertEqual(checks(tel(1.0, 12)), [])
+        self.assertEqual(checks(tel(0.0, 30)), [])
+        # where the zoom is known, the moves still see it
+        self.assertEqual(checks(tel(1.0, 12, fov_every=1, zoom=10.0)), ["camera_compound"])
+        self.assertEqual(checks(tel(1.0, 30, fov_every=1)), ["camera_no_hold"])
+
     def test_moving_flags_are_screen_space(self):
         def rows(z, step):
             return [row(k / 30, {"b": {"pos": [0, 1, z - step * k]}}, camera=CAM) for k in range(3)]

@@ -316,6 +316,11 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
                     popped.add(name)
                     out.append(_defect("camera_pop", rows[i + 1]["t"], 3, f"camera {name} jumps ({series[i]:.1f} {unit} for one frame)",
                                        "interpolate the camera continuously across this frame", **_frames(rows[i + 1])))
+        # the moves judge the zoom where it is known too: a row without the field of view read as
+        # 0 made a zoom of the full field of view each side of it, so a camera travelling with fov
+        # on every other row combined travel and zoom, and a still one never held (GPT's review
+        # R16-F2). An unknown zoom is not a move
+        zoom = np.nan_to_num(zoom_seen, nan=0.0)
         active = np.stack([sp > move_speed, turn > turn_rate, zoom > zoom_rate], 1)
         compound = active.sum(1) >= 2
         big = np.stack([sp > 4 * move_speed, turn > 4 * turn_rate, zoom > 4 * zoom_rate], 1).sum(1) >= 2
