@@ -136,12 +136,17 @@ PARAMS_ORDER = "sorted"
 
 
 def _order_free(params) -> bool:
-    """Whether no object in the params has two keys or more, so no order of them can differ."""
-    if isinstance(params, dict):
-        return len(params) < 2 and all(_order_free(v) for v in params.values())
-    if isinstance(params, list):
-        return all(_order_free(v) for v in params)
-    return True
+    """Whether no object in the params has two keys or more, so no order of them can differ. The
+    params are judged as JSON gives them, as the key and the renderer see them: a film spec handed
+    over as a dict may hold a tuple, which JSON writes as an array, and an object with two keys in
+    a tuple was taken as having no order (GPT's review R14-F3)."""
+    def free(v) -> bool:
+        if isinstance(v, dict):
+            return len(v) < 2 and all(free(x) for x in v.values())
+        if isinstance(v, list):
+            return all(free(x) for x in v)
+        return True
+    return free(json.loads(json.dumps(params)))
 
 
 def shot_key(root: str, film: dict, shot: dict, tier: str, files: dict[str, bytes] | None = None,

@@ -2927,6 +2927,30 @@ class TestRenderKeys(unittest.TestCase):
         self.assertTrue(render._order_free({"t0": 0}) and render._order_free({"a": [{"b": 1}, {"c": 2}]}))
         self.assertFalse(render._order_free({"a": [{"b": 1, "c": 2}]}))
 
+    def test_an_object_in_a_tuple_has_an_order_too(self):
+        # GPT review R14-F3: a film spec handed to the cut as a dict may hold a tuple, which JSON
+        # writes as an array, but the rule for old markers looked into lists only, so {red, blue}
+        # inside a tuple was taken as having no order, and the old render was reused
+        from unittest import mock
+        work = os.path.join(self.base, "work")
+        lg = Ledger(os.path.join(work, "ledger.json"))
+        shot = {**self.shot, "id": "t", "params": {"look": ({"red": 1, "blue": 2},)}}
+        self.assertEqual(filmlib.validate({**self.film, "title": "t", "shots": [shot]}, self.root), [])
+        key = render.shot_key(self.root, self.film, shot, "draft")
+        stem = os.path.join(work, "draft", "shots", f"t-{key}")
+        os.makedirs(os.path.dirname(stem), exist_ok=True)
+        for ext in (".mp4", ".telemetry.jsonl"):
+            with open(stem + ext, "w") as f:
+                f.write("")
+        with open(stem + ".meta.json", "w") as f:
+            json.dump({"key": key, "seconds": 1.0, "frames": 30, "size": [1, 1]}, f)
+        rendered = []
+        with mock.patch.object(render, "_render", lambda film, shot, *rest: rendered.append(shot["id"]) or {}):
+            self.assertFalse(render.render_shot(self.root, self.film, shot, "draft", work, lg)["cached"])
+        self.assertEqual(rendered, ["t"])
+        self.assertFalse(render._order_free({"a": ({"b": 1, "c": 2},)}))
+        self.assertTrue(render._order_free({"a": ({"b": 1}, ({"c": 2},))}))
+
     def test_imports_outside_root_or_missing_are_refused(self):
         self.edit("scenes/a.js", "import '../../escape.js';")
         with self.assertRaises(ValueError):
