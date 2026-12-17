@@ -944,6 +944,31 @@ class TestPhysics(unittest.TestCase):
         xs = [None if 10 <= k < 14 or 17 <= k < 20 else x for k, x in enumerate(xs)]
         self.assertEqual(pops(tel(xs)), [(round(16 / 30, 3), "camera position")])
 
+    def test_a_one_frame_glitch_that_comes_back_is_a_pop(self):
+        # GPT review R16-F1: a glitch on one frame that returns gives two jumps side by side, and
+        # in a short run each was half of the other's neighbours, so the field of view at 35, 90,
+        # 35, 35 was not found, nor the position at 0, 1, 0, 0 or the view turned and back
+        def tel(xs, fovs=None, aims=None):
+            n = len(xs or fovs or aims)
+            return [row(k / 30, camera={**CAM, "pos": [xs[k] if xs else 0.0, 1.5, 0.0],
+                                        "target": [aims[k] if aims else xs[k] if xs else 0.0, 1.5, -10.0],
+                                        "fov": fovs[k] if fovs else CAM["fov"]}) for k in range(n)]
+        pops = lambda t: [(d["t"], d["message"].split(" jumps")[0]) for d in physics.camera(t, 30) if d["check"] == "camera_pop"]
+        at1 = round(1 / 30, 3)
+        self.assertEqual(pops(tel(None, fovs=[35, 90, 35, 35])), [(at1, "camera zoom")])
+        self.assertEqual(pops(tel(None, fovs=[35, 90, 35])), [(at1, "camera zoom")])
+        self.assertEqual(pops(tel([0, 1, 0, 0])), [(at1, "camera position")])
+        self.assertEqual(pops(tel([0, 0, 1, 0])), [(round(2 / 30, 3), "camera position")])
+        self.assertEqual(pops(tel(None, aims=[0, 3, 0, 0])), [(at1, "camera direction")])
+        # moving, with the glitch near a run's end
+        self.assertEqual(pops(tel([0, 0.02, 0.04, 1.06, 0.08])), [(round(3 / 30, 3), "camera position")])
+        # a shake that keeps going is not a glitch, nor a smooth swing, nor a steady move
+        shake = [0.05 * (-1) ** k for k in range(30)]
+        self.assertEqual(pops(tel(shake)), [])
+        self.assertEqual(pops(tel([0.1, -0.05, -0.05] * 10)), [])       # out and back every third frame
+        self.assertEqual(pops(tel([math.sin(2 * math.pi * k / 8) for k in range(30)])), [])
+        self.assertEqual(pops(tel([0.02 * k for k in range(4)])), [])
+
     def test_moving_flags_are_screen_space(self):
         def rows(z, step):
             return [row(k / 30, {"b": {"pos": [0, 1, z - step * k]}}, camera=CAM) for k in range(3)]
