@@ -271,19 +271,36 @@ def _grade_fault(grade: str) -> tuple[str, str, str] | None:
     return None
 
 
+# The largest integer the scene reads as itself: JavaScript's numbers are doubles
+SAFE_INT = 2 ** 53 - 1
+
+
+def _shown(x) -> str:
+    """repr, short of an integer too long to write (Python refuses past 4300 digits)."""
+    if isinstance(x, int) and not isinstance(x, bool) and abs(x) > 10 ** 30:
+        return f"an integer of {len(str(abs(x))) if x.bit_length() < 14000 else 'over 4000'} digits"
+    return repr(x)
+
+
 def _not_json(v, where: str) -> list[str]:
     """What in v JSON cannot hold as it is, so the key and the scene would see something other
     than the spec gave, or nothing (GPT's review R15-F6): an object's key that is not a string
     (two kinds cannot be sorted, and 1 and "1" become one key), a number that is not finite (JSON
     has no NaN or Infinity, so the renderer's JSON.parse refuses the job), or a value of no JSON
-    kind (a set). A tuple is an array, as JSON writes it (R14-F3)."""
+    kind (a set). A tuple is an array, as JSON writes it (R14-F3). An integer must also be one the
+    scene reads as itself: JavaScript reads 9007199254740993 as 9007199254740992 and 10**400 as
+    Infinity, which it writes as null, and Python will not write one of more than 4300 digits
+    (GPT's review R16-F3), so an exact larger number is given as a string."""
     if isinstance(v, dict):
-        out = [f"{where} has a key {k!r} that is not a string" for k in v if not isinstance(k, str)]
-        return out + [e for k, x in v.items() for e in _not_json(x, f"{where}.{k}")]
+        out = [f"{where} has a key {_shown(k)} that is not a string" for k in v if not isinstance(k, str)]
+        return out + [e for k, x in v.items() for e in _not_json(x, f"{where}.{k if isinstance(k, str) else _shown(k)}")]
     if isinstance(v, (list, tuple)):
         return [e for i, x in enumerate(v) for e in _not_json(x, f"{where}[{i}]")]
     if isinstance(v, float) and not math.isfinite(v):
         return [f"{where} is {v}, not a finite number"]
+    if isinstance(v, int) and not isinstance(v, bool) and abs(v) > SAFE_INT:
+        return [f"{where} is {_shown(v)}, beyond the integers JavaScript holds exactly (±{SAFE_INT}); "
+                f"give an exact larger number as a string"]
     if v is None or isinstance(v, (str, bool, int, float)):
         return []
     return [f"{where} is a {type(v).__name__}, which JSON cannot hold"]

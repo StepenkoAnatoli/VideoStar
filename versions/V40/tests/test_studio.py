@@ -3135,6 +3135,21 @@ class TestRenderKeys(unittest.TestCase):
             f.write(json.dumps({**self.film, "title": "t", "shots": [{**self.shot, "id": "t", "params": {"x": float("nan")}}]}))
         self.assertEqual(filmlib.validate(filmlib.load(path), self.root), ["t: params.x is nan, not a finite number"])
 
+    def test_params_integers_must_be_ones_the_scene_reads_as_themselves(self):
+        # GPT review R16-F3: the spec took 9007199254740993, which the scene reads as
+        # 9007199254740992, and 10**400, which it reads as Infinity and writes back as null; and
+        # Python will not write 10**4500 at all, as a value or, found while fixing it, as a key
+        def errs(params):
+            return filmlib.validate({**self.film, "title": "t", "shots": [{**self.shot, "id": "t", "params": params}]}, self.root)
+        beyond = ", beyond the integers JavaScript holds exactly (±9007199254740991); give an exact larger number as a string"
+        self.assertEqual(errs({"n": 9007199254740993}), ["t: params.n is 9007199254740993" + beyond])
+        self.assertEqual(errs({"n": [-2 ** 53]}), [f"t: params.n[0] is {-2 ** 53}" + beyond])
+        self.assertEqual(errs({"n": 10 ** 400}), ["t: params.n is an integer of 401 digits" + beyond])
+        self.assertEqual(errs({"n": 10 ** 4500}), ["t: params.n is an integer of over 4000 digits" + beyond])
+        self.assertEqual(errs({10 ** 4500: 1}), ["t: params has a key an integer of over 4000 digits that is not a string"])
+        # the safe integers, booleans and large floats are what the scene reads
+        self.assertEqual(errs({"n": 2 ** 53 - 1, "m": -(2 ** 53 - 1), "b": True, "f": 1e300, "s": str(10 ** 400)}), [])
+
     def test_imports_outside_root_or_missing_are_refused(self):
         self.edit("scenes/a.js", "import '../../escape.js';")
         with self.assertRaises(ValueError):
