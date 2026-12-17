@@ -513,6 +513,9 @@ class TestProbeRender(unittest.TestCase):
         exe = next((e for e in (own, old) if e and os.path.exists(e) and _launches(e)), None)
         if exe is None:
             self.skipTest("no Chromium binary that launches to name: neither Playwright's own nor VS_CHROMIUM")
+        # a VS_CHROMIUM given relative to the working folder: the links are made elsewhere, so
+        # they name it by its full path (GPT's review R16-F5)
+        exe = os.path.abspath(exe)
         one, two = os.path.join(self.work, "one"), os.path.join(self.work, "two")
         os.symlink(exe, one)
         os.symlink(exe, two)
@@ -680,6 +683,22 @@ class TestRenderPrerequisites(unittest.TestCase):
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(dud, 0o755)
         r = self.identity_test({**os.environ, "PLAYWRIGHT_BROWSERS_PATH": self.empty, "VS_CHROMIUM": exe})
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertIn("... ok", r.stderr)
+
+    def test_a_vs_chromium_relative_to_the_working_folder(self):
+        # GPT's review R16-F5: with VS_CHROMIUM given relative to the working folder, the identity
+        # test linked to it from a temporary folder, where the link named nothing
+        exe = self.bundled()
+        here = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, here)
+        os.mkdir(os.path.join(here, "browser"))
+        os.symlink(exe, os.path.join(here, "browser", "chrome"))
+        r = subprocess.run([sys.executable, "-m", "unittest", "-v",
+                            "tests.test_render.TestProbeRender.test_a_custom_browser_is_named_by_its_version_and_binary"],
+                           cwd=here, capture_output=True, text=True, timeout=300,
+                           env={**os.environ, "PYTHONPATH": ROOT, "PLAYWRIGHT_BROWSERS_PATH": self.empty,
+                                "VS_CHROMIUM": os.path.join("browser", "chrome")})
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         self.assertIn("... ok", r.stderr)
 
