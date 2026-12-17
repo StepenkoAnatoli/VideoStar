@@ -73,8 +73,17 @@ def audio_onsets(path: str, sr: int = 48000, hop: float = 0.005) -> tuple[np.nda
     n = int(sr * hop)
     e = (x[: len(x) // n * n].reshape(-1, n) ** 2).mean(1)
     le = np.log10(e + 1e-10)
-    # The first hop has no hop before it, so it is compared with the track's usual level: a
-    # sound that starts at t=0 rises from that level, and a bed playing from the start does not.
+    # The first hop has no hop before it, so it is compared with the track's usual level: a sound
+    # that starts at t=0 rises from that level, and a bed playing from the start does not, unless
+    # it starts part way through its wave. The film starts from silence, so such a bed's first
+    # sample is a step, and the lower a tone, the less it changes from one sample to the next to
+    # hide it: a steady tone whose first sample is at least about f/230 of its peak (f in hertz)
+    # rises 10 dB at 0 and can be heard as a sound there, so a 30 Hz tone from about 0.15 of its
+    # peak, a 100 Hz one from half and none above about 230 Hz (GPT's second review of the fifth
+    # head, R4-F4). Nothing in the samples tells that step from a sound starting at 0, and AAC
+    # rings at it in the master too: taking the track as at its first sample before it, not
+    # silent, still heard 10 of 88 steady tones through AAC, and heard a 100 Hz beep at 0 as its
+    # end 200 ms later.
     before = float(np.median(le)) if len(le) else 0.0
     return np.maximum(0, np.diff(le, prepend=before)), hop
 

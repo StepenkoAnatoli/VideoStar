@@ -2617,6 +2617,51 @@ class TestMedia(unittest.TestCase):
             audio.write_wav(wav, y)
             self.assertEqual([round(h, 1) for h in reference.sound_hits(wav)], [1.0], bed)
 
+    def test_a_bed_that_starts_part_way_through_its_wave_starts_with_a_step(self):
+        # GPT's second review of the fifth head (61cd3fd), its R4-F4: a steady 100 Hz tone from
+        # t=0 read as a sound at 0, where the docs said a bed playing from the start does not.
+        # The film starts from silence, so a bed whose first sample is far from zero starts with
+        # a step, and the lower a tone, the less it changes from one sample to the next to hide
+        # it: a tone whose first sample is at least about f/230 of its peak (f in hertz) rises
+        # 10 dB at 0, and a higher one, or one that starts nearer zero, does not. (Whether the
+        # checks hear the rise also depends on their floor, which a tone whose level swings from
+        # one 5 ms hop to the next raises: at 50 Hz a start at 0.71 of the peak is not heard.)
+        # AAC rings at that step, so a master reads the same. Nothing in the samples tells the
+        # step from a sound starting there, so this pins what the docs now say; the code is
+        # unchanged.
+        from videostar import audio
+        t = np.arange(audio.SR) / audio.SR
+
+        def tone(f, k):
+            return np.repeat((0.05 * np.cos(2 * np.pi * f * t + 2 * np.pi * k / 8))[:, None], 2, 1)
+
+        def heard(path):
+            return ([round(h, 3) for h in reference.sound_hits(path)],
+                    [d["message"] for d in checks.av_sync(path, [{"t": 0.0, "id": "zero"}])])
+
+        for f in (70, 100, 440, 1000):
+            for k in range(8):   # starting at 1, 0.71, 0 and -0.71 of the peak, and so on
+                wav = os.path.join(self.dir, f"tone-{f}-{k}.wav")
+                audio.write_wav(wav, tone(f, k))
+                step = f <= 100 and abs(np.cos(2 * np.pi * k / 8)) > 0.5
+                self.assertEqual(heard(wav), ([0.0], []) if step else ([], ["no sound for 'zero'"]), (f, k))
+        # The lower the tone, the smaller the step that is heard: 30 Hz from a fifth of its
+        # peak, and 150 Hz not from half but from 0.8, whichever way the wave is heading.
+        for f, a, step in ((30, 0.2, True), (150, 0.5, False), (150, 0.8, True)):
+            for sign in (1, -1):
+                x = 0.05 * np.cos(2 * np.pi * f * t + sign * np.arccos(a))
+                wav = os.path.join(self.dir, f"start-{f}-{a}-{sign}.wav")
+                audio.write_wav(wav, np.repeat(x[:, None], 2, 1))
+                self.assertEqual(heard(wav), ([0.0], []) if step else ([], ["no sound for 'zero'"]), (f, a, sign))
+        picture = self.encode(drift(30), "picture.mp4")
+        for k, step in ((0, True), (2, False)):
+            wav = os.path.join(self.dir, f"aac-{k}.wav")
+            audio.write_wav(wav, tone(100, k))
+            master = os.path.join(self.dir, f"aac-{k}.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", picture, "-i", wav, "-map", "0:v", "-map", "1:a",
+                            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", master], check=True)
+            self.assertEqual(heard(master), ([0.0], []) if step else ([], ["no sound for 'zero'"]), k)
+
     def test_sound_is_timed_on_the_films_timeline_not_from_its_first_sample(self):
         # GPT review R4-F2: the sound was decoded to bare samples, so an audio stream that starts
         # a second after the picture was heard as if it started with it
