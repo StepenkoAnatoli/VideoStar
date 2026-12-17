@@ -9,20 +9,31 @@ from studio.__main__ import main as studio_main
 from studio.ledger import BudgetExceeded, Ledger
 
 
-def _can_render() -> bool:
-    """node, ffmpeg and a Chromium that Playwright launches as the renderer does (VS_CHROMIUM's
-    where it is set): a Playwright that imports is not enough, since its own browser may be
-    missing (GPT's review R14-F6)."""
-    if not (shutil.which("node") and shutil.which("ffmpeg") and shutil.which("ffprobe")):
-        return False
+def _media() -> bool:
+    return bool(shutil.which("node") and shutil.which("ffmpeg") and shutil.which("ffprobe"))
+
+
+def _launches(exe: str | None) -> bool:
+    """Playwright launches this Chromium binary as the renderer does (with exe empty, its own)."""
     probe = ("import { createRequire } from 'node:module';"
              f"const {{ chromium }} = createRequire({os.path.join(ROOT, 'studio', 'renderer.mjs')!r})('playwright');"
              "const b = await chromium.launch(process.env.VS_CHROMIUM ? { executablePath: process.env.VS_CHROMIUM } : {});"
              "await b.close();")
+    env = {k: v for k, v in os.environ.items() if k != "VS_CHROMIUM"}
+    if exe:
+        env["VS_CHROMIUM"] = exe
     try:
-        return subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, timeout=120).returncode == 0
-    except subprocess.TimeoutExpired:
+        return subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, timeout=120,
+                              env=env).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+def _can_render() -> bool:
+    """node, ffmpeg and a Chromium that Playwright launches as the renderer does (VS_CHROMIUM's
+    where it is set): a Playwright that imports is not enough, since its own browser may be
+    missing (GPT's review R14-F6)."""
+    return _media() and _launches(os.environ.get("VS_CHROMIUM"))
 
 
 FILM = {"title": "probe", "format": "square", "fps": 30}
@@ -492,16 +503,16 @@ class TestProbeRender(unittest.TestCase):
         self.assertEqual(self.leftovers(), [])
 
     def test_a_custom_browser_is_named_by_its_version_and_binary(self):
-        # Playwright's own Chromium where it is installed, else the VS_CHROMIUM the renderer uses:
-        # with only the second, the test linked to a binary that was missing (GPT's review R14-F6)
+        # Playwright's own Chromium where it launches, else the VS_CHROMIUM the renderer uses: with
+        # only the second, the test linked to a binary that was missing (GPT's review R14-F6), and
+        # chosen by the file being there, to one that was there and did not launch (R15-F5)
         probe = ("import { createRequire } from 'node:module';"
                  f"console.log(createRequire({render.RENDERER!r})('playwright').chromium.executablePath());")
-        exe = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True, check=True).stdout.strip()
+        own = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True, check=True).stdout.strip()
         old = os.environ.get("VS_CHROMIUM")
-        if not os.path.exists(exe):
-            exe = old or ""
-        if not os.path.exists(exe):
-            self.skipTest("no Chromium binary to name: neither Playwright's own nor VS_CHROMIUM")
+        exe = next((e for e in (own, old) if e and os.path.exists(e) and _launches(e)), None)
+        if exe is None:
+            self.skipTest("no Chromium binary that launches to name: neither Playwright's own nor VS_CHROMIUM")
         one, two = os.path.join(self.work, "one"), os.path.join(self.work, "two")
         os.symlink(exe, one)
         os.symlink(exe, two)
@@ -622,13 +633,29 @@ class TestRenderPrerequisites(unittest.TestCase):
         self.empty = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.empty)
 
-    def bundled(self) -> str:
+    def bundled(self, browsers: str | None = None) -> str:
+        """Playwright's own Chromium binary, under `browsers` where it is given. Skips unless the
+        render tests could run here with it (node, ffmpeg and that Chromium launching), since
+        these tests run render tests or judge _can_render, which needs all of them (GPT's review
+        R15-F5: without ffmpeg the render test it ran skipped and this one failed)."""
+        if not _media():
+            self.skipTest("needs node, ffmpeg and ffprobe")
         probe = ("import { createRequire } from 'node:module';"
                  f"console.log(createRequire({render.RENDERER!r})('playwright').chromium.executablePath());")
-        r = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True)
-        if r.returncode or not os.path.exists(r.stdout.strip()):
-            self.skipTest("needs playwright with its own Chromium")
+        env = {**os.environ, **({"PLAYWRIGHT_BROWSERS_PATH": browsers} if browsers else {})}
+        r = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True, env=env)
+        if r.returncode:
+            self.skipTest("needs playwright")
+        if browsers:
+            return r.stdout.strip()
+        if not (os.path.exists(r.stdout.strip()) and _launches(r.stdout.strip())):
+            self.skipTest("needs playwright with its own Chromium, launching")
         return r.stdout.strip()
+
+    def identity_test(self, env: dict) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-m", "unittest", "-v",
+                               "tests.test_render.TestProbeRender.test_a_custom_browser_is_named_by_its_version_and_binary"],
+                              cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
 
     def test_a_playwright_without_a_browser_cannot_render(self):
         self.bundled()
@@ -639,9 +666,32 @@ class TestRenderPrerequisites(unittest.TestCase):
 
     def test_the_browser_identity_test_runs_on_vs_chromium_alone(self):
         exe = self.bundled()
-        env = {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": self.empty, "VS_CHROMIUM": exe}
-        r = subprocess.run([sys.executable, "-m", "unittest", "-v",
-                            "tests.test_render.TestProbeRender.test_a_custom_browser_is_named_by_its_version_and_binary"],
-                           cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+        r = self.identity_test({**os.environ, "PLAYWRIGHT_BROWSERS_PATH": self.empty, "VS_CHROMIUM": exe})
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         self.assertIn("... ok", r.stderr)
+
+    def test_a_bundled_browser_that_does_not_launch_gives_way_to_vs_chromium(self):
+        # GPT's review R15-F5: Playwright's own Chromium there but not launching, and VS_CHROMIUM
+        # working: the identity test named the one that did not launch, and failed
+        exe = self.bundled()
+        dud = self.bundled(self.empty)
+        os.makedirs(os.path.dirname(dud), exist_ok=True)
+        with open(dud, "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(dud, 0o755)
+        r = self.identity_test({**os.environ, "PLAYWRIGHT_BROWSERS_PATH": self.empty, "VS_CHROMIUM": exe})
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertIn("... ok", r.stderr)
+
+    def test_without_ffmpeg_the_prerequisite_tests_skip(self):
+        # GPT's review R15-F5: with node and Playwright's Chromium but no ffmpeg, the identity test
+        # this class runs skipped, and the test that ran it failed for want of "... ok"
+        self.bundled()
+        path = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, path)
+        os.symlink(shutil.which("node"), os.path.join(path, "node"))
+        r = subprocess.run([sys.executable, "-m", "unittest", "-v",
+                            "tests.test_render.TestRenderPrerequisites.test_the_browser_identity_test_runs_on_vs_chromium_alone"],
+                           cwd=ROOT, env={**os.environ, "PATH": path}, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertIn("skipped 'needs node, ffmpeg and ffprobe'", r.stderr)
