@@ -232,18 +232,27 @@ def _locate(defect: dict, tl: list[dict], fps: int, shot: str | None = None, fil
     frames with no slack: with half a millisecond, a sound due 0.27 ms before a cut was put at
     the start of the shot after it (GPT's review R14-F4), and with a microsecond, one due 0.75 us
     before it (GPT's review R15-F3). Only a place within a billionth of a frame of a cut (the
-    error of the sum) is taken as on it. A place before the film is in its first shot."""
+    error of the sum) is taken as on it. A place before the film is in its first shot.
+
+    A defect of a shot's own telemetry (`shot` given, not `film_time`) has the shot's time, and
+    the film frame of its row where the row gives it: it is timed from that frame, since its time
+    in the shot, rounded to the millisecond and added to the shot's start, could read a
+    millisecond late (GPT's review R15-F4), and its end ("t_end", "frame_end") is given in the
+    film's time too, not left in the shot's."""
     if shot is not None:
         x = next(x for x in tl if x["id"] == shot)
-        if not film_time:
-            t_shot = defect["t"]
-        elif "frame" in defect:
+        if "frame" in defect:
             t_shot = (defect["frame"] - x["start_frame"]) / fps
+        elif not film_time:
+            t_shot = defect["t"]
         elif "at_frame" in defect:
             t_shot = max(0.0, defect["at_frame"] - x["start_frame"]) / fps
         else:
             t_shot = max(0.0, defect["t"] - x["start_t"])
-        out = {k: v for k, v in defect.items() if k != "at_frame"}
+        out = {k: v for k, v in defect.items() if k not in ("at_frame", "frame_end")}
+        if not film_time and "t_end" in defect:
+            end = (defect["frame_end"] - x["start_frame"]) / fps if "frame_end" in defect else defect["t_end"]
+            out["t_end"] = round(x["start_t"] + end, 3)
         return {**out, "shot": shot, "t_shot": round(t_shot, 3), "t": round(x["start_t"] + t_shot, 3)}
     if "frame" in defect or "at_frame" in defect:
         f = defect.get("frame", defect.get("at_frame"))

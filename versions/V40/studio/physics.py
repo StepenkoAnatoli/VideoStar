@@ -26,6 +26,16 @@ def _defect(check, t, severity, message, fix, **extra):
     return {"check": check, "t": round(float(t), 3), "severity": severity, "message": message, "fix": fix, **extra}
 
 
+def _frames(r: dict, end: dict | None = None) -> dict:
+    """The film frame of the row a defect is at, and of its last row, where the rows give them:
+    a time rounded to the millisecond in the shot, added to the shot's start and rounded again,
+    could read a millisecond late (GPT's review R15-F4)."""
+    out = {"frame": r["frame"]} if "frame" in r else {}
+    if end is not None and "frame" in end:
+        out["frame_end"] = end["frame"]
+    return out
+
+
 def _spans(tel: list[dict], has) -> list[list[dict]]:
     """The rows of tel where has(row), in runs of consecutive rows. A row without it ends a run:
     nothing says what happened over it, and a rate worked out across it as if the rows were one
@@ -104,7 +114,8 @@ def wheel_slip(tel: list[dict], tol: float = 0.02, rel: float = 0.1, window: flo
                 out.append(_defect("wheel_slip", tel[rows[i][0]]["t"], 2 if abs(ds - roll) >= 5 * tol else 1,
                                    f"{b} wheel {wid} {kind}: travels {ds:.2f} m but rolls {roll:.2f} m",
                                    "drive the wheel angle from distance travelled (angle = s / r), not from time",
-                                   body=b, t_end=round(tel[rows[j - 1][0]]["t"], 3)))
+                                   body=b, t_end=round(tel[rows[j - 1][0]]["t"], 3),
+                                   **_frames(tel[rows[i][0]], tel[rows[j - 1][0]])))
     return out
 
 
@@ -120,7 +131,7 @@ def planted_contacts(tel: list[dict], tol: float = 0.005) -> list[dict]:
             out.append(_defect("contact_slide", sp["t"], 2,
                                f"{key[0]} {key[1]} slides {sp['d'] * 100:.1f} cm from where it landed while planted",
                                "keep a planted foot at the position where it landed until it lifts",
-                               body=key[0], t_end=round(sp["t_end"], 3)))
+                               body=key[0], t_end=round(sp["t_end"], 3), **_frames(sp["r0"], sp["r1"])))
 
     for r in tel:
         live = set()
@@ -130,11 +141,12 @@ def planted_contacts(tel: list[dict], tol: float = 0.005) -> list[dict]:
                     continue
                 key = (b, c["id"])
                 live.add(key)
-                sp = spells.setdefault(key, {"at": c["pos"], "t": None, "d": 0.0, "t_end": None})
+                sp = spells.setdefault(key, {"at": c["pos"], "t": None, "d": 0.0, "t_end": None, "r0": None, "r1": None})
                 d = float(np.linalg.norm(np.subtract(c["pos"], sp["at"])))
                 if d > tol:
-                    sp["t"] = r["t"] if sp["t"] is None else sp["t"]
-                    sp["d"], sp["t_end"] = max(sp["d"], d), r["t"]
+                    if sp["t"] is None:
+                        sp["t"], sp["r0"] = r["t"], r
+                    sp["d"], sp["t_end"], sp["r1"] = max(sp["d"], d), r["t"], r
         for key in [k for k in spells if k not in live]:
             close(key, spells.pop(key))
     for key, sp in spells.items():
@@ -154,7 +166,7 @@ def grounding(tel: list[dict], ground: float = 0.0, tol: float = 0.03) -> list[d
                 if abs(dy) > tol and (b, w["id"]) not in seen:
                     seen.add((b, w["id"]))
                     out.append(_defect("grounding", r["t"], 2, f"{b} wheel {w['id']} {'floats' if dy > 0 else 'sinks'} {abs(dy) * 100:.0f} cm",
-                                       "put the gear on the ground plane", body=b))
+                                       "put the gear on the ground plane", body=b, **_frames(r)))
     return out
 
 
@@ -180,7 +192,7 @@ def dynamics(tel: list[dict], fps: float, default_accel: dict | None = None) -> 
                 out.append(_defect("dynamics", rows[i + 1]["t"], 3 if peak > 4 * lim else 2,
                                    f"{b} {kind}: {peak:.1f} m/s² against a limit of {lim:.1f}",
                                    "ease the speed in and out (minimum-jerk ramps); a heavy body needs seconds to stop",
-                                   body=b))
+                                   body=b, **_frames(rows[i + 1])))
     return out
 
 
@@ -196,7 +208,7 @@ def intersections(tel: list[dict]) -> list[dict]:
                 if d.min() < 0 and (b1, b2) not in seen:
                     seen.add((b1, b2))
                     out.append(_defect("intersection", r["t"], 3, f"{b1} passes through {b2} by {-d.min():.2f} m",
-                                       "separate the paths or delay one body", body=b1))
+                                       "separate the paths or delay one body", body=b1, **_frames(r)))
     return out
 
 
@@ -248,7 +260,7 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
     low = [r for rows in spans for r in rows if r["camera"]["pos"][1] < min_height]
     if low:
         out.append(_defect("camera_ground", low[0]["t"], 3, f"camera {low[0]['camera']['pos'][1]:.2f} m high, below the ground",
-                           "raise the camera above the ground plane"))
+                           "raise the camera above the ground plane", **_frames(low[0])))
     if sum(len(rows) for rows in spans) < 3:
         return out
     popped, longest, moving = set(), 0, 0
@@ -288,7 +300,7 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
                 if series[i] > max(4 * np.median(nb), 3 * limit[name]):
                     popped.add(name)
                     out.append(_defect("camera_pop", rows[i + 1]["t"], 3, f"camera {name} jumps ({series[i]:.1f} {unit} for one frame)",
-                                       "interpolate the camera continuously across this frame"))
+                                       "interpolate the camera continuously across this frame", **_frames(rows[i + 1])))
         active = np.stack([sp > move_speed, turn > turn_rate, zoom > zoom_rate], 1)
         compound = active.sum(1) >= 2
         big = np.stack([sp > 4 * move_speed, turn > 4 * turn_rate, zoom > 4 * zoom_rate], 1).sum(1) >= 2
@@ -296,14 +308,15 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
             if (j - i) / fps >= 0.25:
                 out.append(_defect("camera_compound", rows[i + 1]["t"], 1,
                                    f"camera combines {', '.join(n for n, a in zip(['travel', 'turn', 'zoom'], active[i]) if a)} for {(j - i) / fps:.1f}s",
-                                   "one camera move at a time, then hold still", t_end=round(rows[j]["t"], 3)))
+                                   "one camera move at a time, then hold still", t_end=round(rows[j]["t"], 3),
+                                   **_frames(rows[i + 1], rows[j])))
         still = [not a.any() for a in active]
         longest = max([longest] + [j - i for i, j in _runs(still)])
         moving += len(rows) - 1
     longest /= fps
     if longest < hold and moving / fps >= 2 * hold:
         out.append(_defect("camera_no_hold", spans[0][0]["t"], 1, f"camera never holds still for {hold}s (longest {longest:.2f}s)",
-                           "end the move and hold, so the viewer can read the frame"))
+                           "end the move and hold, so the viewer can read the frame", **_frames(spans[0][0])))
     return out
 
 
@@ -373,11 +386,11 @@ def typography(tel: list[dict], safe: tuple[float, float, float, float] = (0.06,
                     and ("safe", o["id"]) not in seen:
                 seen.add(("safe", o["id"]))
                 out.append(_defect("safe_area", r["t"], 2, f"text '{o['text'][:40]}' leaves the safe area",
-                                   "keep type inside the area the player's buttons and captions do not cover"))
+                                   "keep type inside the area the player's buttons and captions do not cover", **_frames(r)))
             if frame_h and o["font_px"] < min_font * frame_h and ("size", o["id"]) not in seen:
                 seen.add(("size", o["id"]))
                 out.append(_defect("type_size", r["t"], 1, f"text '{o['text'][:40]}' is {o['font_px']:.0f}px, small on a phone",
-                                   f"use at least {min_font * frame_h:.0f}px"))
+                                   f"use at least {min_font * frame_h:.0f}px", **_frames(r)))
     return out
 
 
@@ -406,15 +419,17 @@ def never_list(tel: list[dict], never: list[str]) -> tuple[list[dict], list[str]
                 elif prev is None or o["text"] != prev[0]:
                     if prev is not None:
                         typed.append(prev)
-                    grow[o["id"]] = (o["text"], 0, r["t"])
-        for text, steps, t0 in sorted(typed + list(grow.values()), key=lambda g: g[2]):
+                    grow[o["id"]] = (o["text"], 0, r)
+        for text, steps, r0 in sorted(typed + list(grow.values()), key=lambda g: g[2]["t"]):
             if steps >= 3:
-                out.append(_defect("never", t0, 2, f"text '{text[:40]}' types itself", "set the line whole; reveal it with a cut or a fade"))
+                out.append(_defect("never", r0["t"], 2, f"text '{text[:40]}' types itself", "set the line whole; reveal it with a cut or a fade",
+                                   **_frames(r0)))
     if "fat outlined captions" in wanted:
         for r in tel:
             hit = [o for o in r.get("overlay", []) if o["opacity"] > 0.05 and o["stroke_px"] >= max(2.0, 0.05 * o["font_px"])]
             if hit:
-                out.append(_defect("never", r["t"], 2, f"outlined caption '{hit[0]['text'][:40]}'", "drop the outline; place type on a calm area"))
+                out.append(_defect("never", r["t"], 2, f"outlined caption '{hit[0]['text'][:40]}'", "drop the outline; place type on a calm area",
+                                   **_frames(r)))
                 break
     if "everything bouncing at once" in wanted:
         for k in range(1, len(tel)):
@@ -423,7 +438,8 @@ def never_list(tel: list[dict], never: list[str]) -> tuple[list[dict], list[str]
             moving = [o for p, o in pairs if not o.get("world") and _shift(p, o) > 1e-3]
             moving += _moving_world_text([(p, o) for p, o in pairs if o.get("world")], tel[k - 1], tel[k])
             if len(moving) >= 4:
-                out.append(_defect("never", tel[k]["t"], 2, f"{len(moving)} text elements move at once", "move one thing at a time"))
+                out.append(_defect("never", tel[k]["t"], 2, f"{len(moving)} text elements move at once", "move one thing at a time",
+                                   **_frames(tel[k])))
                 break
     for n in never:
         if n.lower().strip() not in NEVER_DETECTORS and n.lower().strip() != "purple glow":

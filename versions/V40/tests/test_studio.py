@@ -1753,6 +1753,36 @@ class TestMedia(unittest.TestCase):
                                ("on", "b", 0.0)])
         self.assertFalse(any("at_frame" in d for d in rep["defects"]))
 
+    def test_a_fault_of_a_shots_telemetry_is_timed_from_its_frame(self):
+        # GPT review R15-F4: a fault of a shot's own telemetry kept its time in the shot, rounded
+        # to the millisecond, and was added to the shot's start and rounded again: at 24 fps after
+        # a one-frame shot, a camera below the ground on the second shot's second frame (frame 2,
+        # 0.083 s) read 0.084. Found with it: a fault's end stayed in the shot's time
+        from unittest import mock
+        fps = 24
+        view = {"frames": 49, "info": {"fps": float(fps)}, "cadence": [], "stalls": [], "pops": [], "flicker": 0.0}
+        film = {"title": "t", "format": "square", "fps": fps,
+                "shots": [{"id": "a", "scene": "a.js", "duration": 1 / fps}, {"id": "b", "scene": "b.js", "duration": 48 / fps}]}
+
+        def cam(s, k):
+            if s == "b" and k == 1:
+                return {**CAM, "pos": [0.0, -1.0, 0.0]}
+            if s == "b" and k >= 10:      # travels and turns together from frame 10 to 30 of the shot
+                m = min(k, 30) - 10
+                return {**CAM, "pos": [0.0, 1.5, -0.2 * m], "target": [0.5 * m, 1.5, -10.0 - 0.2 * m]}
+            return CAM
+        tel = [{"t": round(s["start_t"] + k / fps, 6), "t_shot": round(k / fps, 6), "shot": s["id"], "frame": s["start_frame"] + k,
+                "bodies": {}, "camera": cam(s["id"], k)}
+               for s in filmlib.timeline(film) for k in range(s["frames"])]
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: view), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / fps for k in range(49)]), \
+             mock.patch.object(checks, "has_audio", lambda path: False):
+            rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+        got = {d["check"]: d for d in rep["defects"]}
+        self.assertEqual((got["camera_ground"]["shot"], got["camera_ground"]["t"]), ("b", round(2 / fps, 3)))
+        self.assertEqual((got["camera_compound"]["t"], got["camera_compound"]["t_end"]), (round(12 / fps, 3), round(31 / fps, 3)))
+        self.assertFalse(any("frame_end" in d for d in rep["defects"]))
+
     def test_the_picture_checks_judge_the_master_as_graded(self):
         # the rendered picture is clean; the film's grade tints it purple and pumps its brightness
         fr = drift()
