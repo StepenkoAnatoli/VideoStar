@@ -221,6 +221,18 @@ def _at_frame(ev: dict) -> dict:
     return {"at_frame": ev["at_frame"]} if "at_frame" in ev else {}
 
 
+def _row_frame(r: dict, fps: int) -> float:
+    """The film frame a telemetry row is on: its "frame", or, for a row that does not give it,
+    the frame its time names, since the time is that frame's rounded to the microsecond; a time
+    further from every frame is taken as it is, in frames. A sound on a row without a frame was
+    placed by its time with a microsecond's slack, so one due 0.75 us before a cut was put in the
+    shot after it (GPT's review R16-F6)."""
+    if "frame" in r:
+        return r["frame"]
+    k = round(r["t"] * fps)
+    return k if abs(r["t"] - k / fps) <= 5e-7 + 1e-12 else r["t"] * fps
+
+
 def _locate(defect: dict, tl: list[dict], fps: int, shot: str | None = None, film_time: bool = False,
             slack: float = 5e-4) -> dict:
     """Put a defect in its shot: by its film frame ("frame") where it has one; by where it sounds
@@ -514,11 +526,10 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                                     "fix": "take the purple out of the palette"}, tl, fps))
     # An event sounds at its frame's time, plus an optional sub-frame offset "dt": the frame's
     # number over the frame rate, since the rows' times are rounded to the microsecond
-    events = [{**e, "t": (r["frame"] / fps if "frame" in r else r["t"]) + e.get("dt", 0.0),
-               **({"at_frame": r["frame"] + e.get("dt", 0.0) * fps} if "frame" in r else {})}
+    events = [{**e, "t": _row_frame(r, fps) / fps + e.get("dt", 0.0), "at_frame": _row_frame(r, fps) + e.get("dt", 0.0) * fps}
               for r in tel for e in r.get("events", []) if e.get("sound")]
     for d in av_sync(cut["master"], events):
-        defects.append(_locate(d, tl, fps, slack=1e-6))
+        defects.append(_locate(d, tl, fps))
 
     defects.sort(key=lambda d: (-d["severity"], d["t"]))
     return {"tier": cut["tier"], "master": os.path.basename(cut["master"]), "fps": fps, "frames": seen["frames"],

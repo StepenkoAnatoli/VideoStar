@@ -1819,6 +1819,32 @@ class TestMedia(unittest.TestCase):
                                ("on", "b", 0.0)])
         self.assertFalse(any("at_frame" in d for d in rep["defects"]))
 
+    def test_a_sound_on_a_row_without_a_frame_is_placed_by_its_frames_too(self):
+        # GPT review R16-F6: on a row that does not give its frame, a sound was still placed by its
+        # time with a microsecond's slack, so the sound due 0.75 us before the cut at frame 20 of
+        # 60 fps was put in the shot after it. The row's time, rounded to the microsecond, names
+        # its frame; a time between frames is taken as it is
+        from unittest import mock
+        view = {"frames": 60, "info": {"fps": 60.0}, "cadence": [], "stalls": [], "pops": [], "flicker": 0.0}
+        film = {"title": "t", "format": "square", "fps": 60,
+                "shots": [{"id": "a", "scene": "a.js", "duration": 20 / 60}, {"id": "b", "scene": "b.js", "duration": 40 / 60}]}
+        events = {19: [{"id": "near", "sound": True, "dt": 1 / 60 - 0.75e-6}, {"id": "on", "sound": True, "dt": 1 / 60}],
+                  21: [{"id": "back", "sound": True, "dt": -1 / 60}], 0: [{"id": "early", "sound": True, "dt": -0.002}]}
+        tel = [{"t": round(s["start_t"] + k / 60, 6), "t_shot": k / 60, "shot": s["id"],
+                "bodies": {}, "events": events.get(s["start_frame"] + k, [])}
+               for s in filmlib.timeline(film) for k in range(s["frames"])]
+        # a row whose time is between frames: 0.3332 s, 0.13 ms before the cut, with no dt
+        tel.insert(20, {"t": 0.3332, "t_shot": 0.3332, "shot": "a", "bodies": {}, "events": [{"id": "between", "sound": True}]})
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: view), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 60 for k in range(60)]), \
+             mock.patch.object(checks, "has_audio", lambda path: False):
+            rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+        got = sorted((re.search(r"'(\w+)'", d["message"]).group(1), d["shot"], d["t_shot"])
+                     for d in rep["defects"] if d["check"] == "av_sync")
+        self.assertEqual(got, [("back", "b", 0.0), ("between", "a", 0.333), ("early", "a", 0.0), ("near", "a", 0.333),
+                               ("on", "b", 0.0)])
+        self.assertFalse(any("at_frame" in d for d in rep["defects"]))
+
     def test_a_fault_of_a_shots_telemetry_is_timed_from_its_frame(self):
         # GPT review R15-F4: a fault of a shot's own telemetry kept its time in the shot, rounded
         # to the millisecond, and was added to the shot's start and rounded again: at 24 fps after
