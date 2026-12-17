@@ -200,14 +200,19 @@ def intersections(tel: list[dict]) -> list[dict]:
     return out
 
 
-def barriers(tel: list[dict], rules: list[dict]) -> list[dict]:
+def barriers(tel: list[dict], rules: list[dict], fps: float | None = None) -> list[dict]:
     """{"body", "point", "axis": "x"|"y"|"z", "limit", "side": +1|-1, "until": t}: the point
-    must stay on `side` of the limit until `until` (e.g. a nose behind the hold line)."""
+    must stay on `side` of the limit until `until` (e.g. a nose behind the hold line).
+
+    With fps, a row that gives its frame is at frame / fps: the rows' times are rounded to the
+    microsecond, so frame 20 of a 60 fps film read as 0.333333 s, before a clearance at 20/60,
+    and a crossing on the frame the clearance came broke the rule (GPT's review R14-F2)."""
     out = []
     ax = {"x": 0, "y": 1, "z": 2}
     for rule in rules:
         for r in tel:
-            if r["t"] >= rule.get("until", math.inf):
+            t = r["frame"] / fps if fps and "frame" in r else r["t"]
+            if t >= rule.get("until", math.inf):
                 break
             q = r.get("bodies", {}).get(rule["body"])
             if not q:

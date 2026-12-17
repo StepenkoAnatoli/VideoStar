@@ -1642,6 +1642,26 @@ class TestMedia(unittest.TestCase):
             self.assertEqual(placed, [("barrier", "b", 0.0), ("never", "b", 0.0), ("stall", "b", 0.0),
                                       ("stutter", "b", 0.0)], cut_at)
 
+    def test_a_clearance_on_a_frame_holds_from_that_frame(self):
+        # GPT review R14-F2: the film's telemetry gives each frame's time rounded to the
+        # microsecond, so frame 20 of a 60 fps film is at 0.333333 s, before a clearance at 20/60,
+        # and a jet crossing the line on that frame broke the rule. The rule is judged by frames
+        from unittest import mock
+        view = {"frames": 60, "info": {"fps": 60.0}, "cadence": [], "stalls": [], "pops": [], "flicker": 0.0}
+        for until in (20 / 60, 0.3333333333):
+            for cross, want in ((20, []), (19, [("a", 19)])):
+                film = {"title": "t", "format": "square", "fps": 60,
+                        "rules": [{"body": "jet", "point": "nose", "axis": "x", "limit": 1.0, "side": -1, "until": until}],
+                        "shots": [{"id": "a", "scene": "a.js", "duration": 20 / 60}, {"id": "b", "scene": "b.js", "duration": 40 / 60}]}
+                tel = [{"t": round(s["start_t"] + k / 60, 6), "t_shot": k / 60, "shot": s["id"], "frame": s["start_frame"] + k,
+                        "bodies": {"jet": {"pos": [0.0 if s["start_frame"] + k < cross else 2.0, 0, 0]}}}
+                       for s in filmlib.timeline(film) for k in range(s["frames"])]
+                with mock.patch.object(checks.perception, "watch", lambda path, **kw: view), \
+                     mock.patch.object(checks.perception, "frame_times", lambda path: [k / 60 for k in range(60)]):
+                    rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+                self.assertEqual([(d["shot"], d["frame"]) for d in rep["defects"] if d["check"] == "barrier"], want,
+                                 (until, cross))
+
     def test_the_picture_checks_judge_the_master_as_graded(self):
         # the rendered picture is clean; the film's grade tints it purple and pumps its brightness
         fr = drift()

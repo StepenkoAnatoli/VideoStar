@@ -68,7 +68,7 @@ Runs may share a work folder. Each ledger write re-reads the file under a lock a
 | grounding | wheels of a grounded body touch the ground (3 cm) |
 | dynamics | acceleration within the body's limit (heavy: 3 m/s² by default), over each run of rows that report the body: a row without it is no frame to measure across (GPT's review R12-F6) |
 | intersections | bounding spheres of different bodies never overlap |
-| barriers | the story's rule, e.g. the nose stays behind the hold line until clearance |
+| barriers | the story's rule, e.g. the nose stays behind the hold line until clearance; a frame is at its number over the frame rate, not its time rounded to the microsecond, so a clearance on a frame holds from that frame (GPT's review R14-F2) |
 | camera | above the ground, no one-frame jumps, no two large moves at once, and a hold of at least 0.3 s, over each run of rows that report the camera; a jump on a run's first or last frame is judged against the frames on one side of it |
 | cut continuity | screen direction kept across a cut; the declared connecting shape lands within 8% of the frame |
 | typography | text inside the format's safe area and at least 1.8% of the frame height, HTML and 3D labels alike |

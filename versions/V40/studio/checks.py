@@ -473,7 +473,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                   + physics.typography(local, SAFE[film["format"]], frame_h=h)):
             defects.append(_locate(d, tl, fps, sid))
         defects += [_locate(d, tl, fps, sid) for d in physics.never_list(local, film.get("never", []))[0]]
-    for d in physics.barriers(tel, film.get("rules", [])):
+    for d in physics.barriers(tel, film.get("rules", []), fps):
         defects.append(_locate(d, tl, fps))
     for a, b in zip(tl, tl[1:]):
         for d in physics.cut_continuity(by_shot[a["id"]], by_shot[b["id"]], film.get("subject"), w / h,
