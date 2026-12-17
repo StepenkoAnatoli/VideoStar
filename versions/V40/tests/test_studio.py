@@ -909,6 +909,22 @@ class TestPhysics(unittest.TestCase):
             self.assertEqual([d["t"] for d in physics.camera(tel, 30) if d["check"] == "camera_pop"],
                              [round(k / 30, 3) for k in want], at)
 
+    def test_a_cut_in_the_focal_length_is_a_pop(self):
+        # GPT review R15-F1: the pop check judged travel and turning, not the field of view, so a
+        # still camera whose field of view jumped from 35 to 90 degrees on frame 10 was not found
+        def tel(fovs):
+            return [row(k / 30, camera={**CAM, "fov": f} if f is not None else {k_: v for k_, v in CAM.items() if k_ != "fov"})
+                    for k, f in enumerate(fovs)]
+        found = lambda fovs: [(d["t"], d["severity"]) for d in physics.camera(tel(fovs), 30) if d["check"] == "camera_pop"]
+        self.assertEqual(found([35.0] * 10 + [90.0] * 20), [(round(10 / 30, 3), 3)])
+        self.assertEqual(found([35.0] * 28 + [90.0] * 2), [(round(28 / 30, 3), 3)])      # near the end of the shot
+        # a zoom over frames is not a pop: steady, eased, or starting at a steady rate
+        self.assertEqual(found([35 + 55 * k / 29 for k in range(30)]), [])
+        self.assertEqual(found([35 + 55 * (0.5 - 0.5 * math.cos(math.pi * k / 29)) for k in range(30)]), [])
+        self.assertEqual(found([35.0] * 10 + [35 + 2 * (k + 1) for k in range(20)]), [])
+        # a row that does not give the field of view is not a zoom to 0
+        self.assertEqual(found([50.0] * 10 + [None] + [50.0] * 19), [])
+
     def test_moving_flags_are_screen_space(self):
         def rows(z, step):
             return [row(k / 30, {"b": {"pos": [0, 1, z - step * k]}}, camera=CAM) for k in range(3)]

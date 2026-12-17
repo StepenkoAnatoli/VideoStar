@@ -261,18 +261,28 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
         sp = np.linalg.norm(np.diff(pos, axis=0), axis=1) * fps
         turn = np.degrees(np.arccos(np.clip((view[1:] * view[:-1]).sum(1), -1, 1))) * fps
         zoom = np.abs(np.diff(fov)) * fps
+        # a zoom is known only between two rows that both give the field of view: a row without
+        # it is not a jump to 0
+        known = np.array(["fov" in r["camera"] for r in rows])
+        zoom_seen = np.where(known[1:] & known[:-1], zoom, np.nan)
         # pops: a speed spike against its neighbours (the first of each kind in the shot). The
         # first and last speeds of a run are judged against the neighbours on one side: a jump
         # on the frame before a row missing, or on the frame after it, is a jump between two rows
-        # that report the camera, and skipping a run's ends missed it (GPT's review R13-F6)
-        for series, name, unit in ((sp, "position", "m/s"), (turn, "direction", "deg/s")):
+        # that report the camera, and skipping a run's ends missed it (GPT's review R13-F6). The
+        # field of view is judged too: a cut in the focal length is a pop (GPT's review R15-F1)
+        limit = {"position": move_speed, "direction": turn_rate, "zoom": zoom_rate}
+        for series, name, unit in ((sp, "position", "m/s"), (turn, "direction", "deg/s"),
+                                   (zoom_seen, "zoom", "deg/s of field of view")):
             for i in range(len(series)):
                 if name in popped:
                     break
+                if not np.isfinite(series[i]):
+                    continue
                 nb = np.concatenate([series[max(0, i - 4):i], series[i + 1:i + 5]])
+                nb = nb[np.isfinite(nb)]
                 if len(nb) < 2:
                     continue
-                if series[i] > max(4 * np.median(nb), 3 * (move_speed if name == "position" else turn_rate)):
+                if series[i] > max(4 * np.median(nb), 3 * limit[name]):
                     popped.add(name)
                     out.append(_defect("camera_pop", rows[i + 1]["t"], 3, f"camera {name} jumps ({series[i]:.1f} {unit} for one frame)",
                                        "interpolate the camera continuously across this frame"))
