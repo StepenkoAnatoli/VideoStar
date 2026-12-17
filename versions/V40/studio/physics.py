@@ -280,7 +280,10 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
                     continue
                 nb = np.concatenate([series[max(0, i - 4):i], series[i + 1:i + 5]])
                 nb = nb[np.isfinite(nb)]
-                if len(nb) < 2:
+                # a run of three rows has two speeds, each judged against the other, as the ends
+                # of a longer run are judged against what they have (GPT's review R15-F2); a run
+                # of two rows has one speed and nothing to judge it against
+                if len(nb) < 1:
                     continue
                 if series[i] > max(4 * np.median(nb), 3 * limit[name]):
                     popped.add(name)

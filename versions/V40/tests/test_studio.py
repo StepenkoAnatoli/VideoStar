@@ -925,6 +925,25 @@ class TestPhysics(unittest.TestCase):
         # a row that does not give the field of view is not a zoom to 0
         self.assertEqual(found([50.0] * 10 + [None] + [50.0] * 19), [])
 
+    def test_a_jump_in_a_run_of_three_rows_is_found(self):
+        # GPT review R15-F2: a run of three rows has two speeds, and each needed two neighbours,
+        # so a 1 m jump at 30 fps was found with x at 0, 0, 1, 1 and not at 0, 0, 1 or 0, 1, 1
+        def tel(xs, fovs=None):
+            return [row(k / 30, camera={**CAM, "pos": [x, 1.5, 0.0], "target": [x, 1.5, -10.0],
+                                        "fov": fovs[k] if fovs else CAM["fov"]}) if x is not None else row(k / 30)
+                    for k, x in enumerate(xs)]
+        pops = lambda t: [(d["t"], d["message"].split(" jumps")[0]) for d in physics.camera(t, 30) if d["check"] == "camera_pop"]
+        self.assertEqual(pops(tel([0, 0, 1])), [(round(2 / 30, 3), "camera position")])
+        self.assertEqual(pops(tel([0, 1, 1])), [(round(1 / 30, 3), "camera position")])
+        self.assertEqual(pops(tel([0, 0, 1, 1])), [(round(2 / 30, 3), "camera position")])
+        self.assertEqual(pops(tel([0, 0, 0], [35, 35, 90])), [(round(2 / 30, 3), "camera zoom")])
+        self.assertEqual(pops(tel([0, 0.02, 0.04])), [])           # steady, 0.6 m/s
+        self.assertEqual(pops(tel([0, 1])), [])                    # one speed: nothing to judge it against
+        # a run of three rows within a longer shot, rows missing either side of it
+        xs = [0.5 * k / 30 + (k >= 16) for k in range(30)]
+        xs = [None if 10 <= k < 14 or 17 <= k < 20 else x for k, x in enumerate(xs)]
+        self.assertEqual(pops(tel(xs)), [(round(16 / 30, 3), "camera position")])
+
     def test_moving_flags_are_screen_space(self):
         def rows(z, step):
             return [row(k / 30, {"b": {"pos": [0, 1, z - step * k]}}, camera=CAM) for k in range(3)]
