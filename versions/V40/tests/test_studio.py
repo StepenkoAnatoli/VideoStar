@@ -875,6 +875,14 @@ class TestPhysics(unittest.TestCase):
         low = [row(k / 30, camera={**CAM, "pos": [0, -0.5, 0]}) for k in range(30)]
         self.assertIn("camera_ground", [d["check"] for d in physics.camera(low, 30)])
 
+    def test_a_camera_below_ground_is_found_in_a_short_shot(self):
+        # GPT review R14-F5: fewer than three rows of camera returned nothing, the ground check
+        # with the rest, though one row is enough to see a camera below the ground
+        for n in (1, 2):
+            low = [row(k / 30, camera={**CAM, "pos": [0, -1.0, 0]}) for k in range(n)]
+            self.assertEqual([(d["check"], d["t"]) for d in physics.camera(low, 30)], [("camera_ground", 0.0)], n)
+            self.assertEqual(physics.camera([row(k / 30, camera=CAM) for k in range(n)], 30), [], n)
+
     def test_a_row_missing_is_not_a_jump(self):
         # GPT review R12-F6: dynamics took the rows that report a body as a frame apart, so a car
         # moving a steady 1 m/s, missing from one row, read as accelerating at 30 m/s² against a

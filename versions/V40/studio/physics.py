@@ -243,12 +243,14 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
     """
     spans = _spans(tel, lambda r: "camera" in r)
     out = []
-    if sum(len(rows) for rows in spans) < 3:
-        return out
+    # one row shows a camera below the ground: judged before the moves, which need rows on
+    # either side, so a shot of one or two rows is judged too (GPT's review R14-F5)
     low = [r for rows in spans for r in rows if r["camera"]["pos"][1] < min_height]
     if low:
         out.append(_defect("camera_ground", low[0]["t"], 3, f"camera {low[0]['camera']['pos'][1]:.2f} m high, below the ground",
                            "raise the camera above the ground plane"))
+    if sum(len(rows) for rows in spans) < 3:
+        return out
     popped, longest, moving = set(), 0, 0
     for rows in spans:
         if len(rows) < 2:
