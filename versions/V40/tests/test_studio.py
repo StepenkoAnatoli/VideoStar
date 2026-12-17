@@ -1662,6 +1662,28 @@ class TestMedia(unittest.TestCase):
                 self.assertEqual([(d["shot"], d["frame"]) for d in rep["defects"] if d["check"] == "barrier"], want,
                                  (until, cross))
 
+    def test_a_sound_due_just_before_a_cut_is_put_in_the_shot_before_it(self):
+        # GPT review R14-F4: an event on frame 19 of a 60 fps film with dt 0.0164 sounds at
+        # 0.333067 s, before the cut at 20/60, but the half millisecond allowed for times rounded
+        # to the millisecond put it in the shot after the cut, at its start
+        from unittest import mock
+        view = {"frames": 60, "info": {"fps": 60.0}, "cadence": [], "stalls": [], "pops": [], "flicker": 0.0}
+        film = {"title": "t", "format": "square", "fps": 60,
+                "shots": [{"id": "a", "scene": "a.js", "duration": 20 / 60}, {"id": "b", "scene": "b.js", "duration": 40 / 60}]}
+        events = {19: [{"id": "late", "sound": True, "dt": 0.0164}], 20: [{"id": "cut", "sound": True}],
+                  30: [{"id": "mid", "sound": True, "dt": 0.004}]}
+        tel = [{"t": round(s["start_t"] + k / 60, 6), "t_shot": k / 60, "shot": s["id"], "frame": s["start_frame"] + k,
+                "bodies": {}, "events": events.get(s["start_frame"] + k, [])}
+               for s in filmlib.timeline(film) for k in range(s["frames"])]
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: view), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 60 for k in range(60)]), \
+             mock.patch.object(checks, "has_audio", lambda path: False):
+            rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+        self.assertEqual(sorted((d["shot"], d["t_shot"], d["message"]) for d in rep["defects"] if d["check"] == "av_sync"),
+                         [("a", 0.333, "no sound for 'late': the film has no sound track"),
+                          ("b", 0.0, "no sound for 'cut': the film has no sound track"),
+                          ("b", 0.171, "no sound for 'mid': the film has no sound track")])
+
     def test_the_picture_checks_judge_the_master_as_graded(self):
         # the rendered picture is clean; the film's grade tints it purple and pumps its brightness
         fr = drift()

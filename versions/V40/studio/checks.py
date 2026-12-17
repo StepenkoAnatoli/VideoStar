@@ -216,12 +216,15 @@ def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.1
     return out
 
 
-def _locate(defect: dict, tl: list[dict], fps: int, shot: str | None = None, film_time: bool = False) -> dict:
+def _locate(defect: dict, tl: list[dict], fps: int, shot: str | None = None, film_time: bool = False,
+            slack: float = 5e-4) -> dict:
     """Put a defect in its shot: by its film frame ("frame") where it has one, else by its film
     time. The times are rounded to the millisecond, so the first frame after a cut that does not
     fall on a whole millisecond (frame 20 of 60 fps, at 0.3333 s, given as 0.333) read as the
-    shot before it (GPT's review R13-F4); a time without a frame is taken as up to half a
-    millisecond late, less than any frame lasts."""
+    shot before it (GPT's review R13-F4); a time without a frame is taken as up to `slack` late,
+    half a millisecond for such a time, less than any frame lasts. A sound's time is not rounded
+    so (an event's frame time and its dt), and is given a microsecond: with half a millisecond, a
+    sound due 0.27 ms before a cut was put at the start of the shot after it (GPT's review R14-F4)."""
     if shot is not None:
         x = next(x for x in tl if x["id"] == shot)
         if not film_time:
@@ -236,7 +239,7 @@ def _locate(defect: dict, tl: list[dict], fps: int, shot: str | None = None, fil
         sid = next((x["id"] for x in tl if x["start_frame"] <= f < x["start_frame"] + x["frames"]), tl[-1]["id"])
     else:
         t = defect["t"]
-        sid = next((x["id"] for x in tl if x["start_t"] <= t + 5e-4 < x["start_t"] + x["frames"] / fps), tl[-1]["id"])
+        sid = next((x["id"] for x in tl if x["start_t"] <= t + slack < x["start_t"] + x["frames"] / fps), tl[-1]["id"])
     return _locate(defect, tl, fps, sid, film_time=True)
 
 
@@ -485,10 +488,12 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
             defects.append(_locate({"check": "never", "t": pg["t"], "frame": pg["frame"], "severity": 2,
                                     "message": f"purple glow covers {pg['fraction'] * 100:.1f}% of the frame",
                                     "fix": "take the purple out of the palette"}, tl, fps))
-    # An event sounds at its frame's time, plus an optional sub-frame offset "dt".
-    events = [{**e, "t": r["t"] + e.get("dt", 0.0)} for r in tel for e in r.get("events", []) if e.get("sound")]
+    # An event sounds at its frame's time, plus an optional sub-frame offset "dt": the frame's
+    # number over the frame rate, since the rows' times are rounded to the microsecond
+    events = [{**e, "t": (r["frame"] / fps if "frame" in r else r["t"]) + e.get("dt", 0.0)}
+              for r in tel for e in r.get("events", []) if e.get("sound")]
     for d in av_sync(cut["master"], events):
-        defects.append(_locate(d, tl, fps))
+        defects.append(_locate(d, tl, fps, slack=1e-6))
 
     defects.sort(key=lambda d: (-d["severity"], d["t"]))
     return {"tier": cut["tier"], "master": os.path.basename(cut["master"]), "fps": fps, "frames": seen["frames"],
