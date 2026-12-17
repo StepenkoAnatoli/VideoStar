@@ -471,11 +471,15 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
     body's position and named points, and fixed world points where a grid of rays from the
     previous camera meets the ground or the far distance (dollies and turns). A jet creeping toward a distant lens moves in the world but not
     in the picture, so a held picture there is expected, not a stall. Without them, any
-    move above eps metres counts.
+    move above eps metres counts. Rows of two shots (the film's telemetry names each row's
+    shot) are not compared: what jumps at a cut is the cut, not motion (GPT's review R14-F1).
     """
     flags = [False]
     for k in range(1, len(tel)):
         a, b = tel[k - 1], tel[k]
+        if a.get("shot") != b.get("shot"):
+            flags.append(False)
+            continue
         if aspect is None or width_px is None or "camera" not in a or "camera" not in b:
             moved = False
             if "camera" in a and "camera" in b:

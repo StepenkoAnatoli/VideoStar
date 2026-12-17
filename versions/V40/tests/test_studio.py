@@ -708,6 +708,23 @@ class TestPerception(unittest.TestCase):
         self.assertEqual([s["frames"] for s in perception.stalls(fr, 30, [True] * len(fr))], [5])
         self.assertEqual(perception.stalls(fr, 30, [False] * len(fr)), [])
 
+    def test_a_cut_ends_a_stall(self):
+        # GPT review R14-F1: two still shots of one picture, 20 frames each at 60 fps, and the
+        # telemetry's one move at the cut (frame 20) read as a stall of 39 frames from frame 1
+        pic = np.random.default_rng(1).random((90, 160)).astype(np.float32)
+        still = np.repeat(pic[None], 40, 0)
+        at_cut = [k == 20 for k in range(40)]
+        self.assertEqual(perception.watch_frames(still, 60, cut_frames={20}, moving=at_cut)["stalls"], [])
+        # a hold inside a shot next to the cut is still found, in that shot
+        fr = drift(40, fps=60)
+        fr[21:27] = fr[20]
+        self.assertEqual([(s["f0"], s["frames"]) for s in perception.stalls(fr, 60, [True] * 40, cut_frames={20})],
+                         [(21, 6)])
+        fr = drift(40, fps=60)
+        fr[14:20] = fr[13]
+        self.assertEqual([(s["f0"], s["frames"]) for s in perception.stalls(fr, 60, [True] * 40, cut_frames={20})],
+                         [(14, 6)])
+
     def test_a_slow_small_subject_is_not_a_stall(self):
         # GPT review R6-F1 asked that the hold measure, made to see through noise, not take slow
         # motion for a hold: squares of 4 and 2 pixels and a soft blob, each moving half a pixel a
@@ -894,6 +911,15 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual(physics.moving_flags(near, aspect=9 / 16, width_px=160), [False, True, True])
         dolly = [row(k / 30, camera={**CAM, "pos": [0, 1.5, -0.2 * k], "target": [0, 1.5, -10 - 0.2 * k]}) for k in range(3)]
         self.assertEqual(physics.moving_flags(dolly, aspect=9 / 16, width_px=160), [False, True, True])
+
+    def test_moving_flags_do_not_compare_two_shots(self):
+        # GPT review R14-F1: a body placed elsewhere in the next shot read as moving at the cut
+        tel = [row(k / 60, {"b": {"pos": [0 if k < 20 else 1, 1, -5]}}, camera=CAM, shot="a" if k < 20 else "b")
+               for k in range(40)]
+        self.assertEqual(physics.moving_flags(tel, aspect=16 / 9, width_px=160), [False] * 40)
+        self.assertEqual(physics.moving_flags(tel), [False] * 40)
+        tel[25]["bodies"]["b"]["pos"] = [1.2, 1, -5]
+        self.assertEqual([k for k, m in enumerate(physics.moving_flags(tel, aspect=16 / 9, width_px=160)) if m], [25, 26])
 
     def test_flash_frames(self):
         tel = [row(k / 30, {"jet": {"pos": [0, 0, 0], "flash": 1.0 if k == 3 else 0.0}}) for k in range(6)]

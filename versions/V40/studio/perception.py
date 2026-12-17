@@ -578,10 +578,16 @@ def held_change(fr: np.ndarray | tuple, smooth: int = 31, chunk: int = 64) -> np
 
 
 def stalls(fr: np.ndarray | tuple, fps: float, moving: list[bool] | None = None, eps: float = 1e-3,
-           min_frames: int = 2) -> list[dict]:
+           min_frames: int = 2, cut_frames: set[int] | None = None) -> list[dict]:
     """Runs of whole-picture holds (held_change below eps). With telemetry, report only runs
-    where something moved."""
+    where something moved. A run ends at a cut, and the change into a cut's first frame is not
+    a hold: two shots may show the same still picture, and whether anything moved across a cut
+    is not known (GPT's review R14-F1, where two still shots of one picture read as a stall of
+    39 frames from the first, because the telemetry's positions jumped at the cut)."""
     held = held_change(fr) < eps
+    for c in cut_frames or ():
+        if 0 < c <= len(held):
+            held[c - 1] = False
     out, i = [], 0
     while i < len(held):
         if held[i]:
@@ -700,6 +706,6 @@ def watch_frames(fr: np.ndarray | tuple, fps: float, cut_frames: set[int] | None
     luma = fr[0] if isinstance(fr, tuple) else fr
     return {"frames": int(len(luma)),
             "cadence": cadence(fr, fps, cut_frames=cut_frames),
-            "stalls": stalls(fr, fps, moving),
+            "stalls": stalls(fr, fps, moving, cut_frames=cut_frames),
             "pops": pops(luma, fps, (cut_frames or set()) | (flashes or set())),
             "flicker": round(flicker(luma, cut_frames), 5)}
