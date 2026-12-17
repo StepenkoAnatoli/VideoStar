@@ -306,6 +306,13 @@ def _not_json(v, where: str) -> list[str]:
     return [f"{where} is a {type(v).__name__}, which JSON cannot hold"]
 
 
+def _seconds(v) -> bool:
+    """A number of seconds the spec can give: not a boolean, which Python takes as 1 or 0, nor
+    text, which cannot be compared with a time, nor NaN or Infinity, which JSON cannot hold
+    (GPT's review R16-F4)."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and (isinstance(v, int) or math.isfinite(v))
+
+
 def validate(film: dict, root: str) -> list[str]:
     errs = []
     if not film.get("title"):
@@ -317,7 +324,7 @@ def validate(film: dict, root: str) -> list[str]:
         errs.append("fps must be an integer from 12 to 120")
         fps = None
     ft = film.get("frame_timeout_s", 60)
-    if isinstance(ft, bool) or not isinstance(ft, (int, float)) or ft <= 0:
+    if not _seconds(ft) or ft <= 0:
         errs.append("frame_timeout_s must be a positive number of seconds")
     shots = film.get("shots") or []
     if not shots:
@@ -334,8 +341,8 @@ def validate(film: dict, root: str) -> list[str]:
         if not scene.endswith(".js") or not os.path.isfile(os.path.join(root, scene)):
             errs.append(f"{sid}: scene {scene!r} is not a .js file under {root}")
         d = s.get("duration")
-        if not isinstance(d, (int, float)) or d <= 0:
-            errs.append(f"{sid}: duration must be positive")
+        if not _seconds(d) or d <= 0:
+            errs.append(f"{sid}: duration must be a positive number of seconds")
         elif fps:
             try:
                 frames_of(d, fps)
@@ -353,8 +360,8 @@ def validate(film: dict, root: str) -> list[str]:
     if film.get("story_clock") and fps and not errs:
         for x, s in zip(timeline(film), shots):
             t0 = (s.get("params") or {}).get("t0")
-            if t0 is None or abs(t0 - x["start_t"]) > 1e-6:
-                errs.append(f"{s['id']}: params.t0 is {t0}, but the shot starts at {x['start_t']:.6g}s on the story clock")
+            if not _seconds(t0) or abs(t0 - x["start_t"]) > 1e-6:
+                errs.append(f"{s['id']}: params.t0 is {t0!r}, but the shot starts at {x['start_t']:.6g}s on the story clock")
     sound = film.get("sound")
     if sound and not os.path.isfile(os.path.join(root, sound)):
         errs.append(f"sound module {sound!r} not found")

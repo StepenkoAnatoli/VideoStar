@@ -1331,6 +1331,28 @@ class TestFilm(unittest.TestCase):
             self.assertIn("frame_timeout_s must be a positive number of seconds", filmlib.validate(f, ROOT), bad)
         self.assertEqual(filmlib.validate({**self.film, "frame_timeout_s": 90}, ROOT), [])
 
+    def test_the_spec_s_times_must_be_finite_numbers(self):
+        # GPT review R16-F4: with story_clock, a first shot's params.t0 of "0" raised TypeError
+        # and one of false passed as 0. Found while fixing it: a duration of true passed as one
+        # second, one of Infinity raised OverflowError, and a frame timeout of NaN or Infinity
+        # passed, to be written into a job the renderer's JSON.parse refuses
+        f = copy.deepcopy(self.film)
+        first = {**f["shots"][0], "id": "a", "duration": 8.7, "params": {"t0": 0}}
+        f["shots"] = [first, {**first, "id": "b", "duration": 6.3, "params": {"t0": 8.7}}]
+        for bad in ("0", False, True, None, [0]):
+            f["shots"][0]["params"]["t0"] = bad
+            self.assertEqual(filmlib.validate(f, ROOT), [f"a: params.t0 is {bad!r}, but the shot starts at 0s on the story clock"], bad)
+        f["shots"][0]["params"]["t0"] = 0.0
+        self.assertEqual(filmlib.validate(f, ROOT), [])
+        for bad in (True, float("nan"), float("inf"), "1", 0, -1):
+            g = copy.deepcopy(f)
+            g["story_clock"] = False
+            g["shots"][1]["duration"] = bad
+            self.assertEqual(filmlib.validate(g, ROOT), ["b: duration must be a positive number of seconds"], bad)
+        for bad in (float("nan"), float("inf")):
+            self.assertIn("frame_timeout_s must be a positive number of seconds",
+                          filmlib.validate({**self.film, "frame_timeout_s": bad}, ROOT), bad)
+
     def test_durations_are_whole_frames(self):
         f = copy.deepcopy(self.film)
         f["story_clock"] = False
