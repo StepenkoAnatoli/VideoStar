@@ -10,11 +10,19 @@ from studio.ledger import BudgetExceeded, Ledger
 
 
 def _can_render() -> bool:
+    """node, ffmpeg and a Chromium that Playwright launches as the renderer does (VS_CHROMIUM's
+    where it is set): a Playwright that imports is not enough, since its own browser may be
+    missing (GPT's review R14-F6)."""
     if not (shutil.which("node") and shutil.which("ffmpeg") and shutil.which("ffprobe")):
         return False
     probe = ("import { createRequire } from 'node:module';"
-             f"createRequire({os.path.join(ROOT, 'studio', 'renderer.mjs')!r})('playwright');")
-    return subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True).returncode == 0
+             f"const {{ chromium }} = createRequire({os.path.join(ROOT, 'studio', 'renderer.mjs')!r})('playwright');"
+             "const b = await chromium.launch(process.env.VS_CHROMIUM ? { executablePath: process.env.VS_CHROMIUM } : {});"
+             "await b.close();")
+    try:
+        return subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, timeout=120).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
 
 FILM = {"title": "probe", "format": "square", "fps": 30}
@@ -484,23 +492,31 @@ class TestProbeRender(unittest.TestCase):
         self.assertEqual(self.leftovers(), [])
 
     def test_a_custom_browser_is_named_by_its_version_and_binary(self):
+        # Playwright's own Chromium where it is installed, else the VS_CHROMIUM the renderer uses:
+        # with only the second, the test linked to a binary that was missing (GPT's review R14-F6)
         probe = ("import { createRequire } from 'node:module';"
                  f"console.log(createRequire({render.RENDERER!r})('playwright').chromium.executablePath());")
         exe = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True, check=True).stdout.strip()
+        old = os.environ.get("VS_CHROMIUM")
+        if not os.path.exists(exe):
+            exe = old or ""
+        if not os.path.exists(exe):
+            self.skipTest("no Chromium binary to name: neither Playwright's own nor VS_CHROMIUM")
         one, two = os.path.join(self.work, "one"), os.path.join(self.work, "two")
         os.symlink(exe, one)
         os.symlink(exe, two)
-        old = os.environ.get("VS_CHROMIUM")
         try:
             os.environ["VS_CHROMIUM"] = one
             a = render.browser_version()
             os.environ["VS_CHROMIUM"] = two
             b = render.browser_version()
+            os.environ.pop("VS_CHROMIUM")
+            bundled = render.browser_version()
         finally:
-            os.environ.pop("VS_CHROMIUM") if old is None else os.environ.__setitem__("VS_CHROMIUM", old)
+            os.environ.pop("VS_CHROMIUM", None) if old is None else os.environ.__setitem__("VS_CHROMIUM", old)
         self.assertEqual(a, b)                                  # two names for one binary
         self.assertRegex(a, r"chromium \d+\.\d+\.\d+\.\d+; " + re.escape(os.path.realpath(exe)))
-        self.assertNotEqual(a, render.browser_version())        # the bundled headless shell is another binary
+        self.assertNotEqual(a, bundled)                         # Playwright's own browser is named apart
 
     def test_a_scene_stuck_on_a_frame_fails_instead_of_hanging(self):
         lg = Ledger(os.path.join(self.work, "l.json"))
@@ -593,3 +609,39 @@ class TestStop(unittest.TestCase):
             child.wait()
             child.stdout.close()
         self.assertFalse(alive, "the renderer outlived its cleanup")
+
+
+@unittest.skipUnless(shutil.which("node"), "needs node")
+class TestRenderPrerequisites(unittest.TestCase):
+    """GPT's review R14-F6: the render tests ran where Playwright imported but its own Chromium
+    was missing, and the browser identity test linked to that missing binary even where the
+    renderer had a working VS_CHROMIUM. Each is tried with Playwright's browsers in an empty
+    folder (PLAYWRIGHT_BROWSERS_PATH), so its own Chromium is missing."""
+
+    def setUp(self):
+        self.empty = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.empty)
+
+    def bundled(self) -> str:
+        probe = ("import { createRequire } from 'node:module';"
+                 f"console.log(createRequire({render.RENDERER!r})('playwright').chromium.executablePath());")
+        r = subprocess.run(["node", "--input-type=module", "-e", probe], capture_output=True, text=True)
+        if r.returncode or not os.path.exists(r.stdout.strip()):
+            self.skipTest("needs playwright with its own Chromium")
+        return r.stdout.strip()
+
+    def test_a_playwright_without_a_browser_cannot_render(self):
+        self.bundled()
+        from unittest import mock
+        env = {k: v for k, v in os.environ.items() if k != "VS_CHROMIUM"}
+        with mock.patch.dict(os.environ, {**env, "PLAYWRIGHT_BROWSERS_PATH": self.empty}, clear=True):
+            self.assertFalse(_can_render())
+
+    def test_the_browser_identity_test_runs_on_vs_chromium_alone(self):
+        exe = self.bundled()
+        env = {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": self.empty, "VS_CHROMIUM": exe}
+        r = subprocess.run([sys.executable, "-m", "unittest", "-v",
+                            "tests.test_render.TestProbeRender.test_a_custom_browser_is_named_by_its_version_and_binary"],
+                           cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertIn("... ok", r.stderr)
