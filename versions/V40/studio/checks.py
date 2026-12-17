@@ -181,7 +181,7 @@ def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.1
     if not events:
         return []
     if not has_audio(path):   # a film with no sound module is muxed picture-only
-        return [{"check": "av_sync", "t": ev["t"], "severity": 2,
+        return [{"check": "av_sync", "t": ev["t"], **_at_frame(ev), "severity": 2,
                  "message": f"no sound for '{_event_name(ev)}': the film has no sound track",
                  "fix": "give the film a sound module, or mark the event sound: false"} for ev in events]
     flux, hop = audio_onsets(path)
@@ -206,40 +206,55 @@ def av_sync(path: str, events: list[dict], lead: float = 0.045, lag: float = 0.1
                 continue
             if g in off_time:
                 off = off_time[g] * hop - grp[0]["t"]
-                out.append({"check": "av_sync", "t": ev["t"], "severity": 2,
+                out.append({"check": "av_sync", "t": ev["t"], **_at_frame(ev), "severity": 2,
                             "message": f"sound for '{_event_name(ev)}' is {abs(off) * 1000:.0f} ms {'early' if off < 0 else 'late'}",
                             "fix": "place the sound from the event's frame time", "offset": round(off, 3)})
             else:
                 after = f": the sound track ends at {end:.2f} s" if ev["t"] - lead > end else ""
-                out.append({"check": "av_sync", "t": ev["t"], "severity": 2,
+                out.append({"check": "av_sync", "t": ev["t"], **_at_frame(ev), "severity": 2,
                             "message": f"no sound for '{_event_name(ev)}'{after}", "fix": "add the sound on the frame of the event"})
     return out
 
 
+def _at_frame(ev: dict) -> dict:
+    # where an event sounds in film frames, a fraction where its dt is, if the event gives it
+    return {"at_frame": ev["at_frame"]} if "at_frame" in ev else {}
+
+
 def _locate(defect: dict, tl: list[dict], fps: int, shot: str | None = None, film_time: bool = False,
             slack: float = 5e-4) -> dict:
-    """Put a defect in its shot: by its film frame ("frame") where it has one, else by its film
-    time. The times are rounded to the millisecond, so the first frame after a cut that does not
-    fall on a whole millisecond (frame 20 of 60 fps, at 0.3333 s, given as 0.333) read as the
-    shot before it (GPT's review R13-F4); a time without a frame is taken as up to `slack` late,
-    half a millisecond for such a time, less than any frame lasts. A sound's time is not rounded
-    so (an event's frame time and its dt), and is given a microsecond: with half a millisecond, a
-    sound due 0.27 ms before a cut was put at the start of the shot after it (GPT's review R14-F4)."""
+    """Put a defect in its shot: by its film frame ("frame") where it has one; by where it sounds
+    in film frames ("at_frame", an event's frame plus its dt in frames) for a sound; else by its
+    film time. The times are rounded to the millisecond, so the first frame after a cut that does
+    not fall on a whole millisecond (frame 20 of 60 fps, at 0.3333 s, given as 0.333) read as
+    the shot before it (GPT's review R13-F4); a time without a frame is taken as up to `slack`
+    late, half a millisecond for such a time, less than any frame lasts. A sound is placed by its
+    frames with no slack: with half a millisecond, a sound due 0.27 ms before a cut was put at
+    the start of the shot after it (GPT's review R14-F4), and with a microsecond, one due 0.75 us
+    before it (GPT's review R15-F3). Only a place within a billionth of a frame of a cut (the
+    error of the sum) is taken as on it. A place before the film is in its first shot."""
     if shot is not None:
         x = next(x for x in tl if x["id"] == shot)
         if not film_time:
             t_shot = defect["t"]
         elif "frame" in defect:
             t_shot = (defect["frame"] - x["start_frame"]) / fps
+        elif "at_frame" in defect:
+            t_shot = max(0.0, defect["at_frame"] - x["start_frame"]) / fps
         else:
             t_shot = max(0.0, defect["t"] - x["start_t"])
-        return {**defect, "shot": shot, "t_shot": round(t_shot, 3), "t": round(x["start_t"] + t_shot, 3)}
-    if "frame" in defect:
-        f = defect["frame"]
-        sid = next((x["id"] for x in tl if x["start_frame"] <= f < x["start_frame"] + x["frames"]), tl[-1]["id"])
+        out = {k: v for k, v in defect.items() if k != "at_frame"}
+        return {**out, "shot": shot, "t_shot": round(t_shot, 3), "t": round(x["start_t"] + t_shot, 3)}
+    if "frame" in defect or "at_frame" in defect:
+        f = defect.get("frame", defect.get("at_frame"))
+        if abs(f - round(f)) < 1e-9:
+            f = round(f)
+        if "at_frame" in defect:
+            defect = {**defect, "at_frame": f}
+        sid = next((x["id"] for x in tl if f < x["start_frame"] + x["frames"]), tl[-1]["id"])
     else:
         t = defect["t"]
-        sid = next((x["id"] for x in tl if x["start_t"] <= t + slack < x["start_t"] + x["frames"] / fps), tl[-1]["id"])
+        sid = next((x["id"] for x in tl if t + slack < x["start_t"] + x["frames"] / fps), tl[-1]["id"])
     return _locate(defect, tl, fps, sid, film_time=True)
 
 
@@ -490,7 +505,8 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                                     "fix": "take the purple out of the palette"}, tl, fps))
     # An event sounds at its frame's time, plus an optional sub-frame offset "dt": the frame's
     # number over the frame rate, since the rows' times are rounded to the microsecond
-    events = [{**e, "t": (r["frame"] / fps if "frame" in r else r["t"]) + e.get("dt", 0.0)}
+    events = [{**e, "t": (r["frame"] / fps if "frame" in r else r["t"]) + e.get("dt", 0.0),
+               **({"at_frame": r["frame"] + e.get("dt", 0.0) * fps} if "frame" in r else {})}
               for r in tel for e in r.get("events", []) if e.get("sound")]
     for d in av_sync(cut["master"], events):
         defects.append(_locate(d, tl, fps, slack=1e-6))

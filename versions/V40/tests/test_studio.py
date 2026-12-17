@@ -1727,6 +1727,32 @@ class TestMedia(unittest.TestCase):
                           ("b", 0.0, "no sound for 'cut': the film has no sound track"),
                           ("b", 0.171, "no sound for 'mid': the film has no sound track")])
 
+    def test_a_sound_is_placed_by_its_frames_without_slack(self):
+        # GPT review R15-F3: a sound was placed by its time with a microsecond's slack, so one due
+        # 0.75 us before the cut at frame 20 of 60 fps (frame 19, dt 1/60 - 0.75 us) was put in the
+        # shot after it. A sound is placed by where it falls in frames; only a sum within a
+        # billionth of a frame of the cut is on it. One due before the film is in its first shot
+        from unittest import mock
+        view = {"frames": 60, "info": {"fps": 60.0}, "cadence": [], "stalls": [], "pops": [], "flicker": 0.0}
+        film = {"title": "t", "format": "square", "fps": 60,
+                "shots": [{"id": "a", "scene": "a.js", "duration": 20 / 60}, {"id": "b", "scene": "b.js", "duration": 40 / 60}]}
+        events = {0: [{"id": "early", "sound": True, "dt": -0.002}],
+                  19: [{"id": "near", "sound": True, "dt": 1 / 60 - 0.75e-6}, {"id": "nearer", "sound": True, "dt": 1 / 60 - 1e-8},
+                       {"id": "on", "sound": True, "dt": 1 / 60}],
+                  21: [{"id": "back", "sound": True, "dt": -1 / 60}]}
+        tel = [{"t": round(s["start_t"] + k / 60, 6), "t_shot": k / 60, "shot": s["id"], "frame": s["start_frame"] + k,
+                "bodies": {}, "events": events.get(s["start_frame"] + k, [])}
+               for s in filmlib.timeline(film) for k in range(s["frames"])]
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: view), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 60 for k in range(60)]), \
+             mock.patch.object(checks, "has_audio", lambda path: False):
+            rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+        got = sorted((re.search(r"'(\w+)'", d["message"]).group(1), d["shot"], d["t_shot"])
+                     for d in rep["defects"] if d["check"] == "av_sync")
+        self.assertEqual(got, [("back", "b", 0.0), ("early", "a", 0.0), ("near", "a", 0.333), ("nearer", "a", 0.333),
+                               ("on", "b", 0.0)])
+        self.assertFalse(any("at_frame" in d for d in rep["defects"]))
+
     def test_the_picture_checks_judge_the_master_as_graded(self):
         # the rendered picture is clean; the film's grade tints it purple and pumps its brightness
         fr = drift()
