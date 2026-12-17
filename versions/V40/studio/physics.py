@@ -290,9 +290,10 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
         zoom2 = np.where(known[2:] & known[1:-1] & known[:-2], np.abs(fov[2:] - fov[:-2]), np.nan) * fps
         for series, two, name, unit in ((sp, pos2, "position", "m/s"), (turn, turn2, "direction", "deg/s"),
                                         (zoom_seen, zoom2, "zoom", "deg/s of field of view")):
-            # row k + 1 out and back: the two speeds either side of it, each more than twice what
-            # the camera moved over the two frames
-            back = [bool(np.isfinite(two[k]) and two[k] < 0.5 * min(series[k], series[k + 1])) for k in range(len(two))]
+            # row k + 1 out and back: the two speeds either side of it, each more than the camera
+            # moved over the two frames (a steady move covers both; a glitch of g on a move of v a
+            # frame gives g + v, g - v and 2v)
+            back = [bool(np.isfinite(two[k]) and two[k] < min(series[k], series[k + 1])) for k in range(len(two))]
             for i in range(len(series)):
                 if name in popped:
                     break

@@ -962,6 +962,8 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual(pops(tel(None, aims=[0, 3, 0, 0])), [(at1, "camera direction")])
         # moving, with the glitch near a run's end
         self.assertEqual(pops(tel([0, 0.02, 0.04, 1.06, 0.08])), [(round(3 / 30, 3), "camera position")])
+        # and as the camera sets off, where it ends the two frames further on than half of a jump
+        self.assertEqual(pops(tel([0, 0.6, 0.25, 0.3])), [(at1, "camera position")])
         # a shake that keeps going is not a glitch, nor a smooth swing, nor a steady move
         shake = [0.05 * (-1) ** k for k in range(30)]
         self.assertEqual(pops(tel(shake)), [])
