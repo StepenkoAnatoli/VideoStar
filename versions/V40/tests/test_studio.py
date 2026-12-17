@@ -3072,6 +3072,25 @@ class TestRenderKeys(unittest.TestCase):
         self.assertFalse(render._order_free({"a": ({"b": 1, "c": 2},)}))
         self.assertTrue(render._order_free({"a": ({"b": 1}, ({"c": 2},))}))
 
+    def test_params_must_be_what_json_holds(self):
+        # GPT review R15-F6: the spec took params JSON cannot hold as they are: keys of two kinds
+        # made the key's sorting fail, NaN and Infinity wrote a job the renderer's JSON.parse
+        # refuses, and an integer key became a string one. A tuple is still an array
+        def errs(params):
+            return filmlib.validate({**self.film, "title": "t", "shots": [{**self.shot, "id": "t", "params": params}]}, self.root)
+        self.assertEqual(errs({"a": 1, 2: "b"}), ["t: params has a key 2 that is not a string"])
+        self.assertEqual(errs({1: "a"}), ["t: params has a key 1 that is not a string"])
+        self.assertEqual(errs({"x": float("nan")}), ["t: params.x is nan, not a finite number"])
+        self.assertEqual(errs({"x": [1.0, ({"y": float("-inf")},)]}), ["t: params.x[1][0].y is -inf, not a finite number"])
+        self.assertEqual(errs({"x": {1, 2}}), ["t: params.x is a set, which JSON cannot hold"])
+        self.assertEqual(errs([1, 2]), ["t: params must be an object"])
+        self.assertEqual(errs({"look": ({"red": 1, "blue": 2},), "t0": 0, "s": "x", "b": True, "n": None, "f": 0.5}), [])
+        # a spec read from a file: Python's JSON reader takes NaN, which the renderer's refuses
+        path = os.path.join(self.base, "nan.json")
+        with open(path, "w") as f:
+            f.write(json.dumps({**self.film, "title": "t", "shots": [{**self.shot, "id": "t", "params": {"x": float("nan")}}]}))
+        self.assertEqual(filmlib.validate(filmlib.load(path), self.root), ["t: params.x is nan, not a finite number"])
+
     def test_imports_outside_root_or_missing_are_refused(self):
         self.edit("scenes/a.js", "import '../../escape.js';")
         with self.assertRaises(ValueError):

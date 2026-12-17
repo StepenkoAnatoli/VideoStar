@@ -14,7 +14,7 @@
 Shots are joined by cuts. A shot's duration must be a whole number of frames.
 """
 from __future__ import annotations
-import json, os, re, subprocess
+import json, math, os, re, subprocess
 
 FORMATS = {"short": (1080, 1920), "portrait": (1080, 1350), "cinematic": (1920, 1080), "square": (1080, 1080)}
 TIERS = {"preview": 0.25, "draft": 0.5, "final": 1.0}   # draft: for judges and close looks
@@ -271,6 +271,24 @@ def _grade_fault(grade: str) -> tuple[str, str, str] | None:
     return None
 
 
+def _not_json(v, where: str) -> list[str]:
+    """What in v JSON cannot hold as it is, so the key and the scene would see something other
+    than the spec gave, or nothing (GPT's review R15-F6): an object's key that is not a string
+    (two kinds cannot be sorted, and 1 and "1" become one key), a number that is not finite (JSON
+    has no NaN or Infinity, so the renderer's JSON.parse refuses the job), or a value of no JSON
+    kind (a set). A tuple is an array, as JSON writes it (R14-F3)."""
+    if isinstance(v, dict):
+        out = [f"{where} has a key {k!r} that is not a string" for k in v if not isinstance(k, str)]
+        return out + [e for k, x in v.items() for e in _not_json(x, f"{where}.{k}")]
+    if isinstance(v, (list, tuple)):
+        return [e for i, x in enumerate(v) for e in _not_json(x, f"{where}[{i}]")]
+    if isinstance(v, float) and not math.isfinite(v):
+        return [f"{where} is {v}, not a finite number"]
+    if v is None or isinstance(v, (str, bool, int, float)):
+        return []
+    return [f"{where} is a {type(v).__name__}, which JSON cannot hold"]
+
+
 def validate(film: dict, root: str) -> list[str]:
     errs = []
     if not film.get("title"):
@@ -308,6 +326,11 @@ def validate(film: dict, root: str) -> list[str]:
                 errs.append(f"{sid}: {e}")
         if s.get("transition", "cut") != "cut":
             errs.append(f"{sid}: only cuts are supported")
+        if "params" in s:
+            if not isinstance(s["params"], dict):
+                errs.append(f"{sid}: params must be an object")
+            else:
+                errs += [f"{sid}: {e}" for e in _not_json(s["params"], "params")]
     # story_clock: every shot plays the one story clock, so a shot's params.t0 must be the
     # time it starts in the film; otherwise a cut would jump the aircraft or the lights.
     if film.get("story_clock") and fps and not errs:
