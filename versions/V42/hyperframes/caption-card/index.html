@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<title>VideoStar caption card</title>
+<!--
+  A four-second vertical caption card for VideoStar, rendered by HyperFrames.
+  No GSAP: the motion is Web Animations, which HyperFrames seeks frame by frame, so the card
+  carries only HyperFrames' Apache-2.0 licence (README, Licences).
+  Change the words with: hyperframes render --variables '{"line1":"…","line2":"…"}'
+-->
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0b1220; }
+  #main { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: "DejaVu Sans", sans-serif; }
+  /* text stays inside the middle of the frame, clear of where Reels and TikTok put their buttons */
+  .bar { position: absolute; left: 96px; width: 640px; top: 600px; height: 12px; background: #ffb300; transform-origin: left center; }
+  .line { position: absolute; left: 96px; right: 216px; color: #fff; font-weight: 700; font-size: 92px; line-height: 1.15; }
+  .l1 { top: 660px; } .l2 { top: 780px; color: #9fe870; }
+  .lights { position: absolute; left: 96px; top: 960px; display: flex; gap: 36px; }
+  .dot { width: 68px; height: 68px; border-radius: 50%; background: #e53935; }
+</style>
+</head>
+<body>
+<div id="main" data-composition-id="caption-card" data-no-timeline data-start="0" data-duration="4"
+     data-width="1080" data-height="1920"
+     data-composition-variables='[{"id":"line1","type":"string","label":"First line","default":"Hold short."},{"id":"line2","type":"string","label":"Second line","default":"Check first."}]'>
+  <div class="bar"></div>
+  <div class="line l1" data-vs-text="line1"></div>
+  <div class="line l2" data-vs-text="line2"></div>
+  <div class="lights"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+  <script>
+    const v = (window.__hyperframes && window.__hyperframes.getVariables && window.__hyperframes.getVariables()) || {};
+    document.querySelector(".l1").textContent = v.line1 || "Hold short.";
+    document.querySelector(".l2").textContent = v.line2 || "Check first.";
+    const T = 4000, F = { duration: T, fill: "both", easing: "linear" };
+    // keyframe offsets are fractions of the 4 s card: 0.1 = 0.4 s
+    document.querySelector(".bar").animate([{ transform: "scaleX(0)", offset: 0 }, { transform: "scaleX(1)", offset: 0.15 }, { transform: "scaleX(1)" }], F);
+    document.querySelector(".l1").animate([{ opacity: 0, transform: "translateY(80px)", offset: 0 }, { opacity: 0, transform: "translateY(80px)", offset: 0.075 }, { opacity: 1, transform: "none", offset: 0.2 }, { opacity: 1, transform: "none" }], F);
+    document.querySelector(".l2").animate([{ opacity: 0, transform: "translateY(80px)", offset: 0 }, { opacity: 0, transform: "translateY(80px)", offset: 0.225 }, { opacity: 1, transform: "none", offset: 0.35 }, { opacity: 1, transform: "none" }], F);
+    document.querySelectorAll(".dot").forEach((d, i) => {
+      const a = 0.35 + i * 0.0375, g = 0.65 + i * 0.0625;   // pop in from 1.4 s, turn green from 2.6 s
+      d.animate([{ transform: "scale(0)", background: "#e53935", offset: 0 }, { transform: "scale(0)", offset: a },
+                 { transform: "scale(1)", offset: a + 0.075 }, { background: "#e53935", offset: g },
+                 { transform: "scale(1)", background: "#43a047", offset: g + 0.05 }, { transform: "scale(1)", background: "#43a047" }], F);
+    });
+  </script>
+</div>
+</body>
+</html>
