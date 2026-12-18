@@ -296,6 +296,17 @@ def _shown(x) -> str:
     return repr(x)
 
 
+# A string of a surrogate code point (U+D800 to U+DFFF) is not Unicode text: it cannot be written
+# as UTF-8, and JSON and JavaScript, which count UTF-16 units, join a high one and a low one into
+# one character. So "\U0001f600" and "\ud83d\ude00", two keys to Python, were one key to the
+# scene and the cache, and one value was dropped unseen (GPT's review R19-F5).
+UNPAIRED = "that holds a surrogate code point (U+D800 to U+DFFF), which is not text: give the character itself"
+
+
+def has_surrogate(s: str) -> bool:
+    return any("\ud800" <= c <= "\udfff" for c in s)
+
+
 def _not_json(v, where: str) -> list[str]:
     """What in v JSON cannot hold as it is, so the key and the scene would see something other
     than the spec gave, or nothing (GPT's review R15-F6): an object's key that is not a string
@@ -304,10 +315,14 @@ def _not_json(v, where: str) -> list[str]:
     kind (a set). A tuple is an array, as JSON writes it (R14-F3). An integer must also be one the
     scene reads as itself: JavaScript reads 9007199254740993 as 9007199254740992 and 10**400 as
     Infinity, which it writes as null, and Python will not write one of more than 4300 digits
-    (GPT's review R16-F3), so an exact larger number is given as a string."""
+    (GPT's review R16-F3), so an exact larger number is given as a string. A key or string that
+    holds a surrogate code point is not text (GPT's review R19-F5)."""
     if isinstance(v, dict):
         out = [f"{where} has a key {_shown(k)} that is not a string" for k in v if not isinstance(k, str)]
+        out += [f"{where} has a key {k!r} {UNPAIRED}" for k in v if isinstance(k, str) and has_surrogate(k)]
         return out + [e for k, x in v.items() for e in _not_json(x, f"{where}.{k if isinstance(k, str) else _shown(k)}")]
+    if isinstance(v, str) and has_surrogate(v):
+        return [f"{where} is {v!r}, which {UNPAIRED[4:]}"]
     if isinstance(v, (list, tuple)):
         return [e for i, x in enumerate(v) for e in _not_json(x, f"{where}[{i}]")]
     if isinstance(v, float) and not math.isfinite(v):

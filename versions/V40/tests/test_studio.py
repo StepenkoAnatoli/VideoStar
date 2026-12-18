@@ -3608,6 +3608,37 @@ class TestRenderKeys(unittest.TestCase):
         # the safe integers, booleans and large floats are what the scene reads
         self.assertEqual(errs({"n": 2 ** 53 - 1, "m": -(2 ** 53 - 1), "b": True, "f": 1e300, "s": str(10 ** 400)}), [])
 
+    def test_params_must_be_text_without_surrogate_code_points(self):
+        # GPT review R19-F5: "\U0001f600" and "\ud83d\ude00" are two keys to Python and one to
+        # JSON and JavaScript, which join the surrogate pair, so canonical_params kept one of
+        # the two labels and dropped the other unseen
+        def errs(params):
+            return filmlib.validate({**self.film, "title": "t", "shots": [{**self.shot, "id": "t", "params": params}]}, self.root)
+        not_text = "holds a surrogate code point (U+D800 to U+DFFF), which is not text"
+        gpt = {"labels": {"\U0001f600": "A", "\ud83d\ude00": "B"}}
+        self.assertEqual(errs(gpt), [f"t: params.labels has a key '\\ud83d\\ude00' that {not_text}: give the character itself"])
+        with self.assertRaisesRegex(ValueError, "params.labels key .* " + re.escape(not_text)):
+            render.canonical_params(gpt)
+        for params, where in (({"s": "a\ud83d"}, "params.s"), ({"a": ["x", {"b": "\ude00"}]}, "params.a[1].b"),
+                              ({"\ud800": 1}, "params key")):
+            with self.subTest(params=params):
+                found = errs(params)
+                self.assertEqual(len(found), 1)
+                self.assertIn(not_text, found[0])
+                with self.assertRaisesRegex(ValueError, re.escape(where)):
+                    render.canonical_params(params)
+        # the characters themselves, outside the BMP too, are text, and both reach the scene
+        fine = {"labels": {"\U0001f600": "A", "\u00e9": "B"}, "s": "\U0001f600 and \uffff"}
+        self.assertEqual(errs(fine), [])
+        self.assertEqual(render.canonical_params(fine), fine)
+        # a spec read from a file: a JSON escape of a lone surrogate is refused, a pair is one character
+        path = os.path.join(self.base, "surrogate.json")
+        for text, refused in (('"\\ud83d"', True), ('"\\ud83d\\ude00"', False)):
+            with open(path, "w") as f:
+                f.write(json.dumps({**self.film, "title": "t", "shots": [{**self.shot, "id": "t"}]})[:-3]
+                        + ', "params": {"label": ' + text + '}}]}')
+            self.assertEqual(bool(filmlib.validate(filmlib.load(path), self.root)), refused, text)
+
     def test_imports_outside_root_or_missing_are_refused(self):
         self.edit("scenes/a.js", "import '../../escape.js';")
         with self.assertRaises(ValueError):

@@ -131,8 +131,34 @@ def canonical_params(params):
     A zero's sign is dropped too: the renderer writes the params into the page with
     JSON.stringify, which writes -0 as 0, so a scene given -0.0 saw 0 (Object.is(x, -0) was
     false) while the key kept the sign apart (GPT's review R17-F4). Both now see 0, and -0.0 and
-    0.0 share a key, as they draw one picture."""
+    0.0 share a key, as they draw one picture.
+
+    Params with a surrogate code point in a key or string are refused, not written: JSON would
+    join a pair into one character, and of two keys that became one, a value was lost unseen
+    (GPT's review R19-F5). film.validate refuses them first."""
+    bad = _surrogates(params, "params")
+    if bad:
+        raise ValueError(f"{bad} holds a surrogate code point (U+D800 to U+DFFF), which is not text")
     return _unsigned_zero(json.loads(json.dumps(params, sort_keys=True)))
+
+
+def _surrogates(v, where: str) -> str | None:
+    """Where in v a key or string first holds a surrogate code point, or None."""
+    if isinstance(v, str):
+        return where if filmlib.has_surrogate(v) else None
+    if isinstance(v, dict):
+        for k, x in v.items():
+            if isinstance(k, str) and filmlib.has_surrogate(k):
+                return f"{where} key {k!r}"
+            found = _surrogates(x, f"{where}.{k}")
+            if found:
+                return found
+    if isinstance(v, (list, tuple)):
+        for i, x in enumerate(v):
+            found = _surrogates(x, f"{where}[{i}]")
+            if found:
+                return found
+    return None
 
 
 def _unsigned_zero(v):
