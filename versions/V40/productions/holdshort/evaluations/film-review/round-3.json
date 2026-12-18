@@ -1,0 +1,63 @@
+{
+ "verdict": "designed",
+ "why": "The palette is kept to a few colours: a navy-to-amber sky, red stop-bar lights and green lead-on lights. The type works as one system with a shared left margin, and the aviation metaphor is used correctly: the hold-short marking has its solid lines on the near side, red stop-bar lights, then green lead-on lights once cleared. That shows real intent, and there is none of the warping or mush of generative imagery. The finish is low-budget, though: the 3D looks like a rough first pass, the bottom third of every frame is a dead black void, and the middle of the film holds one framing for about 9 seconds.",
+ "story": "At night a camera rolls up a taxiway to a hold-short line where five red stop-bar lights block the way. They go out one by one from left to right while the labels ACCESS, TOOLS, VERIFY, BUDGET and COST turn from red to green. Then green lead-on lights come on and lead the camera across the line toward the runway, ending on the 'Holdshort' title and a GitHub URL. The message reads clearly: before a coding agent uses a model, Holdshort runs five checks in order and only then clears it.",
+ "notes": [
+  {
+   "time": 0.62,
+   "problem": "In every frame the ground stops about two-thirds of the way down in a hard horizontal cut. The yellow centerline ends abruptly in mid-frame, as if the ground had been clipped off. The five labels float in near-black below it, and the lowest ~25% of the frame (about 480 px of 1920) is empty. With phone brightness up it looks broken rather than moody.",
+   "instead": "Run the taxiway and centerline down past the bottom edge toward the viewer, with faint pavement texture or a wet sheen so the dark has surface. Lower the horizon, or tilt the camera down, so the ground fills the frame. Give the labels a deliberate place inside the scene, not in a void."
+  },
+  {
+   "time": 1.88,
+   "problem": "From 1.88 s to about 10.6 s the hold line sits at the same height in every frame, so the camera is effectively locked for about 9 of the 15 seconds. The only change is five small lights, roughly 20 px each in the 1080 frame, in a thin band about a tenth of the frame tall. On a phone, the main action of the film is tiny dots in a static picture.",
+   "instead": "Keep the calm, but give it a slow continuous creep forward through the whole hold, or frame tighter and lower so the stop bar is large in the frame. Make each light going out a visible event: a brief dim of the glow, its reflection fading, the label changing at the same moment."
+  },
+  {
+   "time": 13.12,
+   "problem": "The end card is weak. The URL is the smallest and thinnest text in the film, in mid-green, pressed right against the skyline glow. The tagline 'Clear model choices for coding tasks.' says little. At 14.38 s a heavily bloomed green light near the camera pulls the eye away from the title. The card is on screen for only about 2.5 s for three lines of text.",
+   "instead": "Leave space between the URL and the horizon and set the URL in white or a brighter tint at a larger size. Sharpen the tagline. Tame the bloom on the near light. Show the end card about 1 s earlier, or hold it longer."
+  },
+  {
+   "time": 4.38,
+   "problem": "The label row sits at about 79% of the frame height, and COST reaches x≈900–1000 of 1080. On Reels and TikTok that is where the right-hand action buttons and the bottom caption overlay sit, so COST is likely to be covered. The red label colour is a muted salmon (about 4:1 contrast on the black) and does not match the saturated red of the lights.",
+   "instead": "Move the labels up so each sits just under its own light, inside a centred safe area that clears the right-hand action buttons. Use a brighter red that matches the lights."
+  },
+  {
+   "time": 8.12,
+   "problem": "At the payoff, with all five checks passed and the green lights coming on, the sky is empty and no caption names what happened. In the stills it reads as a missing beat, not as a pause.",
+   "instead": "Either keep 'Holdshort runs five checks, in order.' on screen until 'Check first. Then choose.' appears, or use a one-word confirmation such as 'Cleared.' timed to the green lights."
+  },
+  {
+   "time": 0.62,
+   "problem": "The scene looks like a rough first pass. The taxiway is a flat grey trapezoid with black wedges beside it, with no edge lights and no texture. The city is a uniform strip of dots at one height. The red lights have vertical streaks that look like dripping wax rather than reflections. The runway sits far away at the horizon, so the stop bar guards an empty stretch of taxiway, which anyone who knows aviation will notice.",
+   "instead": "Put the runway edge, with its white markings and edge lights, just beyond the hold line. Add blue taxiway edge lights for depth and scale. Give the skyline a few layers of depth. Make the light streaks read as reflections on wet pavement, or remove them."
+  },
+  {
+   "time": 0.62,
+   "problem": "Several things undercut the opening. The line breaks leave short orphan second lines: 'Before a coding agent uses / a model,' and 'Holdshort runs five checks, / in order.' The first caption is half a sentence ending in a comma, held for about 3.7 s. All five labels starting in red reads as 'five failures' rather than 'not yet checked'.",
+   "instead": "Break the lines evenly ('Before a coding agent / uses a model,') or set each caption on one line. Show the labels as pending in a neutral grey or white, and turn each one green when it passes."
+  },
+  {
+   "time": 0.62,
+   "problem": "In the first frame the lights do not line up with their labels: the lights are about 144 px apart and the labels about 188 px. They only line up once the camera stops at 1.88 s, so the one-to-one mapping between lights and labels is lost at the start.",
+   "instead": "Have the lights and labels lined up from the first frame, or start the camera already at its stopping point."
+  }
+ ],
+ "worst_three": [
+  0.62,
+  1.88,
+  13.12
+ ],
+ "readable": "Yes, but some text is weaker than the rest. The top captions (about 60 px line height in the 1920 frame, roughly 18 pt on a phone) and the 'Holdshort' title read easily. The labels (about 32 px cap height) read, but the red ones have the lowest contrast, and COST may be covered by the platform's action buttons. The end-card tagline and URL (about 40 px line height, roughly 14 pt) are readable but the weakest text, especially the green URL.",
+ "never_list": {
+  "purple glow": "absent",
+  "glass cards": "absent",
+  "floating particles": "absent",
+  "spinning logos": "absent (there is no logo mark, only a static wordmark)",
+  "fat outlined captions": "absent (clean unstroked sans and caps)",
+  "text that types itself": "cannot tell from stills (no half-typed caption in any of the 12 frames)",
+  "everything bouncing at once": "cannot tell from stills (text and layout positions are stable from frame to frame)"
+ },
+ "score": "6/10: a clear, accurate metaphor with restrained colour and consistent type, held back by rough 3D, a dead black bottom third with visibly clipped ground, a 9-second static middle, and a soft end card."
+}

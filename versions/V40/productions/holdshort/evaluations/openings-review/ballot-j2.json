@@ -1,0 +1,11 @@
+{"ranking": ["B", "A", "C"],
+ "reasons": {
+  "A": "It's the clearest picture of the metaphor: an airliner nose-on, a row of red stop-bar lights in front of it, a yellow lead-in line, and a dusk sky. But all six frames from 0.38 s to 4.12 s are effectively the same still. Nothing moves, nothing is at stake and there is no text, so a phone viewer has nothing to wait for. It sets up 'aircraft holding' but nothing about permissions, budget or checks.",
+  "B": "It's the only opening that ties the metaphor to the product. A row of red stop lights sits above a label strip reading PERMS / CAPS / VERIFY / BUDGET / ECON, so you read 'five checks, all red, you are held' before anything else happens. The 2.62 s frame, a ground-level runway with glowing stop-bar bulbs, hold-short bars and a centreline running to the horizon, is the strongest single frame on any sheet and makes you want the release. It's weakened by mostly empty black frames, no aircraft, and lights that don't line up with the labels (three lights under five labels from 1.88 s on).",
+  "C": "A low dolly creeps in on the main landing gear until the frame is just two tyres, a strut and a blue-capped post (3.38 to 4.12 s). It's an unreadable close-up with no runway, stop bar or text after the first second, so neither 'holding short' nor the routing checks come across. The low angle could have been tense, but the crude geometry kills it."
+ },
+ "looks": {
+  "A": {"verdict": "designed", "flaw": "It's a frozen tableau: the six frames are nearly identical, and the toy-like aircraft (flat fan disks for engines, glossy bead of a nose) never moves, so the 4.5 s plays as a static poster."},
+  "B": {"verdict": "designed", "flaw": "A dead black band fills the top fifth of every frame, and the five labels sit under three or four unrelated red dots that never light, change or match up with them. The one strong runway frame at 2.62 s flashes in and out like a glitch."},
+  "C": {"verdict": "designed", "flaw": "Primitive geometry seen close up: the tyres are plain black cylinders with flat tan discs for hubs, the engine reads as a wagon wheel (2.62 s), and untextured pale slabs float behind the gear (1.88 to 2.62 s)."}
+ }}

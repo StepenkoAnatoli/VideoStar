@@ -1,0 +1,63 @@
+{
+ "verdict": "designed",
+ "why": "The aviation metaphor is accurate and controlled. A red stop bar sits at a hold-short marking, five checks go out one at a time, green lead-on lights come on, and the camera crosses the line. From 1.88 s each red light sits directly above its label, so the mapping was clearly planned. The palette is held to navy, amber, red and green, and every caption uses the same position and type. It is still a sparse, procedural-looking render: the ground is a black void, the horizon is a uniform strip of dots, and most frames look alike, so it reads as a competent first draft rather than a finished piece.",
+ "story": "We look out from an aircraft waiting at a red stop bar on a night taxiway. The checks PERMS, CAPS, VERIFY, BUDGET and ECON turn green one by one while the matching red lights go out. Once all five are clear, green lead-on lights appear, we roll across the hold line toward the runway, and the film ends on 'Check first. Then choose.' and a GitHub URL.",
+ "notes": [
+  {
+   "time": 10.62,
+   "problem": "From 10.62 to 14.38 the URL 'github.com/StepenkoAnatoli/Holdshort' fills the whole width and ends almost at the right edge, roughly 8px of margin against about 90px on the left. It looks lopsided and could be clipped by rounded phone corners or covered by platform overlays.",
+   "instead": "Keep the same margin on both sides, at least the ~90px the captions use. Set the URL smaller on its own line, or show 'Holdshort' as the headline with the URL below it, small enough to fit inside the margins."
+  },
+  {
+   "time": 4.38,
+   "problem": "In every frame the check-label row (PERMS CAPS VERIFY BUDGET ECON) sits about 80% of the way down. That is where TikTok and Reels put their caption, username and music text, so the device that carries the story would be covered. The labels are also small, roughly 30px tall at 1080 wide, and are unexplained abbreviations (CAPS? ECON?). Their amber matches the taxiway centerline, so they blend into the paint. VERIFY and BUDGET are visibly cramped compared with the other gaps.",
+   "instead": "Move the row up to sit just under the stop bar, at about 60–65% of the height. Make it larger (at least 40–44px) and use plain words or one-word glosses. Give each label a short tick or leader to its light. Choose a pending color that matches the red lights, and space the labels by their gaps, not by their centers."
+  },
+  {
+   "time": 14.38,
+   "problem": "There is no end card. 'Holdshort' never appears as a name or wordmark at the end; it is only the last word of a long URL. The final frame has the same layout as 9.38, and the all-green label row is still on screen with nothing left to say.",
+   "instead": "Use the last 1.5–2 s for a clean lockup: the Holdshort wordmark, a one-line description and a smaller URL. Fade the label row out once all checks are green."
+  },
+  {
+   "time": 8.12,
+   "problem": "The payoff is weaker than the setup. The red stop bar is the boldest, brightest thing in the film, but the 'cleared' state is a thin trail of small green dots. The top 40% of the frame is empty sky with no caption, so the climax goes by quietly.",
+   "instead": "Give the green lead-on lights the same size and glow as the red bar. Sequence them toward the camera as one deliberate beat, perhaps with a short brightness pulse when the stop bar goes dark. A caption-free beat is fine if the image clearly carries it."
+  },
+  {
+   "time": 1.88,
+   "problem": "From 1.88 to about 10.62 the framing is nearly the same: the stop bar and hold line stay in place and only the lights and captions change. On the stills nine of twelve frames look the same, so the film may feel static rather than calm.",
+   "instead": "Use one slow, continuous push-in from the first frame, or a deliberate reframe when the checks start, so each caption change also brings a visible change of shot."
+  },
+  {
+   "time": 0.62,
+   "problem": "The ground is a flat black void: the taxiway edges are faint hairlines, there are no edge lights and no pavement surface. The horizon city lights form an even band of dots across the full width, which looks generated rather than observed. The runway at the horizon is a hairline, so the left turn of the lead-on lights at 13.12–14.38 does not read.",
+   "instead": "Add blue taxiway edge lights receding into depth and a slight wet-asphalt sheen that reflects the red and then the green. Vary the skyline's density and height with a few brighter clusters. Make the runway at the horizon wide enough to read as a destination."
+  },
+  {
+   "time": 0.62,
+   "problem": "The first caption breaks as 'Before a coding agent uses / a model,', leaving 'a model,' alone on its line. It ends on a comma and stays up for about 4 s across three samples, which is long for seven words. At 0.62 the red lights are also bunched toward the center and do not line up with the evenly spaced labels; they only line up from 1.88.",
+   "instead": "Break it as 'Before a coding agent / uses a model,' and trim it to about 2.5 s. Start with the lights and labels already lined up, or bring the labels in only once they align."
+  },
+  {
+   "time": 9.38,
+   "problem": "'Check first. Then choose.' leaves the viewer asking what is being chosen. The copy never says what the checks protect against, and nothing on screen fills that in.",
+   "instead": "Make the last line concrete, for example by naming the model choice or the risk avoided, or add one short line before it. Keep it to one idea per caption."
+  }
+ ],
+ "worst_three": [
+  10.62,
+  4.38,
+  14.38
+ ],
+ "readable": "no. The three captions are fine at phone size. The check labels (PERMS, CAPS, VERIFY, BUDGET, ECON) are too small, are unexplained abbreviations, and sit where TikTok and Reels put their own text, so they are likely to be covered. The URL can be read but runs to the right edge, so a crop or rounded corners could clip it.",
+ "never_list": {
+  "purple glow": "absent (the sky is navy; the glows are red and green)",
+  "glass cards": "absent",
+  "floating particles": "absent (the horizon lights look like fixed points; drift cannot be ruled out from stills)",
+  "spinning logos": "absent (there is no logo at all)",
+  "fat outlined captions": "absent",
+  "text that types itself": "cannot tell from stills (no partly written text in any of the 12 frames)",
+  "everything bouncing at once": "cannot tell from stills (between frames only small, staged changes are visible)"
+ },
+ "score": "6/10. The metaphor is clear, accurate and well thought through and the palette is disciplined, but the climax is weaker than the setup, the labels are badly placed for vertical platforms, the URL hits the edge and there is no end card, so it is a solid draft that is not ready to publish."
+}

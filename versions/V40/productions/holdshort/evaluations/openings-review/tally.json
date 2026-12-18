@@ -1,0 +1,104 @@
+{
+ "judges": 3,
+ "borda": {
+  "c01": 3,
+  "c06": 6,
+  "c10": 0
+ },
+ "first_places": {
+  "c01": 0,
+  "c06": 3,
+  "c10": 0
+ },
+ "tied": [],
+ "mean_rank": {
+  "c01": 2.0,
+  "c06": 1.0,
+  "c10": 3.0
+ },
+ "kendall_w": 1.0,
+ "winner": "c06",
+ "ballots": [
+  {
+   "judge": "j1",
+   "ranking": [
+    "c06",
+    "c01",
+    "c10"
+   ],
+   "reasons": {
+    "c10": "The 0.38 s frame under the wing, with green and blue taxiway lights, has some atmosphere. Then the camera pushes into the gear, and from 2.62 s to 4.12 s the frame is mostly black tyres with flat brown hubs, a spoked thing like a wagon wheel, and a blue-capped post. There is no stop bar, no runway and no sense of waiting, so nothing about 'held until cleared' comes across, and the last three frames are hard to read on a phone.",
+    "c01": "This is the only opening where you read 'airliner held at a red stop bar at night' at once: the nose is head-on, red bar lights cross the taxiway and the yellow centreline leads in. But all six frames are practically identical from 0.38 s to 4.12 s; the only change is a tiny red light at the nose gear at 4.12 s. On a phone a static shot this long gets swiped away. The plane also sits small in the middle, with about 45% of the frame empty navy sky above it.",
+    "c06": "This is the only opening that ties the metaphor to the product. The PERMS / CAPS / VERIFY / BUDGET / ECON strip names the five checks in order, under a row of red stop-bar lights that the camera keeps closing in on. That reads as held breath and makes me want to see the lights turn green. It is let down by the 2.62 s frame, which suddenly shows a lit taxiway with a centreline and hold markings and then drops back to black void at 3.38 s. The labels also never line up with the lights: there are five lights at 0.38 s but only three by 1.88 s."
+   },
+   "looks": {
+    "c10": {
+     "verdict": "designed",
+     "flaw": "From 2.62 s on, the frame is filled with crude low-poly black tyres with flat brown disc hubs, floating pink slivers and a wagon-wheel object, so the plane cannot be read as an aircraft."
+    },
+    "c01": {
+     "verdict": "designed",
+     "flaw": "Nothing moves for 4.5 seconds: the six frames are effectively the same toy-like render, with a small cartoonish nose and huge dead sky."
+    },
+    "c06": {
+     "verdict": "designed",
+     "flaw": "The red lights float in featureless black with a dead black band across the top fifth, and the 2.62 s frame flashes a lit taxiway that vanishes again. It reads as a glitch, not a reveal."
+    }
+   }
+  },
+  {
+   "judge": "j2",
+   "ranking": [
+    "c06",
+    "c01",
+    "c10"
+   ],
+   "reasons": {
+    "c01": "It's the clearest picture of the metaphor: an airliner nose-on, a row of red stop-bar lights in front of it, a yellow lead-in line, and a dusk sky. But all six frames from 0.38 s to 4.12 s are effectively the same still. Nothing moves, nothing is at stake and there is no text, so a phone viewer has nothing to wait for. It sets up 'aircraft holding' but nothing about permissions, budget or checks.",
+    "c06": "It's the only opening that ties the metaphor to the product. A row of red stop lights sits above a label strip reading PERMS / CAPS / VERIFY / BUDGET / ECON, so you read 'five checks, all red, you are held' before anything else happens. The 2.62 s frame, a ground-level runway with glowing stop-bar bulbs, hold-short bars and a centreline running to the horizon, is the strongest single frame on any sheet and makes you want the release. It's weakened by mostly empty black frames, no aircraft, and lights that don't line up with the labels (three lights under five labels from 1.88 s on).",
+    "c10": "A low dolly creeps in on the main landing gear until the frame is just two tyres, a strut and a blue-capped post (3.38 to 4.12 s). It's an unreadable close-up with no runway, stop bar or text after the first second, so neither 'holding short' nor the routing checks come across. The low angle could have been tense, but the crude geometry kills it."
+   },
+   "looks": {
+    "c01": {
+     "verdict": "designed",
+     "flaw": "It's a frozen tableau: the six frames are nearly identical, and the toy-like aircraft (flat fan disks for engines, glossy bead of a nose) never moves, so the 4.5 s plays as a static poster."
+    },
+    "c06": {
+     "verdict": "designed",
+     "flaw": "A dead black band fills the top fifth of every frame, and the five labels sit under three or four unrelated red dots that never light, change or match up with them. The one strong runway frame at 2.62 s flashes in and out like a glitch."
+    },
+    "c10": {
+     "verdict": "designed",
+     "flaw": "Primitive geometry seen close up: the tyres are plain black cylinders with flat tan discs for hubs, the engine reads as a wagon wheel (2.62 s), and untextured pale slabs float behind the gear (1.88 to 2.62 s)."
+    }
+   }
+  },
+  {
+   "judge": "j3",
+   "ranking": [
+    "c06",
+    "c01",
+    "c10"
+   ],
+   "reasons": {
+    "c10": "A low push past the landing gear ends, by 2.62 s, in a close-up of two huge tyres with flat brown hubs, a strange spoked wheel behind them and a blue-topped lamp post. There is no stop bar, no hold line and nothing that suggests a check or a gate, so the metaphor never lands. The beige blob of fuselage in 0.38-1.12 s reads as an unidentifiable shape, not an airliner, and the last three frames are nearly identical, so it confuses and then stalls.",
+    "c06": "This is the only opening that states the idea. At 0.38 s, five red stop-bar lights sit over five labels (PERMS CAPS VERIFY BUDGET ECON), so you read 'five gates, all red' straight away, and the slow push toward the lights against the city horizon gives the held-breath tension the brief asks for. It is mostly red dots on black, so the visual hook is thin. The 2.62 s frame suddenly cuts to a different angle of the runway, with a centreline and hold-short bars, and it reads as a glitch, not a beat.",
+    "c01": "The plainest aviation image: an airliner head-on at dusk, waiting behind a row of red stop-bar lights, so 'holding short' reads immediately. But all six frames are effectively the same picture; nothing moves in 4.5 s except a faint red light on the nose gear at 4.12 s, so on a phone it is scroll-past material. The aircraft is small in the lower middle under a large empty sky, and nothing hints at the five checks or at software at all."
+   },
+   "looks": {
+    "c10": {
+     "verdict": "designed",
+     "flaw": "Crude, flat-shaded 3D assets (untextured brown wheel hubs, a stray wagon-style spoked wheel, a featureless beige fuselage) framed so tight from 2.62 s on that the scene reads as nothing but tyres."
+    },
+    "c06": {
+     "verdict": "designed",
+     "flaw": "From 1.88 s the lights no longer line up with the label strip (three lights over five labels), a jarring different-angle frame appears at 2.62 s, and a dead black band fills the top fifth of the frame."
+    },
+    "c01": {
+     "verdict": "designed",
+     "flaw": "It is a static shot: the six frames are almost identical, the toy-like aircraft is small under half a frame of empty sky, and the yellow taxi line runs off to the right, away from the aircraft."
+    }
+   }
+  }
+ ]
+}
