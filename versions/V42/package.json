@@ -1,0 +1,13 @@
+{
+  "name": "videostar-v42-tool-trial",
+  "private": true,
+  "type": "module",
+  "description": "VideoStar V42 tool trial: Lottie scenes on V40's clock and HyperFrames caption cards. Playwright and Chromium are not dependencies: use an installed playwright (see README).",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "lottie-web": "5.13.0"
+  },
+  "devDependencies": {
+    "hyperframes": "0.10.46"
+  }
+}
