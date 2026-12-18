@@ -29,15 +29,35 @@ FONT = os.path.join(os.path.dirname(ROOT), "V18", "fonts", "SpaceGrotesk_700Bold
 LETTERS = "ABCDEFGH"
 
 
+def _frame_count(video: str) -> int:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+                          "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", video],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    n = int(out.split(",")[0])
+    if n < 1:
+        raise ValueError(f"{video} has no video frames")
+    return n
+
+
 def contact_sheet(video: str, out: str, n: int = 6, cols: int = 3, width: int = 360) -> list[float]:
+    """n frames spread evenly through the video, each picked by its index, not by a time: a
+    time sought past the last frame gave no picture, so a valid six-frame video with n = 6 stopped
+    with "not enough image data" (GPT's review R17-F6). Returns each tile's time, frame / fps."""
     info = qc.probe(video)
-    times = [round((i + 0.5) * info["duration"] / n, 3) for i in range(n)]
+    count = _frame_count(video)
+    picks = [min(count - 1, int((i + 0.5) * count / n)) for i in range(n)]
+    times = [round(k / info["fps"], 3) for k in picks]
     h = int(round(info["height"] * width / info["width"]))
-    tiles = []
-    for t in times:
-        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t}", "-i", video, "-frames:v", "1", "-vf", f"scale={width}:{h}",
-                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
-        tiles.append(Image.frombytes("RGB", (width, h), raw[: width * h * 3]))
+    wanted = sorted(set(picks))
+    pick = "+".join(f"eq(n\\,{k})" for k in wanted)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-map", "0:v:0", "-vf", f"select={pick},scale={width}:{h}",
+                          "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                         capture_output=True, check=True).stdout
+    size = width * h * 3
+    if len(raw) != size * len(wanted):
+        raise ValueError(f"{video}: decoded {len(raw) // size} of the {len(wanted)} frames picked for its contact sheet")
+    got = {k: Image.frombytes("RGB", (width, h), raw[j * size:(j + 1) * size]) for j, k in enumerate(wanted)}
+    tiles = [got[k] for k in picks]
     rows = (n + cols - 1) // cols
     pad = 8
     sheet = Image.new("RGB", (cols * (width + pad) + pad, rows * (h + pad + 28) + pad), (16, 16, 18))

@@ -1773,6 +1773,25 @@ class TestMedia(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             review.pack(vids, out, judges=2, frames=2, rng=np.random.default_rng(7))
 
+    def test_a_contact_sheet_picks_frames_the_video_has(self):
+        # GPT review R17-F6: the sheet sought times spread through the duration, and the last one
+        # of a six-frame 30 fps video with n = 6 fell after its last frame, so ffmpeg gave no
+        # picture and the sheet stopped with "not enough image data"
+        from PIL import Image
+        levels = [20 + 40 * k for k in range(6)]
+        path = os.path.join(self.dir, "six.mp4")
+        frames = np.stack([np.full((64, 64), v, np.uint8) for v in levels])
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x64", "-r", "30", "-i", "-",
+                        "-c:v", "libx264", "-crf", "1", "-pix_fmt", "yuv420p", path], input=frames.tobytes(), check=True)
+        for n, picks in ((6, [0, 1, 2, 3, 4, 5]), (4, [0, 2, 3, 5]), (8, [0, 1, 1, 2, 3, 4, 4, 5]), (1, [3])):
+            out = os.path.join(self.dir, f"sheet{n}.png")
+            times = review.contact_sheet(path, out, n=n, cols=3, width=64)
+            self.assertEqual(times, [round(k / 30, 3) for k in picks], n)
+            sheet = np.asarray(Image.open(out).convert("L"), dtype=float)
+            pad = 8
+            seen = [sheet[pad + (i // 3) * (64 + pad + 28) + 28 + 32, pad + (i % 3) * (64 + pad) + 32] for i in range(n)]
+            np.testing.assert_allclose(seen, [levels[k] for k in picks], atol=6, err_msg=str(n))
+
     def test_a_flash_excuses_its_jump_from_telemetry_to_the_report(self):
         # checks.run -> physics.flash_frames -> perception.watch -> pops: a beacon frame's jump is expected
         fr = drift()
