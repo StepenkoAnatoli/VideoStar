@@ -125,6 +125,16 @@ class TestProbeRender(unittest.TestCase):
         self.assertGreater(want[2], 200)
         self.assertLess(want[0], 50)
 
+    def test_the_scene_gets_its_params_as_they_were_given(self):
+        # GPT review R18-F2: the renderer wrote the params into the page's script as an object
+        # literal, so a caption "</script>" ended the script and the scene never mounted, and a
+        # key "__proto__" set the prototype, so the scene did not see it
+        params = {"caption": "</script>", "labels": {"__proto__": "a"}}
+        shot = {"id": "params", "scene": "tests/scenes/params.js", "duration": 0.1, "params": params}
+        r = render.render_shot(ROOT, FILM, shot, "preview", self.work, Ledger(os.path.join(self.work, "ledger.json")))
+        seen = render.load_telemetry(r["telemetry"])[0]["seen"]
+        self.assertEqual(seen, {"caption": "</script>", "label_keys": ["__proto__"], "proto_own": True, "proto_value": "a"})
+
     def test_a_failed_replacement_cannot_leave_another_keys_marker_on_new_footage(self):
         # GPT review R4-F4: two keys sharing a 12-character prefix shared their files. Render A;
         # render B, whose telemetry cannot be moved into place; ask for A again: it must get A's

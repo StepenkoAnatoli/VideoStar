@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 
 const TYPES = {
@@ -34,7 +35,16 @@ function resolveUrl(job, pathname) {
   return file;
 }
 
-function shell(job) {
+// A value as the page's script reads it: JSON in a string the page parses. Written as an object
+// literal, a key "__proto__" set the object's prototype, so the scene did not see it, and a
+// string holding "</script>" ended the page's script, so the scene never started (GPT's review
+// R18-F2). JSON.parse keeps every key as the object's own, and "<" is written as \u003c, which
+// HTML does not read and JavaScript reads as "<".
+export function literal(v) {
+  return `JSON.parse(${JSON.stringify(JSON.stringify(v)).replace(/</g, '\\u003c')})`;
+}
+
+export function shell(job) {
   const ctx = { width: job.width, height: job.height, fps: job.fps, scale: job.scale ?? 1 };
   return `<!doctype html><html><head><meta charset="utf-8">
 <script type="importmap">{"imports":{"three":"/three/three.module.js","three/addons/":"/three-addons/"}}</script>
@@ -43,10 +53,10 @@ function shell(job) {
 <script type="module">
 import { install, mount } from '/library/vs.js';
 // the seeded clock and generator first, then the scene: its modules may draw as they load
-const params = ${JSON.stringify(job.params || {})};
+const params = ${literal(job.params || {})};
 const clock = install(params);
 import('/${job.scene}')
-  .then(m => mount(m.default, params, ${JSON.stringify(ctx)}, clock))
+  .then(m => mount(m.default, params, ${literal(ctx)}, clock))
   .catch(e => { window.VS_ERROR = String((e && e.stack) || e); });
 </script></body></html>`;
 }
@@ -147,4 +157,12 @@ async function main() {
   }
 }
 
-main().catch(e => { console.error(String(e.stack || e)); process.exit(1); });
+// run as a program (node renderer.mjs job.json); imported, as the tests do, it only defines
+function invoked() {
+  try {
+    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+if (invoked()) main().catch(e => { console.error(String(e.stack || e)); process.exit(1); });

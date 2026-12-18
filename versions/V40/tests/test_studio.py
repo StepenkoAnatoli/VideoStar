@@ -3321,6 +3321,34 @@ class TestRenderKeys(unittest.TestCase):
         self.assertNotEqual(render.shot_key(self.root, self.film, {**self.shot, "params": {"x": 0}}, "draft"),
                             render.shot_key(self.root, self.film, {**self.shot, "params": {"x": 1e-300}}, "draft"))
 
+    @unittest.skipUnless(HAVE_NODE, "needs node")
+    def test_the_page_hands_the_scene_its_params_as_they_were_given(self):
+        # GPT review R18-F2: the renderer wrote the params into the page's script as an object
+        # literal. A caption "</script>" ended the script there, so the scene never mounted,
+        # and a key "__proto__" set the object's prototype, so the scene did not see it. The page
+        # is checked here as HTML reads it: its module runs to the first end of a script, and the
+        # params are what its own line gives (the render test checks them in Chromium)
+        probe = ("const { shell } = await import(process.argv[2]); const params = JSON.parse(process.argv[3]);"
+                 "const page = shell({ params, width: 4, height: 4, fps: 30, scale: 1, scene: 's.js' });"
+                 "const open = '<script type=\"module\">'; const start = page.indexOf(open) + open.length;"
+                 "const body = page.slice(start, start + page.slice(start).search(/<\\/script[\\s/>]/i));"
+                 "const line = body.split('\\n').find(l => l.startsWith('const params = '));"
+                 "const got = (0, eval)('(' + line.slice('const params = '.length).replace(/;$/, '') + ')');"
+                 "console.log(JSON.stringify({ whole: body.trimEnd().endsWith('});'), hidden: /<!--|<script/i.test(body),"
+                 " got, keys: Object.keys((got.labels) || {}) }));")
+        script = os.path.join(ROOT, "studio", "renderer.mjs")
+        for params in ({"caption": "</script>"}, {"labels": {"__proto__": "a"}}, {"c": "<!--<script>x</SCRIPT >"},
+                       {"t0": 0, "a": [1.5, {"b": None, "s": "a < b"}]}):
+            with self.subTest(params=params):
+                # the first argument is not the renderer, so importing it runs no render
+                out = subprocess.run(["node", "--input-type=module", "-e", probe, "-", script, json.dumps(params)],
+                                     capture_output=True, text=True, timeout=60)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                seen = json.loads(out.stdout)
+                self.assertEqual((seen["whole"], seen["hidden"], seen["got"]), (True, False, params))
+                if "labels" in params:
+                    self.assertEqual(seen["keys"], ["__proto__"])
+
     def test_two_scenes_that_import_each_other_have_their_own_keys(self):
         # Both reach the same files, so only the entry point tells them apart.
         self.edit("scenes/a.js", "import './b.js';\nexport default { name: 'a' };")
