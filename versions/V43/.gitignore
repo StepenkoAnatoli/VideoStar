@@ -1,0 +1,11 @@
+work/
+*.mp4
+*.mov
+*.webm
+*.wav
+*.png
+*.srt
+*.vtt
+*.ass
+*.words.json
+__pycache__/
