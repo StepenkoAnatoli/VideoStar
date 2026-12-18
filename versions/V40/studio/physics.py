@@ -340,8 +340,12 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
         # the moves judge the zoom where it is known too: a row without the field of view read as
         # 0 made a zoom of the full field of view each side of it, so a camera travelling with fov
         # on every other row combined travel and zoom, and a still one never held (GPT's review
-        # R16-F2). An unknown zoom is not a move
-        zoom = np.nan_to_num(zoom_seen, nan=0.0)
+        # R16-F2). Between two rows that give it, the change is spread evenly over the frames
+        # between them: taken as no zoom, a camera zooming 10 deg/s with fov on every other row
+        # held still throughout (GPT's review R17-F5). Before the first row that gives it and
+        # after the last, and in a run with none, nothing shows the lens move, and the camera is
+        # judged on its travel and turn
+        zoom = _spread_zoom(fov, known, fps)
         active = np.stack([sp > move_speed, turn > turn_rate, zoom > zoom_rate], 1)
         compound = active.sum(1) >= 2
         big = np.stack([sp > 4 * move_speed, turn > 4 * turn_rate, zoom > 4 * zoom_rate], 1).sum(1) >= 2
@@ -358,6 +362,16 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
     if longest < hold and moving / fps >= 2 * hold:
         out.append(_defect("camera_no_hold", spans[0][0]["t"], 1, f"camera never holds still for {hold}s (longest {longest:.2f}s)",
                            "end the move and hold, so the viewer can read the frame", **_frames(spans[0][0])))
+    return out
+
+
+def _spread_zoom(fov: np.ndarray, known: np.ndarray, fps: float) -> np.ndarray:
+    """The zoom (deg/s of field of view) over each frame of a run: between two rows that give the
+    field of view, their change over the frames between them; elsewhere 0."""
+    out = np.zeros(len(fov) - 1)
+    have = np.flatnonzero(known)
+    for a, b in zip(have[:-1], have[1:]):
+        out[a:b] = abs(fov[b] - fov[a]) / (b - a) * fps
     return out
 
 

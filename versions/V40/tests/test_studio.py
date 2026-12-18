@@ -1015,6 +1015,28 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual(checks(tel(1.0, 12, fov_every=1, zoom=10.0)), ["camera_compound"])
         self.assertEqual(checks(tel(1.0, 30, fov_every=1)), ["camera_no_hold"])
 
+    def test_a_zoom_with_the_field_of_view_on_alternate_rows_is_a_move(self):
+        # GPT review R17-F5: the fix for R16-F2 judged the zoom only between two rows that both
+        # give the field of view, so a camera zooming at 10 deg/s with fov on every other row
+        # never zoomed: it held still, and with travel it made no compound move
+        def tel(speed, n, zoom, fov_every=2):
+            out = []
+            for k in range(n):
+                cam = {"pos": [speed * k / 30, 1.5, 0.0], "target": [speed * k / 30, 1.5, -10.0]}
+                if k % fov_every == 0:
+                    cam["fov"] = 35.0 + zoom * k / 30
+                out.append(row(k / 30, camera=cam))
+            return out
+        checks = lambda t: [d["check"] for d in physics.camera(t, 30)]
+        self.assertEqual(checks(tel(0.0, 30, zoom=10.0)), ["camera_no_hold"])
+        self.assertEqual(checks(tel(1.0, 12, zoom=10.0)), ["camera_compound"])
+        self.assertEqual(checks(tel(0.0, 30, zoom=10.0, fov_every=3)), ["camera_no_hold"])
+        # and as every row giving it
+        self.assertEqual(checks(tel(0.0, 30, zoom=10.0, fov_every=1)), checks(tel(0.0, 30, zoom=10.0)))
+        # no zoom stays no zoom
+        self.assertEqual(checks(tel(0.0, 30, zoom=0.0)), [])
+        self.assertEqual(checks(tel(1.0, 12, zoom=0.0)), [])
+
     def test_a_camera_row_without_the_field_of_view_does_not_stop_the_checks(self):
         # GPT review R17-F2: physics.camera took a row without fov, but moving_flags projected
         # it, so moving_flags and checks.run stopped with a KeyError
