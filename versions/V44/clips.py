@@ -66,10 +66,34 @@ def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, **kw)
 
 
+def _video_end(path: str, stream: dict) -> float:
+    """Seconds of picture in the first video stream, which can be shorter than the file."""
+    try:
+        dur = float(stream.get("duration", "nan"))
+    except ValueError:
+        dur = float("nan")
+    if math.isfinite(dur) and dur > 0:
+        return dur
+    # Matroska/WebM keep no stream duration: take the end of the last video packet.
+    out = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+               "packet=pts_time,duration_time", "-of", "csv=p=0", path], text=True)
+    end = 0.0
+    for line in out.stdout.splitlines():
+        parts = line.strip().strip(",").split(",")
+        try:
+            pts = float(parts[0])
+            end = max(end, pts + (float(parts[1]) if len(parts) > 1 and parts[1] else 0.0))
+        except (ValueError, IndexError):
+            continue
+    return end
+
+
 def probe(path: str) -> dict:
+    """Size, frame rate and duration of a video. `duration` is how long the picture lasts, so a
+    cut never reaches into an audio-only tail; `file_duration` is the container's figure."""
     out = run(["ffprobe", "-v", "error", "-show_entries",
-               "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", path],
-              text=True)
+               "stream=codec_type,width,height,r_frame_rate,duration:format=duration",
+               "-of", "json", path], text=True)
     if out.returncode != 0:
         raise RuntimeError(f"ffprobe could not read {path}: {out.stderr.strip()}")
     data = json.loads(out.stdout)
@@ -78,9 +102,14 @@ def probe(path: str) -> dict:
     if v is None:
         raise ValueError(f"{path} has no video stream")
     n, d = (v.get("r_frame_rate") or "0/1").split("/")
+    video_dur = _video_end(path, v)
+    if not (math.isfinite(video_dur) and video_dur > 0):
+        raise ValueError(f"cannot tell how long the video stream of {path} lasts")
+    file_dur = float(data.get("format", {}).get("duration") or 0.0)
     return {"width": int(v["width"]), "height": int(v["height"]),
             "fps": float(n) / float(d) if float(d) else 0.0,
-            "duration": float(data.get("format", {}).get("duration") or 0.0),
+            "duration": min(video_dur, file_dur) if file_dur > 0 else video_dur,
+            "file_duration": file_dur,
             "audio": any(s.get("codec_type") == "audio" for s in streams)}
 
 
@@ -353,8 +382,11 @@ def check(plan_data: dict, duration: float, sha: str | None = None) -> list[str]
             continue
         name = clip_id(c, i)
         try:
-            s, e = float(c["start"]), float(c["end"])
-        except (KeyError, TypeError, ValueError):
+            raw = (c["start"], c["end"])
+            if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in raw):
+                raise TypeError
+            s, e = float(raw[0]), float(raw[1])
+        except (KeyError, TypeError, ValueError, OverflowError):
             problems.append(f"{name}: start and end must be numbers")
             continue
         if not (math.isfinite(s) and math.isfinite(e)):

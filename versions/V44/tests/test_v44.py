@@ -190,6 +190,11 @@ class PlanTests(unittest.TestCase):
             text = " | ".join(clips.check({"clips": [{"id": bad_id, "start": 1, "end": 5}]}, 10))
             self.assertIn("id must be text", text, bad_id)
 
+    def test_check_rejects_odd_numbers(self):
+        for start in (10 ** 400, True, "1", 1e999, float("nan")):
+            text = " | ".join(clips.check({"clips": [{"start": start, "end": 2}]}, 5))
+            self.assertRegex(text, "must be (numbers|finite)", start)
+
     def test_check_uses_the_same_default_ids_as_render(self):
         # The first clip has no id and renders as clip01; a second clip named clip01 would
         # overwrite its file.
@@ -244,6 +249,42 @@ class ClipMediaTests(unittest.TestCase):
         res = clips.render(self.video, plan, os.path.join(self.dir, "crop"), size=(180, 320), fill="crop")
         info = clips.probe(os.path.join(self.dir, "crop", res[0]["file"]))
         self.assertEqual((info["width"], info["height"]), (180, 320))
+
+    def test_video_shorter_than_audio(self):
+        # 2 s of picture, 5 s of sound: the file says 5 s, but only 2 s can be cut.
+        src = os.path.join(self.dir, "short_video.mp4")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=160x90:r=10:d=2",
+                        "-f", "lavfi", "-i", "sine=d=5", "-c:v", "libx264", "-c:a", "aac", src], check=True)
+        info = clips.probe(src)
+        self.assertAlmostEqual(info["duration"], 2.0, delta=0.05)
+        self.assertAlmostEqual(info["file_duration"], 5.0, delta=0.1)
+        tail = {"clips": [{"id": "tail", "start": 3, "end": 5}]}
+        self.assertIn("outside", " | ".join(clips.check(tail, info["duration"])))
+        with self.assertRaises(ValueError):
+            clips.render(src, tail, os.path.join(self.dir, "short_out"))
+        out = clips.render(src, {"clips": [{"id": "head", "start": 0, "end": 2}]},
+                           os.path.join(self.dir, "short_out"), size=(90, 160), fps=10)
+        self.assertAlmostEqual(out[0]["duration"], 2.0, delta=0.15)
+        p = clips.plan(src, n=1, min_len=1, max_len=5, scenes=False)
+        self.assertTrue(all(c["end"] <= 2.0 + 1e-6 for c in p["clips"]))
+
+    def test_matroska_without_stream_duration(self):
+        src = os.path.join(self.dir, "short_video.mkv")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=160x90:r=10:d=2",
+                        "-f", "lavfi", "-i", "sine=d=5", "-c:v", "libx264", "-c:a", "libopus", src], check=True)
+        self.assertAlmostEqual(clips.probe(src)["duration"], 2.0, delta=0.05)
+
+    def test_audio_shorter_than_real_video(self):
+        src = os.path.join(self.dir, "short_audio.mp4")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=160x90:r=10:d=6",
+                        "-f", "lavfi", "-i", "sine=d=2", "-c:v", "libx264", "-c:a", "aac", src], check=True)
+        info = clips.probe(src)
+        self.assertAlmostEqual(info["duration"], 6.0, delta=0.05)
+        p = clips.plan(src, n=2, min_len=2, max_len=3, scenes=False)
+        json.dumps(p, allow_nan=False)
+        self.assertEqual(clips.check(p, info["duration"], clips.sha256(src)), [])
+        out = clips.render(src, p, os.path.join(self.dir, "short_audio_out"), size=(90, 160), fps=10)
+        self.assertEqual(len(out), len(p["clips"]))
 
     def test_render_refuses_bad_plan(self):
         with self.assertRaises(ValueError):

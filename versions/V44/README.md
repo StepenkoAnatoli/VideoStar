@@ -34,7 +34,7 @@ python clips.py render talk.mp4 work/plan.json work/clips --transcript talk.srt 
 - **Cut points** are the start and end of the video, every transcript sentence end, the middle of every pause and every scene change. With a transcript, only points between sentences count, so a clip never starts or ends mid-sentence. If no clip of the asked length fits between sentences, `plan` stops and says so. Without a transcript, when no cut point fits, it uses fixed windows.
 - **Score** adds up loudness against the whole video, the share of non-quiet audio, words per second, `--keyword` hits and a bonus for a loud first three seconds. Each part is written to the plan under `why`.
 - **The best windows that don't overlap** win; ties go to the earlier one.
-- **Hand-written plans** work too: any JSON with `"clips": [{"id": "intro", "start": 12.5, "end": 40}]`. `check` reports clips that are not objects, clips outside the video, overlaps, ids that are not text, unsafe ids, ids used twice (also ignoring case, and counting a clip without an id as `clipNN` from its place, as `render` names it), and a plan made for a different file (by SHA-256). Plans are written as strict JSON (no `NaN`).
+- **Hand-written plans** work too: any JSON with `"clips": [{"id": "intro", "start": 12.5, "end": 40}]`. `check` reports clips that are not objects, clips outside the video (how long its picture lasts, so an audio-only tail can't be cut), start and end that aren't plain numbers, overlaps, ids that are not text, unsafe ids, ids used twice (also ignoring case, and counting a clip without an id as `clipNN` from its place, as `render` names it), and a plan made for a different file (by SHA-256). Plans are written as strict JSON (no `NaN`).
 - **`render`** writes `clipNN.mp4` at 1080×1920, 30 fps, H.264 with AAC loudness-normalised to −14 LUFS, (`--vcodec mpeg4` or `--vcodec libopenh264` for another encoder), plus `clipNN.srt` with the transcript lines shifted to the clip's own time and a `clips.json` index. `--fill blur` keeps the whole picture over a blurred copy; `--fill crop` fills the frame and cuts the sides.
 
 The transcript is optional. Without one the plan uses pauses and scene changes only and has no titles.
@@ -73,11 +73,11 @@ The limits are in `platforms.json`. They come from one third-party guide (Social
 
 ## Tests
 
-`python -m unittest -v` here runs 41 tests: transcript reading, cut points that stay between sentences, scoring (also when the audio ends before the video), plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 13 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
+`python -m unittest -v` here runs 45 tests: transcript reading, cut points that stay between sentences, scoring and rendering when the audio ends before the video or the video before the audio, plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 16 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
 
 ## Licences of what V44 runs on
 
-V44's own code is new. What it runs on is not all on the MIT/Apache/BSD list, so before V44 goes into anything you sell:
+V44's own code is new, but **V44 does not meet a strict MIT/Apache/BSD-only rule yet**: it cannot run without FFmpeg, which is LGPL or GPL depending on the build, even with `--vcodec libopenh264` (that changes the encoder, not FFmpeg's own licence). Copyleft tools can be used in work you sell, with obligations; whether a user-installed FFmpeg is acceptable is the owner's decision, and the alternative is a backend that doesn't use FFmpeg. Before V44 goes into anything you sell:
 
 | Dependency | Licence | What that means here |
 |---|---|---|
