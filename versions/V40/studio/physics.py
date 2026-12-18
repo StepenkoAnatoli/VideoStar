@@ -283,17 +283,27 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
         # that report the camera, and skipping a run's ends missed it (GPT's review R13-F6). The
         # field of view is judged too: a cut in the focal length is a pop (GPT's review R15-F1)
         limit = {"position": move_speed, "direction": turn_rate, "zoom": zoom_rate}
-        # over two frames: how far the camera ends from where it was a frame before, so a glitch
-        # on one frame that comes back is seen as one
-        pos2 = np.linalg.norm(pos[2:] - pos[:-2], axis=1) * fps
-        turn2 = np.degrees(np.arccos(np.clip((view[2:] * view[:-2]).sum(1), -1, 1))) * fps
-        zoom2 = np.where(known[2:] & known[1:-1] & known[:-2], np.abs(fov[2:] - fov[:-2]), np.nan) * fps
-        for series, two, name, unit in ((sp, pos2, "position", "m/s"), (turn, turn2, "direction", "deg/s"),
-                                        (zoom_seen, zoom2, "zoom", "deg/s of field of view")):
-            # row k + 1 out and back: the two speeds either side of it, each more than the camera
-            # moved over the two frames (a steady move covers both; a glitch of g on a move of v a
-            # frame gives g + v, g - v and 2v)
-            back = [bool(np.isfinite(two[k]) and two[k] < min(series[k], series[k + 1])) for k in range(len(two))]
+        # over n frames: how far the camera ends from where it was n frames before, so a glitch on
+        # one frame, or on two frames side by side, that comes back is seen as one
+        def net(n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+            every = np.ones(len(rows) - n, dtype=bool)
+            for j in range(n + 1):
+                every &= known[j:len(rows) - n + j]
+            return (np.linalg.norm(pos[n:] - pos[:-n], axis=1) * fps,
+                    np.degrees(np.arccos(np.clip((view[n:] * view[:-n]).sum(1), -1, 1))) * fps,
+                    np.where(every, np.abs(fov[n:] - fov[:-n]), np.nan) * fps)
+        nets = {n: net(n) for n in (2, 3) if len(rows) > n}
+        for kind, (series, name, unit) in enumerate(((sp, "position", "m/s"), (turn, "direction", "deg/s"),
+                                                     (zoom_seen, "zoom", "deg/s of field of view"))):
+            # rows k + 1 to k + n - 1 out and back: the speeds out and back, the first and the
+            # last of the n from row k, each more than the camera moved over the n frames (a
+            # steady move covers them all; a glitch of g on a move of v a frame gives g + v,
+            # g - v and 2v)
+            def back(k: int, n: int) -> bool:
+                if n not in nets or k + n > len(series):
+                    return False
+                burst, far = series[k:k + n], nets[n][kind][k]
+                return bool(np.isfinite(burst).all() and np.isfinite(far) and far < min(burst[0], burst[-1]))
             for i in range(len(series)):
                 if name in popped:
                     break
@@ -309,13 +319,23 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
                 # short run each was half of the other's neighbours, so neither stood out (GPT's
                 # review R16-F1: 35, 90, 35, 35). Out and back, it is a pop where both of its
                 # speeds are more than four times every other speed within four frames of it
-                if not jump and i < len(back) and back[i]:
-                    others = np.concatenate([series[max(0, i - 4):i], series[i + 2:i + 6]])
-                    others = others[np.isfinite(others)]
-                    jump = min(series[i], series[i + 1]) > max(4 * others.max() if len(others) else 0.0, 3 * limit[name])
+                # Two glitches side by side ([0, 0, 1, -1, 0, 0] at 30 fps: 0, 30, 60, 30 and 0
+                # m/s) make three jumps, each beside a larger one, and the frame out and back of
+                # each pair goes on to the other glitch, not back (GPT's review R17-F1). So two
+                # frames out and back are a pop too, where the speeds out and back are each more
+                # than four times every other speed within four frames of them (a glitch held for
+                # two frames, 0, 1, 1, 0, has no speed between them)
+                burst = 0
+                for n in (2, 3):
+                    if not jump and back(i, n):
+                        others = np.concatenate([series[max(0, i - 4):i], series[i + n:i + n + 4]])
+                        others = others[np.isfinite(others)]
+                        jump = min(series[i], series[i + n - 1]) > max(4 * others.max() if len(others) else 0.0, 3 * limit[name])
+                        burst = n if jump else 0
                 if jump:
                     popped.add(name)
-                    out.append(_defect("camera_pop", rows[i + 1]["t"], 3, f"camera {name} jumps ({series[i]:.1f} {unit} for one frame)",
+                    size = f"{series[i:i + burst].max():.1f} {unit} for two frames" if burst == 3 else f"{series[i]:.1f} {unit} for one frame"
+                    out.append(_defect("camera_pop", rows[i + 1]["t"], 3, f"camera {name} jumps ({size})",
                                        "interpolate the camera continuously across this frame", **_frames(rows[i + 1])))
         # the moves judge the zoom where it is known too: a row without the field of view read as
         # 0 made a zoom of the full field of view each side of it, so a camera travelling with fov
