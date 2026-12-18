@@ -1060,6 +1060,34 @@ class TestPhysics(unittest.TestCase):
             rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
         self.assertEqual(rep["defects"], [])
 
+    def test_a_picture_frozen_through_a_zoom_with_the_field_of_view_on_some_rows_is_a_stall(self):
+        # GPT review R18-F1: a row without fov made its pair of rows judged in the world, where
+        # a zoom is no motion, so a picture frozen through a zoom that gave fov on alternate rows
+        # was never "moving" and its stall went unreported
+        fps = 30
+        def zoom(gives):
+            tel = []
+            for k in range(30):
+                c = {"pos": [0, 1.6, 5], "target": [0, 1, 0]}
+                if gives(k):
+                    c["fov"] = 40 + 10 * k / fps
+                tel.append(row(k / fps, {"jet": {"pos": [1, 1, 0]}}, camera=c))
+            return tel
+        frozen = np.zeros((30, 18, 32), dtype=np.float32)
+        for gives in (lambda k: True, lambda k: k % 2 == 0, lambda k: k % 3 == 1):
+            moving = physics.moving_flags(zoom(gives), aspect=16 / 9, width_px=320)
+            self.assertGreaterEqual(sum(moving), 25)
+            found = perception.stalls(frozen, fps, moving)
+            self.assertEqual(len(found), 1)
+            self.assertGreaterEqual(found[0]["frames"], 25)
+        # a shot none of whose rows give it is judged in the world: the still camera and jet held
+        self.assertEqual(perception.stalls(frozen, fps, physics.moving_flags(zoom(lambda k: False), aspect=16 / 9,
+                                                                            width_px=320)), [])
+        # with no zoom, the field of view given now and then moves nothing
+        still = [row(k / fps, {"jet": {"pos": [1, 1, 0]}}, camera={"pos": [0, 1.6, 5], "target": [0, 1, 0],
+                                                                   **({"fov": 40} if k % 2 else {})}) for k in range(30)]
+        self.assertEqual(sum(physics.moving_flags(still, aspect=16 / 9, width_px=320)), 0)
+
     def test_moving_flags_are_screen_space(self):
         def rows(z, step):
             return [row(k / 30, {"b": {"pos": [0, 1, z - step * k]}}, camera=CAM) for k in range(3)]

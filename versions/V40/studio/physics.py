@@ -554,6 +554,36 @@ def flash_frames(tel: list[dict], level: float = 0.3) -> set[int]:
     return out
 
 
+def _fill_fov(tel: list[dict]) -> list[dict]:
+    """The rows, with each camera that lacks a field of view given one from the rows of its shot
+    that give it (see moving_flags). Rows are copied where they change, never changed in place."""
+    shots: dict = {}
+    for k, r in enumerate(tel):
+        if "camera" in r:
+            shots.setdefault(r.get("shot"), []).append(k)
+    out = list(tel)
+    for rows in shots.values():
+        have = [k for k in rows if "fov" in tel[k]["camera"]]
+        if not have or len(have) == len(rows):
+            continue
+        at = lambda k: float(tel[k].get("t", k))
+        for k in rows:
+            if k in have:
+                continue
+            before = [h for h in have if h < k]
+            after = [h for h in have if h > k]
+            if before and after:
+                a, b = before[-1], after[0]
+                fa, fb = float(tel[a]["camera"]["fov"]), float(tel[b]["camera"]["fov"])
+                ta, tb = at(a), at(b)
+                w = (at(k) - ta) / (tb - ta) if tb != ta else 0.0
+                fov = fa + (fb - fa) * w
+            else:
+                fov = float(tel[before[-1] if before else after[0]]["camera"]["fov"])
+            out[k] = {**tel[k], "camera": {**tel[k]["camera"], "fov": fov}}
+    return out
+
+
 def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None, width_px: int | None = None,
                  min_px: float = 0.5) -> list[bool]:
     """Per frame: did anything move since the previous frame?
@@ -565,10 +595,15 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
     in the picture, so a held picture there is expected, not a stall. Without them, any
     move above eps metres counts. Rows of two shots (the film's telemetry names each row's
     shot) are not compared: what jumps at a cut is the cut, not motion (GPT's review R14-F1).
-    A camera that does not give its field of view cannot be projected, so a pair of rows where
-    either lacks it is judged in the world, as without aspect and width_px: with it read as
-    always there, the checks stopped with a KeyError (GPT's review R17-F2).
+    A camera that does not give its field of view cannot be projected as it is: with it read as
+    always there, the checks stopped with a KeyError (GPT's review R17-F2). Judged in the world
+    instead, a zoom was no motion, so a picture frozen through a zoom whose rows gave the field
+    of view only now and then held unreported (GPT's review R18-F1). So a row without it takes
+    the field of view of its shot's rows that give it: between two of them, the change spread
+    evenly over the time between, as physics.camera's moves take it; before the first and after
+    the last, the nearest. Only a shot none of whose rows give it is judged in the world.
     """
+    tel = _fill_fov(tel)
     flags = [False]
     for k in range(1, len(tel)):
         a, b = tel[k - 1], tel[k]
