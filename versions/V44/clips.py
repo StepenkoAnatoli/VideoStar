@@ -4,6 +4,7 @@
                          [--keyword WORD ...] [-o plan.json]
     python clips.py check VIDEO plan.json
     python clips.py render VIDEO plan.json OUTDIR [--size 1080x1920] [--fill blur|crop] [--fps 30]
+                           [--vcodec libx264|libopenh264|mpeg4]
 
 The idea comes from AutoClip (github.com/zhouxiaoka/autoclip, MIT): find the strongest moments
 of a long recording, write them down as a cut plan, then cut and reframe them with FFmpeg. No
@@ -14,8 +15,10 @@ wrote by hand (`check` validates it before `render` cuts it).
 How a plan is chosen
 - Cut points: the start and end of the video, the end of every transcript sentence, the middle
   of every pause (audio below the quiet level for at least --pause seconds) and every scene
-  change FFmpeg detects. A clip therefore never starts or ends in the middle of a sentence when
-  a transcript is given.
+  change FFmpeg detects. When a transcript is given, only points between sentences are kept, so
+  a clip never starts or ends in the middle of a sentence; if no clip of the asked length fits
+  between sentences, `plan` says so instead of cutting mid-sentence. Without a transcript, and
+  when no cut points fit, it falls back to fixed windows.
 - Score of a window: how loud it is compared with the whole video (median level in dB above the
   video's median), how much of it is speech (share of non-quiet audio), how fast people talk
   (words per second, transcript only), keyword hits, and a small bonus when the first three
@@ -47,6 +50,15 @@ SAMPLE_RATE = 16000
 HOP = 0.1  # seconds per loudness value
 QUIET_DB = -45.0  # below this the audio counts as quiet whatever the video's level
 PLAN_VERSION = 1
+SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
+
+# Video encoders `render` can use. libx264 is the default and is GPL; mpeg4 is FFmpeg's own
+# (LGPL) encoder and libopenh264 is Cisco's BSD-licensed H.264 encoder, if your FFmpeg has it.
+VCODECS = {
+    "libx264": ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"],
+    "libopenh264": ["-c:v", "libopenh264", "-b:v", "8M"],
+    "mpeg4": ["-c:v", "mpeg4", "-q:v", "3"],
+}
 
 
 # ---------------------------------------------------------------- media helpers
@@ -202,16 +214,23 @@ def cut_points(sig: Signals, pause_len: float = 0.4) -> list[float]:
     return sorted(p for p in pts if 0 <= p <= sig.duration)
 
 
-def _sentence_starts(sig: Signals) -> set[float] | None:
-    """Points where a sentence starts, or None when there is no transcript."""
-    if not sig.cues:
-        return None
-    starts = {round(sig.cues[0].start, 3), 0.0}
-    for prev, cur in zip(sig.cues, sig.cues[1:]):
-        if SENTENCE_END.search(prev.text.strip()):
-            starts.add(round(cur.start, 3))
-            starts.add(round(prev.end, 3))
-    return starts
+def sentence_spans(cues: list[Cue]) -> list[tuple[float, float]]:
+    """(start, end) of every sentence; a sentence runs over cues until one ends with . ! ? or …"""
+    spans, first = [], None
+    for c in cues:
+        if first is None:
+            first = c.start
+        if SENTENCE_END.search(c.text.strip()):
+            spans.append((first, c.end))
+            first = None
+    if first is not None:
+        spans.append((first, cues[-1].end))
+    return spans
+
+
+def between_sentences(sig: Signals, t: float) -> bool:
+    """True when `t` is not inside a sentence of the transcript (always True without one)."""
+    return not any(s + 1e-3 < t < e - 1e-3 for s, e in sentence_spans(sig.cues))
 
 
 def score_window(sig: Signals, start: float, end: float, keywords: list[str]) -> dict:
@@ -219,6 +238,10 @@ def score_window(sig: Signals, start: float, end: float, keywords: list[str]) ->
     if len(sig.levels):
         a, b = int(start / sig.hop), max(int(start / sig.hop) + 1, int(end / sig.hop))
         seg = sig.levels[a:b]
+    if len(sig.levels) and not len(seg):
+        # The window lies after the last audio sample (audio shorter than video): silent.
+        why.update(loudness=-1.0, speech=0.0, hook=0.0)
+    elif len(sig.levels):
         if sig._median is None:
             sig._median = float(np.median(sig.levels))
         med = sig._median
@@ -249,11 +272,11 @@ def choose(sig: Signals, n: int = 3, min_len: float = 15, max_len: float = 60,
         raise ValueError("need 0 < --min <= --max")
     keywords = keywords or []
     pts = cut_points(sig)
-    starts_ok = _sentence_starts(sig)
+    if sig.cues:
+        spans = sentence_spans(sig.cues)
+        pts = [p for p in pts if not any(s + 1e-3 < p < e - 1e-3 for s, e in spans)]
     cands = []
     for i, s in enumerate(pts):
-        if starts_ok is not None and s not in starts_ok:
-            continue
         for e in pts[i + 1:]:
             length = e - s
             if length < min_len:
@@ -262,8 +285,11 @@ def choose(sig: Signals, n: int = 3, min_len: float = 15, max_len: float = 60,
                 break
             r = score_window(sig, s, e, keywords)
             cands.append((r["score"], -s, -length, s, e, r["why"]))
+    if not cands and sig.cues:
+        raise ValueError(f"no clip of {min_len:g}-{max_len:g} s starts and ends between sentences; "
+                         "try other --min/--max values")
     if not cands and sig.duration > 0:
-        # No cut points fit: fall back to fixed windows so a plan still comes out.
+        # No transcript and no cut points fit: fall back to fixed windows.
         length = min(max_len, sig.duration)
         s = 0.0
         while s + min(min_len, length) <= sig.duration + 1e-9 and len(cands) < 1000:
@@ -301,8 +327,15 @@ def plan(video: str, transcript: str | None = None, n: int = 3, min_len: float =
             "clips": choose(sig, n, min_len, max_len, keywords)}
 
 
+def clip_id(clip: dict, number: int) -> str:
+    """The id a clip renders under: its own, or clipNN from its place in the plan (1-based)."""
+    return clip.get("id") or f"clip{number:02d}"
+
+
 def check(plan_data: dict, duration: float, sha: str | None = None) -> list[str]:
     """Problems with a plan (written here or by hand). Empty list means it can be rendered."""
+    if not isinstance(plan_data, dict):
+        return ["plan must be a JSON object"]
     problems = []
     if sha and plan_data.get("sha256") and plan_data["sha256"] != sha:
         problems.append("plan was made for a different file (sha256 differs)")
@@ -311,8 +344,14 @@ def check(plan_data: dict, duration: float, sha: str | None = None) -> list[str]
         return problems + ["plan has no clips"]
     ids = set()
     spans = []
-    for i, c in enumerate(clips):
-        name = c.get("id") or f"clip #{i + 1}"
+    for i, c in enumerate(clips, 1):
+        if not isinstance(c, dict):
+            problems.append(f"clip #{i}: must be an object with start and end")
+            continue
+        if c.get("id") is not None and not isinstance(c["id"], str):
+            problems.append(f"clip #{i}: id must be text")
+            continue
+        name = clip_id(c, i)
         try:
             s, e = float(c["start"]), float(c["end"])
         except (KeyError, TypeError, ValueError):
@@ -325,11 +364,12 @@ def check(plan_data: dict, duration: float, sha: str | None = None) -> list[str]
             problems.append(f"{name}: {s}-{e} s is outside the {duration:.3f} s video")
         if e - s < 1.0:
             problems.append(f"{name}: shorter than 1 s")
-        if name in ids:
-            problems.append(f"{name}: id used twice")
-        if c.get("id") and not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", c["id"]):
-            problems.append(f"{name}: id may only use letters, digits, - and _")
-        ids.add(name)
+        # File names come from ids, and some file systems ignore case, so compare without it.
+        if name.lower() in ids:
+            problems.append(f"{name}: id used twice (ids must differ, also ignoring case)")
+        if not SAFE_ID.fullmatch(name):
+            problems.append(f"clip #{i}: id may only use letters, digits, - and _ (1-40 of them)")
+        ids.add(name.lower())
         spans.append((s, e, name))
     spans.sort()
     for (s1, e1, n1), (s2, e2, n2) in zip(spans, spans[1:]):
@@ -361,7 +401,9 @@ def reframe_filter(size: tuple[int, int], fill: str, fps: int) -> str:
 
 
 def render(video: str, plan_data: dict, outdir: str, size=(1080, 1920), fill: str = "blur",
-           fps: int = 30, transcript: str | None = None) -> list[dict]:
+           fps: int = 30, transcript: str | None = None, vcodec: str = "libx264") -> list[dict]:
+    if vcodec not in VCODECS:
+        raise ValueError(f"vcodec must be one of {sorted(VCODECS)}")
     info = probe(video)
     problems = check(plan_data, info["duration"], sha256(video))
     if problems:
@@ -370,7 +412,7 @@ def render(video: str, plan_data: dict, outdir: str, size=(1080, 1920), fill: st
     cues = read_transcript(transcript) if transcript else []
     results = []
     for i, c in enumerate(plan_data["clips"], 1):
-        cid = c.get("id") or f"clip{i:02d}"
+        cid = clip_id(c, i)
         s, e = float(c["start"]), float(c["end"])
         out = os.path.join(outdir, f"{cid}.mp4")
         cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{s:.3f}", "-i", video, "-t", f"{e - s:.3f}",
@@ -378,8 +420,7 @@ def render(video: str, plan_data: dict, outdir: str, size=(1080, 1920), fill: st
         if info["audio"]:
             cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
                     "-af", "loudnorm=I=-14:TP=-1.5:LRA=11"]
-        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-movflags", "+faststart",
-                out]
+        cmd += VCODECS[vcodec] + ["-movflags", "+faststart", out]
         r = run(cmd, text=True)
         if r.returncode != 0:
             raise RuntimeError(f"FFmpeg failed on {cid}: {r.stderr.strip()[-400:]}")
@@ -395,7 +436,8 @@ def render(video: str, plan_data: dict, outdir: str, size=(1080, 1920), fill: st
         results.append(item)
     with open(os.path.join(outdir, "clips.json"), "w", encoding="utf-8") as f:
         json.dump({"source": os.path.basename(video), "size": f"{size[0]}x{size[1]}",
-                   "fill": fill, "fps": fps, "clips": results}, f, indent=2)
+                   "fill": fill, "fps": fps, "vcodec": vcodec, "clips": results}, f, indent=2,
+                  allow_nan=False)
     return results
 
 
@@ -423,11 +465,16 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--fill", default="blur", choices=["blur", "crop"])
     r.add_argument("--fps", type=int, default=30)
     r.add_argument("--transcript")
+    r.add_argument("--vcodec", default="libx264", choices=sorted(VCODECS))
     a = ap.parse_args(argv)
 
     if a.cmd == "plan":
-        data = plan(a.video, a.transcript, a.n, a.min, a.max, a.keyword, not a.no_scenes)
-        text = json.dumps(data, indent=2)
+        try:
+            data = plan(a.video, a.transcript, a.n, a.min, a.max, a.keyword, not a.no_scenes)
+        except ValueError as e:
+            print("problem:", e, file=sys.stderr)
+            return 1
+        text = json.dumps(data, indent=2, allow_nan=False)
         if a.out == "-":
             print(text)
         else:
@@ -443,7 +490,7 @@ def main(argv: list[str] | None = None) -> int:
             print("problem:", line)
         print("ok" if not problems else f"{len(problems)} problem(s)")
         return 1 if problems else 0
-    out = render(a.video, data, a.outdir, parse_size(a.size), a.fill, a.fps, a.transcript)
+    out = render(a.video, data, a.outdir, parse_size(a.size), a.fill, a.fps, a.transcript, a.vcodec)
     for item in out:
         print(f"{item['id']}: {item['start']:.2f}-{item['end']:.2f} s -> {item['file']}")
     return 0

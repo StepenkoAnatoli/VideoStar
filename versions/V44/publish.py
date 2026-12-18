@@ -85,6 +85,24 @@ def check_post(post: dict, spec: dict, info: dict) -> list[dict]:
     return out
 
 
+def local_time(day: dt.date, hh: int, mm: int, zone: ZoneInfo) -> tuple[dt.datetime, str | None]:
+    """The posting time on `day`, and a note when the clocks change around it.
+
+    When clocks go forward the hour in between does not exist: the post moves forward by the
+    jump (02:30 becomes 03:30). When they go back the hour happens twice: the first one is used.
+    """
+    naive = dt.datetime(day.year, day.month, day.day, hh, mm)
+    first, second = naive.replace(tzinfo=zone, fold=0), naive.replace(tzinfo=zone, fold=1)
+    if first.utcoffset() == second.utcoffset():
+        return first, None
+    back = first.astimezone(dt.timezone.utc).astimezone(zone)
+    if back.replace(tzinfo=None) != naive:
+        return back, (f"{hh:02d}:{mm:02d} does not exist on {day} (clocks go forward); "
+                      f"moved to {back:%H:%M}")
+    return first, (f"{hh:02d}:{mm:02d} happens twice on {day} (clocks go back); "
+                   f"using the first, UTC{first:%z}")
+
+
 def plan(clips_dir: str, start: dt.date, time: str, platforms: list[str], tz: str = "Asia/Jerusalem",
          every: int = 1, hashtags: list[str] | None = None, limits: dict | None = None) -> dict:
     limits = limits or load_platforms()
@@ -94,6 +112,8 @@ def plan(clips_dir: str, start: dt.date, time: str, platforms: list[str], tz: st
     if every < 1:
         raise ValueError("--every must be 1 or more days")
     hh, mm = (int(x) for x in time.split(":"))
+    if not (0 <= hh < 24 and 0 <= mm < 60):
+        raise ValueError("--time must be HH:MM")
     zone = ZoneInfo(tz)
     with open(os.path.join(clips_dir, "clips.json"), encoding="utf-8") as f:
         clips = json.load(f)["clips"]
@@ -101,13 +121,15 @@ def plan(clips_dir: str, start: dt.date, time: str, platforms: list[str], tz: st
     posts = []
     for i, c in enumerate(clips):
         day = start + dt.timedelta(days=i * every)
-        when = dt.datetime(day.year, day.month, day.day, hh, mm, tzinfo=zone)
+        when, note = local_time(day, hh, mm, zone)
         info = media_info(os.path.join(clips_dir, c["file"]))
         title = (c.get("title") or c["id"]).strip()
         for p in platforms:
             post = {"clip": c["file"], "platform": p, "when": when.isoformat(),
                     "title": title[: limits["platforms"][p].get("title_chars") or len(title)],
                     "caption": (title + ("\n\n" + tags if tags else "")).strip()}
+            if note:
+                post["time_note"] = note
             post["checks"] = check_post(post, limits["platforms"][p], info)
             posts.append(post)
     return {"timezone": tz, "limits_checked": limits.get("checked"), "limits_source": limits.get("source"),
@@ -189,6 +211,8 @@ def main(argv=None) -> int:
         out = a.out or os.path.join(a.clips_dir, "posts.json")
         with open(out, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
+        for note in sorted({p["time_note"] for p in data["posts"] if "time_note" in p}):
+            print("note:", note)
         bad = sum(1 for p in data["posts"] for ch in p["checks"] if ch["ok"] is False)
         print(f"{len(data['posts'])} posts -> {out}; {bad} failed check(s)")
         return 0

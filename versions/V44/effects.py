@@ -89,8 +89,10 @@ class Track:
             return k[0][1]
         if t >= k[-1][0]:
             return k[-1][1]
+        # Half-open spans [t0, t1): at a keyframe's own time the value is that keyframe's value,
+        # also when the curve arriving at it is a hold.
         for (t0, v0, _), (t1, v1, ease) in zip(k, k[1:]):
-            if t0 <= t <= t1:
+            if t0 <= t < t1:
                 u = EASINGS[ease]((t - t0) / (t1 - t0))
                 return v0 + (v1 - v0) * u
         return k[-1][1]  # not reached
@@ -301,8 +303,21 @@ def render(scene: dict, out: str, size=(1080, 1920), fps: int = 30) -> int:
     return n
 
 
-def apply(video: str, scene: dict, out: str, at: float = 0.0, overlay_path: str | None = None) -> str:
-    """Render the scene at the video's size and frame rate and lay it over the video from `at`."""
+VCODECS = {  # same choices as clips.py; libx264 is GPL, mpeg4 LGPL, libopenh264 BSD
+    "libx264": ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"],
+    "libopenh264": ["-c:v", "libopenh264", "-b:v", "8M"],
+    "mpeg4": ["-c:v", "mpeg4", "-q:v", "3"],
+}
+
+
+def apply(video: str, scene: dict, out: str, at: float = 0.0, overlay_path: str | None = None,
+          vcodec: str = "libx264") -> str:
+    """Render the scene at the video's size and frame rate and lay it over the video from `at`.
+
+    The overlay goes to `overlay_path` when given (and is kept); otherwise to a temporary folder
+    that is removed afterwards, also when FFmpeg fails."""
+    if vcodec not in VCODECS:
+        raise ValueError(f"vcodec must be one of {sorted(VCODECS)}")
     import os
     import tempfile
     pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
@@ -313,14 +328,15 @@ def apply(video: str, scene: dict, out: str, at: float = 0.0, overlay_path: str 
     s = json.loads(pr.stdout)["streams"][0]
     n, d = s["r_frame_rate"].split("/")
     fps = max(1, round(float(n) / float(d)))
-    tmp = overlay_path or os.path.join(tempfile.mkdtemp(prefix="v44fx-"), "overlay.mov")
-    render(scene, tmp, (int(s["width"]), int(s["height"])), fps)
     fc = (f"[1:v]setpts=PTS+{at:.3f}/TB[fx];"
           f"[0:v][fx]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[v]")
-    r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", video, "-i", tmp, "-filter_complex", fc,
-                        "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
-                        "-crf", "20", "-c:a", "copy", "-movflags", "+faststart", out],
-                       capture_output=True, text=True)
+    with tempfile.TemporaryDirectory(prefix="v44fx-") as work:
+        tmp = overlay_path or os.path.join(work, "overlay.mov")
+        render(scene, tmp, (int(s["width"]), int(s["height"])), fps)
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", video, "-i", tmp,
+                            "-filter_complex", fc, "-map", "[v]", "-map", "0:a?"] + VCODECS[vcodec]
+                           + ["-c:a", "copy", "-movflags", "+faststart", out],
+                           capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(f"FFmpeg failed: {r.stderr.strip()[-400:]}")
     return out
@@ -339,6 +355,7 @@ def main(argv=None) -> int:
     a2.add_argument("scene")
     a2.add_argument("out")
     a2.add_argument("--at", type=float, default=0.0)
+    a2.add_argument("--vcodec", default="libx264", choices=sorted(VCODECS))
     sub.add_parser("presets")
     a = ap.parse_args(argv)
     if a.cmd == "presets":
@@ -351,7 +368,7 @@ def main(argv=None) -> int:
         n = render(load_scene(a.scene), a.out, (w, h), a.fps)
         print(f"{n} frames -> {a.out}")
         return 0
-    apply(a.video, load_scene(a.scene), a.out, a.at)
+    apply(a.video, load_scene(a.scene), a.out, a.at, vcodec=a.vcodec)
     print(f"-> {a.out}")
     return 0
 

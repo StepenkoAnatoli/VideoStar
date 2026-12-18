@@ -104,14 +104,15 @@ class PlanTests(unittest.TestCase):
         lv = np.array([-20] * 5 + [-60] * 6 + [-20] * 3 + [-60] * 2, float)
         self.assertEqual(clips.pauses(lv, -45, 0.4), [0.8])
 
-    def test_picks_loud_part_at_sentence_starts(self):
+    def test_picks_loud_part_between_sentences(self):
         sig = self.signals()
         picked = clips.choose(sig, n=1, min_len=5, max_len=13)
         self.assertEqual(len(picked), 1)
         c = picked[0]
         self.assertGreaterEqual(c["start"], 14.0)
         self.assertLessEqual(c["end"], 28.5)
-        self.assertIn(c["start"], clips._sentence_starts(sig))
+        self.assertTrue(clips.between_sentences(sig, c["start"]))
+        self.assertTrue(clips.between_sentences(sig, c["end"]))
         self.assertGreater(c["why"]["loudness"], 0.5)
         self.assertIn(c["title"], ("Here is the big reveal of Holdshort!",
                                    "It cuts review time in half, and everyone talks about it."))
@@ -140,6 +141,30 @@ class PlanTests(unittest.TestCase):
         for c in picked:
             self.assertLessEqual(c["end"], 50.0)
 
+    def test_ends_never_fall_inside_a_sentence(self):
+        sig = self.signals()
+        # Cue 3 starts at 9 s inside the sentence that runs 4.5-14 s; it must not be a cut.
+        self.assertFalse(clips.between_sentences(sig, 9.0))
+        for lo, hi in ((3, 6), (4, 9), (5, 13), (2, 30)):
+            for c in clips.choose(sig, n=5, min_len=lo, max_len=hi):
+                self.assertTrue(clips.between_sentences(sig, c["start"]), (lo, hi, c))
+                self.assertTrue(clips.between_sentences(sig, c["end"]), (lo, hi, c))
+
+    def test_no_legal_cut_is_reported(self):
+        sig = self.signals()
+        with self.assertRaises(ValueError) as e:
+            clips.choose(sig, n=1, min_len=40, max_len=50)  # longer than the 36 s video
+        self.assertIn("between sentences", str(e.exception))
+
+    def test_audio_shorter_than_video(self):
+        levels = np.full(200, -20.0)  # audio stops at 20 s; video runs 60 s
+        sig = clips.Signals(duration=60.0, levels=levels, scenes=[30.0, 45.0])
+        r = clips.score_window(sig, 40.0, 55.0, [])
+        self.assertEqual(r["why"], {"loudness": -1.0, "speech": 0.0, "hook": 0.0})
+        picked = clips.choose(sig, n=3, min_len=10, max_len=20)
+        json.dumps(picked, allow_nan=False)  # strict JSON: no NaN anywhere
+        self.assertTrue(all(np.isfinite(c["score"]) for c in picked))
+
     def test_bad_lengths(self):
         with self.assertRaises(ValueError):
             clips.choose(clips.Signals(duration=10), min_len=10, max_len=5)
@@ -154,6 +179,27 @@ class PlanTests(unittest.TestCase):
                        "shorter than 1 s", "must be numbers"):
             self.assertIn(needle, text)
         self.assertEqual(clips.check({"clips": []}, 10), ["plan has no clips"])
+
+    def test_check_rejects_bad_shapes_instead_of_crashing(self):
+        self.assertEqual(clips.check([], 10), ["plan must be a JSON object"])
+        self.assertEqual(clips.check(None, 10), ["plan must be a JSON object"])
+        for bad in (None, "clip", [1, 2], 7):
+            text = " | ".join(clips.check({"clips": [bad]}, 10))
+            self.assertIn("must be an object", text, bad)
+        for bad_id in ([1], 3, {"a": 1}, 2.5):
+            text = " | ".join(clips.check({"clips": [{"id": bad_id, "start": 1, "end": 5}]}, 10))
+            self.assertIn("id must be text", text, bad_id)
+
+    def test_check_uses_the_same_default_ids_as_render(self):
+        # The first clip has no id and renders as clip01; a second clip named clip01 would
+        # overwrite its file.
+        plan = {"clips": [{"start": 1, "end": 4}, {"id": "clip01", "start": 5, "end": 9}]}
+        self.assertIn("id used twice", " | ".join(clips.check(plan, 10)))
+        self.assertEqual(clips.clip_id(plan["clips"][0], 1), "clip01")
+        same_but_case = {"clips": [{"id": "Intro", "start": 1, "end": 4}, {"id": "intro", "start": 5, "end": 9}]}
+        self.assertIn("ignoring case", " | ".join(clips.check(same_but_case, 10)))
+        ok = {"clips": [{"start": 1, "end": 4}, {"start": 5, "end": 9}]}
+        self.assertEqual(clips.check(ok, 10), [])
 
 
 @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg and ffprobe")
@@ -230,6 +276,14 @@ class TrackTests(unittest.TestCase):
         t = effects.Track([[0, 1], [1, 5, "hold"]])
         self.assertEqual(t(0.99), 1)
         self.assertEqual(t(1.0), 5)
+
+    def test_interior_hold_keyframe_has_its_own_value(self):
+        t = effects.Track([[0, 0], [1, 1, "hold"], [2, 2]])
+        self.assertEqual(t(0.5), 0)
+        self.assertEqual(t(1.0), 1)
+        self.assertEqual(t(1.5), 1.5)
+        lin = effects.Track([[0, 0], [1, 10], [2, 0]])
+        self.assertEqual((lin(1.0), lin(0.5), lin(1.5)), (10, 5, 5))
 
     def test_errors(self):
         for bad in ([], [[1, 0], [0, 1]], [[0, 1, "wobble"]], [[0]], "x"):
@@ -319,6 +373,38 @@ class EffectMediaTests(unittest.TestCase):
             self.assertLess(frame_max(0.2), 30)
             self.assertGreater(frame_max(1.0), 100)
 
+    def test_apply_removes_its_temporary_overlay(self):
+        with tempfile.TemporaryDirectory() as d:
+            scene = {"duration": 0.5, "seed": 1, "emitters": [{"preset": "sparks"}]}
+            src = os.path.join(d, "in.mp4")
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+                            "color=c=black:s=64x64:r=10:d=1", "-pix_fmt", "yuv420p", src], check=True)
+            scratch = os.path.join(d, "tmp")
+            os.mkdir(scratch)
+            old, tempfile.tempdir = tempfile.tempdir, scratch
+            try:
+                effects.apply(src, scene, os.path.join(d, "ok.mp4"))
+                self.assertEqual(os.listdir(scratch), [])
+                with self.assertRaises(RuntimeError):  # FFmpeg cannot write here
+                    effects.apply(src, scene, os.path.join(d, "missing", "out.mp4"))
+                self.assertEqual(os.listdir(scratch), [])
+            finally:
+                tempfile.tempdir = old
+            keep = os.path.join(d, "keep.mov")
+            effects.apply(src, scene, os.path.join(d, "ok2.mp4"), overlay_path=keep)
+            self.assertTrue(os.path.exists(keep))
+
+    def test_apply_with_lgpl_encoder(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "in.mp4")
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+                            "color=c=black:s=64x64:r=10:d=1", "-pix_fmt", "yuv420p", src], check=True)
+            out = effects.apply(src, {"duration": 0.5, "emitters": [{"preset": "sparks"}]},
+                                os.path.join(d, "out.mp4"), vcodec="mpeg4")
+            r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                "stream=codec_name", "-of", "csv=p=0", out], capture_output=True, text=True)
+            self.assertEqual(r.stdout.strip(), "mpeg4")
+
 
 # ---------------------------------------------------------------- publish
 @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg and ffprobe")
@@ -387,3 +473,27 @@ class PublishTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DaylightSavingTests(unittest.TestCase):
+    """Asia/Jerusalem: clocks went back on 2026-10-25 at 02:00 and go forward on 2027-03-26."""
+
+    zone = publish.ZoneInfo("Asia/Jerusalem")
+
+    def test_time_in_the_spring_gap_moves_forward(self):
+        when, note = publish.local_time(dt.date(2027, 3, 26), 2, 30, self.zone)
+        self.assertEqual(when.strftime("%H:%M %z"), "03:30 +0300")
+        self.assertIn("does not exist", note)
+        # The moved time is a real one: round trip through UTC gives it back.
+        self.assertEqual(when.astimezone(dt.timezone.utc).astimezone(self.zone), when)
+
+    def test_time_in_the_autumn_overlap_takes_the_first(self):
+        when, note = publish.local_time(dt.date(2026, 10, 25), 1, 30, self.zone)
+        self.assertEqual(when.strftime("%H:%M %z"), "01:30 +0300")
+        self.assertIn("happens twice", note)
+
+    def test_ordinary_time_has_no_note(self):
+        when, note = publish.local_time(dt.date(2026, 12, 21), 18, 0, self.zone)
+        self.assertEqual((when.strftime("%H:%M %z"), note), ("18:00 +0200", None))
+        _, note = publish.local_time(dt.date(2027, 3, 26), 18, 0, self.zone)
+        self.assertIsNone(note)
