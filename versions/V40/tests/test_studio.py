@@ -1201,7 +1201,6 @@ class TestPhysics(unittest.TestCase):
                  "past the frame, above it": ([at(-0.5, -0.2), at(0.5, -0.2), at(1.5, -0.2)], [False, False, False]),
                  "into the frame": ([at(1.1), at(0.95), at(0.8)], [False, True, True]),
                  "out of the frame, and on outside it": ([at(0.9), at(1.05), at(1.2)], [False, True, False]),
-                 "across the frame in one step": ([at(-0.5), at(1.5), at(-0.5)], [False, True, True]),
                  "to the frame's edge": ([at(1.2), at(1.0), at(1.0)], [False, True, False])}
         for name, (path, want) in cases.items():
             for drop in ((), (1,)):
@@ -1210,11 +1209,32 @@ class TestPhysics(unittest.TestCase):
                     self.assertEqual(moving, want)
                     stalls = perception.stalls(frozen, 30, moving=moving)
                     self.assertEqual(stalls, [{"t0": 0.033, "f0": 1, "frames": 2}] if any(want) else [])
-        for sx in (-0.3, 0.0, 0.5, 1.0, 1.3):       # the clip itself, either way and along an edge
-            for sy in (-0.3, 0.0, 0.5, 1.0, 1.3):
-                self.assertEqual(physics._seen(sx, sy, sx, sy), 0 <= sx <= 1 and 0 <= sy <= 1, (sx, sy))
-        self.assertTrue(physics._seen(-1, 0.5, 2, 0.5) and physics._seen(2, 0.5, -1, 0.5) and physics._seen(-1, -1, 2, 2))
-        self.assertFalse(physics._seen(-1, 1.5, 2, 1.5) or physics._seen(-1, 0.6, 0.6, -1) or physics._seen(1.2, -1, 1.2, 2))
+
+    def test_a_point_shown_in_neither_frame_is_no_motion(self):
+        # GPT review R20-F2: a point left of the frame, then right of it, then left again was
+        # "moving" because the move between crossed the frame, but a frame is a moment and
+        # shows the point in neither picture, so three same pictures were reported as a stall
+        half = 10 * math.tan(math.radians(20))
+        def at(sx, sy=0.5):
+            return [(sx - 0.5) * 2 * half, 1.5 + (0.5 - sy) * 2 * half, -10]
+        def tel(path, drop=()):
+            t = [row(k / 30, camera={"pos": [0, 1.5, 0], "target": [0, 1.5, -10], "fov": 40},
+                     bodies={"cube": {"pos": p}}) for k, p in enumerate(path)]
+            for k in drop:
+                del t[k]["camera"]["fov"]
+            return t
+        frozen = np.full((3, 64, 64), 128 / 255, dtype=np.float32)
+        cases = {"GPT's point, across and back": ([at(-0.2), at(1.2), at(-0.2)], [False, False, False]),
+                 "across, corner to corner": ([at(-0.5, -0.5), at(1.5, 1.5), at(-0.5, 1.5)], [False, False, False]),
+                 "across, and stopping in the frame": ([at(-0.2), at(1.2), at(0.5)], [False, False, True]),
+                 "from the frame's edge, across": ([at(0.0), at(1.2), at(1.3)], [False, True, False])}
+        for name, (path, want) in cases.items():
+            for drop in ((), (1,)):
+                with self.subTest(name, drop=drop):
+                    moving = physics.moving_flags(tel(path, drop), aspect=1, width_px=160)
+                    self.assertEqual(moving, want)
+                    stalls = perception.stalls(frozen, 30, moving=moving)
+                    self.assertEqual(stalls, [{"t0": 0.033, "f0": 1, "frames": 2}] if any(want) else [])
 
     def test_a_subject_that_goes_behind_the_camera_and_back_is_motion(self):
         # GPT review R20-F1: a subject 0.2 m in front of the lens, then 0.2 m behind it, then in

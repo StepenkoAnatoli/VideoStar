@@ -626,27 +626,6 @@ def _fill_fov(tel: list[dict]) -> list[dict]:
     return out
 
 
-def _seen(xa: float, ya: float, xb: float, yb: float) -> bool:
-    """Whether a move on screen from (xa, ya) to (xb, yb), in the picture's 0..1 coordinates,
-    shows in the picture: it starts or ends in the frame, edge included, or crosses it on the way
-    (the segment clipped to the frame, as Liang and Barsky clip a line)."""
-    t0, t1 = 0.0, 1.0
-    dx, dy = xb - xa, yb - ya
-    for p, q in ((-dx, xa), (dx, 1.0 - xa), (-dy, ya), (dy, 1.0 - ya)):
-        if p == 0:
-            if q < 0:
-                return False
-            continue
-        r = q / p
-        if p < 0:
-            t0 = max(t0, r)
-        else:
-            t1 = min(t1, r)
-        if t0 > t1:
-            return False
-    return True
-
-
 def _in_frame(x: float, y: float, z: float) -> bool:
     """Whether a projected point shows in the picture: in front of the camera, and in its
     0..1 frame, edge included."""
@@ -673,7 +652,8 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
     the last, the nearest. Only a shot none of whose rows give it is judged in the world, where
     a body's named points count as its position does: judged by its origin alone, an arm whose
     tip moved held still (GPT's review R18-F1). On the screen, a probe whose move stays wholly
-    outside the picture is no motion (GPT's review R19-F1), and one that goes behind the camera
+    shown in neither frame is no motion, even where it crosses the frame between them (GPT's
+    reviews R19-F1 and R20-F2), and one that goes behind the camera
     from the picture, or comes into it from there, is motion (GPT's review R20-F1).
     """
     tel = _fill_fov(tel)
@@ -725,10 +705,12 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
                 if _in_frame(xa, ya, za) != _in_frame(xb, yb, zb):
                     shift = math.inf
                 continue
-            # a point that stays outside the picture moves nothing in it: a named point 90 m
+            # a point shown in neither frame moves nothing in either picture: a named point 90 m
             # out of the frame moving 1 m a frame made three same pictures a stall (GPT's review
-            # R19-F1). A move that enters, leaves or crosses the frame still counts.
-            if not _seen(xa, ya, xb, yb):
+            # R19-F1). A frame is a moment, with no blur from the move between, so a point that
+            # crosses the frame between two frames, shown in neither, is no motion either (GPT's
+            # review R20-F2). A move that starts or ends in the frame still counts.
+            if not (_in_frame(xa, ya, za) or _in_frame(xb, yb, zb)):
                 continue
             shift = max(shift, math.hypot((xb - xa) * width_px, (yb - ya) * height_px))
         flags.append(shift >= min_px)
