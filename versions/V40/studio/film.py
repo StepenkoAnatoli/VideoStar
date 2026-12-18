@@ -27,9 +27,19 @@ def load(path: str) -> dict:
 
 
 def frames_of(duration: float, fps: int) -> int:
-    n = duration * fps
+    """The frames a shot of this duration has: a whole number, at least one, that a frame index
+    in JavaScript holds exactly. A duration of 1e-10 s gave none, and one of 1e308 s overflowed
+    when rounded and stopped the validation with an OverflowError (GPT's review R17-F3)."""
+    try:
+        n = float(duration) * fps
+    except OverflowError:
+        n = math.inf
+    if not math.isfinite(n) or n > 2 ** 53 - 1:
+        raise ValueError(f"duration {duration}s is more frames at {fps} fps than a render can count")
     if abs(n - round(n)) > 1e-6:
         raise ValueError(f"duration {duration}s is not a whole number of frames at {fps} fps")
+    if round(n) < 1:
+        raise ValueError(f"duration {duration}s is less than one frame at {fps} fps")
     return int(round(n))
 
 
@@ -273,6 +283,10 @@ def _grade_fault(grade: str) -> tuple[str, str, str] | None:
 
 # The largest integer the scene reads as itself: JavaScript's numbers are doubles
 SAFE_INT = 2 ** 53 - 1
+# the renderer waits for a frame with a Node timer, which holds at most 2^31 - 1 ms and runs one
+# that asks for more after 1 ms, so a longer frame_timeout_s failed every frame (GPT's review
+# R17-F3); and below 1 ms the timer cannot wait less
+FRAME_TIMEOUT_RANGE_S = (0.001, (2 ** 31 - 1) / 1000)
 
 
 def _shown(x) -> str:
@@ -309,8 +323,14 @@ def _not_json(v, where: str) -> list[str]:
 def _seconds(v) -> bool:
     """A number of seconds the spec can give: not a boolean, which Python takes as 1 or 0, nor
     text, which cannot be compared with a time, nor NaN or Infinity, which JSON cannot hold
-    (GPT's review R16-F4)."""
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and (isinstance(v, int) or math.isfinite(v))
+    (GPT's review R16-F4), nor an integer too large to be a float (10**400 passed, as an integer
+    is never NaN: GPT's review R17-F3)."""
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return False
+    try:
+        return math.isfinite(float(v))
+    except OverflowError:
+        return False
 
 
 def validate(film: dict, root: str) -> list[str]:
@@ -324,8 +344,9 @@ def validate(film: dict, root: str) -> list[str]:
         errs.append("fps must be an integer from 12 to 120")
         fps = None
     ft = film.get("frame_timeout_s", 60)
-    if not _seconds(ft) or ft <= 0:
-        errs.append("frame_timeout_s must be a positive number of seconds")
+    lo, hi = FRAME_TIMEOUT_RANGE_S
+    if not _seconds(ft) or not lo <= ft <= hi:
+        errs.append(f"frame_timeout_s must be a number of seconds from {lo:g} to {hi:.3f}")
     shots = film.get("shots") or []
     if not shots:
         errs.append("at least one shot is required")

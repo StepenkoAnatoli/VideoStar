@@ -1378,7 +1378,7 @@ class TestFilm(unittest.TestCase):
     def test_frame_timeout_must_be_positive(self):
         for bad in (0, -1, "60", True):
             f = {**self.film, "frame_timeout_s": bad}
-            self.assertIn("frame_timeout_s must be a positive number of seconds", filmlib.validate(f, ROOT), bad)
+            self.assertIn("frame_timeout_s must be a number of seconds from 0.001 to 2147483.647", filmlib.validate(f, ROOT), bad)
         self.assertEqual(filmlib.validate({**self.film, "frame_timeout_s": 90}, ROOT), [])
 
     def test_the_spec_s_times_must_be_finite_numbers(self):
@@ -1400,8 +1400,33 @@ class TestFilm(unittest.TestCase):
             g["shots"][1]["duration"] = bad
             self.assertEqual(filmlib.validate(g, ROOT), ["b: duration must be a positive number of seconds"], bad)
         for bad in (float("nan"), float("inf")):
-            self.assertIn("frame_timeout_s must be a positive number of seconds",
+            self.assertIn("frame_timeout_s must be a number of seconds from 0.001 to 2147483.647",
                           filmlib.validate({**self.film, "frame_timeout_s": bad}, ROOT), bad)
+
+    def test_times_must_fit_a_render(self):
+        # GPT review R17-F3: a duration of 1e-10 s passed and made a shot of no frames, one of
+        # 1e308 s stopped the validation with an OverflowError, a frame timeout of 10**400 passed
+        # (an integer is never NaN), and one of 2147484 s passed to a Node timer that holds at
+        # most 2^31 - 1 ms, which then failed every frame after 1 ms
+        f = copy.deepcopy(self.film)
+        f["story_clock"] = False
+        for bad, why in ((1e-10, "less than one frame"), (1e-8, "less than one frame"),
+                         (1e308, "than a render can count"), (2 ** 53, "than a render can count")):
+            g = copy.deepcopy(f)
+            g["shots"][0]["duration"] = bad
+            errs = filmlib.validate(g, ROOT)
+            self.assertEqual(len(errs), 1, (bad, errs))
+            self.assertIn(why, errs[0], bad)
+        for bad in (10 ** 400, -10 ** 400):
+            g = copy.deepcopy(f)
+            g["shots"][0]["duration"] = bad
+            self.assertEqual(filmlib.validate(g, ROOT), [f"{g['shots'][0]['id']}: duration must be a positive number of seconds"])
+        for bad in (10 ** 400, 2147484, 2147483.648, 0.0009):
+            self.assertIn("frame_timeout_s must be a number of seconds from 0.001 to 2147483.647",
+                          filmlib.validate({**f, "frame_timeout_s": bad}, ROOT), bad)
+        for good in (2147483, 2147483.647, 0.001, 1):
+            self.assertEqual(filmlib.validate({**f, "frame_timeout_s": good}, ROOT), [], good)
+        self.assertEqual(filmlib.frames_of(1 / 30, 30), 1)
 
     def test_durations_are_whole_frames(self):
         f = copy.deepcopy(self.film)
