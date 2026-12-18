@@ -1106,6 +1106,32 @@ class TestPhysics(unittest.TestCase):
             rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
         self.assertEqual(rep["defects"], [])
 
+    def test_an_arm_whose_tip_moves_is_motion_with_or_without_the_field_of_view(self):
+        # GPT review R18-F1: an arm whose origin stays put and whose named tip moves, with the
+        # field of view missing on the middle row, was judged in the world by its origin alone:
+        # nothing moved, and three identical pictures held unreported
+        def tel(drop=(), shots=None):
+            t = [row(k / 30, camera={"pos": [0, 1, 0], "target": [0, 1, -1], "fov": 60},
+                     bodies={"arm": {"pos": [0, 1, -5], "points": {"tip": [x, 1, -5]}}}) for k, x in enumerate((0, 1, 2))]
+            for k in drop:
+                del t[k]["camera"]["fov"]
+            for r, sh in zip(t, shots or ()):
+                r["shot"] = sh
+            return t
+        frozen = np.full((3, 64, 64), 128 / 255, dtype=np.float32)
+        for drop in ((), (1,), (0, 1, 2)):
+            with self.subTest(drop=drop):
+                moving = physics.moving_flags(tel(drop), aspect=1, width_px=160)
+                self.assertEqual(moving, [False, True, True])
+                self.assertEqual(physics.moving_flags(tel(drop)), [False, True, True])
+                self.assertEqual(perception.stalls(frozen, 30, moving=moving), [{"t0": 0.033, "f0": 1, "frames": 2}])
+        # an arm that stays put does not move, and two shots are not compared
+        still = tel((1,))
+        for r in still:
+            r["bodies"]["arm"]["points"]["tip"] = [0, 1, -5]
+        self.assertEqual(physics.moving_flags(still, aspect=1, width_px=160), [False, False, False])
+        self.assertEqual(physics.moving_flags(tel((0, 1, 2), ["a", "a", "b"]), aspect=1, width_px=160), [False, True, False])
+
     def test_a_picture_frozen_through_a_zoom_with_the_field_of_view_on_some_rows_is_a_stall(self):
         # GPT review R18-F1: a row without fov made its pair of rows judged in the world, where
         # a zoom is no motion, so a picture frozen through a zoom that gave fov on alternate rows

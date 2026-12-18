@@ -639,7 +639,9 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
     of view only now and then held unreported (GPT's review R18-F1). So a row without it takes
     the field of view of its shot's rows that give it: between two of them, the change spread
     evenly over the time between, as physics.camera's moves take it; before the first and after
-    the last, the nearest. Only a shot none of whose rows give it is judged in the world.
+    the last, the nearest. Only a shot none of whose rows give it is judged in the world, where
+    a body's named points count as its position does: judged by its origin alone, an arm whose
+    tip moved held still (GPT's review R18-F1).
     """
     tel = _fill_fov(tel)
     flags = [False]
@@ -653,10 +655,17 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
             moved = False
             if "camera" in a and "camera" in b:
                 moved |= math.dist(a["camera"]["pos"], b["camera"]["pos"]) > eps or math.dist(a["camera"]["target"], b["camera"]["target"]) > eps
+            # a body's named points too, as the picture's probes take them: an arm whose
+            # origin stays put moves its tip (GPT's review R18-F1)
             for bid, q in b.get("bodies", {}).items():
                 p = a.get("bodies", {}).get(bid)
-                if p and math.dist(p["pos"], q["pos"]) > eps:
+                if not p:
+                    continue
+                if math.dist(p["pos"], q["pos"]) > eps:
                     moved = True
+                for name, xyz in q.get("points", {}).items():
+                    if name in p.get("points", {}) and math.dist(p["points"][name], xyz) > eps:
+                        moved = True
             flags.append(bool(moved))
             continue
         ca, cb = a["camera"], b["camera"]
