@@ -1,5 +1,8 @@
 import unittest
-from studio import showings,rank,calibrate,learn
+if __package__:
+    from .studio import showings,rank,calibrate,learn
+else:
+    from studio import showings,rank,calibrate,learn
 
 
 class Studio(unittest.TestCase):
