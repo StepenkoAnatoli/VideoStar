@@ -2088,16 +2088,59 @@ class TestMedia(unittest.TestCase):
         # no frame time and no duration: frame / fps, from either rate; with neither, refused
         for rates, want in (({"r_frame_rate": "10/1"}, [0.0, 0.1, 0.2]), ({"r_frame_rate": "0/0", "avg_frame_rate": "20/1"}, [0.0, 0.05, 0.1])):
             info = {"width": 64, "height": 64, "fps": review._rate(rates.get("r_frame_rate")) or review._rate(rates.get("avg_frame_rate"))}
-            with mock.patch.object(review, "_frame_times", return_value=[None, None, None]), \
+            with mock.patch.object(review, "_probe_frames", return_value=([None] * 3, [None] * 3)), \
                     mock.patch.object(review, "_video", return_value=info):
                 self.assertEqual(review.contact_sheet(path, out, n=3, cols=3, width=64), want)
-        with mock.patch.object(review, "_frame_times", return_value=[None, None, None]), \
+        with mock.patch.object(review, "_probe_frames", return_value=([None] * 3, [None] * 3)), \
                 mock.patch.object(review, "_video", return_value={"width": 64, "height": 64, "fps": None}):
-            with self.assertRaisesRegex(ValueError, "no frame rate"):
+            with self.assertRaisesRegex(ValueError, "no duration and no frame rate"):
                 review.contact_sheet(path, out, n=3, cols=3, width=64)
         for v, want in (("30000/1001", 30000 / 1001), ("10/1", 10.0), ("25", 25.0), ("0/0", None), ("0/1", None),
                         ("N/A", None), (None, None), ("-5/1", None)):
             self.assertEqual(review._rate(v), want, v)
+
+    def test_a_contact_sheet_finds_a_missing_time_from_its_neighbours(self):
+        # GPT review R20-F3: a frame with no time between two that have one took the frame before's
+        # plus a duration the stream did not give, else frame / fps, so 5, 6, -, 6.2 s at 10 fps read
+        # 0, 1, 0.2 and 1.2 s; and a first frame with no time made the second the start
+        from unittest import mock
+        path = os.path.join(self.dir, "four.mkv")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x64", "-r", "10", "-i", "-",
+                        "-c:v", "ffv1", "-pix_fmt", "gray", path],
+                       input=np.stack([np.full((64, 64), v, np.uint8) for v in (20, 90, 160, 230)]).tobytes(), check=True)
+        out = os.path.join(self.dir, "four.png")
+        info = {"width": 64, "height": 64, "fps": 10.0}
+        real = subprocess.run
+        def probed(own, dur):
+            # ffprobe's answer for the frames, as GPT gave it at that boundary; the rest runs
+            def run(cmd, *a, **k):
+                if any("best_effort_timestamp_time" in str(c) for c in cmd):
+                    frames = [{**({"best_effort_timestamp_time": f"{t:.6f}"} if t is not None else {}),
+                               **({"duration_time": f"{d:.6f}"} if d is not None else {})} for t, d in zip(own, dur)]
+                    return subprocess.CompletedProcess(cmd, 0, json.dumps({"frames": frames}), "")
+                return real(cmd, *a, **k)
+            return mock.patch.object(review.subprocess, "run", run)
+        cases = {"GPT's gap, at 10 fps": (([5.0, 6.0, None, 6.2], [None] * 4, 10.0), [0.0, 1.0, 1.1, 1.2]),
+                 "GPT's gap, with durations": (([5.0, 6.0, None, 6.2], [1.0, 0.1, 0.1, 0.1], 10.0), [0.0, 1.0, 1.1, 1.2]),
+                 "GPT's missing first, with its duration": (([None, 5.1, 5.2, 5.3], [0.1, None, None, None], None), [0.0, 0.1, 0.2, 0.3]),
+                 "a missing first, from the rate": (([None, 5.1, 5.2, 5.3], [None] * 4, 10.0), [0.0, 0.1, 0.2, 0.3]),
+                 "a gap the rate overruns: spread": (([0.0, None, None, 0.1], [None] * 4, 10.0), [0.0, 0.033, 0.067, 0.1]),
+                 "a gap with no step: spread": (([0.0, None, None, 0.3], [None] * 4, None), [0.0, 0.1, 0.2, 0.3]),
+                 "a missing last": (([0.0, 0.1, 0.2, None], [0.1] * 4, None), [0.0, 0.1, 0.2, 0.3]),
+                 "no times": (([None] * 4, [0.05] * 4, None), [0.0, 0.05, 0.1, 0.15])}
+        for name, ((own, dur, fps), want) in cases.items():
+            with self.subTest(name), probed(own, dur), \
+                    mock.patch.object(review, "_video", return_value={**info, "fps": fps}):
+                got = review.contact_sheet(path, out, n=4, cols=4, width=64)
+                self.assertEqual(got, want)
+                self.assertEqual(got, sorted(got))
+        # a first frame whose time cannot be found refuses the sheet, as no time can be its start
+        with probed([None, 5.1, 5.2, 5.3], [None] * 4), \
+                mock.patch.object(review, "_video", return_value={**info, "fps": None}):
+            with self.assertRaisesRegex(ValueError, "frame 0 has no time"):
+                review.contact_sheet(path, out, n=4, cols=4, width=64)
+        # the clip's own times, read as they are
+        self.assertEqual(review.contact_sheet(path, out, n=4, cols=4, width=64), [0.0, 0.1, 0.2, 0.3])
 
     def test_a_flash_excuses_its_jump_from_telemetry_to_the_report(self):
         # checks.run -> physics.flash_frames -> perception.watch -> pops: a beacon frame's jump is expected

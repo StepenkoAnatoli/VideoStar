@@ -63,29 +63,62 @@ def _seconds_or_none(v) -> float | None:
     return f if math.isfinite(f) else None
 
 
-def _frame_times(video: str) -> list[float | None]:
-    """Each decoded frame's time in seconds, in the order the decoder gives them, as the select
-    filter counts them. A frame the stream gives no time, as in an elementary H.264 stream, is
-    the frame before it plus that frame's duration, where both are known (GPT's review R19-F3);
-    otherwise None. Where no frame has a time of its own, the first is taken as 0."""
+def _probe_frames(video: str) -> tuple[list[float | None], list[float | None]]:
+    """Each decoded frame's own time and duration in seconds (None where the stream gives none),
+    in the order the decoder gives them, as the select filter counts them."""
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                           "frame=best_effort_timestamp_time,duration_time", "-of", "json", video],
                          capture_output=True, text=True, check=True).stdout
     frames = json.loads(out).get("frames") or []
     if not frames:
         raise ValueError(f"{video} has no video frames")
-    own = [_seconds_or_none(f.get("best_effort_timestamp_time")) for f in frames]
-    # with no frame's own time, the first is the start: only times from it are shown
-    if all(t is None for t in own):
-        own[0] = 0.0
-    times: list[float | None] = []
-    last = None
-    for f, t in zip(frames, own):
-        if t is None and times and times[-1] is not None and last is not None:
-            t = times[-1] + last
-        times.append(t)
-        last = _seconds_or_none(f.get("duration_time"))
-    return times
+    return ([_seconds_or_none(f.get("best_effort_timestamp_time")) for f in frames],
+            [_seconds_or_none(f.get("duration_time")) for f in frames])
+
+
+def _fill_times(own: list[float | None], dur: list[float | None], fps: float | None) -> list[float | None]:
+    """Each frame's time, with the missing ones found from their neighbours (GPT's reviews R19-F3
+    and R20-F3). A step from one frame to the next is the first frame's duration, else 1 / fps.
+    Before the first frame that has a time, each is the frame after it less its step; after the
+    last, the frame before it plus its step; where no frame has a time, the first is 0. Between
+    two that have one, the steps from the earlier, where every step is known and they end before
+    the later; else the gap spread evenly between the two, so the times never go back. A frame
+    whose step is not known, with no time to spread from, stays None."""
+    n = len(own)
+    t = list(own)
+    step = [d if d is not None and d > 0 else (1 / fps if fps else None) for d in dur]
+    known = [k for k in range(n) if t[k] is not None]
+    if not known:
+        t[0] = 0.0
+        known = [0]
+    for k in range(known[0] - 1, -1, -1):           # before the first time, back from it
+        if t[k + 1] is None or step[k] is None:
+            break
+        t[k] = t[k + 1] - step[k]
+    for k in range(known[-1] + 1, n):               # after the last, on from it
+        if t[k - 1] is None or step[k - 1] is None:
+            break
+        t[k] = t[k - 1] + step[k - 1]
+    for a, b in zip(known, known[1:]):              # the gaps between
+        if b - a < 2:
+            continue
+        fill, at = [], t[a]
+        for k in range(a, b - 1):
+            if step[k] is None:
+                fill = None
+                break
+            at += step[k]
+            fill.append(at)
+        if fill is None or fill[-1] >= t[b]:
+            fill = [t[a] + (t[b] - t[a]) * (j + 1) / (b - a) for j in range(b - a - 1)]
+        t[a + 1:b] = fill
+    return t
+
+
+def _frame_times(video: str, fps: float | None = None) -> list[float | None]:
+    """Each decoded frame's time in seconds, its own or found from its neighbours (_fill_times)."""
+    own, dur = _probe_frames(video)
+    return _fill_times(own, dur, fps)
 
 
 def contact_sheet(video: str, out: str, n: int = 6, cols: int = 3, width: int = 360) -> list[float]:
@@ -94,21 +127,20 @@ def contact_sheet(video: str, out: str, n: int = 6, cols: int = 3, width: int = 
     with "not enough image data" (GPT's review R17-F6). Returns each tile's time, as printed on
     it: the frame's own time from the first frame's. A video whose frames come at uneven times
     showed frame / fps, so of frames at 0, 0.1 and 2 s the last read 0.2 s (GPT's review R18-F4).
-    Where the stream gives a frame no time and the frame before it no duration, it is
-    frame / fps; with no frame rate either, the sheet is refused."""
+    A frame the stream gives no time is found from its neighbours' times and the durations or
+    the frame rate (_fill_times): found from the frame before alone, a gap's frame came out before
+    it, and a first frame without a time made the second the start (GPT's review R20-F3). A frame
+    whose time cannot be found, with no duration and no frame rate, refuses the sheet."""
     info = _video(video)
-    stamps = _frame_times(video)
+    stamps = _frame_times(video, info["fps"])
     count = len(stamps)
     picks = [min(count - 1, int((i + 0.5) * count / n)) for i in range(n)]
-    first = next((t for t in stamps if t is not None), None)
     times = []
     for k in picks:
-        if stamps[k] is not None and first is not None:
-            times.append(round(stamps[k] - first, 3))
-        elif info["fps"]:
-            times.append(round(k / info["fps"], 3))
-        else:
-            raise ValueError(f"{video}: frame {k} has no time, and the stream gives no frame rate")
+        if stamps[0] is None or stamps[k] is None:
+            raise ValueError(f"{video}: frame {0 if stamps[0] is None else k} has no time, and the stream gives "
+                             "it no duration and no frame rate")
+        times.append(round(stamps[k] - stamps[0], 3))
     h = int(round(info["height"] * width / info["width"]))
     wanted = sorted(set(picks))
     pick = "+".join(f"eq(n\\,{k})" for k in wanted)
