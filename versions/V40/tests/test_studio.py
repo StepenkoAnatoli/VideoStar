@@ -1935,22 +1935,29 @@ class TestMedia(unittest.TestCase):
         levels = [20, 120, 220]
         frames = np.stack([np.full((64, 64), v, np.uint8) for v in levels]).tobytes()
         def clip(name, stamps, start=0.0):
+            # FFV1 in Matroska keeps every frame and its millisecond time: H.264 in MP4 did not
+            # under FFmpeg 7.1.6, where ffprobe found two of three frames and none of one, so
+            # this test failed there for its clips (GPT's review R19-F2). The clip is checked
+            # before the sheet is.
             path = os.path.join(self.dir, name)
             when = "+".join(f"eq(N\\,{k})*{t}" for k, t in enumerate(stamps))
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x64", "-r", "10",
                             "-i", "-", "-frames:v", str(len(stamps)), "-vf", f"settb=1/1000,setpts='round(({start}+{when})/TB)'",
-                            "-fps_mode", "passthrough", "-c:v", "libx264", "-crf", "1", "-pix_fmt", "yuv420p",
-                            "-video_track_timescale", "1000", path], input=frames, check=True)
+                            "-fps_mode", "passthrough", "-c:v", "ffv1", "-pix_fmt", "gray", path], input=frames, check=True)
+            got = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                             "frame=best_effort_timestamp_time", "-of", "json", path],
+                                            capture_output=True, text=True, check=True).stdout)["frames"]
+            self.assertEqual([round(float(f["best_effort_timestamp_time"]), 3) for f in got], [start + t for t in stamps], name)
             return path
         printed = []
         real = ImageDraw.ImageDraw.text
         def text(self_, xy, words, *a, **kw):
             printed.append(words)
             return real(self_, xy, words, *a, **kw)
-        cases = [(clip("vfr.mp4", [0, 0.1, 2.0]), 3, [0.0, 0.1, 2.0], [0, 1, 2]),
-                 (clip("late.mp4", [0, 0.1, 2.0], start=5), 3, [0.0, 0.1, 2.0], [0, 1, 2]),   # a first frame at 5 s
-                 (clip("fewer.mp4", [0, 0.1, 2.0]), 5, [0.0, 0.0, 0.1, 2.0, 2.0], [0, 0, 1, 2, 2]),
-                 (clip("one.mp4", [0]), 2, [0.0, 0.0], [0, 0])]
+        cases = [(clip("vfr.mkv", [0, 0.1, 2.0]), 3, [0.0, 0.1, 2.0], [0, 1, 2]),
+                 (clip("late.mkv", [0, 0.1, 2.0], start=5), 3, [0.0, 0.1, 2.0], [0, 1, 2]),   # a first frame at 5 s
+                 (clip("fewer.mkv", [0, 0.1, 2.0]), 5, [0.0, 0.0, 0.1, 2.0, 2.0], [0, 0, 1, 2, 2]),
+                 (clip("one.mkv", [0]), 2, [0.0, 0.0], [0, 0])]
         for path, n, want, picks in cases:
             with self.subTest(path=os.path.basename(path), n=n):
                 out = os.path.join(self.dir, "sheet.png")
