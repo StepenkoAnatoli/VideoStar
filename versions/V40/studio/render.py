@@ -126,8 +126,23 @@ def canonical_params(params):
     exactly this, since a scene can see the order of its params' keys (Object.values, for ... in),
     and the key cannot: {red, blue} and {blue, red} share a key, and a scene drawing the first
     colour drew red for one and blue for the other, so the second was served the first's render
-    (GPT's review R12-F1). One key now draws one picture whatever order the params came in."""
-    return json.loads(json.dumps(params, sort_keys=True))
+    (GPT's review R12-F1). One key now draws one picture whatever order the params came in.
+
+    A zero's sign is dropped too: the renderer writes the params into the page with
+    JSON.stringify, which writes -0 as 0, so a scene given -0.0 saw 0 (Object.is(x, -0) was
+    false) while the key kept the sign apart (GPT's review R17-F4). Both now see 0, and -0.0 and
+    0.0 share a key, as they draw one picture."""
+    return _unsigned_zero(json.loads(json.dumps(params, sort_keys=True)))
+
+
+def _unsigned_zero(v):
+    if isinstance(v, dict):
+        return {k: _unsigned_zero(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_unsigned_zero(x) for x in v]
+    if isinstance(v, float) and v == 0.0:
+        return 0.0
+    return v
 
 
 # Written into each cache marker since the scene got its params in canonical order (R12-F1). A
@@ -162,7 +177,7 @@ def shot_key(root: str, film: dict, shot: dict, tier: str, files: dict[str, byte
         h_.update(files[rel] + b"\0")
     # the entry point too: two scenes that import each other reach the same files
     meta = {"scene": posixpath.normpath(shot["scene"]), "three": three_version(root), "browser": browser_version(),
-            "crf": crf, "params": shot.get("params", {}), "w": w, "h": h,
+            "crf": crf, "params": canonical_params(shot.get("params", {})), "w": w, "h": h,
             "fps": film["fps"], "frames": filmlib.frames_of(shot["duration"], film["fps"])}
     h_.update(json.dumps(meta, sort_keys=True).encode())
     return h_.hexdigest()

@@ -3165,6 +3165,21 @@ class TestRenderKeys(unittest.TestCase):
         self.assertNotEqual(render.shot_key(self.root, self.film, {**self.shot, "params": {"t0": 1}}, "draft"), k1)
         self.assertNotEqual(render.shot_key(self.root, self.film, self.shot, "final"), k1)
 
+    def test_a_zero_s_sign_is_dropped_for_the_key_and_the_scene_alike(self):
+        # GPT review R17-F4: the renderer writes the params into the page with JSON.stringify,
+        # which writes -0 as 0, so a scene given -0.0 saw 0 while the key kept the sign apart
+        signed = {"example": -0.0, "list": [-0.0, 1.5, {"deep": -0.0}]}
+        shown = render.canonical_params(signed)
+        self.assertEqual(json.dumps(shown, sort_keys=True), '{"example": 0.0, "list": [0.0, 1.5, {"deep": 0.0}]}')
+        self.assertEqual(math.copysign(1, shown["example"]), 1.0)
+        self.assertEqual(render.shot_key(self.root, self.film, {**self.shot, "params": signed}, "draft"),
+                         render.shot_key(self.root, self.film, {**self.shot, "params": {"example": 0.0, "list": [0.0, 1.5, {"deep": 0.0}]}}, "draft"))
+        # what has no signed zero keeps its key: the params are written as before
+        for p in ({}, {"t0": 1, "b": [1.5, {"z": 0, "a": -2.0}], "s": "x", "n": None, "f": False}, {"x": 0.0, "y": 0}):
+            self.assertEqual(json.dumps(render.canonical_params(p), sort_keys=True), json.dumps(p, sort_keys=True))
+        self.assertNotEqual(render.shot_key(self.root, self.film, {**self.shot, "params": {"x": 0}}, "draft"),
+                            render.shot_key(self.root, self.film, {**self.shot, "params": {"x": 1e-300}}, "draft"))
+
     def test_two_scenes_that_import_each_other_have_their_own_keys(self):
         # Both reach the same files, so only the entry point tells them apart.
         self.edit("scenes/a.js", "import './b.js';\nexport default { name: 'a' };")
