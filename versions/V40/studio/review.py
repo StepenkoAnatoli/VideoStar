@@ -29,24 +29,39 @@ FONT = os.path.join(os.path.dirname(ROOT), "V18", "fonts", "SpaceGrotesk_700Bold
 LETTERS = "ABCDEFGH"
 
 
-def _frame_count(video: str) -> int:
-    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
-                          "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", video],
-                         capture_output=True, text=True, check=True).stdout.strip()
-    n = int(out.split(",")[0])
-    if n < 1:
+def _frame_times(video: str) -> list[float | None]:
+    """Each decoded frame's time in seconds, in the order the decoder gives them, as the select
+    filter counts them; None where the stream gives none."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "frame=best_effort_timestamp_time", "-of", "csv=p=0", video],
+                         capture_output=True, text=True, check=True).stdout
+    times = []
+    for line in out.splitlines():
+        v = line.strip().split(",")[0]
+        if not v:
+            continue
+        try:
+            times.append(float(v))
+        except ValueError:          # N/A
+            times.append(None)
+    if not times:
         raise ValueError(f"{video} has no video frames")
-    return n
+    return times
 
 
 def contact_sheet(video: str, out: str, n: int = 6, cols: int = 3, width: int = 360) -> list[float]:
     """n frames spread evenly through the video, each picked by its index, not by a time: a
     time sought past the last frame gave no picture, so a valid six-frame video with n = 6 stopped
-    with "not enough image data" (GPT's review R17-F6). Returns each tile's time, frame / fps."""
+    with "not enough image data" (GPT's review R17-F6). Returns each tile's time, as printed on
+    it: the frame's own time from the first frame's. A video whose frames come at uneven times
+    showed frame / fps, so of frames at 0, 0.1 and 2 s the last read 0.2 s (GPT's review R18-F4).
+    Where the stream gives a frame no time, it is frame / fps."""
     info = qc.probe(video)
-    count = _frame_count(video)
+    stamps = _frame_times(video)
+    count = len(stamps)
     picks = [min(count - 1, int((i + 0.5) * count / n)) for i in range(n)]
-    times = [round(k / info["fps"], 3) for k in picks]
+    first = next((t for t in stamps if t is not None), None)
+    times = [round(stamps[k] - first if stamps[k] is not None and first is not None else k / info["fps"], 3) for k in picks]
     h = int(round(info["height"] * width / info["width"]))
     wanted = sorted(set(picks))
     pick = "+".join(f"eq(n\\,{k})" for k in wanted)
