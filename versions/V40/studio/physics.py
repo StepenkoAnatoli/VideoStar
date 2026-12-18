@@ -605,19 +605,23 @@ def _fill_fov(tel: list[dict]) -> list[dict]:
         if not have or len(have) == len(rows):
             continue
         at = lambda k: float(tel[k].get("t", k))
+        # one walk through the rows and the rows that give it, in order: searching the rows that
+        # give it for each row that lacks it took 5.6 s for 16,000 rows (GPT's review R19-F6)
+        j = 0                                   # have[j] is the first row at or after k that gives it
         for k in rows:
-            if k in have:
+            while j < len(have) and have[j] < k:
+                j += 1
+            if j < len(have) and have[j] == k:
                 continue
-            before = [h for h in have if h < k]
-            after = [h for h in have if h > k]
-            if before and after:
-                a, b = before[-1], after[0]
+            a = have[j - 1] if j > 0 else None
+            b = have[j] if j < len(have) else None
+            if a is not None and b is not None:
                 fa, fb = float(tel[a]["camera"]["fov"]), float(tel[b]["camera"]["fov"])
                 ta, tb = at(a), at(b)
                 w = (at(k) - ta) / (tb - ta) if tb != ta else 0.0
                 fov = fa + (fb - fa) * w
             else:
-                fov = float(tel[before[-1] if before else after[0]]["camera"]["fov"])
+                fov = float(tel[a if a is not None else b]["camera"]["fov"])
             out[k] = {**tel[k], "camera": {**tel[k]["camera"], "fov": fov}}
     return out
 

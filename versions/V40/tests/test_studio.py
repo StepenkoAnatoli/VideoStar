@@ -1133,6 +1133,54 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual(physics.moving_flags(still, aspect=1, width_px=160), [False, False, False])
         self.assertEqual(physics.moving_flags(tel((0, 1, 2), ["a", "a", "b"]), aspect=1, width_px=160), [False, True, False])
 
+    def test_filling_the_field_of_view_takes_one_walk(self):
+        # GPT review R19-F6: each row without fov searched the rows that give it, so 16,000 rows
+        # with fov on alternate rows took 5.6 s. Now one walk, with the same fill as before
+        def slow(tel):                          # the fill as 908f64b made it
+            out, shots = list(tel), {}
+            for k, r in enumerate(tel):
+                if "camera" in r:
+                    shots.setdefault(r.get("shot"), []).append(k)
+            for rows in shots.values():
+                have = [k for k in rows if "fov" in tel[k]["camera"]]
+                if not have or len(have) == len(rows):
+                    continue
+                at = lambda k: float(tel[k].get("t", k))
+                for k in rows:
+                    if k in have:
+                        continue
+                    before, after = [h for h in have if h < k], [h for h in have if h > k]
+                    if before and after:
+                        a, b = before[-1], after[0]
+                        ta, tb = at(a), at(b)
+                        w = (at(k) - ta) / (tb - ta) if tb != ta else 0.0
+                        fov = tel[a]["camera"]["fov"] + (tel[b]["camera"]["fov"] - tel[a]["camera"]["fov"]) * w
+                    else:
+                        fov = float(tel[before[-1] if before else after[0]]["camera"]["fov"])
+                    out[k] = {**tel[k], "camera": {**tel[k]["camera"], "fov": fov}}
+            return out
+        rng = np.random.default_rng(19)
+        for trial in range(200):
+            n = int(rng.integers(1, 40))
+            tel = []
+            for k in range(n):
+                r = {"t": k / 30, "shot": "ab"[int(rng.random() < 0.3 and k > n / 2)]}
+                if rng.random() < 0.9:
+                    r["camera"] = {"pos": [0, 0, 0], "target": [0, 0, -1]}
+                    if rng.random() < 0.4:
+                        r["camera"]["fov"] = float(rng.uniform(20, 80))
+                tel.append(r)
+            if rng.random() < 0.2 and n > 2:
+                tel[1]["t"] = tel[0]["t"]      # two rows at one time
+            self.assertEqual(physics._fill_fov(tel), slow(tel), trial)
+        big = [row(k / 30, camera={"pos": [0, 0, 0], "target": [0, 0, -1], **({"fov": 40 + k / 1000} if k % 2 == 0 else {})})
+               for k in range(20000)]
+        started = time.perf_counter()
+        filled = physics._fill_fov(big)
+        self.assertLess(time.perf_counter() - started, 2.0)       # 908f64b took over 8 s
+        self.assertAlmostEqual(filled[1]["camera"]["fov"], 40.001)
+        self.assertEqual(filled[-1]["camera"]["fov"], 40 + 19998 / 1000)
+
     def test_a_move_that_stays_outside_the_picture_is_no_motion(self):
         # GPT review R19-F1: a named point 90 m outside the frame moving 1 m a frame made three
         # same pictures "moving", so they were reported as a stall, with fov on every row and
