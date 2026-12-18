@@ -1,0 +1,453 @@
+"""Cut a long video into short vertical clips.
+
+    python clips.py plan VIDEO [--transcript FILE.srt|.vtt] [-n 3] [--min 15] [--max 60]
+                         [--keyword WORD ...] [-o plan.json]
+    python clips.py check VIDEO plan.json
+    python clips.py render VIDEO plan.json OUTDIR [--size 1080x1920] [--fill blur|crop] [--fps 30]
+
+The idea comes from AutoClip (github.com/zhouxiaoka/autoclip, MIT): find the strongest moments
+of a long recording, write them down as a cut plan, then cut and reframe them with FFmpeg. No
+AutoClip code is used. AutoClip asks a language model to pick the moments; this file picks
+them offline with three measurable signals, and also accepts a plan that a person or an agent
+wrote by hand (`check` validates it before `render` cuts it).
+
+How a plan is chosen
+- Cut points: the start and end of the video, the end of every transcript sentence, the middle
+  of every pause (audio below the quiet level for at least --pause seconds) and every scene
+  change FFmpeg detects. A clip therefore never starts or ends in the middle of a sentence when
+  a transcript is given.
+- Score of a window: how loud it is compared with the whole video (median level in dB above the
+  video's median), how much of it is speech (share of non-quiet audio), how fast people talk
+  (words per second, transcript only), keyword hits, and a small bonus when the first three
+  seconds are louder than the video's median (a hook). Every part is written to the plan under
+  "why", so a person can see why a clip was picked.
+- The best non-overlapping windows win. Ties go to the earlier window.
+
+Each rendered clip gets an .srt beside it with the transcript lines shifted to the clip's own
+time, ready for a caption burn-in step.
+
+Uses FFmpeg, ffprobe and NumPy.
+"""
+from __future__ import annotations
+
+import argparse
+import bisect
+import hashlib
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+
+import numpy as np
+
+SAMPLE_RATE = 16000
+HOP = 0.1  # seconds per loudness value
+QUIET_DB = -45.0  # below this the audio counts as quiet whatever the video's level
+PLAN_VERSION = 1
+
+
+# ---------------------------------------------------------------- media helpers
+def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, **kw)
+
+
+def probe(path: str) -> dict:
+    out = run(["ffprobe", "-v", "error", "-show_entries",
+               "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", path],
+              text=True)
+    if out.returncode != 0:
+        raise RuntimeError(f"ffprobe could not read {path}: {out.stderr.strip()}")
+    data = json.loads(out.stdout)
+    streams = data.get("streams", [])
+    v = next((s for s in streams if s.get("codec_type") == "video"), None)
+    if v is None:
+        raise ValueError(f"{path} has no video stream")
+    n, d = (v.get("r_frame_rate") or "0/1").split("/")
+    return {"width": int(v["width"]), "height": int(v["height"]),
+            "fps": float(n) / float(d) if float(d) else 0.0,
+            "duration": float(data.get("format", {}).get("duration") or 0.0),
+            "audio": any(s.get("codec_type") == "audio" for s in streams)}
+
+
+def sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def loudness(path: str, hop: float = HOP) -> np.ndarray:
+    """RMS level in dBFS for each `hop` seconds of mono audio. Empty if there is no audio."""
+    out = run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE),
+               "-f", "s16le", "-"])
+    if out.returncode != 0 or not out.stdout:
+        return np.zeros(0)
+    pcm = np.frombuffer(out.stdout, dtype="<i2").astype(np.float64) / 32768.0
+    step = int(SAMPLE_RATE * hop)
+    n = len(pcm) // step
+    if n == 0:
+        return np.zeros(0)
+    frames = pcm[: n * step].reshape(n, step)
+    rms = np.sqrt(np.mean(frames ** 2, axis=1))
+    return 20 * np.log10(np.maximum(rms, 1e-6))
+
+
+def scene_changes(path: str, threshold: float = 0.35) -> list[float]:
+    out = run(["ffmpeg", "-hide_banner", "-i", path, "-an", "-vf",
+               f"select='gt(scene,{threshold})',showinfo", "-f", "null", "-"], text=True)
+    return sorted({round(float(m), 3) for m in re.findall(r"pts_time:([0-9.]+)", out.stderr)})
+
+
+# ---------------------------------------------------------------- transcripts
+@dataclass
+class Cue:
+    start: float
+    end: float
+    text: str
+
+
+_TIME = re.compile(r"(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})")
+
+
+def _secs(s: str) -> float:
+    m = _TIME.fullmatch(s.strip())
+    if not m:
+        raise ValueError(f"bad timestamp {s!r}")
+    h, mi, se, ms = m.groups()
+    return int(h or 0) * 3600 + int(mi) * 60 + int(se) + int(ms.ljust(3, "0")) / 1000
+
+
+def read_transcript(path: str) -> list[Cue]:
+    """Read an SRT or WebVTT file into cues, sorted by start time."""
+    with open(path, encoding="utf-8-sig") as f:
+        text = f.read().replace("\r\n", "\n")
+    cues = []
+    for block in re.split(r"\n\s*\n", text):
+        lines = [ln for ln in block.strip().split("\n") if ln.strip()]
+        for i, ln in enumerate(lines):
+            if "-->" in ln:
+                a, b = ln.split("-->")
+                b = b.strip().split()[0]
+                body = " ".join(re.sub(r"<[^>]+>", "", x).strip() for x in lines[i + 1:])
+                if body:
+                    cues.append(Cue(_secs(a), _secs(b), body))
+                break
+    cues.sort(key=lambda c: (c.start, c.end))
+    return cues
+
+
+def _fmt(t: float) -> str:
+    t = max(0.0, t)
+    ms = int(round(t * 1000))
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def clip_srt(cues: list[Cue], start: float, end: float) -> str:
+    """Transcript lines inside [start, end), shifted so the clip starts at 0."""
+    out, n = [], 0
+    for c in cues:
+        if c.end <= start or c.start >= end:
+            continue
+        n += 1
+        out.append(f"{n}\n{_fmt(max(c.start, start) - start)} --> {_fmt(min(c.end, end) - start)}\n"
+                   f"{c.text}\n")
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------- planning
+SENTENCE_END = re.compile(r"[.!?…]['\"”’)]*$")
+
+
+def pauses(levels: np.ndarray, quiet: float, min_len: float, hop: float = HOP) -> list[float]:
+    """Middle of every run of quiet audio at least `min_len` seconds long."""
+    marks, run_start = [], None
+    q = np.append(levels < quiet, False)
+    for i, is_quiet in enumerate(q):
+        if is_quiet and run_start is None:
+            run_start = i
+        elif not is_quiet and run_start is not None:
+            if (i - run_start) * hop >= min_len:
+                marks.append(round((run_start + i) / 2 * hop, 3))
+            run_start = None
+    return marks
+
+
+@dataclass
+class Signals:
+    duration: float
+    levels: np.ndarray = field(default_factory=lambda: np.zeros(0))
+    cues: list[Cue] = field(default_factory=list)
+    scenes: list[float] = field(default_factory=list)
+    hop: float = HOP
+    _words: tuple | None = field(default=None, repr=False, compare=False)
+    _median: float | None = field(default=None, repr=False, compare=False)
+
+
+def cut_points(sig: Signals, pause_len: float = 0.4) -> list[float]:
+    pts = {0.0, round(sig.duration, 3)}
+    if sig.cues:
+        pts.update(round(c.end, 3) for c in sig.cues if SENTENCE_END.search(c.text.strip()))
+        pts.update(round(c.start, 3) for c in sig.cues)
+    if len(sig.levels):
+        quiet = max(QUIET_DB, float(np.median(sig.levels)) - 15)
+        pts.update(pauses(sig.levels, quiet, pause_len, sig.hop))
+    pts.update(sig.scenes)
+    return sorted(p for p in pts if 0 <= p <= sig.duration)
+
+
+def _sentence_starts(sig: Signals) -> set[float] | None:
+    """Points where a sentence starts, or None when there is no transcript."""
+    if not sig.cues:
+        return None
+    starts = {round(sig.cues[0].start, 3), 0.0}
+    for prev, cur in zip(sig.cues, sig.cues[1:]):
+        if SENTENCE_END.search(prev.text.strip()):
+            starts.add(round(cur.start, 3))
+            starts.add(round(prev.end, 3))
+    return starts
+
+
+def score_window(sig: Signals, start: float, end: float, keywords: list[str]) -> dict:
+    why: dict[str, float] = {}
+    if len(sig.levels):
+        a, b = int(start / sig.hop), max(int(start / sig.hop) + 1, int(end / sig.hop))
+        seg = sig.levels[a:b]
+        if sig._median is None:
+            sig._median = float(np.median(sig.levels))
+        med = sig._median
+        quiet = max(QUIET_DB, med - 15)
+        why["loudness"] = round(float(np.clip((np.median(seg) - med) / 6.0, -1, 1)), 3)
+        why["speech"] = round(float(np.mean(seg >= quiet)), 3)
+        hook = sig.levels[a:min(b, a + int(3 / sig.hop))]
+        why["hook"] = 0.25 if len(hook) and float(np.median(hook)) > med else 0.0
+    if sig.cues:
+        if sig._words is None:  # cues are sorted by start in read_transcript
+            sig._words = ([c.start for c in sig.cues],
+                          [(c.end, re.findall(r"\w+", c.text.lower())) for c in sig.cues])
+        starts, rest = sig._words
+        lo, hi = bisect.bisect_left(starts, start - 1e-6), bisect.bisect_right(starts, end + 1e-6)
+        words = [w for ce, ws in rest[lo:hi] if ce <= end + 1e-6 for w in ws]
+        why["pace"] = round(min(len(words) / max(end - start, 1e-6) / 3.0, 1.0), 3)
+        if keywords:
+            kw = {k.lower() for k in keywords}
+            why["keywords"] = round(min(sum(w in kw for w in words) * 0.25, 1.0), 3)
+    total = (why.get("loudness", 0) + why.get("speech", 0) + why.get("hook", 0)
+             + why.get("pace", 0) + why.get("keywords", 0))
+    return {"score": round(total, 3), "why": why}
+
+
+def choose(sig: Signals, n: int = 3, min_len: float = 15, max_len: float = 60,
+           keywords: list[str] | None = None) -> list[dict]:
+    if min_len <= 0 or max_len < min_len:
+        raise ValueError("need 0 < --min <= --max")
+    keywords = keywords or []
+    pts = cut_points(sig)
+    starts_ok = _sentence_starts(sig)
+    cands = []
+    for i, s in enumerate(pts):
+        if starts_ok is not None and s not in starts_ok:
+            continue
+        for e in pts[i + 1:]:
+            length = e - s
+            if length < min_len:
+                continue
+            if length > max_len:
+                break
+            r = score_window(sig, s, e, keywords)
+            cands.append((r["score"], -s, -length, s, e, r["why"]))
+    if not cands and sig.duration > 0:
+        # No cut points fit: fall back to fixed windows so a plan still comes out.
+        length = min(max_len, sig.duration)
+        s = 0.0
+        while s + min(min_len, length) <= sig.duration + 1e-9 and len(cands) < 1000:
+            e = min(s + length, sig.duration)
+            r = score_window(sig, s, e, keywords)
+            cands.append((r["score"], -s, -(e - s), s, e, r["why"]))
+            s += length
+    cands.sort(reverse=True)
+    picked: list[dict] = []
+    for score, _, _, s, e, why in cands:
+        if len(picked) >= n:
+            break
+        if any(s < p["end"] and p["start"] < e for p in picked):
+            continue
+        picked.append({"start": round(s, 3), "end": round(e, 3), "score": score, "why": why})
+    picked.sort(key=lambda c: c["start"])
+    for i, c in enumerate(picked, 1):
+        c["id"] = f"clip{i:02d}"
+        if sig.cues:
+            first = next((x.text for x in sig.cues if x.start >= c["start"] - 1e-6), "")
+            c["title"] = first[:80]
+    return picked
+
+
+def plan(video: str, transcript: str | None = None, n: int = 3, min_len: float = 15,
+         max_len: float = 60, keywords: list[str] | None = None, scenes: bool = True) -> dict:
+    info = probe(video)
+    sig = Signals(duration=info["duration"],
+                  levels=loudness(video) if info["audio"] else np.zeros(0),
+                  cues=read_transcript(transcript) if transcript else [],
+                  scenes=scene_changes(video) if scenes else [])
+    return {"version": PLAN_VERSION, "source": os.path.basename(video), "sha256": sha256(video),
+            "duration": round(info["duration"], 3), "picked_by": "clips.py offline scoring",
+            "settings": {"n": n, "min": min_len, "max": max_len, "keywords": keywords or []},
+            "clips": choose(sig, n, min_len, max_len, keywords)}
+
+
+def check(plan_data: dict, duration: float, sha: str | None = None) -> list[str]:
+    """Problems with a plan (written here or by hand). Empty list means it can be rendered."""
+    problems = []
+    if sha and plan_data.get("sha256") and plan_data["sha256"] != sha:
+        problems.append("plan was made for a different file (sha256 differs)")
+    clips = plan_data.get("clips")
+    if not isinstance(clips, list) or not clips:
+        return problems + ["plan has no clips"]
+    ids = set()
+    spans = []
+    for i, c in enumerate(clips):
+        name = c.get("id") or f"clip #{i + 1}"
+        try:
+            s, e = float(c["start"]), float(c["end"])
+        except (KeyError, TypeError, ValueError):
+            problems.append(f"{name}: start and end must be numbers")
+            continue
+        if not (math.isfinite(s) and math.isfinite(e)):
+            problems.append(f"{name}: start and end must be finite")
+            continue
+        if s < 0 or e > duration + 0.05:
+            problems.append(f"{name}: {s}-{e} s is outside the {duration:.3f} s video")
+        if e - s < 1.0:
+            problems.append(f"{name}: shorter than 1 s")
+        if name in ids:
+            problems.append(f"{name}: id used twice")
+        if c.get("id") and not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", c["id"]):
+            problems.append(f"{name}: id may only use letters, digits, - and _")
+        ids.add(name)
+        spans.append((s, e, name))
+    spans.sort()
+    for (s1, e1, n1), (s2, e2, n2) in zip(spans, spans[1:]):
+        if s2 < e1:
+            problems.append(f"{n1} and {n2} overlap")
+    return problems
+
+
+# ---------------------------------------------------------------- rendering
+def parse_size(s: str) -> tuple[int, int]:
+    w, h = (int(x) for x in s.lower().split("x"))
+    if w <= 0 or h <= 0 or w % 2 or h % 2:
+        raise ValueError("size must be two positive even numbers, like 1080x1920")
+    return w, h
+
+
+def reframe_filter(size: tuple[int, int], fill: str, fps: int) -> str:
+    W, H = size
+    if fill == "crop":
+        return (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                f"fps={fps},format=yuv420p,setsar=1[v]")
+    if fill != "blur":
+        raise ValueError("fill must be blur or crop")
+    return (f"[0:v]split=2[a][b];"
+            f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+            f"gblur=sigma=40,eq=brightness=-0.15[bg];"
+            f"[b]scale={W}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={fps},format=yuv420p,setsar=1[v]")
+
+
+def render(video: str, plan_data: dict, outdir: str, size=(1080, 1920), fill: str = "blur",
+           fps: int = 30, transcript: str | None = None) -> list[dict]:
+    info = probe(video)
+    problems = check(plan_data, info["duration"], sha256(video))
+    if problems:
+        raise ValueError("plan cannot be rendered: " + "; ".join(problems))
+    os.makedirs(outdir, exist_ok=True)
+    cues = read_transcript(transcript) if transcript else []
+    results = []
+    for i, c in enumerate(plan_data["clips"], 1):
+        cid = c.get("id") or f"clip{i:02d}"
+        s, e = float(c["start"]), float(c["end"])
+        out = os.path.join(outdir, f"{cid}.mp4")
+        cmd = ["ffmpeg", "-y", "-v", "error", "-ss", f"{s:.3f}", "-i", video, "-t", f"{e - s:.3f}",
+               "-filter_complex", reframe_filter(size, fill, fps), "-map", "[v]"]
+        if info["audio"]:
+            cmd += ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+                    "-af", "loudnorm=I=-14:TP=-1.5:LRA=11"]
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-movflags", "+faststart",
+                out]
+        r = run(cmd, text=True)
+        if r.returncode != 0:
+            raise RuntimeError(f"FFmpeg failed on {cid}: {r.stderr.strip()[-400:]}")
+        item = {"id": cid, "file": os.path.basename(out), "start": s, "end": e,
+                "duration": round(probe(out)["duration"], 3)}
+        if cues:
+            srt = os.path.join(outdir, f"{cid}.srt")
+            with open(srt, "w", encoding="utf-8") as f:
+                f.write(clip_srt(cues, s, e))
+            item["captions"] = os.path.basename(srt)
+        if c.get("title"):
+            item["title"] = c["title"]
+        results.append(item)
+    with open(os.path.join(outdir, "clips.json"), "w", encoding="utf-8") as f:
+        json.dump({"source": os.path.basename(video), "size": f"{size[0]}x{size[1]}",
+                   "fill": fill, "fps": fps, "clips": results}, f, indent=2)
+    return results
+
+
+# ---------------------------------------------------------------- CLI
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("plan", help="pick clips and write a cut plan")
+    p.add_argument("video")
+    p.add_argument("--transcript")
+    p.add_argument("-n", type=int, default=3)
+    p.add_argument("--min", type=float, default=15)
+    p.add_argument("--max", type=float, default=60)
+    p.add_argument("--keyword", action="append", default=[])
+    p.add_argument("--no-scenes", action="store_true")
+    p.add_argument("-o", "--out", default="-")
+    c = sub.add_parser("check", help="validate a cut plan against its video")
+    c.add_argument("video")
+    c.add_argument("plan")
+    r = sub.add_parser("render", help="cut and reframe the clips of a plan")
+    r.add_argument("video")
+    r.add_argument("plan")
+    r.add_argument("outdir")
+    r.add_argument("--size", default="1080x1920")
+    r.add_argument("--fill", default="blur", choices=["blur", "crop"])
+    r.add_argument("--fps", type=int, default=30)
+    r.add_argument("--transcript")
+    a = ap.parse_args(argv)
+
+    if a.cmd == "plan":
+        data = plan(a.video, a.transcript, a.n, a.min, a.max, a.keyword, not a.no_scenes)
+        text = json.dumps(data, indent=2)
+        if a.out == "-":
+            print(text)
+        else:
+            with open(a.out, "w", encoding="utf-8") as f:
+                f.write(text + "\n")
+            print(f"{len(data['clips'])} clips -> {a.out}")
+        return 0
+    with open(a.plan, encoding="utf-8") as f:
+        data = json.load(f)
+    if a.cmd == "check":
+        problems = check(data, probe(a.video)["duration"], sha256(a.video))
+        for line in problems:
+            print("problem:", line)
+        print("ok" if not problems else f"{len(problems)} problem(s)")
+        return 1 if problems else 0
+    out = render(a.video, data, a.outdir, parse_size(a.size), a.fill, a.fps, a.transcript)
+    for item in out:
+        print(f"{item['id']}: {item['start']:.2f}-{item['end']:.2f} s -> {item['file']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

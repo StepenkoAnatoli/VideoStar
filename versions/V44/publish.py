@@ -1,0 +1,213 @@
+"""Plan when each clip goes out, and check it against each platform's limits. Posts nothing.
+
+    python publish.py plan CLIPS_DIR --start 2026-12-21 [--time 18:00] [--every 1]
+                           [--platform tiktok --platform shorts ...] [--tz Asia/Jerusalem]
+                           [--hashtag videostar ...] [-o CLIPS_DIR/posts.json]
+    python publish.py check posts.json
+    python publish.py calendar posts.json [-o calendar.ics]
+
+The idea comes from Postiz (github.com/gitroomhq/postiz-app), a self-hosted social scheduler.
+Postiz is AGPL-3.0, so nothing of it is used here: this is a small calendar of our own.
+
+`plan` reads the clips.json that `clips.py render` writes, gives each clip one slot per day
+(or every --every days) at --time, once for each platform, and writes posts.json with a caption
+to edit and the result of every check. Edit the captions, then run `check` again. `calendar`
+writes a standard .ics file you can import into any calendar app, so the reminders to post come
+from your own calendar. Uploading stays a manual step.
+
+Limits come from platforms.json, which names its source and the date it was checked.
+
+Standard library and ffprobe only.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import uuid
+from zoneinfo import ZoneInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HASHTAG = re.compile(r"(?<!\w)#\w+", re.UNICODE)
+
+
+def load_platforms(path: str | None = None) -> dict:
+    with open(path or os.path.join(HERE, "platforms.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def media_info(path: str) -> dict:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=width,height:format=duration", "-of", "json", path],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"ffprobe could not read {path}: {r.stderr.strip()}")
+    d = json.loads(r.stdout)
+    s = d["streams"][0]
+    return {"width": int(s["width"]), "height": int(s["height"]),
+            "duration": float(d["format"]["duration"])}
+
+
+def check_post(post: dict, spec: dict, info: dict) -> list[dict]:
+    """Every check for one post. Each item: {"check", "ok", "detail"}; ok=None means a warning."""
+    out = []
+
+    def add(name, ok, detail):
+        out.append({"check": name, "ok": ok, "detail": detail})
+
+    dur = info["duration"]
+    add("length", dur <= spec["max_seconds"] + 0.05,
+        f"{dur:.1f} s, limit {spec['max_seconds']} s")
+    if spec.get("warning_over_seconds") and dur > spec["warning_over_seconds"]:
+        add("length warning", None, spec.get("warning", ""))
+    w, h = info["width"], info["height"]
+    a, b = (int(x) for x in spec.get("aspect", "9:16").split(":"))
+    add("aspect", abs(w * b - h * a) <= max(w, h) * b * 0.01, f"{w}x{h}, wanted {a}:{b}")
+    rec = spec.get("recommended_size")
+    if rec:
+        add("size", None if [w, h] != list(rec) else True,
+            f"{w}x{h}" + ("" if [w, h] == list(rec) else f", recommended {rec[0]}x{rec[1]}"))
+    caption = post.get("caption", "")
+    add("caption", 0 < len(caption) <= spec["caption_chars"],
+        f"{len(caption)} characters, limit {spec['caption_chars']}" + ("" if caption else ", empty"))
+    if spec.get("title_chars"):
+        title = post.get("title", "")
+        add("title", 0 < len(title) <= spec["title_chars"],
+            f"{len(title)} characters, limit {spec['title_chars']}")
+    tags = HASHTAG.findall(caption)
+    if spec.get("hashtags_max") is not None:
+        add("hashtags", len(tags) <= spec["hashtags_max"],
+            f"{len(tags)}, limit {spec['hashtags_max']}")
+    return out
+
+
+def plan(clips_dir: str, start: dt.date, time: str, platforms: list[str], tz: str = "Asia/Jerusalem",
+         every: int = 1, hashtags: list[str] | None = None, limits: dict | None = None) -> dict:
+    limits = limits or load_platforms()
+    unknown = [p for p in platforms if p not in limits["platforms"]]
+    if unknown:
+        raise ValueError(f"unknown platform(s) {unknown}; known: {sorted(limits['platforms'])}")
+    if every < 1:
+        raise ValueError("--every must be 1 or more days")
+    hh, mm = (int(x) for x in time.split(":"))
+    zone = ZoneInfo(tz)
+    with open(os.path.join(clips_dir, "clips.json"), encoding="utf-8") as f:
+        clips = json.load(f)["clips"]
+    tags = " ".join("#" + t.lstrip("#") for t in (hashtags or []))
+    posts = []
+    for i, c in enumerate(clips):
+        day = start + dt.timedelta(days=i * every)
+        when = dt.datetime(day.year, day.month, day.day, hh, mm, tzinfo=zone)
+        info = media_info(os.path.join(clips_dir, c["file"]))
+        title = (c.get("title") or c["id"]).strip()
+        for p in platforms:
+            post = {"clip": c["file"], "platform": p, "when": when.isoformat(),
+                    "title": title[: limits["platforms"][p].get("title_chars") or len(title)],
+                    "caption": (title + ("\n\n" + tags if tags else "")).strip()}
+            post["checks"] = check_post(post, limits["platforms"][p], info)
+            posts.append(post)
+    return {"timezone": tz, "limits_checked": limits.get("checked"), "limits_source": limits.get("source"),
+            "clips_dir": os.path.abspath(clips_dir), "posts": posts}
+
+
+def recheck(data: dict, base: str, limits: dict | None = None) -> list[str]:
+    limits = limits or load_platforms()
+    failures = []
+    for post in data["posts"]:
+        info = media_info(os.path.join(data.get("clips_dir") or base, post["clip"]))
+        post["checks"] = check_post(post, limits["platforms"][post["platform"]], info)
+        for c in post["checks"]:
+            if c["ok"] is False:
+                failures.append(f"{post['clip']} on {post['platform']}: {c['check']} ({c['detail']})")
+    return failures
+
+
+def _ics_text(s: str) -> str:
+    return (s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n"))
+
+
+def _fold(line: str) -> str:
+    """Fold to 75 octets per line as RFC 5545 asks."""
+    out, cur = [], b""
+    for ch in line:
+        b = ch.encode("utf-8")
+        if len(cur) + len(b) > 75:
+            out.append(cur.decode("utf-8"))
+            cur = b" " + b
+        else:
+            cur += b
+    out.append(cur.decode("utf-8"))
+    return "\r\n".join(out)
+
+
+def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None = None) -> str:
+    limits = limits or load_platforms()
+    stamp = (stamp or dt.datetime.now(dt.timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoStar//V44 publish//EN", "CALSCALE:GREGORIAN"]
+    for post in data["posts"]:
+        when = dt.datetime.fromisoformat(post["when"]).astimezone(dt.timezone.utc)
+        end = when + dt.timedelta(minutes=15)
+        name = limits["platforms"][post["platform"]]["name"]
+        uid = uuid.uuid5(uuid.NAMESPACE_URL, f"videostar:{post['clip']}:{post['platform']}:{post['when']}")
+        lines += ["BEGIN:VEVENT", f"UID:{uid}@videostar", f"DTSTAMP:{stamp}",
+                  f"DTSTART:{when.strftime('%Y%m%dT%H%M%SZ')}", f"DTEND:{end.strftime('%Y%m%dT%H%M%SZ')}",
+                  _fold("SUMMARY:" + _ics_text(f"Post {post['clip']} to {name}")),
+                  _fold("DESCRIPTION:" + _ics_text(post["caption"])),
+                  "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT10M",
+                  _fold("DESCRIPTION:" + _ics_text(f"Post {post['clip']} to {name}")), "END:VALARM",
+                  "END:VEVENT"]
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(lines) + "\r\n"
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("plan")
+    p.add_argument("clips_dir")
+    p.add_argument("--start", required=True, type=dt.date.fromisoformat)
+    p.add_argument("--time", default="18:00")
+    p.add_argument("--every", type=int, default=1)
+    p.add_argument("--platform", action="append", default=[])
+    p.add_argument("--tz", default="Asia/Jerusalem")
+    p.add_argument("--hashtag", action="append", default=[])
+    p.add_argument("-o", "--out")
+    c = sub.add_parser("check")
+    c.add_argument("posts")
+    k = sub.add_parser("calendar")
+    k.add_argument("posts")
+    k.add_argument("-o", "--out")
+    a = ap.parse_args(argv)
+
+    if a.cmd == "plan":
+        data = plan(a.clips_dir, a.start, a.time, a.platform or ["tiktok", "reels", "shorts"],
+                    a.tz, a.every, a.hashtag)
+        out = a.out or os.path.join(a.clips_dir, "posts.json")
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        bad = sum(1 for p in data["posts"] for ch in p["checks"] if ch["ok"] is False)
+        print(f"{len(data['posts'])} posts -> {out}; {bad} failed check(s)")
+        return 0
+    with open(a.posts, encoding="utf-8") as f:
+        data = json.load(f)
+    if a.cmd == "check":
+        failures = recheck(data, os.path.dirname(os.path.abspath(a.posts)))
+        with open(a.posts, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        for line in failures:
+            print("fails:", line)
+        print("ok" if not failures else f"{len(failures)} failed check(s)")
+        return 1 if failures else 0
+    out = a.out or os.path.join(os.path.dirname(os.path.abspath(a.posts)), "calendar.ics")
+    with open(out, "w", encoding="utf-8", newline="") as f:
+        f.write(calendar(data))
+    print(f"{len(data['posts'])} events -> {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
