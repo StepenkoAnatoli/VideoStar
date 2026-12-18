@@ -23,7 +23,7 @@ const TYPES = {
   '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
 };
 
-function resolveUrl(job, pathname) {
+export function resolveUrl(job, pathname) {
   // Longest matching route prefix wins; everything else is relative to the V40 root.
   const routes = Object.entries(job.routes || {}).sort((a, b) => b[0].length - a[0].length);
   let base = job.root, rest = pathname.slice(1);
@@ -44,6 +44,15 @@ export function literal(v) {
   return `JSON.parse(${JSON.stringify(JSON.stringify(v)).replace(/</g, '\\u003c')})`;
 }
 
+// The scene's address on the page's server, as a string the page parses: its path was written
+// into the script as it was, so a scene file named director's-cut.js ended the string and the
+// page's script did not run (GPT's review R19-F4). Each part of the path is URL-encoded, so a
+// name with # or ? or % is not read as the address's fragment, query or an escape; resolveUrl
+// decodes it again.
+export function sceneUrl(scene) {
+  return '/' + String(scene).split('/').map(encodeURIComponent).join('/');
+}
+
 export function shell(job) {
   const ctx = { width: job.width, height: job.height, fps: job.fps, scale: job.scale ?? 1 };
   return `<!doctype html><html><head><meta charset="utf-8">
@@ -55,7 +64,7 @@ import { install, mount } from '/library/vs.js';
 // the seeded clock and generator first, then the scene: its modules may draw as they load
 const params = ${literal(job.params || {})};
 const clock = install(params);
-import('/${job.scene}')
+import(${literal(sceneUrl(job.scene))})
   .then(m => mount(m.default, params, ${literal(ctx)}, clock))
   .catch(e => { window.VS_ERROR = String((e && e.stack) || e); });
 </script></body></html>`;

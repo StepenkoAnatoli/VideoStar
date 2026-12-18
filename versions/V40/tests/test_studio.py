@@ -4,6 +4,7 @@ Pure tests run anywhere with numpy and Pillow; tests that decode or write media 
 without FFmpeg, and the JS maths test skips without Node.
 """
 import copy, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile, threading, time, unittest
+import urllib.parse
 import numpy as np
 
 from studio import ROOT, physics, perception, checks, concepts, render
@@ -3461,6 +3462,43 @@ class TestRenderKeys(unittest.TestCase):
                 self.assertEqual((seen["whole"], seen["hidden"], seen["got"]), (True, False, params))
                 if "labels" in params:
                     self.assertEqual(seen["keys"], ["__proto__"])
+
+    @unittest.skipUnless(HAVE_NODE, "needs node")
+    def test_the_page_imports_a_scene_whatever_its_file_is_called(self):
+        # GPT review R19-F4: the scene's path was written into the page's script as it was, so
+        # a valid scene named director's-cut.js ended the string, and the page's script was a
+        # SyntaxError. The page is checked as HTML and Node read it, and its import is followed
+        # through the page server's own routes to the file
+        probe = ("const { shell, resolveUrl } = await import(process.argv[2]); const fs = await import('node:fs');"
+                 "const scene = process.argv[3], root = process.argv[4];"
+                 "const page = shell({ params: {}, width: 4, height: 4, fps: 30, scale: 1, scene });"
+                 "const open = '<script type=\"module\">'; const start = page.indexOf(open) + open.length;"
+                 "const body = page.slice(start, start + page.slice(start).search(/<\\/script[\\s/>]/i));"
+                 "const file = process.argv[5]; fs.writeFileSync(file, body);"
+                 "const line = body.split('\\n').find(l => l.startsWith('import('));"
+                 "const spec = (0, eval)(line.slice('import('.length, line.lastIndexOf(')')));"
+                 "const url = new URL(spec, 'http://127.0.0.1:1/');"
+                 "console.log(JSON.stringify({ hidden: /<!--|<script/i.test(body), spec, url: url.href,"
+                 " file: resolveUrl({ root, routes: { '/library/': 'library' } }, url.pathname) }));")
+        script = os.path.join(ROOT, "studio", "renderer.mjs")
+        for name in ("director's-cut.js", 'say "hi".js', "a b#c?d%41&e.js", "x<!--y<script>.js", "back\\slash`${x}`.js",
+                     "café/é's.js", "scenes/a.js"):
+            with self.subTest(name=name):
+                where = os.path.join(self.base, "named")
+                path = os.path.join(where, name)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("export default { setup() { return { render() { return {}; } }; } };\n")
+                body = os.path.join(self.base, "body.mjs")
+                out = subprocess.run(["node", "--input-type=module", "-e", probe, "-", script, name, where, body],
+                                     capture_output=True, text=True, timeout=60)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                seen = json.loads(out.stdout)
+                self.assertFalse(seen["hidden"])
+                self.assertEqual(seen["file"], path)
+                self.assertEqual(urllib.parse.urlsplit(seen["url"]).path, seen["spec"])   # no query or fragment
+                check = subprocess.run(["node", "--check", body], capture_output=True, text=True, timeout=60)
+                self.assertEqual(check.returncode, 0, check.stderr)
 
     def test_two_scenes_that_import_each_other_have_their_own_keys(self):
         # Both reach the same files, so only the entry point tells them apart.
