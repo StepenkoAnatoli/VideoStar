@@ -19,33 +19,72 @@ checks it that way, letters included, only when asked to (legacy=True): a versio
 rewritten as version 1 would otherwise lose its sheet and ballot checks unnoticed.
 """
 from __future__ import annotations
-import hashlib, json, os, secrets, subprocess
+import hashlib, json, math, os, secrets, subprocess
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from . import ROOT
-from videostar import qc
 
 FONT = os.path.join(os.path.dirname(ROOT), "V18", "fonts", "SpaceGrotesk_700Bold.ttf")
 LETTERS = "ABCDEFGH"
 
 
+def _rate(v) -> float | None:
+    """A frame rate ffprobe writes as "num/den", or None where it is no positive rate: FFmpeg
+    gives 0/0 for a stream whose rate it cannot tell, and qc.probe divided by its zero."""
+    num, _, den = str(v).partition("/")
+    try:
+        f = float(num) / float(den or 1)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return f if math.isfinite(f) and f > 0 else None
+
+
+def _video(video: str) -> dict:
+    """The first video stream's width, height and frame rate (its r_frame_rate, else its
+    avg_frame_rate; None where neither is a rate). Unlike qc.probe, it needs no container
+    duration: an elementary H.264 stream gives none, so its contact sheet stopped with
+    KeyError 'duration' before reading a frame (GPT's review R19-F3)."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=width,height,r_frame_rate,avg_frame_rate", "-of", "json", video],
+                         capture_output=True, text=True, check=True).stdout
+    streams = json.loads(out).get("streams") or []
+    if not streams:
+        raise ValueError(f"{video} has no video stream")
+    v = streams[0]
+    return {"width": int(v["width"]), "height": int(v["height"]),
+            "fps": _rate(v.get("r_frame_rate")) or _rate(v.get("avg_frame_rate"))}
+
+
+def _seconds_or_none(v) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):     # N/A, or not given
+        return None
+    return f if math.isfinite(f) else None
+
+
 def _frame_times(video: str) -> list[float | None]:
     """Each decoded frame's time in seconds, in the order the decoder gives them, as the select
-    filter counts them; None where the stream gives none."""
+    filter counts them. A frame the stream gives no time, as in an elementary H.264 stream, is
+    the frame before it plus that frame's duration, where both are known (GPT's review R19-F3);
+    otherwise None. Where no frame has a time of its own, the first is taken as 0."""
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                          "frame=best_effort_timestamp_time", "-of", "csv=p=0", video],
+                          "frame=best_effort_timestamp_time,duration_time", "-of", "json", video],
                          capture_output=True, text=True, check=True).stdout
-    times = []
-    for line in out.splitlines():
-        v = line.strip().split(",")[0]
-        if not v:
-            continue
-        try:
-            times.append(float(v))
-        except ValueError:          # N/A
-            times.append(None)
-    if not times:
+    frames = json.loads(out).get("frames") or []
+    if not frames:
         raise ValueError(f"{video} has no video frames")
+    own = [_seconds_or_none(f.get("best_effort_timestamp_time")) for f in frames]
+    # with no frame's own time, the first is the start: only times from it are shown
+    if all(t is None for t in own):
+        own[0] = 0.0
+    times: list[float | None] = []
+    last = None
+    for f, t in zip(frames, own):
+        if t is None and times and times[-1] is not None and last is not None:
+            t = times[-1] + last
+        times.append(t)
+        last = _seconds_or_none(f.get("duration_time"))
     return times
 
 
@@ -55,13 +94,21 @@ def contact_sheet(video: str, out: str, n: int = 6, cols: int = 3, width: int = 
     with "not enough image data" (GPT's review R17-F6). Returns each tile's time, as printed on
     it: the frame's own time from the first frame's. A video whose frames come at uneven times
     showed frame / fps, so of frames at 0, 0.1 and 2 s the last read 0.2 s (GPT's review R18-F4).
-    Where the stream gives a frame no time, it is frame / fps."""
-    info = qc.probe(video)
+    Where the stream gives a frame no time and the frame before it no duration, it is
+    frame / fps; with no frame rate either, the sheet is refused."""
+    info = _video(video)
     stamps = _frame_times(video)
     count = len(stamps)
     picks = [min(count - 1, int((i + 0.5) * count / n)) for i in range(n)]
     first = next((t for t in stamps if t is not None), None)
-    times = [round(stamps[k] - first if stamps[k] is not None and first is not None else k / info["fps"], 3) for k in picks]
+    times = []
+    for k in picks:
+        if stamps[k] is not None and first is not None:
+            times.append(round(stamps[k] - first, 3))
+        elif info["fps"]:
+            times.append(round(k / info["fps"], 3))
+        else:
+            raise ValueError(f"{video}: frame {k} has no time, and the stream gives no frame rate")
     h = int(round(info["height"] * width / info["width"]))
     wanted = sorted(set(picks))
     pick = "+".join(f"eq(n\\,{k})" for k in wanted)

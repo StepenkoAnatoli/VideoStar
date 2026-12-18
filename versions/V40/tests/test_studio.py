@@ -1970,6 +1970,41 @@ class TestMedia(unittest.TestCase):
                 seen = [sheet[pad + (i // 3) * (64 + pad + 28) + 28 + 32, pad + (i % 3) * (64 + pad) + 32] for i in range(n)]
                 np.testing.assert_allclose(seen, [levels[k] for k in picks], atol=6)
 
+    def test_a_contact_sheet_of_a_stream_without_times_or_a_duration(self):
+        # GPT review R19-F3: an elementary H.264 stream gives its frames no times and the file no
+        # duration, and contact_sheet stopped with KeyError 'duration' (from qc.probe) before
+        # the documented fallback; FFmpeg 7 also gives a one-frame video a rate of 0/0
+        from unittest import mock
+        from PIL import Image
+        levels = [20, 120, 220]
+        path = os.path.join(self.dir, "es.h264")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x64", "-r", "10", "-i", "-",
+                        "-c:v", "libx264", "-crf", "1", "-pix_fmt", "yuv420p", "-f", "h264", path],
+                       input=np.stack([np.full((64, 64), v, np.uint8) for v in levels]).tobytes(), check=True)
+        probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:frame=pts_time",
+                                           "-of", "json", path], capture_output=True, text=True, check=True).stdout)
+        self.assertNotIn("duration", probe.get("format", {}))           # the clip is as GPT's
+        self.assertEqual(len(probe["frames"]), 3)
+        self.assertTrue(all(f.get("pts_time") in (None, "N/A") for f in probe["frames"]))
+        out = os.path.join(self.dir, "es.png")
+        self.assertEqual(review.contact_sheet(path, out, n=3, cols=3, width=64), [0.0, 0.1, 0.2])
+        sheet = np.asarray(Image.open(out).convert("L"), dtype=float)
+        seen = [sheet[8 + 28 + 32, 8 + i * (64 + 8) + 32] for i in range(3)]
+        np.testing.assert_allclose(seen, levels, atol=6)
+        # no frame time and no duration: frame / fps, from either rate; with neither, refused
+        for rates, want in (({"r_frame_rate": "10/1"}, [0.0, 0.1, 0.2]), ({"r_frame_rate": "0/0", "avg_frame_rate": "20/1"}, [0.0, 0.05, 0.1])):
+            info = {"width": 64, "height": 64, "fps": review._rate(rates.get("r_frame_rate")) or review._rate(rates.get("avg_frame_rate"))}
+            with mock.patch.object(review, "_frame_times", return_value=[None, None, None]), \
+                    mock.patch.object(review, "_video", return_value=info):
+                self.assertEqual(review.contact_sheet(path, out, n=3, cols=3, width=64), want)
+        with mock.patch.object(review, "_frame_times", return_value=[None, None, None]), \
+                mock.patch.object(review, "_video", return_value={"width": 64, "height": 64, "fps": None}):
+            with self.assertRaisesRegex(ValueError, "no frame rate"):
+                review.contact_sheet(path, out, n=3, cols=3, width=64)
+        for v, want in (("30000/1001", 30000 / 1001), ("10/1", 10.0), ("25", 25.0), ("0/0", None), ("0/1", None),
+                        ("N/A", None), (None, None), ("-5/1", None)):
+            self.assertEqual(review._rate(v), want, v)
+
     def test_a_flash_excuses_its_jump_from_telemetry_to_the_report(self):
         # checks.run -> physics.flash_frames -> perception.watch -> pops: a beacon frame's jump is expected
         fr = drift()
