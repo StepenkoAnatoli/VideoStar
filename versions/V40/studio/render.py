@@ -15,7 +15,7 @@ render (or edited and put back) cannot end up cached under the key of other text
 snapshot lacks is not served at all.
 """
 from __future__ import annotations
-import contextlib, functools, hashlib, json, os, posixpath, re, secrets, shutil, signal, subprocess, threading, time
+import contextlib, functools, hashlib, json, os, re, secrets, shutil, signal, subprocess, threading, time
 from . import ROOT, film as filmlib
 from .ledger import Ledger
 
@@ -52,7 +52,7 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     relative to root (a font served from V18 is ../V18/fonts/...). Each file is read once,
     and its imports are found in the bytes returned, so they are what the key describes."""
     root = os.path.abspath(root)
-    if filmlib.routed(os.path.normpath(scene).replace(os.sep, "/")):
+    if filmlib.routed(filmlib.scene_path(scene)):
         raise ValueError(f"scene {scene} is under a folder the renderer serves from elsewhere (GPT's review R20-F4)")
     todo, seen = [os.path.join(root, f) for f in [scene] + ALWAYS], {}
     while todo:
@@ -209,7 +209,7 @@ def shot_key(root: str, film: dict, shot: dict, tier: str, files: dict[str, byte
         h_.update(rel.encode() + b"\0")
         h_.update(files[rel] + b"\0")
     # the entry point too: two scenes that import each other reach the same files
-    meta = {"scene": posixpath.normpath(shot["scene"]), "three": three_version(root), "browser": browser_version(),
+    meta = {"scene": filmlib.scene_path(shot["scene"]), "three": three_version(root), "browser": browser_version(),
             "crf": crf, "params": canonical_params(shot.get("params", {})), "w": w, "h": h,
             "fps": film["fps"], "frames": filmlib.frames_of(shot["duration"], film["fps"])}
     h_.update(json.dumps(meta, sort_keys=True).encode())
@@ -348,7 +348,8 @@ def _render(film, shot, tier, key, frames, w, h, stem, root, ledger, crf, files,
 
 
 def _run(film, shot, tier, key, frames, w, h, stem, run, snap_root, routes, ledger, crf, script) -> dict:
-    job = {"root": snap_root, "routes": routes, "resolve_from": RENDERER, "scene": shot["scene"],
+    # the scene's address as the page's server reads it, with / between its parts (GPT's review R20-F5)
+    job = {"root": snap_root, "routes": routes, "resolve_from": RENDERER, "scene": filmlib.scene_path(shot["scene"]),
            "params": canonical_params(shot.get("params", {})),
            "width": w, "height": h, "fps": film["fps"], "scale": filmlib.TIERS[tier], "start_frame": 0,
            "frames": frames, "crf": crf, "out": run + ".partial.mp4", "telemetry": run + ".partial.jsonl",

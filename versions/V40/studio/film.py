@@ -309,6 +309,18 @@ UNPAIRED = "that holds a surrogate code point (U+D800 to U+DFFF), which is not t
 ROUTED = ("three", "three-addons", "fonts")
 
 
+def scene_path(scene: str, pathmod=os.path) -> str:
+    """A path from V40's root as the page's address writes it: its parts, as this system's paths
+    split them, joined with /. On Windows, scenes\\intro.js was sent to the page as it was, and
+    its backslash, URL-encoded, was read as part of the file's name, so an import of ./helper.js
+    beside it was fetched from the root (GPT's review R20-F5). A backslash in a name on Linux
+    or macOS is part of the name, and stays."""
+    parts = [pathmod.normpath(scene)]
+    for sep in {pathmod.sep, pathmod.altsep or pathmod.sep}:
+        parts = [q for part in parts for q in part.split(sep)]
+    return "/".join(parts)
+
+
 def routed(rel: str) -> str | None:
     """The route a path from V40's root, written with /, falls under, or None."""
     first = rel.split("/", 1)[0]
@@ -388,8 +400,8 @@ def validate(film: dict, root: str) -> list[str]:
         scene = s.get("scene", "")
         if not scene.endswith(".js") or not os.path.isfile(os.path.join(root, scene)):
             errs.append(f"{sid}: scene {scene!r} is not a .js file under {root}")
-        elif routed(os.path.normpath(scene).replace(os.sep, "/")):
-            errs.append(f"{sid}: scene {scene!r} is under {routed(os.path.normpath(scene).replace(os.sep, '/'))}/, "
+        elif routed(scene_path(scene)):
+            errs.append(f"{sid}: scene {scene!r} is under {routed(scene_path(scene))}/, "
                         "which the renderer serves from elsewhere: move it to another folder")
         d = s.get("duration")
         if not _seconds(d) or d <= 0:

@@ -3668,6 +3668,29 @@ class TestRenderKeys(unittest.TestCase):
         put("scenes/routed.js", "import '/fonts/F.ttf';\nexport default {};")
         self.assertIn(os.path.join("..", "V18", "fonts", "F.ttf"), render.sources(self.root, "scenes/routed.js"))
 
+    @unittest.skipUnless(HAVE_NODE, "needs Node")
+    def test_a_scene_path_reaches_the_page_with_slashes_on_every_system(self):
+        # GPT review R20-F5: on Windows, scenes\\intro.js was sent to the page as it was; its
+        # backslash, URL-encoded, was part of the file's name, so the scene's import of ./helper.js
+        # was fetched from the root, not from scenes
+        import ntpath, posixpath
+        self.assertEqual(filmlib.scene_path("scenes\\intro.js", ntpath), "scenes/intro.js")
+        self.assertEqual(filmlib.scene_path("scenes/./sub\\intro.js", ntpath), "scenes/sub/intro.js")
+        self.assertEqual(filmlib.scene_path("scenes/intro.js", ntpath), "scenes/intro.js")
+        self.assertEqual(filmlib.scene_path("scenes\\intro.js", posixpath), "scenes\\intro.js")   # a name, on Linux
+        self.assertEqual(filmlib.scene_path("./scenes/../scenes/intro.js", posixpath), "scenes/intro.js")
+        self.assertEqual(filmlib.routed(filmlib.scene_path("fonts\\intro.js", ntpath)), "fonts")
+        probe = ("const { sceneUrl } = await import(process.argv[2]);"
+                 "console.log(JSON.stringify(process.argv.slice(3).map(s => new URL('./helper.js', 'http://127.0.0.1:1' + sceneUrl(s)).pathname)));")
+        script = os.path.join(ROOT, "studio", "renderer.mjs")
+        out = subprocess.run(["node", "--input-type=module", "-e", probe, "-", script, filmlib.scene_path("scenes\\intro.js", ntpath),
+                              "scenes\\intro.js"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout), ["/scenes/helper.js", "/helper.js"])     # as sent now, and as before
+        # the job and the key name the scene by that address; on this system, as before
+        self.assertEqual(render.shot_key(self.root, self.film, {**self.shot, "scene": "./" + self.shot["scene"]}, "draft"),
+                         render.shot_key(self.root, self.film, self.shot, "draft"))
+
     def test_two_scenes_that_import_each_other_have_their_own_keys(self):
         # Both reach the same files, so only the entry point tells them apart.
         self.edit("scenes/a.js", "import './b.js';\nexport default { name: 'a' };")
