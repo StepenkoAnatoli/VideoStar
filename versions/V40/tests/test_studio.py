@@ -3636,6 +3636,38 @@ class TestRenderKeys(unittest.TestCase):
                 check = subprocess.run(["node", "--check", body], capture_output=True, text=True, timeout=60)
                 self.assertEqual(check.returncode, 0, check.stderr)
 
+    def test_a_scene_under_a_route_of_the_renderer_is_refused(self):
+        # GPT review R20-F4: a valid scene saved as fonts/intro.js was taken and hashed, but the
+        # page's server serves /fonts/ from V18's fonts, so Chromium could not import it and the
+        # render failed after its attempt was spent
+        def put(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write(text)
+        self.assertEqual(set(filmlib.ROUTED), {p.strip("/") for p in render.ROUTES})
+        for where in ("fonts/intro.js", "three/intro.js", "three-addons/x/intro.js", "./fonts/intro.js", "scenes/../fonts/intro.js"):
+            with self.subTest(where):
+                put(os.path.normpath(where), "export default {};")
+                errs = filmlib.validate({**self.film, "shots": [{**self.shot, "scene": where}]}, self.root)
+                self.assertTrue(any("serves from elsewhere" in e for e in errs), errs)
+                with self.assertRaisesRegex(ValueError, "serves from elsewhere"):
+                    render.sources(self.root, where)
+        # a folder whose name only starts like a route's, or holds one deeper, is the scene's own
+        for where in ("fontsy/intro.js", "scenes/fonts/intro.js", "Fonts2/intro.js"):
+            with self.subTest(where):
+                put(where, "export default {};")
+                errs = filmlib.validate({**self.film, "shots": [{**self.shot, "scene": where}]}, self.root)
+                self.assertFalse(any("serves from elsewhere" in e for e in errs), errs)
+                self.assertIn(where, render.sources(self.root, where))
+        # a file the scene reaches by its own path under a route's folder is refused too; by the
+        # route's address it is the route's file, as the page fetches it
+        put("fonts/helper.js", "export const h = 1;")
+        put("scenes/uses.js", "import { h } from '../fonts/helper.js';\nexport default {};")
+        with self.assertRaisesRegex(ValueError, "imports ../fonts/helper.js"):
+            render.sources(self.root, "scenes/uses.js")
+        put("scenes/routed.js", "import '/fonts/F.ttf';\nexport default {};")
+        self.assertIn(os.path.join("..", "V18", "fonts", "F.ttf"), render.sources(self.root, "scenes/routed.js"))
+
     def test_two_scenes_that_import_each_other_have_their_own_keys(self):
         # Both reach the same files, so only the entry point tells them apart.
         self.edit("scenes/a.js", "import './b.js';\nexport default { name: 'a' };")

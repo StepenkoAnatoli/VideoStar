@@ -303,6 +303,18 @@ def _shown(x) -> str:
 UNPAIRED = "that holds a surrogate code point (U+D800 to U+DFFF), which is not text: give the character itself"
 
 
+# the folders the page's server serves from elsewhere (render.ROUTES): a file under V40 whose
+# address starts with one of them is never served, so a scene saved as fonts/intro.js was taken
+# and hashed, and then the page fetched V18's fonts folder for it (GPT's review R20-F4)
+ROUTED = ("three", "three-addons", "fonts")
+
+
+def routed(rel: str) -> str | None:
+    """The route a path from V40's root, written with /, falls under, or None."""
+    first = rel.split("/", 1)[0]
+    return first if first in ROUTED else None
+
+
 def has_surrogate(s: str) -> bool:
     return any("\ud800" <= c <= "\udfff" for c in s)
 
@@ -376,6 +388,9 @@ def validate(film: dict, root: str) -> list[str]:
         scene = s.get("scene", "")
         if not scene.endswith(".js") or not os.path.isfile(os.path.join(root, scene)):
             errs.append(f"{sid}: scene {scene!r} is not a .js file under {root}")
+        elif routed(os.path.normpath(scene).replace(os.sep, "/")):
+            errs.append(f"{sid}: scene {scene!r} is under {routed(os.path.normpath(scene).replace(os.sep, '/'))}/, "
+                        "which the renderer serves from elsewhere: move it to another folder")
         d = s.get("duration")
         if not _seconds(d) or d <= 0:
             errs.append(f"{sid}: duration must be a positive number of seconds")

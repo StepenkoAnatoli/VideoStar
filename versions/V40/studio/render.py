@@ -52,6 +52,8 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     relative to root (a font served from V18 is ../V18/fonts/...). Each file is read once,
     and its imports are found in the bytes returned, so they are what the key describes."""
     root = os.path.abspath(root)
+    if filmlib.routed(os.path.normpath(scene).replace(os.sep, "/")):
+        raise ValueError(f"scene {scene} is under a folder the renderer serves from elsewhere (GPT's review R20-F4)")
     todo, seen = [os.path.join(root, f) for f in [scene] + ALWAYS], {}
     while todo:
         f = os.path.normpath(todo.pop())
@@ -70,6 +72,11 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
         for spec in specs:
             p = _local(spec, f, root)
             if p:
+                # a file reached by its own path that the page's server would serve from a route's
+                # folder: it would be hashed here and another file fetched there (GPT's review R20-F4)
+                if not spec.startswith("/") and filmlib.routed(os.path.relpath(p, root).replace(os.sep, "/")):
+                    raise ValueError(f"{os.path.relpath(f, root)} imports {spec}, which the renderer serves from its "
+                                     f"/{filmlib.routed(os.path.relpath(p, root).replace(os.sep, '/'))}/ route instead")
                 todo.append(p)
     return {os.path.relpath(f, root): data for f, data in seen.items()}
 
