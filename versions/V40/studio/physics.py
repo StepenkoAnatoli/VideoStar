@@ -647,6 +647,12 @@ def _seen(xa: float, ya: float, xb: float, yb: float) -> bool:
     return True
 
 
+def _in_frame(x: float, y: float, z: float) -> bool:
+    """Whether a projected point shows in the picture: in front of the camera, and in its
+    0..1 frame, edge included."""
+    return z > 0 and math.isfinite(x) and math.isfinite(y) and 0 <= x <= 1 and 0 <= y <= 1
+
+
 def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None, width_px: int | None = None,
                  min_px: float = 0.5) -> list[bool]:
     """Per frame: did anything move since the previous frame?
@@ -667,7 +673,8 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
     the last, the nearest. Only a shot none of whose rows give it is judged in the world, where
     a body's named points count as its position does: judged by its origin alone, an arm whose
     tip moved held still (GPT's review R18-F1). On the screen, a probe whose move stays wholly
-    outside the picture is no motion (GPT's review R19-F1).
+    outside the picture is no motion (GPT's review R19-F1), and one that goes behind the camera
+    from the picture, or comes into it from there, is motion (GPT's review R20-F1).
     """
     tel = _fill_fov(tel)
     flags = [False]
@@ -712,6 +719,11 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
             xa, ya, za = project(ca, pa, aspect)
             xb, yb, zb = project(cb, pb, aspect)
             if za <= 0 or zb <= 0 or math.isnan(xa) or math.isnan(xb):
+                # one end behind the camera, the other in the picture: the point came into view
+                # or left it, which changes the picture; skipped, a subject that stepped behind
+                # the camera and back hid three same pictures (GPT's review R20-F1)
+                if _in_frame(xa, ya, za) != _in_frame(xb, yb, zb):
+                    shift = math.inf
                 continue
             # a point that stays outside the picture moves nothing in it: a named point 90 m
             # out of the frame moving 1 m a frame made three same pictures a stall (GPT's review

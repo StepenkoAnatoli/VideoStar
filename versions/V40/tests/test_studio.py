@@ -1216,6 +1216,31 @@ class TestPhysics(unittest.TestCase):
         self.assertTrue(physics._seen(-1, 0.5, 2, 0.5) and physics._seen(2, 0.5, -1, 0.5) and physics._seen(-1, -1, 2, 2))
         self.assertFalse(physics._seen(-1, 1.5, 2, 1.5) or physics._seen(-1, 0.6, 0.6, -1) or physics._seen(1.2, -1, 1.2, 2))
 
+    def test_a_subject_that_goes_behind_the_camera_and_back_is_motion(self):
+        # GPT review R20-F1: a subject 0.2 m in front of the lens, then 0.2 m behind it, then in
+        # front again was skipped on both pairs of rows, so three same pictures were no stall
+        def tel(path, drop=()):
+            t = [row(k / 30, camera={"pos": [0, 1.5, 0], "target": [0, 1.5, -1], "fov": 40},
+                     bodies={"cube": {"pos": p}}) for k, p in enumerate(path)]
+            for k in drop:
+                del t[k]["camera"]["fov"]
+            return t
+        frozen = np.full((3, 64, 64), 128 / 255, dtype=np.float32)
+        front, behind, far_left = [0, 1.5, -0.2], [0, 1.5, 0.2], [-5, 1.5, -0.2]
+        cases = {"GPT's subject, behind and back": ([front, behind, front], [False, True, True]),
+                 "behind, then into the picture": ([behind, behind, front], [False, False, True]),
+                 "behind the camera throughout": ([behind, [0, 1.5, 0.4], behind], [False, False, False]),
+                 "outside the frame, then behind": ([far_left, behind, far_left], [False, False, False])}
+        for name, (path, want) in cases.items():
+            for drop in ((), (1,)):
+                with self.subTest(name, drop=drop):
+                    moving = physics.moving_flags(tel(path, drop), aspect=1, width_px=160)
+                    self.assertEqual(moving, want)
+                    stalls = perception.stalls(frozen, 30, moving=moving)
+                    self.assertEqual(stalls, [{"t0": 0.033, "f0": 1, "frames": 2}] if any(want) else [])
+        self.assertTrue(physics._in_frame(0.5, 0.5, 1) and physics._in_frame(0, 1, 1))
+        self.assertFalse(physics._in_frame(0.5, 0.5, -1) or physics._in_frame(1.01, 0.5, 1) or physics._in_frame(math.nan, 0.5, 1))
+
     def test_a_picture_frozen_through_a_zoom_with_the_field_of_view_on_some_rows_is_a_stall(self):
         # GPT review R18-F1: a row without fov made its pair of rows judged in the world, where
         # a zoom is no motion, so a picture frozen through a zoom that gave fov on alternate rows
