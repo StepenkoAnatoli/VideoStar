@@ -244,6 +244,30 @@ def _view(cam: dict) -> np.ndarray:
     return d / (np.linalg.norm(d) + 1e-12)
 
 
+def _one_way(name: str, pos: np.ndarray, view: np.ndarray, fov: np.ndarray) -> bool:
+    """Whether the steps between these rows turn the same way each time, as one steady move does
+    (GPT's review R18-F3): a travel along its line or bending by the same angle about one axis,
+    a view turning round one circle in one sense, a zoom with one sign."""
+    def unit(v):
+        n = np.linalg.norm(v)
+        return v / n if n > 1e-12 else None
+    if name == "zoom":
+        d = np.diff(fov)
+        return bool((d > 0).all() or (d < 0).all())
+    # the camera's place, or where it looks as a point on the unit sphere: a steady turn about
+    # any axis moves that point round one circle, as an orbit moves the camera
+    steps = [unit(d) for d in np.diff(view if name == "direction" else pos, axis=0)]
+    if any(d is None for d in steps):
+        return False
+    bends = [float(np.degrees(np.arccos(np.clip(a @ b, -1, 1)))) for a, b in zip(steps, steps[1:])]
+    if max(bends) < 5:
+        return True                                             # along its line
+    if max(bends) > 170 or max(bends) - min(bends) > 10:
+        return False                                            # back, or bending unevenly
+    axes = [unit(np.cross(a, b)) for a, b in zip(steps, steps[1:])]
+    return all(a is not None for a in axes) and all(float(a @ b) > 0.9 for a, b in zip(axes, axes[1:]))
+
+
 def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0.3,
            move_speed: float = 0.15, turn_rate: float = 1.0, zoom_rate: float = 0.5) -> list[dict]:
     """Camera above ground, no pops, one move at a time and then a hold.
@@ -325,9 +349,23 @@ def camera(tel: list[dict], fps: float, min_height: float = 0.1, hold: float = 0
                 # frames out and back are a pop too, where the speeds out and back are each more
                 # than four times every other speed within four frames of them (a glitch held for
                 # two frames, 0, 1, 1, 0, has no speed between them)
+                # A camera turning or circling at one speed, faster than a quarter turn a frame,
+                # also ends three frames nearer than each of them, and in a run of four rows no
+                # other speed was there to judge it against: a steady spin was a pop (GPT's review
+                # R18-F3). Three speeds out and back that are all within a tenth of each other are
+                # one steady move, not a glitch, which goes out and back at unequal speeds (g, 2g,
+                # g side by side; g, 0, g held)
+                # one steady move: speeds within a tenth of each other, turning the same way at
+                # each step (GPT's review R18-F3). The view turns about one axis, in one sense; a
+                # travel keeps its line or bends by the same angle about one axis (an orbit); a
+                # zoom keeps its sign. A flicker out and back at one speed (0, 1, 0, 1) reverses,
+                # and a turn one way and then the other flips the axis: neither is steady
                 burst = 0
                 for n in (2, 3):
-                    if not jump and back(i, n):
+                    steady = n == 3 and i + n <= len(series) and np.isfinite(series[i:i + n]).all() \
+                        and series[i:i + n].max() <= 1.1 * series[i:i + n].min() \
+                        and _one_way(name, pos[i:i + n + 1], view[i:i + n + 1], fov[i:i + n + 1])
+                    if not jump and not steady and back(i, n):
                         others = np.concatenate([series[max(0, i - 4):i], series[i + n:i + n + 4]])
                         others = others[np.isfinite(others)]
                         jump = min(series[i], series[i + n - 1]) > max(4 * others.max() if len(others) else 0.0, 3 * limit[name])

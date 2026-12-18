@@ -996,6 +996,52 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual(pops(tel([math.sin(2 * math.pi * k / 8) for k in range(30)])), [])
         self.assertEqual(pops(tel([0.02 * k for k in range(30)])), [])
 
+    def test_a_steady_spin_is_not_a_pop(self):
+        # GPT review R18-F3: a camera turning at a steady rate of 90 degrees a frame or more, in a
+        # run of four rows, read as out and back on the circle and was called a pop. Three speeds
+        # out and back within a tenth of each other, turning the same way at each step, are one
+        # steady move; a glitch is not
+        def spin(rows, dpf, mode):
+            out = []
+            for k in range(rows):
+                a = math.radians(dpf * k)
+                if mode == "yaw":
+                    cam = {"pos": [0.0, 1.6, 0.0], "target": [math.sin(a), 1.6, -math.cos(a)]}
+                elif mode == "pitch":
+                    cam = {"pos": [0.0, 1.6, 0.0], "target": [0.0, 1.6 + math.sin(a), -math.cos(a)]}
+                else:
+                    cam = {"pos": [5 * math.sin(a), 1.6, 5 * math.cos(a)], "target": [0.0, 1.0, 0.0]}
+                out.append(row(k / 30, camera={**cam, "fov": 40.0}))
+            return out
+        pops = lambda t: [d for d in physics.camera(t, 30) if d["check"] == "camera_pop"]
+        for mode in ("yaw", "pitch", "orbit"):
+            for rows in (4, 5, 10):
+                for dpf in (96, 110, 120, 150, 165):
+                    with self.subTest(mode=mode, rows=rows, dpf=dpf):
+                        self.assertEqual(pops(spin(rows, dpf, mode)), [])
+        # the review's case, a view turning 100 degrees a frame in four rows, either way round
+        def aim(angles):
+            return [row(k / 30, camera={"pos": [0.0, 1.0, 0.0], "fov": 60.0,
+                                        "target": [math.sin(math.radians(a)), 1.0, -math.cos(math.radians(a))]})
+                    for k, a in enumerate(angles)]
+        self.assertEqual(pops(aim([0, 100, 200, 300])), [])
+        self.assertEqual(pops(aim([0, -100, -200, -300])), [])
+        # a turn that goes back, or out at unequal steps, is still found
+        self.assertEqual([d["t"] for d in pops(aim([0, 0, 100, 0, 0]))], [round(2 / 30, 3)])
+        self.assertEqual([d["t"] for d in pops(aim([0, 0, 100, -100, 0, 0]))], [round(2 / 30, 3)])
+        self.assertEqual([d["t"] for d in pops(aim([0, 0, 100, 150, 0, 0]))], [round(2 / 30, 3)])
+        # the glitches that come back are still found
+        def tel(xs=None, aims=None):
+            n = len(xs or aims)
+            return [row(k / 30, camera={**CAM, "pos": [xs[k] if xs else 0.0, 1.5, 0.0],
+                                        "target": [aims[k] if aims else xs[k] if xs else 0.0, 1.5, -10.0]})
+                    for k in range(n)]
+        self.assertEqual(len(pops(tel([0, 1, 0, 0]))), 1)
+        self.assertEqual(len(pops(tel([0, 0, 1, 1, 0, 0]))), 1)
+        self.assertEqual(len(pops(tel([0, 0, 1, -1, 0, 0]))), 1)
+        self.assertEqual(len(pops(tel(aims=[0, 3, 0, 0]))), 1)
+        self.assertEqual(len(pops(tel([0, 0.02, 0.04, 1.06, 0.08]))), 1)
+
     def test_a_row_without_the_field_of_view_is_not_a_zoom_in_the_moves(self):
         # GPT review R16-F2: the pops judged the zoom only where fov is known, but the moves read
         # a row without it as 0, so a camera travelling at 1 m/s with fov on every other row
