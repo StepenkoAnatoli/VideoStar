@@ -3691,6 +3691,22 @@ class TestRenderKeys(unittest.TestCase):
         self.assertEqual(render.shot_key(self.root, self.film, {**self.shot, "scene": "./" + self.shot["scene"]}, "draft"),
                          render.shot_key(self.root, self.film, self.shot, "draft"))
 
+    def test_a_param_that_is_not_text_gets_a_message_that_is(self):
+        # GPT review R20-F6: params {"\ud800": "\ud801"} were refused, but the message for the
+        # value named it under its key as it was, so the message could not be written as UTF-8
+        for params in ({"\ud800": "\ud801"}, {"a": {"\udfff\u00e9": ["\ud83d"]}}, {"\ud800": {"\ud801": 1}}, {"ok": "\ud800"}):
+            with self.subTest(params=ascii(params)):
+                errs = filmlib.validate({**self.film, "shots": [{**self.shot, "params": params}]}, self.root)
+                self.assertTrue(any("surrogate" in e for e in errs), errs)
+                for e in errs:
+                    e.encode("utf-8")                  # raises where a message holds a surrogate
+                    self.assertFalse(filmlib.has_surrogate(e), ascii(e))
+        errs = filmlib.validate({**self.film, "shots": [{**self.shot, "params": {"\ud800": "\ud801"}}]}, self.root)
+        self.assertTrue(any("params.\\ud800" in e for e in errs), errs)
+        # a key that is text is named as it is
+        errs = filmlib.validate({**self.film, "shots": [{**self.shot, "params": {"\u05e9\u05dc\u05d5\u05dd": "\ud800"}}]}, self.root)
+        self.assertTrue(any("params.\u05e9\u05dc\u05d5\u05dd is" in e for e in errs), errs)
+
     def test_two_scenes_that_import_each_other_have_their_own_keys(self):
         # Both reach the same files, so only the entry point tells them apart.
         self.edit("scenes/a.js", "import './b.js';\nexport default { name: 'a' };")

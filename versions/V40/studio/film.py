@@ -331,6 +331,13 @@ def has_surrogate(s: str) -> bool:
     return any("\ud800" <= c <= "\udfff" for c in s)
 
 
+def _key(k) -> str:
+    """A key as the path in a message names it: itself, or escaped where it is not text."""
+    if not isinstance(k, str):
+        return _shown(k)
+    return ascii(k)[1:-1] if has_surrogate(k) else k
+
+
 def _not_json(v, where: str) -> list[str]:
     """What in v JSON cannot hold as it is, so the key and the scene would see something other
     than the spec gave, or nothing (GPT's review R15-F6): an object's key that is not a string
@@ -344,7 +351,10 @@ def _not_json(v, where: str) -> list[str]:
     if isinstance(v, dict):
         out = [f"{where} has a key {_shown(k)} that is not a string" for k in v if not isinstance(k, str)]
         out += [f"{where} has a key {k!r} {UNPAIRED}" for k in v if isinstance(k, str) and has_surrogate(k)]
-        return out + [e for k, x in v.items() for e in _not_json(x, f"{where}.{k if isinstance(k, str) else _shown(k)}")]
+        # a key that is not text is named by its escaped form in the path to what is under it:
+        # as it was, the message itself held the surrogate and could not be written out (GPT's
+        # review R20-F6)
+        return out + [e for k, x in v.items() for e in _not_json(x, f"{where}.{_key(k)}")]
     if isinstance(v, str) and has_surrogate(v):
         return [f"{where} is {v!r}, which {UNPAIRED[4:]}"]
     if isinstance(v, (list, tuple)):
