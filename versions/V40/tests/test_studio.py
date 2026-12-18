@@ -1015,6 +1015,29 @@ class TestPhysics(unittest.TestCase):
         self.assertEqual(checks(tel(1.0, 12, fov_every=1, zoom=10.0)), ["camera_compound"])
         self.assertEqual(checks(tel(1.0, 30, fov_every=1)), ["camera_no_hold"])
 
+    def test_a_camera_row_without_the_field_of_view_does_not_stop_the_checks(self):
+        # GPT review R17-F2: physics.camera took a row without fov, but moving_flags projected
+        # it, so moving_flags and checks.run stopped with a KeyError
+        from unittest import mock
+        def cam(k, missing):
+            c = dict(CAM)
+            if k in missing:
+                del c["fov"]
+            return c
+        three = [row(k / 30, {"b": {"pos": [0.1 * k, 1, -5]}}, camera=cam(k, {1})) for k in range(3)]
+        self.assertEqual(physics.moving_flags(three, aspect=9 / 16, width_px=160), [False, True, True])
+        self.assertEqual(physics.camera(three, 30), [])
+        # through the checks, with the rows each side of a cut without it too
+        view = {"frames": 60, "info": {"fps": 30.0}, "cadence": [], "stalls": [], "pops": [], "flicker": 0.0}
+        film = {"title": "t", "format": "square", "fps": 30,
+                "shots": [{"id": "a", "scene": "a.js", "duration": 1}, {"id": "b", "scene": "b.js", "duration": 1}]}
+        tel = [{"t": k / 30, "t_shot": k % 30 / 30, "shot": "ab"[k // 30], "frame": k,
+                "bodies": {"jet": {"pos": [0.1 * k, 1, -5]}}, "camera": cam(k, {1, 29, 30})} for k in range(60)]
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: view), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(60)]):
+            rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+        self.assertEqual(rep["defects"], [])
+
     def test_moving_flags_are_screen_space(self):
         def rows(z, step):
             return [row(k / 30, {"b": {"pos": [0, 1, z - step * k]}}, camera=CAM) for k in range(3)]

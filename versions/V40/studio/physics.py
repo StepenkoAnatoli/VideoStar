@@ -383,7 +383,8 @@ def screen_motion(tel: list[dict], body: str, aspect: float, end: bool, n: int =
     xs = []
     for r in rows:
         q = r.get("bodies", {}).get(body)
-        if not q or "camera" not in r:
+        # a row without the field of view cannot be projected (GPT's review R17-F2)
+        if not q or "camera" not in r or "fov" not in r["camera"]:
             return None
         x, _, z = project(r["camera"], q["pos"], aspect)
         if z <= 0:
@@ -550,6 +551,9 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
     in the picture, so a held picture there is expected, not a stall. Without them, any
     move above eps metres counts. Rows of two shots (the film's telemetry names each row's
     shot) are not compared: what jumps at a cut is the cut, not motion (GPT's review R14-F1).
+    A camera that does not give its field of view cannot be projected, so a pair of rows where
+    either lacks it is judged in the world, as without aspect and width_px: with it read as
+    always there, the checks stopped with a KeyError (GPT's review R17-F2).
     """
     flags = [False]
     for k in range(1, len(tel)):
@@ -557,7 +561,8 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
         if a.get("shot") != b.get("shot"):
             flags.append(False)
             continue
-        if aspect is None or width_px is None or "camera" not in a or "camera" not in b:
+        if aspect is None or width_px is None or "camera" not in a or "camera" not in b \
+                or "fov" not in a["camera"] or "fov" not in b["camera"]:
             moved = False
             if "camera" in a and "camera" in b:
                 moved |= math.dist(a["camera"]["pos"], b["camera"]["pos"]) > eps or math.dist(a["camera"]["target"], b["camera"]["target"]) > eps
