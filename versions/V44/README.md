@@ -77,7 +77,11 @@ The limits are in `platforms.json`. They come from one third-party guide (Social
 
 ## Licences of what V44 runs on
 
-V44's own code is new, but **V44 does not meet a strict MIT/Apache/BSD-only rule yet**: it cannot run without FFmpeg, which is LGPL or GPL depending on the build, even with `--vcodec libopenh264` (that changes the encoder, not FFmpeg's own licence). Copyleft tools can be used in work you sell, with obligations; whether a user-installed FFmpeg is acceptable is the owner's decision, and the alternative is a backend that doesn't use FFmpeg. Before V44 goes into anything you sell:
+V44's own code is new. It needs FFmpeg, which is LGPL or GPL depending on the build (even with `--vcodec libopenh264`, which changes only the encoder), so it falls outside the project's MIT/Apache/BSD-only rule.
+
+**Owner's exception (2026-12-19):** the owner allows V44 to rely on an FFmpeg that the user installs themselves. The exception covers running a separately installed `ffmpeg` and `ffprobe` only: V44 must not bundle, ship or link an FFmpeg build, and no other copyleft dependency is covered.
+
+Before V44 goes into anything you sell:
 
 | Dependency | Licence | What that means here |
 |---|---|---|
