@@ -259,7 +259,7 @@ class ClipMediaTests(unittest.TestCase):
         self.assertAlmostEqual(info["duration"], 2.0, delta=0.05)
         self.assertAlmostEqual(info["file_duration"], 5.0, delta=0.1)
         tail = {"clips": [{"id": "tail", "start": 3, "end": 5}]}
-        self.assertIn("outside", " | ".join(clips.check(tail, info["duration"])))
+        self.assertIn("outside", " | ".join(clips.check(tail, info["end"], None, info["start"])))
         with self.assertRaises(ValueError):
             clips.render(src, tail, os.path.join(self.dir, "short_out"))
         out = clips.render(src, {"clips": [{"id": "head", "start": 0, "end": 2}]},
@@ -282,9 +282,61 @@ class ClipMediaTests(unittest.TestCase):
         self.assertAlmostEqual(info["duration"], 6.0, delta=0.05)
         p = clips.plan(src, n=2, min_len=2, max_len=3, scenes=False)
         json.dumps(p, allow_nan=False)
-        self.assertEqual(clips.check(p, info["duration"], clips.sha256(src)), [])
+        self.assertEqual(clips.check(p, info["end"], clips.sha256(src), info["start"]), [])
         out = clips.render(src, p, os.path.join(self.dir, "short_audio_out"), size=(90, 160), fps=10)
         self.assertEqual(len(out), len(p["clips"]))
+
+    def _delayed(self, ext, audio_codec):
+        """5 s of sound from 0 s; 2 s of picture that starts at 3 s."""
+        v = os.path.join(self.dir, "pic.mp4")
+        a = os.path.join(self.dir, "snd.m4a")
+        out = os.path.join(self.dir, f"delayed.{ext}")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=160x90:r=10:d=2",
+                        "-c:v", "libx264", v], check=True)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=d=5", "-c:a", "aac", a],
+                       check=True)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-itsoffset", "3", "-i", v, "-i", a, "-map", "0:v",
+                        "-map", "1:a", "-c:v", "copy", "-c:a", audio_codec, out], check=True)
+        return out
+
+    def test_video_that_starts_after_the_sound(self):
+        for ext, codec in (("mp4", "copy"), ("mkv", "libopus")):
+            with self.subTest(ext):
+                src = self._delayed(ext, codec)
+                info = clips.probe(src)
+                self.assertAlmostEqual(info["start"], 3.0, delta=0.05)
+                self.assertAlmostEqual(info["end"], 5.0, delta=0.05)
+                self.assertAlmostEqual(info["duration"], 2.0, delta=0.05)
+                head = {"clips": [{"id": "head", "start": 0, "end": 2}]}
+                self.assertIn("outside the picture", " | ".join(clips.check(head, info["end"], None, info["start"])))
+                with self.assertRaises(ValueError):
+                    clips.render(src, head, os.path.join(self.dir, f"delayed_{ext}"))
+                pic = {"clips": [{"id": "pic", "start": 3, "end": 5}]}
+                self.assertEqual(clips.check(pic, info["end"], None, info["start"]), [])
+                out = clips.render(src, pic, os.path.join(self.dir, f"delayed_{ext}"), size=(90, 160), fps=10)
+                self.assertAlmostEqual(out[0]["duration"], 2.0, delta=0.15)
+                p = clips.plan(src, n=1, min_len=1, max_len=5, scenes=False)
+                for c in p["clips"]:
+                    self.assertGreaterEqual(c["start"], info["start"] - 1e-6)
+                    self.assertLessEqual(c["end"], info["end"] + 1e-6)
+                self.assertEqual(clips.check(p, info["end"], clips.sha256(src), info["start"]), [])
+                # Loudness is laid on the file's timeline from 0 s: 5 s of tone, 50 values.
+                self.assertAlmostEqual(len(clips.loudness(src)), 50, delta=1)
+
+    def test_sound_that_starts_after_the_picture(self):
+        src = os.path.join(self.dir, "late_sound.mp4")
+        v = os.path.join(self.dir, "pic6.mp4")
+        a = os.path.join(self.dir, "snd2.m4a")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=160x90:r=10:d=6",
+                        "-c:v", "libx264", v], check=True)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=d=2", "-c:a", "aac", a],
+                       check=True)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", v, "-itsoffset", "3", "-i", a, "-map", "0:v",
+                        "-map", "1:a", "-c", "copy", src], check=True)
+        lv = clips.loudness(src)
+        self.assertGreater(len(lv), 45)  # silence padded in front of the late sound
+        self.assertLess(float(np.max(lv[:25])), -60)  # first 2.5 s are silent
+        self.assertGreater(float(np.min(lv[32:48])), -30)  # tone (about -21 dB) from 3 s to 5 s
 
     def test_render_refuses_bad_plan(self):
         with self.assertRaises(ValueError):

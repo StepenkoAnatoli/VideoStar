@@ -66,34 +66,47 @@ def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, **kw)
 
 
-def _video_end(path: str, stream: dict) -> float:
-    """Seconds of picture in the first video stream, which can be shorter than the file."""
+def _num(x) -> float:
     try:
-        dur = float(stream.get("duration", "nan"))
-    except ValueError:
-        dur = float("nan")
-    if math.isfinite(dur) and dur > 0:
-        return dur
-    # Matroska/WebM keep no stream duration: take the end of the last video packet.
+        v = float(x)
+    except (TypeError, ValueError):
+        return float("nan")
+    return v
+
+
+def _video_span(path: str, stream: dict, file_start: float) -> tuple[float, float]:
+    """Where the first video stream's picture starts and ends, in seconds on the file's own
+    timeline (the one `ffmpeg -ss` seeks on, which begins at the file's start time). The picture
+    can start later or end earlier than the sound."""
+    start, dur = _num(stream.get("start_time")), _num(stream.get("duration"))
+    if math.isfinite(start) and math.isfinite(dur) and dur > 0:
+        return start - file_start, start - file_start + dur
+    # Matroska/WebM keep no stream duration: read the first and last video packets.
     out = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                "packet=pts_time,duration_time", "-of", "csv=p=0", path], text=True)
-    end = 0.0
+    first, last = math.inf, -math.inf
     for line in out.stdout.splitlines():
         parts = line.strip().strip(",").split(",")
-        try:
-            pts = float(parts[0])
-            end = max(end, pts + (float(parts[1]) if len(parts) > 1 and parts[1] else 0.0))
-        except (ValueError, IndexError):
+        pts = _num(parts[0]) if parts else float("nan")
+        if not math.isfinite(pts):
             continue
-    return end
+        step = _num(parts[1]) if len(parts) > 1 else 0.0
+        first = min(first, pts)
+        last = max(last, pts + (step if math.isfinite(step) else 0.0))
+    if not (math.isfinite(first) and math.isfinite(last)):
+        return float("nan"), float("nan")
+    return first - file_start, last - file_start
 
 
 def probe(path: str) -> dict:
-    """Size, frame rate and duration of a video. `duration` is how long the picture lasts, so a
-    cut never reaches into an audio-only tail; `file_duration` is the container's figure."""
+    """Size, frame rate and where the picture is in a video.
+
+    `start` and `end` are where the first video stream's picture begins and ends on the file's
+    timeline, so a cut never reaches into an audio-only head or tail; `duration` is end - start
+    and `file_duration` is the container's own figure."""
     out = run(["ffprobe", "-v", "error", "-show_entries",
-               "stream=codec_type,width,height,r_frame_rate,duration:format=duration",
-               "-of", "json", path], text=True)
+               "stream=codec_type,width,height,r_frame_rate,start_time,duration"
+               ":format=start_time,duration", "-of", "json", path], text=True)
     if out.returncode != 0:
         raise RuntimeError(f"ffprobe could not read {path}: {out.stderr.strip()}")
     data = json.loads(out.stdout)
@@ -102,13 +115,20 @@ def probe(path: str) -> dict:
     if v is None:
         raise ValueError(f"{path} has no video stream")
     n, d = (v.get("r_frame_rate") or "0/1").split("/")
-    video_dur = _video_end(path, v)
-    if not (math.isfinite(video_dur) and video_dur > 0):
-        raise ValueError(f"cannot tell how long the video stream of {path} lasts")
-    file_dur = float(data.get("format", {}).get("duration") or 0.0)
+    fmt = data.get("format", {})
+    file_start = _num(fmt.get("start_time"))
+    file_start = file_start if math.isfinite(file_start) else 0.0
+    file_dur = _num(fmt.get("duration"))
+    file_dur = file_dur if math.isfinite(file_dur) and file_dur > 0 else 0.0
+    start, end = _video_span(path, v, file_start)
+    if file_dur:
+        end = min(end, file_dur)
+    if not (math.isfinite(start) and math.isfinite(end) and end > start >= -0.05):
+        raise ValueError(f"cannot tell where the video stream of {path} starts and ends")
+    start = max(start, 0.0)
     return {"width": int(v["width"]), "height": int(v["height"]),
             "fps": float(n) / float(d) if float(d) else 0.0,
-            "duration": min(video_dur, file_dur) if file_dur > 0 else video_dur,
+            "start": round(start, 6), "end": round(end, 6), "duration": round(end - start, 6),
             "file_duration": file_dur,
             "audio": any(s.get("codec_type") == "audio" for s in streams)}
 
@@ -123,8 +143,10 @@ def sha256(path: str) -> str:
 
 def loudness(path: str, hop: float = HOP) -> np.ndarray:
     """RMS level in dBFS for each `hop` seconds of mono audio. Empty if there is no audio."""
+    # aresample with first_pts=0 pads a late-starting track with silence, so index i is always
+    # i * hop seconds on the file's timeline, the same one cuts and scene changes use.
     out = run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE),
-               "-f", "s16le", "-"])
+               "-af", "aresample=async=1:first_pts=0", "-f", "s16le", "-"])
     if out.returncode != 0 or not out.stdout:
         return np.zeros(0)
     pcm = np.frombuffer(out.stdout, dtype="<i2").astype(np.float64) / 32768.0
@@ -222,17 +244,18 @@ def pauses(levels: np.ndarray, quiet: float, min_len: float, hop: float = HOP) -
 
 @dataclass
 class Signals:
-    duration: float
+    duration: float  # where the picture ends, in seconds on the file's timeline
     levels: np.ndarray = field(default_factory=lambda: np.zeros(0))
     cues: list[Cue] = field(default_factory=list)
     scenes: list[float] = field(default_factory=list)
     hop: float = HOP
     _words: tuple | None = field(default=None, repr=False, compare=False)
     _median: float | None = field(default=None, repr=False, compare=False)
+    start: float = 0.0  # where the picture starts
 
 
 def cut_points(sig: Signals, pause_len: float = 0.4) -> list[float]:
-    pts = {0.0, round(sig.duration, 3)}
+    pts = {round(sig.start, 3), round(sig.duration, 3)}
     if sig.cues:
         pts.update(round(c.end, 3) for c in sig.cues if SENTENCE_END.search(c.text.strip()))
         pts.update(round(c.start, 3) for c in sig.cues)
@@ -240,7 +263,7 @@ def cut_points(sig: Signals, pause_len: float = 0.4) -> list[float]:
         quiet = max(QUIET_DB, float(np.median(sig.levels)) - 15)
         pts.update(pauses(sig.levels, quiet, pause_len, sig.hop))
     pts.update(sig.scenes)
-    return sorted(p for p in pts if 0 <= p <= sig.duration)
+    return sorted(p for p in pts if sig.start <= p <= sig.duration)
 
 
 def sentence_spans(cues: list[Cue]) -> list[tuple[float, float]]:
@@ -317,10 +340,10 @@ def choose(sig: Signals, n: int = 3, min_len: float = 15, max_len: float = 60,
     if not cands and sig.cues:
         raise ValueError(f"no clip of {min_len:g}-{max_len:g} s starts and ends between sentences; "
                          "try other --min/--max values")
-    if not cands and sig.duration > 0:
+    if not cands and sig.duration > sig.start:
         # No transcript and no cut points fit: fall back to fixed windows.
-        length = min(max_len, sig.duration)
-        s = 0.0
+        length = min(max_len, sig.duration - sig.start)
+        s = sig.start
         while s + min(min_len, length) <= sig.duration + 1e-9 and len(cands) < 1000:
             e = min(s + length, sig.duration)
             r = score_window(sig, s, e, keywords)
@@ -346,12 +369,14 @@ def choose(sig: Signals, n: int = 3, min_len: float = 15, max_len: float = 60,
 def plan(video: str, transcript: str | None = None, n: int = 3, min_len: float = 15,
          max_len: float = 60, keywords: list[str] | None = None, scenes: bool = True) -> dict:
     info = probe(video)
-    sig = Signals(duration=info["duration"],
+    sig = Signals(duration=info["end"], start=info["start"],
                   levels=loudness(video) if info["audio"] else np.zeros(0),
                   cues=read_transcript(transcript) if transcript else [],
                   scenes=scene_changes(video) if scenes else [])
     return {"version": PLAN_VERSION, "source": os.path.basename(video), "sha256": sha256(video),
-            "duration": round(info["duration"], 3), "picked_by": "clips.py offline scoring",
+            "duration": round(info["duration"], 3),
+            "video_start": round(info["start"], 3), "video_end": round(info["end"], 3),
+            "picked_by": "clips.py offline scoring",
             "settings": {"n": n, "min": min_len, "max": max_len, "keywords": keywords or []},
             "clips": choose(sig, n, min_len, max_len, keywords)}
 
@@ -361,8 +386,12 @@ def clip_id(clip: dict, number: int) -> str:
     return clip.get("id") or f"clip{number:02d}"
 
 
-def check(plan_data: dict, duration: float, sha: str | None = None) -> list[str]:
-    """Problems with a plan (written here or by hand). Empty list means it can be rendered."""
+def check(plan_data: dict, duration: float, sha: str | None = None,
+          video_start: float = 0.0) -> list[str]:
+    """Problems with a plan (written here or by hand). Empty list means it can be rendered.
+
+    Clips must lie where the picture is: from `video_start` to `duration` (the picture's end),
+    both in seconds on the file's timeline, as `probe` reports them."""
     if not isinstance(plan_data, dict):
         return ["plan must be a JSON object"]
     problems = []
@@ -392,8 +421,9 @@ def check(plan_data: dict, duration: float, sha: str | None = None) -> list[str]
         if not (math.isfinite(s) and math.isfinite(e)):
             problems.append(f"{name}: start and end must be finite")
             continue
-        if s < 0 or e > duration + 0.05:
-            problems.append(f"{name}: {s}-{e} s is outside the {duration:.3f} s video")
+        if s < video_start - 0.05 or e > duration + 0.05:
+            problems.append(f"{name}: {s}-{e} s is outside the picture, which runs "
+                            f"{video_start:.3f}-{duration:.3f} s")
         if e - s < 1.0:
             problems.append(f"{name}: shorter than 1 s")
         # File names come from ids, and some file systems ignore case, so compare without it.
@@ -437,7 +467,7 @@ def render(video: str, plan_data: dict, outdir: str, size=(1080, 1920), fill: st
     if vcodec not in VCODECS:
         raise ValueError(f"vcodec must be one of {sorted(VCODECS)}")
     info = probe(video)
-    problems = check(plan_data, info["duration"], sha256(video))
+    problems = check(plan_data, info["end"], sha256(video), info["start"])
     if problems:
         raise ValueError("plan cannot be rendered: " + "; ".join(problems))
     os.makedirs(outdir, exist_ok=True)
@@ -517,7 +547,8 @@ def main(argv: list[str] | None = None) -> int:
     with open(a.plan, encoding="utf-8") as f:
         data = json.load(f)
     if a.cmd == "check":
-        problems = check(data, probe(a.video)["duration"], sha256(a.video))
+        info = probe(a.video)
+        problems = check(data, info["end"], sha256(a.video), info["start"])
         for line in problems:
             print("problem:", line)
         print("ok" if not problems else f"{len(problems)} problem(s)")
