@@ -380,18 +380,26 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     allowed_too = (": fix them first. The grade holds no frames: it shows their stepping in more of the picture, or makes "
                    "8-bit steps of its own; if stepping stays once the renders are fixed, grade less strongly")
     order = list(notes.values())
+    def first(f):
+        return f.get("f0", round(f["t0"] * fps))
     def merged(found, rank):
         out = []
         for f, note in sorted(found, key=lambda x: (x[0]["t0"], x[0].get("f0", 0))):
             if out and f["t0"] < out[-1][0]["t1"]:
                 span, (w, wnote) = out[-1][0], out[-1][1]
                 span["t1"] = max(span["t1"], f["t1"])
+                if "frames" in span and "frames" in f:
+                    span["frames"] = max(span["frames"], first(f) + f["frames"] - span["_f0"])
                 if (rank(f), -order.index(note)) > (rank(w), -order.index(wnote)):
                     out[-1][1] = (f, note)
             else:
-                # the span starts where its earliest fault does, and is placed by that frame
-                out.append([{"t0": f["t0"], "t1": f["t1"], **({"f0": f["f0"]} if "f0" in f else {})}, (f, note)])
-        return [({**w, **span}, note) for span, (w, note) in out]
+                # the span starts where its earliest fault does, and is placed by that frame; a
+                # hold's frames are those of all it merges, from the first to the last: the
+                # longest one's count, taken from the earliest frame, lost frames 8 to 10 of an
+                # unsure hold of 4 to 10 merged with one of 5 to 7 (GPT's review R26-F6)
+                out.append([{"t0": f["t0"], "t1": f["t1"], "_f0": first(f), **({"f0": f["f0"]} if "f0" in f else {}),
+                             **({"frames": f["frames"]} if "frames" in f else {})}, (f, note)])
+        return [({**w, **{k: v for k, v in span.items() if k != "_f0"}}, note) for span, (w, note) in out]
     # the worst is the one with the most tiles stepping for certain: the severity is read from
     # them, and uncertain ones in another view must not stand in for a certain fault (GPT's review
     # R11-F1: 64 uncertain tiles once graded hid 8 certain ones in the renders, and the major
@@ -504,37 +512,37 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # still points ("still") is told apart (GPT's review R23-F4)
     # Every view watched for holds is watched for these too: a grade the spec allows can take the
     # change away (a lut to one grey), and only the renders were looked at, so a hold once graded
-    # went unreported (GPT's review R24-F6). They are merged as the sure holds are, the longest
-    # standing for those that overlap
-    unsure_holds = merged([({**u, "t1": u["t0"] + u["frames"] / fps}, notes[name]) for name, got in held.items()
-                           for u in got.get("unsure_stalls", [])], lambda u: u["frames"])
-    # Only the frames a sure hold covers are taken away: a sure hold of four frames took the whole
-    # unsure hold of seven around it, six of its frames outside it (GPT's review R25-F5). What is
-    # left, in runs of two frames or more as a hold needs, is reported
-    def uncovered(u):
-        f0 = u.get("f0", round(u["t0"] * fps))
-        left = set(range(f0, f0 + u["frames"]))
-        for h, _ in holds:
-            hf = h.get("f0", round(h["t0"] * fps))
-            left -= set(range(hf, hf + max(1, round((h["t1"] - h["t0"]) * fps))))
-        runs, run = [], []
-        for k in sorted(left):
-            if run and k != run[-1] + 1:
-                runs.append(run)
-                run = []
-            run.append(k)
-        if run:
+    # went unreported (GPT's review R24-F6). They are read frame by frame: each frame an unsure
+    # hold of any view holds, with the views that hold it; the frames any sure hold holds are taken
+    # away (GPT's review R25-F5); and what is left, in runs of two frames or more as a hold needs,
+    # is reported with every view that holds in it. Merged as spans, the longest one's count and
+    # view stood for all, and frames and the renders' part were lost (R26-F6)
+    sure = {k for name, got in held.items() for h in got["stalls"] for k in range(first(h), first(h) + h["frames"])}
+    unsure_at: dict[int, set[str]] = {}
+    for name, got in held.items():
+        for u in got.get("unsure_stalls", []):
+            for k in range(first(u), first(u) + u["frames"]):
+                if k not in sure:
+                    unsure_at.setdefault(k, set()).add(name)
+    runs, run = [], []
+    for k in sorted(unsure_at):
+        if run and k != run[-1] + 1:
             runs.append(run)
-        return [r for r in runs if len(r) >= 2]
-    for u, unote in unsure_holds:
-        for run in uncovered(u):
-            t0, t1 = round(run[0] / fps, 3), round((run[-1] + 1) / fps, 3)
-            defects.append(_locate({"check": "stall", "t": t0, "frame": run[0],
-                                    "t_end": t1, "severity": 1,
-                                    "message": f"picture holds {len(run)} frames{unote} while the camera travels; it would move "
-                                               "if the still scene is near the camera, which telemetry does not say",
-                                    "fix": "if the scene is near here, render each frame after the scene update; to tell for sure, "
-                                           "return the still scene's points as \"still\" in the scene's telemetry"}, tl, fps))
+            run = []
+        run.append(k)
+    if run:
+        runs.append(run)
+    where = {"picture": "in the renders", "graded picture": "once graded", "master": "in the master"}
+    for run in (r for r in runs if len(r) >= 2):
+        names = [v for v in notes if any(v in unsure_at[k] for k in run)]
+        unote = "" if names == ["picture"] else " " + " and ".join(where[v] for v in names)
+        t0, t1 = round(run[0] / fps, 3), round((run[-1] + 1) / fps, 3)
+        defects.append(_locate({"check": "stall", "t": t0, "frame": run[0],
+                                "t_end": t1, "severity": 1,
+                                "message": f"picture holds {len(run)} frames{unote} while the camera travels; it would move "
+                                           "if the still scene is near the camera, which telemetry does not say",
+                                "fix": "if the scene is near here, render each frame after the scene update; to tell for sure, "
+                                       "return the still scene's points as \"still\" in the scene's telemetry"}, tl, fps))
     for p in seen["pops"]:
         defects.append(_locate({"check": "pop", "t": p["t"], **({"frame": p["frame"]} if "frame" in p else {}), "severity": 2,
                                 "message": f"picture jumps (change {p['change']} against {p['local']} around it)",

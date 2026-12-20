@@ -2678,7 +2678,8 @@ class TestMedia(unittest.TestCase):
         given = {}
         for views, want in (({"picture.mp4": view([]), "graded.mkv": view([{"t0": 0.4, "f0": 12, "frames": 3}]),
                               "master.mp4": view([{"t0": 0.4, "f0": 12, "frames": 2}])},
-                             ["picture holds 3 frames once graded while the camera travels"]),
+                             # every view that holds is named, the master too (GPT's review R26-F6)
+                             ["picture holds 3 frames once graded and in the master while the camera travels"]),
                             ({"picture.mp4": view([]), "graded.mkv": view([]), "master.mp4": view([{"t0": 0.5, "f0": 15, "frames": 2}])},
                              ["picture holds 2 frames in the master while the camera travels"])):
             def watch(path, **kw):
@@ -2711,6 +2712,33 @@ class TestMedia(unittest.TestCase):
             rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
         stall = sorted((d["severity"], d["frame"], d["message"].split(" while")[0]) for d in rep["defects"] if d["check"] == "stall")
         self.assertEqual(stall, [(1, 2, "picture holds 3 frames"), (1, 9, "picture holds 2 frames"), (3, 5, "picture holds 4 frames")])
+
+    def test_unsure_holds_keep_every_frame_and_view_they_merge(self):
+        # GPT review R26-F6: merged unsure holds took the longest one's count from the earliest
+        # frame, so frames were lost, and named only its view
+        from unittest import mock
+        def view(stalls, unsure):
+            return {"frames": 30, "info": {"fps": 30.0}, "cadence": [], "stalls": stalls, "pops": [], "flicker": 0.0,
+                    "unsure_stalls": unsure}
+        def run(views):
+            film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": "hue=s=2"},
+                    "shots": [{"id": "a", "scene": "a.js", "duration": 1}]}
+            tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "frame": k,
+                    "camera": {"pos": [0.001 * k, 1.5, 0], "target": [0.001 * k, 1.5, -1], "fov": 40}} for k in range(30)]
+            with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(30)]), \
+                 mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
+                rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4",
+                                        "graded_view": "graded.mkv", "mux": "one mux"}, tel)
+            return sorted((d["severity"], d["frame"], d["message"].split(" while")[0]) for d in rep["defects"] if d["check"] == "stall")
+        f = lambda f0, n: {"t0": round(f0 / 30, 3), "f0": f0, "frames": n}
+        # a sure hold of frames 1 to 4 in the renders; unsure ones of 2 to 6 there and 4 to 10 graded
+        self.assertEqual(run({"picture.mp4": view([f(1, 4)], [f(2, 5)]), "graded.mkv": view([], [f(4, 7)]),
+                              "master.mp4": view([], [])}),
+                         [(1, 5, "picture holds 6 frames in the renders and once graded"), (3, 1, "picture holds 4 frames")])
+        # sure holds that overlap are counted from the first frame to the last of them
+        stall = run({"picture.mp4": view([f(1, 4)], []), "graded.mkv": view([f(3, 7)], []), "master.mp4": view([], [])})
+        self.assertEqual(stall, [(3, 1, "picture holds 9 frames")])     # once graded, the longest one's view
 
     def test_stepping_once_graded_by_an_allowed_grade_is_not_called_held_frames(self):
         # The breaker's review of the per-plane cadence: a grade the film spec allows keeps every
