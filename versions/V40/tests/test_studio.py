@@ -3808,6 +3808,42 @@ class TestRenderKeys(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertEqual([render._url_path(s, b) for s, b in cases], json.loads(out.stdout))
 
+    def test_a_module_reached_by_two_addresses_has_its_imports_followed_from_each(self):
+        # GPT review R22-F1: the scanner kept one visit per file, but the browser loads a module
+        # once per address and resolves its relative imports from each. /scenes/lib%2Fm.js is
+        # the file scenes/lib/m.js to the page's server, which decodes the %2F, but its imports
+        # resolve from /scenes/, so its ./palette.js is scenes/palette.js; the key and the
+        # snapshot had only scenes/lib/palette.js
+        def put(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write(text)
+        put("scenes/lib/m.js", "import { c } from './palette.js';\nexport const m = c;")
+        put("scenes/lib/palette.js", "export const c = 'lib';")
+        put("scenes/palette.js", "export const c = 'scenes';")
+        put("scenes/aliased.js", "import '/scenes/lib/m.js';\nimport '/scenes/lib%2Fm.js';\nexport default {};")
+        got = render.sources(self.root, "scenes/aliased.js")
+        for rel in ("scenes/lib/m.js", "scenes/lib/palette.js", "scenes/palette.js"):
+            self.assertIn(os.path.normpath(rel), got, rel)
+        # and two files that are one by a symlink, each with its own neighbour
+        os.makedirs(os.path.join(self.root, "scenes", "two"))
+        os.symlink(os.path.join(self.root, "scenes", "lib", "m.js"), os.path.join(self.root, "scenes", "two", "m.js"))
+        put("scenes/two/palette.js", "export const c = 'two';")
+        put("scenes/both.js", "import '/scenes/lib/m.js';\nimport '/scenes/two/m.js';\nexport default {};")
+        got = render.sources(self.root, "scenes/both.js")
+        for rel in ("scenes/lib/m.js", "scenes/lib/palette.js", "scenes/two/m.js", "scenes/two/palette.js"):
+            self.assertIn(os.path.normpath(rel), got, rel)
+        # spelled two ways that resolve to one address: one module, as the browser has it
+        put("scenes/once.js", "import '/scenes/lib/m.js';\nimport '/scenes/lib/./m.js';\nexport default {};")
+        self.assertNotIn(os.path.join("scenes", "two", "palette.js"), render.sources(self.root, "scenes/once.js"))
+        # a folder that links to itself gives the browser endless addresses; refused, not hung
+        from unittest import mock
+        os.makedirs(os.path.join(self.root, "scenes", "loop"))
+        os.symlink(os.path.join(self.root, "scenes", "loop"), os.path.join(self.root, "scenes", "loop", "loop"))
+        put("scenes/loop/a.js", "import './loop/a.js';\nexport default {};")
+        with mock.patch.object(render, "MAX_MODULES", 20), self.assertRaisesRegex(ValueError, "more than 20"):
+            render.sources(self.root, "scenes/loop/a.js")
+
     def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
         # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as
         # real/intro.js, which validation took, while the key and the page took ".." away first and

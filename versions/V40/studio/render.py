@@ -27,6 +27,7 @@ FRAME_TIMEOUT_S = 60   # the slowest final frame so far took about 1 s
 SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]""")
 CSS_SPEC = re.compile(r"""url\(\s*['"]?([^'")\s]+)['"]?\s*\)|@import\s+['"]([^'"]+)['"]""")
 PINNED = ("/three/", "/three-addons/")   # covered by the three.js version
+MAX_MODULES = 10000                      # module addresses one scene may reach
 
 
 # A URL's path as a browser keeps it: "." and ".." segments, also written %2e, are taken out,
@@ -113,27 +114,43 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     if filmlib.routed(filmlib.scene_path(scene)):
         raise ValueError(f"scene {scene} is under a folder the renderer serves from elsewhere (GPT's review R20-F4)")
     entry = [filmlib.scene_path(scene)] + ALWAYS
-    todo, seen = [(os.path.join(root, *f.split("/")), address(f)) for f in entry], {}
+    todo = [(os.path.join(root, *f.split("/")), address(f)) for f in entry]
+    # a file is read and parsed once, but its imports are followed from each address it is
+    # fetched at: a module the page reaches by two addresses is two modules to the browser, and
+    # its relative imports resolve from each, so one of them reached a file the key and the
+    # snapshot lacked (GPT's review R22-F1)
+    seen: dict[str, bytes] = {}
+    specs_of: dict[str, list[str]] = {}
+    visited: set[tuple[str, str]] = set()
     while todo:
         f, url = todo.pop()
         f = os.path.normpath(f)
-        if f in seen:
+        if (f, url) in visited:
             continue
-        if not os.path.isfile(f):
-            raise FileNotFoundError(f"{os.path.relpath(f, root)} is imported but missing")
-        with open(f, "rb") as fh:
-            seen[f] = data = fh.read()
-        if f.endswith(".css"):
-            specs = [a or b for a, b in CSS_SPEC.findall(data.decode("utf-8"))]
-        elif f.endswith((".js", ".mjs")):
-            specs = SPEC.findall(data.decode("utf-8"))
-        else:
-            continue   # a font or an image: hashed, not parsed
-        for spec in specs:
+        visited.add((f, url))
+        if len(visited) > MAX_MODULES:
+            raise ValueError(f"the scene reaches more than {MAX_MODULES} module addresses (a folder that links to itself?)")
+        if f not in seen:
+            if not os.path.isfile(f):
+                raise FileNotFoundError(f"{os.path.relpath(f, root)} is imported but missing")
+            with open(f, "rb") as fh:
+                seen[f] = fh.read()
+            specs_of[f] = _specs(f, seen[f])
+        for spec in specs_of[f]:
             got = _local(spec, os.path.relpath(f, root), url, root)
             if got:
                 todo.append(got)
     return {os.path.relpath(f, root): data for f, data in seen.items()}
+
+
+def _specs(f: str, data: bytes) -> list[str]:
+    """The addresses a stylesheet or a module names, in the bytes the key hashes; none for a
+    font or an image."""
+    if f.endswith(".css"):
+        return [a or b for a, b in CSS_SPEC.findall(data.decode("utf-8"))]
+    if f.endswith((".js", ".mjs")):
+        return SPEC.findall(data.decode("utf-8"))
+    return []
 
 
 def dependencies(root: str, scene: str) -> list[str]:
