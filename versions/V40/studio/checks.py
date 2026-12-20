@@ -406,7 +406,11 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # stutter was reported as minor, as maybe nothing to fix)
     stutters = merged([(c, notes[name]) for name, got in views.items() for c in got["cadence"]],
                       lambda c: (c["tiles"] - c.get("uncertain", 0), c["tiles"], -c["effective_fps"]))
-    holds = merged([({**h, "t1": h["t0"] + h["frames"] / fps}, notes[name]) for name, got in held.items()
+    # a hold ends where its last frame does, from the frame numbers: added to its start, already
+    # rounded to the millisecond, frames 1 to 4 ended at 0.166 s, not 0.167 (GPT's review R27-F5)
+    def end(h):
+        return (first(h) + h["frames"]) / fps
+    holds = merged([({**h, "t1": end(h)}, notes[name]) for name, got in held.items()
                     for h in got["stalls"]], lambda h: h["frames"])
     in_renders = ("animate from the frame clock; do not quantize time or reuse stale poses"
                   + (preview_note if cut["tier"] == "preview" else ""))
@@ -470,13 +474,13 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                   "make what moves change more")
         in_master = "the master holds frames its renders do not: " + encode
     for hold, note in holds:
-        too = [r for r in held["picture"]["stalls"] if r["t0"] < hold["t1"] and hold["t0"] < r["t0"] + r["frames"] / fps] \
+        too = [r for r in held["picture"]["stalls"] if r["t0"] < hold["t1"] and hold["t0"] < end(r)] \
             if note else []
         here = f"; the renders hold here too, for {count(max(r['frames'] for r in too), 'frame')}" if too else ""
         # A grade the spec refuses can hold frames itself (a master made another way; the cut
         # refuses such a grade). Where the master holds longer around them, the hold is the
         # master's, and the grade's own is named before the master's encode
-        own = [g for g in held["graded picture"]["stalls"] if g["t0"] < hold["t1"] and hold["t0"] < g["t0"] + g["frames"] / fps] \
+        own = [g for g in held["graded picture"]["stalls"] if g["t0"] < hold["t1"] and hold["t0"] < end(g)] \
             if note == " in the master" and grade and not allowed else []
         many = count(max(g['frames'] for g in own), 'frame') if own else ""
         grade_own = {"holds": f"the grade holds {many} here: use only filters that keep every frame",
