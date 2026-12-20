@@ -315,8 +315,9 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         tag = perception.mux_id(cut["graded_view"])
         if tag is None or tag != perception.mux_id(cut["master"]) or cut.get("mux") != tag:
             raise ValueError(f"{cut['graded_view']} was not written with {cut['master']} as this cut record says: cut again")
-        views["graded picture"] = perception.watch(cut["graded_view"], cut_frames=cuts, moving=moving, flashes=flashes)
-    seen = perception.watch(cut["master"], cut_frames=cuts, moving=moving, flashes=flashes)
+        views["graded picture"] = perception.watch(cut["graded_view"], cut_frames=cuts, moving=moving, flashes=flashes,
+                                                   unsure=unsure)
+    seen = perception.watch(cut["master"], cut_frames=cuts, moving=moving, flashes=flashes, unsure=unsure)
     held = {**views, **({} if filmlib.grain(film, cut["tier"]) else {"master": seen})}
     want = filmlib.total_frames(film)
     lost = "cut again; a frame was lost or added between the renders and the master"
@@ -501,13 +502,20 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # are frozen there, or the scene is far enough that the camera's travel shows less than half
     # a pixel. Telemetry cannot tell which, so it is minor and says so; a scene that reports its
     # still points ("still") is told apart (GPT's review R23-F4)
-    for u in views["picture"].get("unsure_stalls", []):
-        t1 = u["t0"] + u["frames"] / fps
+    # Every view watched for holds is watched for these too: a grade the spec allows can take the
+    # change away (a lut to one grey), and only the renders were looked at, so a hold once graded
+    # went unreported (GPT's review R24-F6). They are merged as the sure holds are, the longest
+    # standing for those that overlap
+    unsure_holds = merged([({**u, "t1": u["t0"] + u["frames"] / fps}, notes[name]) for name, got in held.items()
+                           for u in got.get("unsure_stalls", [])], lambda u: u["frames"])
+    for u, unote in unsure_holds:
+        t1 = u["t1"]
         if any(h["t0"] < t1 and u["t0"] < h["t1"] for h, _ in holds):
             continue
-        defects.append(_locate({"check": "stall", "t": u["t0"], "frame": u["f0"], "t_end": round(t1, 3), "severity": 1,
-                                "message": f"picture holds {u['frames']} frames while the camera travels; it would move if "
-                                           "the still scene is near the camera, which telemetry does not say",
+        defects.append(_locate({"check": "stall", "t": u["t0"], **({"frame": u["f0"]} if "f0" in u else {}),
+                                "t_end": round(t1, 3), "severity": 1,
+                                "message": f"picture holds {u['frames']} frames{unote} while the camera travels; it would move "
+                                           "if the still scene is near the camera, which telemetry does not say",
                                 "fix": "if the scene is near here, render each frame after the scene update; to tell for sure, "
                                        "return the still scene's points as \"still\" in the scene's telemetry"}, tl, fps))
     for p in seen["pops"]:

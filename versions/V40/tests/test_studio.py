@@ -2641,6 +2641,42 @@ class TestMedia(unittest.TestCase):
                          ["picture holds 30 frames while the scene moves",
                           "8 picture tiles update at about 15 fps in a 30 fps film"])
 
+    def test_an_unsure_hold_is_looked_for_in_every_view_watched_for_holds(self):
+        # GPT review R24-F6: a close-up whose camera travels, rendered right and then graded with
+        # lut=y=128:u=128:v=128 (a grade the spec allows) to one grey: the graded picture held,
+        # but unsure holds were looked for in the renders only, so none was reported
+        from unittest import mock
+        self.assertIsNone(filmlib.grade_problem("lut=y=128:u=128:v=128"))
+        grey = np.full((3, 64, 64), 128 / 255, dtype=np.float32)
+        watched = perception.watch_frames(grey, 30, unsure=[False, True, True])
+        self.assertEqual(watched["unsure_stalls"], [{"t0": 0.033, "f0": 1, "frames": 2}])
+        def view(unsure):
+            return {"frames": 30, "info": {"fps": 30.0}, "cadence": [], "stalls": [], "pops": [], "flicker": 0.0,
+                    "unsure_stalls": unsure}
+        film = {"title": "t", "format": "square", "fps": 30, "finish": {"grade": "lut=y=128:u=128:v=128"},
+                "shots": [{"id": "a", "scene": "a.js", "duration": 1}]}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "frame": k,
+                "camera": {"pos": [0.001 * k, 1.5, 0], "target": [0.001 * k, 1.5, -1], "fov": 40, "near": 0.1, "far": 0.6}}
+               for k in range(30)]
+        given = {}
+        for views, want in (({"picture.mp4": view([]), "graded.mkv": view([{"t0": 0.4, "f0": 12, "frames": 3}]),
+                              "master.mp4": view([{"t0": 0.4, "f0": 12, "frames": 2}])},
+                             ["picture holds 3 frames once graded while the camera travels"]),
+                            ({"picture.mp4": view([]), "graded.mkv": view([]), "master.mp4": view([{"t0": 0.5, "f0": 15, "frames": 2}])},
+                             ["picture holds 2 frames in the master while the camera travels"])):
+            def watch(path, **kw):
+                given[path] = kw.get("unsure")
+                return views[path]
+            with mock.patch.object(checks.perception, "watch", watch), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(30)]), \
+                 mock.patch.object(checks.perception, "mux_id", lambda path: "one mux"):
+                rep = checks.run(film, {"tier": "final", "picture": "picture.mp4", "master": "master.mp4",
+                                        "graded_view": "graded.mkv", "mux": "one mux"}, tel)
+            stall = [d for d in rep["defects"] if d["check"] == "stall"]
+            self.assertEqual([d["severity"] for d in stall], [1])
+            self.assertTrue(stall[0]["message"].startswith(want[0]), stall[0]["message"])
+            self.assertEqual(sorted(p for p, u in given.items() if u and any(u)), ["graded.mkv", "master.mp4", "picture.mp4"])
+
     def test_stepping_once_graded_by_an_allowed_grade_is_not_called_held_frames(self):
         # The breaker's review of the per-plane cadence: a grade the film spec allows keeps every
         # frame, but more saturation makes the 8-bit steps of a slow colour change bigger, and the
