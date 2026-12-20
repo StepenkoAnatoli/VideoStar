@@ -565,7 +565,12 @@ def _moving_world_text(pairs: list[tuple[dict, dict]], a: dict, b: dict, eps: fl
 
 
 def _world_probes(cam: dict, aspect: float, n: int = 5, far: float = 1000.0) -> list[np.ndarray]:
+    """Where a grid of rays from the camera meets the ground, or 1 km out, each kept between the
+    camera's near and far planes: placed past a far plane of 0.6 m, every probe of a close-up was
+    out of view, so a turning camera moved nothing and a frozen close-up was no stall (GPT's
+    review R22-F2)."""
     f = _view(cam)
+    near_plane, far_plane = _planes(cam)
     right = np.cross(f, UP)
     right /= np.linalg.norm(right) + 1e-12
     up = np.cross(right, f)
@@ -578,7 +583,10 @@ def _world_probes(cam: dict, aspect: float, n: int = 5, far: float = 1000.0) -> 
             d = f + right * sx * th * aspect - up * sy * th
             d /= np.linalg.norm(d)
             t = -o[1] / d[1] if d[1] < -1e-6 else math.inf
-            out.append(o + d * min(t, far))
+            ahead = float(d @ f)                # depth along the view per metre along the ray
+            lo, hi = 1.01 * near_plane / ahead, 0.99 * far_plane / ahead
+            t = min(t, far)
+            out.append(o + d * (min(max(t, lo), hi) if lo <= hi else (lo + hi) / 2))
     return out
 
 
@@ -698,22 +706,31 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
             continue
         ca, cb = a["camera"], b["camera"]
         # the static world: where a 5x5 grid of rays from the previous camera meets the
-        # ground (or 1 km out, for sky); a dolly moves these even when it moves no body
-        pairs = [(w, w) for w in _world_probes(ca, aspect)]
+        # ground (or 1 km out, for sky), kept between the camera's clipping planes; a dolly moves
+        # these even when it moves no body. They stand for the still world, not for something
+        # drawn, so they are judged by their move alone: a far plane changed from 4000 to 100 m
+        # put the 1 km probes out of view and back, and three same pictures were a stall (GPT's
+        # review R22-F2)
+        pairs = [(w, w, True) for w in _world_probes(ca, aspect)]
         for bid, q in b.get("bodies", {}).items():
             p = a.get("bodies", {}).get(bid)
             if not p:
                 continue
-            pairs.append((p["pos"], q["pos"]))
+            pairs.append((p["pos"], q["pos"], False))
             for name, xyz in q.get("points", {}).items():
                 if name in p.get("points", {}):
-                    pairs.append((p["points"][name], xyz))
+                    pairs.append((p["points"][name], xyz, False))
         height_px = width_px / aspect
         shift = 0.0
         (na, fa), (nb, fb) = _planes(ca), _planes(cb)
-        for pa, pb in pairs:
+        for pa, pb, still in pairs:
             xa, ya, za = project(ca, pa, aspect)
             xb, yb, zb = project(cb, pb, aspect)
+            if still:
+                if za <= 0 or zb <= 0 or math.isnan(xa) or math.isnan(xb) or not (_in_frame(xa, ya, za) or _in_frame(xb, yb, zb)):
+                    continue
+                shift = max(shift, math.hypot((xb - xa) * width_px, (yb - ya) * height_px))
+                continue
             if not (_in_depth(za, na, fa) and _in_depth(zb, nb, fb)) or math.isnan(xa) or math.isnan(xb):
                 # one end behind the camera or past a clipping plane, the other in the picture:
                 # the point came into view or left it, which changes the picture. Skipped, a

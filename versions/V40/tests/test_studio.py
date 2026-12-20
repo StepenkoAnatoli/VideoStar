@@ -1293,6 +1293,43 @@ class TestPhysics(unittest.TestCase):
         self.assertIn("new THREE.PerspectiveCamera(fov, ctx.width / ctx.height, 0.1, 4000)", stage)   # the defaults' source
         self.assertIn("near: camera.near, far: camera.far", stage)
 
+    def test_the_still_world_is_looked_for_between_the_clipping_planes(self):
+        # GPT review R22-F2: with a far plane of 0.6 m, the probes for the still world, placed on
+        # the ground or 1 km out, were all past it, so a camera turning on a close-up moved nothing
+        # and a frozen close-up was no stall; and a far plane changed from 4000 to 100 m and back
+        # put them out of view and in again, so three same pictures were a stall
+        def look(yaw):
+            return [math.sin(math.radians(yaw)), 1.5, -math.cos(math.radians(yaw))]
+        def cam(pos=(0, 1.5, 0), yaw=0.0, **planes):
+            p = list(pos)
+            return {"pos": p, "target": [p[0] + look(yaw)[0], 1.5, p[2] + look(yaw)[2]], "fov": 40, **planes}
+        frozen = np.full((3, 64, 64), 128 / 255, dtype=np.float32)
+        close = {"near": 0.1, "far": 0.6}
+        cases = {"GPT's close-up, the view turning": ([cam(yaw=0, **close), cam(yaw=4, **close), cam(yaw=8, **close)], [False, True, True]),
+                 "a close-up dolly": ([cam((0, 1.5, 0), **close), cam((0, 1.5, -0.05), **close), cam((0, 1.5, -0.1), **close)], [False, True, True]),
+                 "a still close-up": ([cam(**close)] * 3, [False, False, False]),
+                 "GPT's far plane, 4000 to 100 m and back": ([cam(near=0.1, far=4000), cam(near=0.1, far=100), cam(near=0.1, far=4000)],
+                                                             [False, False, False]),
+                 "a far plane of 100 m, the view turning": ([cam(yaw=0, far=100), cam(yaw=4, far=100), cam(yaw=8, far=100)], [False, True, True])}
+        for name, (cams, want) in cases.items():
+            for drop in ((), (1,)):
+                with self.subTest(name, drop=drop):
+                    tel = [row(k / 30, camera=dict(c)) for k, c in enumerate(cams)]
+                    for k in drop:
+                        del tel[k]["camera"]["fov"]
+                    moving = physics.moving_flags(tel, aspect=1, width_px=160)
+                    self.assertEqual(moving, want)
+                    stalls = perception.stalls(frozen, 30, moving=moving)
+                    self.assertEqual(stalls, [{"t0": 0.033, "f0": 1, "frames": 2}] if any(want) else [])
+        # each probe lies between the planes, on a ground in reach or out to 1 km otherwise
+        for c in (cam(**close), cam(near=0.1, far=4000), cam(near=2, far=3), {**cam(), "target": [0, 0, -1]}):
+            n, f = physics._planes(c)
+            for w in physics._world_probes(c, 1.0):
+                z = physics.project(c, w, 1.0)[2]
+                self.assertTrue(n < z < f, (c, z))
+        ground = physics._world_probes({**cam(), "target": [0, 0, -1]}, 1.0)
+        self.assertTrue(all(abs(w[1]) < 1e-9 for w in ground))     # looking down from 1.5 m: on the ground
+
     def test_a_picture_frozen_through_a_zoom_with_the_field_of_view_on_some_rows_is_a_stall(self):
         # GPT review R18-F1: a row without fov made its pair of rows judged in the world, where
         # a zoom is no motion, so a picture frozen through a zoom that gave fov on alternate rows
