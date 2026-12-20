@@ -650,10 +650,10 @@ def frames(path: str, width: int = ANALYSIS_WIDTH) -> tuple[np.ndarray, np.ndarr
 
 
 def watch(path: str, cut_frames: set[int] | None = None, moving: list[bool] | None = None,
-          width: int = ANALYSIS_WIDTH, flashes: set[int] | None = None) -> dict:
+          width: int = ANALYSIS_WIDTH, flashes: set[int] | None = None, unsure: list[bool] | None = None) -> dict:
     """flashes: frames where telemetry reports a flashing light; jumps there are expected."""
     info = qc.probe(path)
-    return {"info": info, **watch_frames(frames(path, width=width), info["fps"], cut_frames, moving, flashes)}
+    return {"info": info, **watch_frames(frames(path, width=width), info["fps"], cut_frames, moving, flashes, unsure)}
 
 
 MUX_TAG = "vs-mux "   # cut.mux writes this, then one id, into the comment of the master and of its graded view
@@ -700,12 +700,16 @@ def flicker(fr: np.ndarray, cut_frames: set[int] | None = None) -> float:
 
 
 def watch_frames(fr: np.ndarray | tuple, fps: float, cut_frames: set[int] | None = None,
-                 moving: list[bool] | None = None, flashes: set[int] | None = None) -> dict:
+                 moving: list[bool] | None = None, flashes: set[int] | None = None,
+                 unsure: list[bool] | None = None) -> dict:
     """fr: (n, h, w) grey, or planes with Y first (frames()). Cadence and stalls watch every
-    plane (cadence each plane on its own); pops and flicker the brightness alone."""
+    plane (cadence each plane on its own); pops and flicker the brightness alone. With unsure
+    (physics.unsure_flags), the holds where the picture might have moved, and telemetry cannot
+    tell, are given too (GPT's review R23-F4)."""
     luma = fr[0] if isinstance(fr, tuple) else fr
     return {"frames": int(len(luma)),
             "cadence": cadence(fr, fps, cut_frames=cut_frames),
             "stalls": stalls(fr, fps, moving, cut_frames=cut_frames),
+            **({"unsure_stalls": stalls(fr, fps, unsure, cut_frames=cut_frames)} if unsure is not None else {}),
             "pops": pops(luma, fps, (cut_frames or set()) | (flashes or set())),
             "flicker": round(flicker(luma, cut_frames), 5)}

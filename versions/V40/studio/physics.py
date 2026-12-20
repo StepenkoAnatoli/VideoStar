@@ -564,11 +564,13 @@ def _moving_world_text(pairs: list[tuple[dict, dict]], a: dict, b: dict, eps: fl
     return [o for (_, o), r in zip(pairs, left) if r > eps]
 
 
-def _world_probes(cam: dict, aspect: float, n: int = 5, far: float = 1000.0) -> list[np.ndarray]:
+def _world_probes(cam: dict, aspect: float, n: int = 5, far: float = 1000.0, near_guess: bool = False) -> list[np.ndarray]:
     """Where a grid of rays from the camera meets the ground, or 1 km out, each kept between the
     camera's near and far planes: placed past a far plane of 0.6 m, every probe of a close-up was
     out of view, so a turning camera moved nothing and a frozen close-up was no stall (GPT's
-    review R22-F2)."""
+    review R22-F2). With near_guess, each is placed as near as the scene could be, twice the near
+    plane's depth: where the scene does not say where its still parts are, a close-up's moves
+    show only there (GPT's review R23-F4, unsure_flags)."""
     f = _view(cam)
     near_plane, far_plane = _planes(cam)
     right = np.cross(f, UP)
@@ -585,9 +587,24 @@ def _world_probes(cam: dict, aspect: float, n: int = 5, far: float = 1000.0) -> 
             t = -o[1] / d[1] if d[1] < -1e-6 else math.inf
             ahead = float(d @ f)                # depth along the view per metre along the ray
             lo, hi = 1.01 * near_plane / ahead, 0.99 * far_plane / ahead
-            t = min(t, far)
+            t = 2 * near_plane / ahead if near_guess else min(t, far)
             out.append(o + d * (min(max(t, lo), hi) if lo <= hi else (lo + hi) / 2))
     return out
+
+
+def unsure_flags(tel: list[dict], aspect: float, width_px: int, min_px: float = 0.5) -> list[bool]:
+    """Per frame: might the picture have moved, where moving_flags says it did not? The probes for
+    the still world stand at the ground or 1 km out, within the clipping planes, and a scene's
+    still parts may be much nearer: a camera moving 1 mm a frame past a square 0.2 m away moved
+    the picture by 0.06 a frame, while the probes, 0.59 m out, moved less than half a pixel, so
+    a frozen copy was no stall (GPT's review R23-F4). With the probes as near as the scene could
+    be (twice the near plane), such a frame might have moved; where a row says where the still
+    scene is (its "still" points), nothing is guessed. A turn moves near and far alike, so only
+    a camera that travels is unsure."""
+    sure = moving_flags(tel, aspect=aspect, width_px=width_px, min_px=min_px)
+    near = moving_flags(tel, aspect=aspect, width_px=width_px, min_px=min_px, near_guess=True)
+    told = [bool(r.get("still")) for r in tel]
+    return [bool(n and not m and not (told[k] or (k and told[k - 1]))) for k, (m, n) in enumerate(zip(sure, near))]
 
 
 def flash_frames(tel: list[dict], level: float = 0.3) -> set[int]:
@@ -656,7 +673,7 @@ def _in_frame(x: float, y: float, z: float, near: float = 0.0, far: float = math
 
 
 def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None, width_px: int | None = None,
-                 min_px: float = 0.5) -> list[bool]:
+                 min_px: float = 0.5, near_guess: bool = False) -> list[bool]:
     """Per frame: did anything move since the previous frame?
 
     With aspect and width_px (the width the picture checks decode at), "moved" means a
@@ -711,7 +728,11 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
         # drawn, so they are judged by their move alone: a far plane changed from 4000 to 100 m
         # put the 1 km probes out of view and back, and three same pictures were a stall (GPT's
         # review R22-F2)
-        pairs = [(w, w, True) for w in _world_probes(ca, aspect)]
+        pairs = [(w, w, True) for w in _world_probes(ca, aspect, near_guess=near_guess)]
+        # points of the still scene the scene reports (a row's "still"), drawn like a body's: with
+        # them the checks know where the still world is, and need not guess (GPT's review R23-F4)
+        for w in b.get("still") or ():
+            pairs.append((w, w, False))
         for bid, q in b.get("bodies", {}).items():
             p = a.get("bodies", {}).get(bid)
             if not p:

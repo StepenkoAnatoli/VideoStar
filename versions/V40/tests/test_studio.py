@@ -1330,6 +1330,63 @@ class TestPhysics(unittest.TestCase):
         ground = physics._world_probes({**cam(), "target": [0, 0, -1]}, 1.0)
         self.assertTrue(all(abs(w[1]) < 1e-9 for w in ground))     # looking down from 1.5 m: on the ground
 
+    def test_a_close_up_whose_still_scene_is_not_told_is_unsure(self):
+        # GPT review R23-F4: a camera moving 1 mm a frame past a still square 0.2 m away (near
+        # 0.1 m, far 0.6 m, fov 40) changed the picture by 0.06 a frame, but the probes for the
+        # still world, placed 0.59 m out, moved less than half a pixel, so a frozen copy was no
+        # stall, with fov on every row and with the middle one filled in
+        def tel(xs, still=None, drop=(), yaw=(0, 0, 0), **planes):
+            out = []
+            for k, x in enumerate(xs):
+                c = {"pos": [x, 1.5, 0], "target": [x + math.sin(math.radians(yaw[k])), 1.5, -math.cos(math.radians(yaw[k]))],
+                     "fov": 40, **planes}
+                out.append(row(k / 30, camera=c, **({"still": still} if still else {})))
+            for k in drop:
+                del out[k]["camera"]["fov"]
+            return out
+        frozen = np.full((3, 64, 64), 128 / 255, dtype=np.float32)
+        close = {"near": 0.1, "far": 0.6}
+        square = [[dx, 1.5 + dy, -0.2] for dx in (-0.02, 0.02) for dy in (-0.02, 0.02)]
+        hold = [{"t0": 0.033, "f0": 1, "frames": 2}]
+        for drop in ((), (1,)):
+            with self.subTest(drop=drop):
+                gpt = tel([0, 0.001, 0.002], drop=drop, **close)
+                self.assertEqual(physics.moving_flags(gpt, aspect=1, width_px=160), [False, False, False])   # as GPT found
+                unsure = physics.unsure_flags(gpt, aspect=1, width_px=160)
+                self.assertEqual(unsure, [False, True, True])
+                self.assertEqual(perception.stalls(frozen, 30, moving=unsure), hold)
+                told = tel([0, 0.001, 0.002], still=square, drop=drop, **close)       # the scene says where the square is
+                self.assertEqual(physics.moving_flags(told, aspect=1, width_px=160), [False, True, True])
+                self.assertEqual(physics.unsure_flags(told, aspect=1, width_px=160), [False, False, False])
+                far_square = [[p[0], p[1], -50] for p in square]                     # told, and far: still, and sure
+                far = tel([0, 0.001, 0.002], still=far_square, drop=drop, near=0.1, far=4000)
+                self.assertEqual(physics.moving_flags(far, aspect=1, width_px=160), [False, False, False])
+                self.assertEqual(physics.unsure_flags(far, aspect=1, width_px=160), [False, False, False])
+                turn = tel([0, 0, 0], drop=drop, yaw=(0, 0.05, 0.1), **close)       # a turn moves near and far alike
+                self.assertEqual(physics.unsure_flags(turn, aspect=1, width_px=160), [False, False, False])
+                still = tel([0, 0, 0], drop=drop, **close)
+                self.assertEqual(physics.unsure_flags(still, aspect=1, width_px=160), [False, False, False])
+        # the checks report such a hold as minor, saying why, and not where a sure hold covers it
+        from unittest import mock
+        film = {"title": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 1}]}
+        rows = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "frame": k,
+                 "camera": {"pos": [0.001 * k, 1.5, 0], "target": [0.001 * k, 1.5, -1], "fov": 40, **close}} for k in range(30)]
+        for sure, want in (([], [(1, "telemetry does not say")]), ([{"t0": 0.4, "f0": 12, "frames": 3}], [(3, "while the scene moves")])):
+            view = {"frames": 30, "info": {"fps": 30.0}, "cadence": [], "stalls": sure, "pops": [], "flicker": 0.0,
+                    "unsure_stalls": [{"t0": 0.4, "f0": 12, "frames": 3}]}
+            seen = {}
+            def watch(path, **kw):
+                seen.setdefault("unsure", kw.get("unsure"))
+                return view
+            with mock.patch.object(checks.perception, "watch", watch), \
+                 mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(30)]):
+                rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, rows)
+            got = [(d["severity"], d["message"]) for d in rep["defects"] if d["check"] == "stall"]
+            self.assertEqual(len(got), 1, got)
+            self.assertEqual(got[0][0], want[0][0])
+            self.assertIn(want[0][1], got[0][1])
+            self.assertTrue(any(seen["unsure"][1:]))
+
     def test_a_picture_frozen_through_a_zoom_with_the_field_of_view_on_some_rows_is_a_stall(self):
         # GPT review R18-F1: a row without fov made its pair of rows judged in the world, where
         # a zoom is no motion, so a picture frozen through a zoom that gave fov on alternate rows

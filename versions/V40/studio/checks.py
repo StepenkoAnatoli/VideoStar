@@ -289,6 +289,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     _, manual = physics.never_list([], film.get("never", []))
 
     moving = physics.moving_flags(tel, aspect=w / h, width_px=perception.ANALYSIS_WIDTH)
+    unsure = physics.unsure_flags(tel, aspect=w / h, width_px=perception.ANALYSIS_WIDTH)
     flashes = physics.flash_frames(tel)
     # The viewer gets the master, so what a grade can change (jumps, brightness, colour) is judged
     # there. Timing is judged on the joined renders; when the film has a grade, also on the view
@@ -304,7 +305,7 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # be the master's own: grading the renders again here could read another LUT file than the
     # master did. The master's frame count, rate and frame times must line up with the film's frames.
     grade = (film.get("finish") or {}).get("grade", "")
-    views = {"picture": perception.watch(cut["picture"], cut_frames=cuts, moving=moving, flashes=flashes)}
+    views = {"picture": perception.watch(cut["picture"], cut_frames=cuts, moving=moving, flashes=flashes, unsure=unsure)}
     if grade:
         if not cut.get("graded_view"):
             raise ValueError("a graded cut is checked on the graded view its mux wrote (cut['graded_view'])")
@@ -496,6 +497,19 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                                 "t_end": round(hold["t1"], 3), "severity": 3,
                                 "message": f"picture holds {hold['frames']} frames while the scene moves{note}",
                                 "fix": fix}, tl, fps))
+    # A hold where only a near still scene would have moved (physics.unsure_flags): the renders
+    # are frozen there, or the scene is far enough that the camera's travel shows less than half
+    # a pixel. Telemetry cannot tell which, so it is minor and says so; a scene that reports its
+    # still points ("still") is told apart (GPT's review R23-F4)
+    for u in views["picture"].get("unsure_stalls", []):
+        t1 = u["t0"] + u["frames"] / fps
+        if any(h["t0"] < t1 and u["t0"] < h["t1"] for h, _ in holds):
+            continue
+        defects.append(_locate({"check": "stall", "t": u["t0"], "frame": u["f0"], "t_end": round(t1, 3), "severity": 1,
+                                "message": f"picture holds {u['frames']} frames while the camera travels; it would move if "
+                                           "the still scene is near the camera, which telemetry does not say",
+                                "fix": "if the scene is near here, render each frame after the scene update; to tell for sure, "
+                                       "return the still scene's points as \"still\" in the scene's telemetry"}, tl, fps))
     for p in seen["pops"]:
         defects.append(_locate({"check": "pop", "t": p["t"], **({"frame": p["frame"]} if "frame" in p else {}), "severity": 2,
                                 "message": f"picture jumps (change {p['change']} against {p['local']} around it)",
