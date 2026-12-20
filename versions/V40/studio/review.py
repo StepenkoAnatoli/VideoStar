@@ -83,8 +83,16 @@ def _fill_times(own: list[float | None], dur: list[float | None], fps: float | N
     last, the frame before it plus its step; where no frame has a time, the first is 0. Between
     two that have one, the steps from the earlier, where every step is known and they end before
     the later; else the gap spread evenly between the two, so the times never go back. A frame
-    whose step is not known, with no time to spread from, stays None."""
+    whose step is not known, with no time to spread from, stays None. Times that go back are refused."""
     n = len(own)
+    # a stream whose own times go back, as segments that each start at 0 give when joined, has no
+    # one timeline: its sheet read 0 to 0.5 s twice, and a gap between 5 and 4 s was filled
+    # backwards (GPT's review R21-F3). Such a sheet is refused, not labelled with times that lie.
+    given = [(k, v) for k, v in enumerate(own) if v is not None]
+    for (j, a), (k, b) in zip(given, given[1:]):
+        if b < a:
+            raise ValueError(f"frame {k}'s time, {b:g} s, comes before frame {j}'s, {a:g} s: the stream's times go back "
+                             "(joined segments that each start again?), so its frames have no one timeline")
     t = list(own)
     step = [d if d is not None and d > 0 else (1 / fps if fps else None) for d in dur]
     known = [k for k in range(n) if t[k] is not None]

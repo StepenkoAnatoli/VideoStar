@@ -2174,6 +2174,33 @@ class TestMedia(unittest.TestCase):
         # the clip's own times, read as they are
         self.assertEqual(review.contact_sheet(path, out, n=4, cols=4, width=64), [0.0, 0.1, 0.2, 0.3])
 
+    def test_a_contact_sheet_of_a_stream_whose_times_go_back_is_refused(self):
+        # GPT review R21-F3: two six-frame MPEG-TS segments, each starting again at 0, joined:
+        # FFmpeg decoded all 12 frames, and the sheet read 0 to 0.5 s twice; a gap between 5 and
+        # 4 s was filled as 4.5 s
+        seg = []
+        for j, base in enumerate((20, 140)):
+            path = os.path.join(self.dir, f"seg{j}.ts")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "64x64", "-r", "10", "-i", "-",
+                            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "mpegts", path],
+                           input=np.stack([np.full((64, 64), base + 10 * k, np.uint8) for k in range(6)]).tobytes(), check=True)
+            seg.append(path)
+        joined = os.path.join(self.dir, "joined.ts")
+        with open(joined, "wb") as out:
+            for path in seg:
+                with open(path, "rb") as f:
+                    out.write(f.read())
+        own, _ = review._probe_frames(joined)
+        given = [t for t in own if t is not None]
+        self.assertTrue(any(b < a for a, b in zip(given, given[1:])), own)      # the clip is as GPT's
+        with self.assertRaisesRegex(ValueError, "times go back"):
+            review.contact_sheet(joined, os.path.join(self.dir, "joined.png"), n=6, cols=3, width=64)
+        self.assertEqual(review.contact_sheet(seg[0], os.path.join(self.dir, "seg.png"), n=6, cols=3, width=64),
+                         [round(t - own[0], 3) for t in own[:6]])                 # one segment alone is fine
+        with self.assertRaisesRegex(ValueError, "frame 2's time, 4 s, comes before frame 0's, 5 s"):
+            review._fill_times([5.0, None, 4.0], [None] * 3, 10.0)
+        self.assertEqual(review._fill_times([5.0, 5.0, None, 5.1], [None] * 4, None), [5.0, 5.0, 5.05, 5.1])   # equal is not back
+
     def test_a_flash_excuses_its_jump_from_telemetry_to_the_report(self):
         # checks.run -> physics.flash_frames -> perception.watch -> pops: a beacon frame's jump is expected
         fr = drift()
