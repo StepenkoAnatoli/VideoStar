@@ -155,9 +155,11 @@ def _js_tokens(src: str, i: int = 0, in_template: bool = False) -> tuple[list[tu
             else:
                 toks.append(("p", "/"))
                 i += 1
-        elif c.isalpha() or c in "_$\\" or ord(c) > 127:
+        elif c.isalpha() or c in "_$\\" or (ord(c) > 127 and not _js_space(c)):
             j = i
-            while j < n and (src[j].isalnum() or src[j] in "_$\\\u200c\u200d" or ord(src[j]) > 127):
+            # a no-break space or any other white space ends a name, though it is past ASCII: read as
+            # part of it, import\u00a0('./x.js') was a name, not an import (GPT's review R25-F1)
+            while j < n and (src[j].isalnum() or src[j] in "_$\\\u200c\u200d" or (ord(src[j]) > 127 and not _js_space(src[j]))):
                 j += 2 if src[j] == "\\" else 1
             toks.append(("id", src[i:j]))
             i = j
@@ -240,9 +242,19 @@ def js_dynamic(src: str) -> list[str]:
     for k, (kind, text) in enumerate(toks):
         if (kind, text) != ("id", "import") or k + 3 > len(toks) or (k > 0 and toks[k - 1] == ("p", ".")):
             continue
-        if toks[k + 1] == ("p", "(") and toks[k + 2][0] in ("str", "tpl") and \
-                (k + 3 == len(toks) or toks[k + 3] in (("p", ")"), ("p", ","))):
-            out.append(js_unescape(toks[k + 2][1]))
+        if toks[k + 1] != ("p", "("):
+            continue
+        # the argument may sit in parentheses of its own, import(('./x.js')) (GPT's review R25-F1)
+        m, depth = k + 2, 0
+        while m < len(toks) and toks[m] == ("p", "("):
+            m, depth = m + 1, depth + 1
+        if m >= len(toks) or toks[m][0] not in ("str", "tpl"):
+            continue
+        e = m + 1
+        while depth and e < len(toks) and toks[e] == ("p", ")"):
+            e, depth = e + 1, depth - 1
+        if depth == 0 and (e == len(toks) or toks[e] in (("p", ")"), ("p", ","))):
+            out.append(js_unescape(toks[m][1]))
     return out
 
 
@@ -343,7 +355,11 @@ def css_specs(src: str) -> list[str]:
                         while k < n and src[k] != ")":
                             if src[k] == "\\":
                                 m = _CSS_ESC.match(src, k)
-                                if not m:
+                                if not m or src[k + 1:k + 2] in ("\n", "\r", "\f", ""):
+                                    # a backslash and a line end is no valid escape in a bare url:
+                                    # the whole url is bad, no address; read as an escape, a
+                                    # name was cut at it (GPT's review R25-F3)
+                                    buf = None
                                     break
                                 buf.append(m.group())
                                 k = m.end()

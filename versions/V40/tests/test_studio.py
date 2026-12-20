@@ -3918,7 +3918,7 @@ class TestRenderKeys(unittest.TestCase):
         helper = os.path.join("scenes", "helper.js")
         for spec in ("/three/../scenes/helper.js", "/three-addons/x/../../scenes/helper.js", "/three/%2e%2e/scenes/helper.js",
                      "/three/.%2E/scenes/helper.js", "./helper.js", "../scenes/./helper.js", "/scenes/helper.js?v=2",
-                     "./helper.js#x", "/scenes/%68elper.js", ".\\\\helper.js", "/fonts/../scenes/helper.js"):
+                     "./helper.js#x", "/scenes/%68elper.js", "/fonts/../scenes/helper.js"):
             with self.subTest(spec):
                 put("scenes/uses.js", f"import {{ color }} from '{spec}';\nexport default {{}};")
                 self.assertIn(helper, render.sources(self.root, "scenes/uses.js"))
@@ -4130,6 +4130,56 @@ class TestRenderKeys(unittest.TestCase):
             self.assertIn(os.path.join("library", name), got, name)
         self.assertEqual(imports.css_specs("a { b: url(x y.png); c: url(ok.png) }"), ["ok.png"])     # a bad url is no address
         self.assertEqual(imports.css_unescape("\\e9 x\\e9\u00a0y\\41\r\nz"), "\u00e9x\u00e9\u00a0yAz")
+
+    @unittest.skipUnless(HAVE_NODE, "needs Node")
+    def test_a_scene_that_renders_is_not_refused_for_its_addresses(self):
+        # GPT review R25: each scene rendered in Chromium from its own folder, and the scanner
+        # missed a file it loads (F1, F4) or refused it for one it never loads (F2, F3, F6, F7)
+        def put(rel, text, mode="w"):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), mode, **({} if "b" in mode else {"encoding": "utf-8", "newline": ""})) as f:
+                f.write(text)
+        put("scenes/helper.mjs", "export default 42;")
+        helper = os.path.join("scenes", "helper.mjs")
+        # F1: a dynamic import's argument in parentheses of its own, and a no-break space before (
+        for name, text in {"parentheses": "export default { setup: async () => (await import(('./helper.mjs'))).default };",
+                           "a no-break space": "export default { setup: async () => (await import\u00a0('./helper.mjs')).default };"}.items():
+            with self.subTest(name):
+                put("scenes/uses.js", text)
+                self.assertIn(helper, render.sources(self.root, "scenes/uses.js"))
+        # F4: a static import with an escaped line feed in its name, which the URL parser takes away
+        put("scenes/uses.js", "import answer from './hel\\nper.mjs';\nexport default { answer };")
+        self.assertIn(helper, render.sources(self.root, "scenes/uses.js"))
+        # F2: an "import" read in a regular expression reaches a file that exists and imports one
+        # that does not; the page never loads either, so neither stops the scene
+        put("scenes/unrelated.js", "import './gone.js';\nexport const u = 1;")
+        put("scenes/uses.js", "let a = 1, s = '';\nif (a) /x/.test(s), import('./unrelated.js').catch(() => 0);\n"
+                              "const r = [/import('.\\/unrelated.js')/];\nexport default { r };")
+        render.sources(self.root, "scenes/uses.js")                          # no refusal
+        put("scenes/bad.js", "this is not javascript (")
+        put("scenes/uses.js", "export const f = () => import('./bad.js');\nexport default {};")
+        render.sources(self.root, "scenes/uses.js")                          # a module only a dynamic import reaches
+        put("scenes/static.js", "import './bad.js';\nexport default {};")
+        with self.assertRaisesRegex(ValueError, "bad.js"):                     # a static one must load
+            render.sources(self.root, "scenes/static.js")
+        # F6: a byte-order mark before a hashbang
+        put("scenes/bom.js", "\ufeff#!/usr/bin/env node\nimport './helper.mjs';\nexport default {};".encode("utf-8"), "wb")
+        got = render.sources(self.root, "scenes/bom.js")
+        self.assertIn(helper, got)
+        self.assertTrue(got[os.path.join("scenes", "bom.js")].startswith(b"\xef\xbb\xbf"))   # hashed as it is
+        # F3 and F7: a bare url with a backslash and a line feed is a bad url, no address; a place
+        # in the document and a scheme in capitals are no files
+        put("library/ok.png", "x")
+        put("library/base.css", "@font-face { src: url(/fonts/F.ttf); }\na { background: url(foo\\\nbar.png); }\n"
+                                "#stage { filter: url(#blur); } b { background: url(DATA:image/png;base64,AA), url(ok.png); }\n"
+                                "c { background: url(  ); }")
+        got = render.sources(self.root, "scenes/other.js")
+        self.assertIn(os.path.join("library", "ok.png"), got)
+        self.assertNotIn(os.path.join("library", "foo"), got)
+        # a module specifier is an address only from /, ./ or ../; .\\x is bare, as the browser has it
+        self.assertIsNone(render._local(".\\helper.mjs", "scenes/a.js", "/scenes/a.js", self.root))
+        self.assertIsNone(render._local(".helper.mjs", "scenes/a.js", "/scenes/a.js", self.root))
+        self.assertEqual(render._url_path(" ./hel\tp\ner.mjs ", "/scenes/a.js"), "/scenes/helper.mjs")
 
     def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
         # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as

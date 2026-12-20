@@ -44,7 +44,10 @@ _PATH_SAFE = "!$%&'()*+,;=:@~[]^|/"
 
 def _url_path(spec: str, base: str) -> str:
     """The path of spec's address, as the browser resolves it against base (an importer's
-    address's path)."""
+    address's path). As the URL standard does first, a tab, line feed or carriage return anywhere in
+    it is taken away, and C0 controls and spaces at its ends: './hel\\nper.mjs' is ./helper.mjs to
+    the browser (GPT's review R25-F4)."""
+    spec = re.sub("[\t\n\r]", "", spec).strip("".join(map(chr, range(0x21))))
     spec = spec.replace("\\", "/")
     for c in "?#":
         spec = spec.split(c, 1)[0]
@@ -92,10 +95,17 @@ def _local(spec: str, importer: str, importer_url: str, root: str) -> tuple[str,
     """Map an import or url() to the file the page's server sends for it, with its address:
     under root, or under a route's folder (the fonts). None for bare imports, three.js, data:
     and web URLs."""
-    if spec.startswith(("data:", "http:", "https:", "//", "\\\\", "/\\", "\\/")):
+    bare = re.sub("[\t\n\r]", "", spec).strip("".join(map(chr, range(0x21))))
+    # an address with a scheme, in any case (DATA:, https:), another host (//), the document
+    # itself or a place in it (#blur, as filter: url(#blur) names): no file of the scene's
+    # (GPT's review R25-F7)
+    if re.match(r"[A-Za-z][A-Za-z0-9+.\-]*:", bare) or bare.startswith(("//", "\\\\", "/\\", "\\/")) or \
+            bare == "" or bare.startswith("#"):
         return None
-    if not (spec.startswith(("/", ".", "\\")) or importer.endswith(".css")):
-        return None                       # a bare import: the import map's, three.js
+    # a module's specifier is an address only where it starts /, ./ or ../, as the browser
+    # resolves it; any other is bare, the import map's (three.js), and .\\x.js is bare too
+    if not (spec.startswith(("/", "./", "../")) or importer.endswith(".css")):
+        return None
     url = _url_path(spec, importer_url)
     try:
         path = _served(url, root)
@@ -122,66 +132,81 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     # its relative imports resolve from each, so one of them reached a file the key and the
     # snapshot lacked (GPT's review R22-F1)
     seen: dict[str, bytes] = {}
-    specs_of: dict[str, list[tuple[str, bool]]] = {}
-    visited: set[tuple[str, str]] = set()
+    specs_of: dict[str, list[tuple[str, bool]] | ValueError] = {}
+    # each address with whether the page must load it: the scene and the runtime must, and so
+    # must what those import statically; what only a dynamic import reaches, and all it reaches in
+    # turn, the page loads only if that import runs, so a file missing there, or a module V8 cannot
+    # read there, is left out, not refused: refused, a misread "import" in a regular expression
+    # stopped a scene that renders at a file it never loads (GPT's review R25-F2)
+    visited: dict[tuple[str, str], bool] = {}
+    todo = [(f, url, True) for f, url in todo]
     while todo:
         # one wave at a time, so V8 reads all the new modules of a wave in one run of Node
         wave, todo = todo, []
         fresh = []
-        for f, _ in wave:
+        for f, _, required in wave:
             f = os.path.normpath(f)
-            if f in seen:
+            if f in seen or f in fresh:
                 continue
             if not os.path.isfile(f):
-                raise FileNotFoundError(f"{os.path.relpath(f, root)} is imported but missing")
+                if required:
+                    raise FileNotFoundError(f"{os.path.relpath(f, root)} is imported but missing")
+                continue
             with open(f, "rb") as fh:
                 seen[f] = fh.read()
             fresh.append(f)
         specs_of.update(_specs_of(fresh, seen, root))
-        for f, url in wave:
+        for f, url, required in wave:
             f = os.path.normpath(f)
-            if (f, url) in visited:
+            if f not in seen or visited.get((f, url)) is True or (visited.get((f, url)) is False and not required):
                 continue
-            visited.add((f, url))
+            visited[(f, url)] = required
             if len(visited) > MAX_MODULES:
                 raise ValueError(f"the scene reaches more than {MAX_MODULES} file addresses (a folder that links to itself?)")
-            for spec, required in specs_of[f]:
+            found = specs_of[f]
+            if isinstance(found, ValueError):
+                if required:
+                    raise found
+                continue
+            for spec, must in found:
                 try:
                     got = _local(spec, os.path.relpath(f, root), url, root)
                 except ValueError:
-                    if required:
+                    if required and must:
                         raise
                     continue
-                if not got:
-                    continue
-                # a dynamic import found by walking the tokens may be a misreading: where its file
-                # is missing it is left out, as the page would only miss it if it ran
-                if required or os.path.isfile(got[0]):
-                    todo.append(got)
+                if got:
+                    todo.append((*got, required and must))
+    # a file reached only by a dynamic import is hashed and put in the snapshot all the same, for
+    # when that import runs
     return {os.path.relpath(f, root): data for f, data in seen.items()}
 
 
-def _specs_of(files: list[str], data: dict[str, bytes], root: str) -> dict[str, list[tuple[str, bool]]]:
+def _specs_of(files: list[str], data: dict[str, bytes], root: str) -> dict[str, list[tuple[str, bool]] | ValueError]:
     """For each file, the addresses it names, each with whether the page must load it: a
     stylesheet's and a module's static imports must load; a module's literal dynamic imports are
-    loaded only when they run. Fonts and images name none."""
-    out: dict[str, list[tuple[str, bool]]] = {}
+    loaded only when they run. Fonts and images name none. A module V8 cannot read gets its error,
+    raised only where the page must load it."""
+    out: dict[str, list[tuple[str, bool]] | ValueError] = {}
     js = [f for f in files if f.endswith((".js", ".mjs"))]
-    texts = [data[f].decode("utf-8") for f in js]
+    # read as the browser decodes them, a byte-order mark taken away, though the bytes hashed keep
+    # it: kept, V8 read a hashbang after it as an error (GPT's review R25-F6)
+    texts = [data[f].decode("utf-8-sig") for f in js]
     try:
         found_all = imports.static_imports(texts)
     except ValueError:
-        for f, t in zip(js, texts):               # name the module V8 refused
+        found_all = []
+        for f, t in zip(js, texts):
             try:
-                imports.static_imports([t])
+                found_all.append(imports.static_imports([t])[0])
             except ValueError as e:
-                raise ValueError(f"{os.path.relpath(f, root)}: {e}") from None
-        raise
+                found_all.append(ValueError(f"{os.path.relpath(f, root)}: {e}"))
     for f, t, found in zip(js, texts, found_all):
-        out[f] = [(x, True) for x in found] + [(x, False) for x in imports.js_dynamic(t) if x not in found]
+        out[f] = found if isinstance(found, ValueError) else \
+            [(x, True) for x in found] + [(x, False) for x in imports.js_dynamic(t) if x not in found]
     for f in files:
         if f.endswith(".css"):
-            out[f] = [(x, True) for x in imports.css_specs(data[f].decode("utf-8"))]
+            out[f] = [(x, True) for x in imports.css_specs(data[f].decode("utf-8-sig"))]
         out.setdefault(f, [])
     return out
 
