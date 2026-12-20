@@ -3704,7 +3704,7 @@ class TestRenderKeys(unittest.TestCase):
             with open(os.path.join(self.root, rel), "w") as f:
                 f.write(text)
         self.assertEqual(set(filmlib.ROUTED), {p.strip("/") for p in render.ROUTES})
-        for where in ("fonts/intro.js", "three/intro.js", "three-addons/x/intro.js", "./fonts/intro.js", "scenes/../fonts/intro.js"):
+        for where in ("fonts/intro.js", "three/intro.js", "three-addons/x/intro.js", "./fonts/intro.js"):
             with self.subTest(where):
                 put(os.path.normpath(where), "export default {};")
                 errs = filmlib.validate({**self.film, "shots": [{**self.shot, "scene": where}]}, self.root)
@@ -3773,6 +3773,46 @@ class TestRenderKeys(unittest.TestCase):
             out = subprocess.run(["node", "-e", probe, json.dumps(cases)], capture_output=True, text=True, timeout=60)
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertEqual([render._url_path(s, b) for s, b in cases], json.loads(out.stdout))
+
+    def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
+        # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as
+        # real/intro.js, which validation took, while the key and the page took ".." away first and
+        # used intro.js, another file. R21-F5: an absolute path to a scene in V40 passed, and became
+        # //project/... in the browser, another host; on Windows C:\\... led outside the snapshot
+        def put(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write(text)
+        put("intro.js", "export default { name: 'root' };")
+        put("real/intro.js", "export default { name: 'real' };")
+        os.makedirs(os.path.join(self.root, "real", "sub"))
+        os.symlink(os.path.join(self.root, "real", "sub"), os.path.join(self.root, "alias"))
+        with open(os.path.join(self.root, "alias", "..", "intro.js")) as f:
+            self.assertIn("real", f.read())                                   # the case is as GPT's
+        bad = {"alias/../intro.js": '".."', "scenes/../scenes/a.js": '".."', "./x/../scenes/a.js": '".."',
+               os.path.join(self.root, "scenes", "a.js"): "absolute"}
+        for scene, why in bad.items():
+            with self.subTest(scene):
+                errs = filmlib.validate({**self.film, "shots": [{**self.shot, "scene": scene}]}, self.root)
+                self.assertTrue(any(why in e for e in errs), errs)
+                with self.assertRaisesRegex(ValueError, why):
+                    render.sources(self.root, scene)
+        import ntpath, posixpath
+        for scene in ("C:\\project\\V40\\scenes\\intro.js", "C:scenes\\intro.js", "\\\\server\\share\\intro.js",
+                      "\\scenes\\intro.js", "scenes\\..\\intro.js", "scenes/../intro.js"):
+            with self.subTest(windows=scene):
+                self.assertIsNotNone(filmlib.scene_problem(scene, ntpath))
+        for scene in ("scenes/intro.js", "./scenes/intro.js", "scenes\\intro.js", "scenes/a..b.js", "alias/intro.js"):
+            with self.subTest(fine=scene):
+                self.assertIsNone(filmlib.scene_problem(scene, posixpath))
+        self.assertIsNone(filmlib.scene_problem("scenes\\intro.js", ntpath))
+        self.assertIsNotNone(filmlib.scene_problem("scenes\\..\\intro.js", ntpath))
+        self.assertIsNone(filmlib.scene_problem("scenes\\..\\intro.js", posixpath))   # one name on Linux
+        # a symlink with no ".." is the file both read
+        put("real/sub/s.js", "export default {};")
+        errs = filmlib.validate({**self.film, "shots": [{**self.shot, "scene": "alias/s.js"}]}, self.root)
+        self.assertFalse([e for e in errs if "scene" in e], errs)
+        self.assertIn(os.path.join("alias", "s.js"), render.sources(self.root, "alias/s.js"))
 
     def test_a_scene_path_reaches_the_page_with_slashes_on_every_system(self):
         # GPT review R20-F5: on Windows, scenes\\intro.js was sent to the page as it was; its

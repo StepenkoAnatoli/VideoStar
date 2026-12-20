@@ -108,6 +108,8 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     import is followed as the browser resolves it and the page's server answers it (GPT's review
     R21-F1)."""
     root = os.path.abspath(root)
+    if filmlib.scene_problem(scene):
+        raise ValueError(f"scene {scene!r} {filmlib.scene_problem(scene)}")
     if filmlib.routed(filmlib.scene_path(scene)):
         raise ValueError(f"scene {scene} is under a folder the renderer serves from elsewhere (GPT's review R20-F4)")
     entry = [filmlib.scene_path(scene)] + ALWAYS

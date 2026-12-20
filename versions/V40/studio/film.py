@@ -321,6 +321,23 @@ def scene_path(scene: str, pathmod=os.path) -> str:
     return "/".join(parts)
 
 
+def scene_problem(scene: str, pathmod=os.path) -> str | None:
+    """Why a scene's path cannot name the one file that is validated, hashed and rendered, or
+    None. It must be given from V40's folder, with no "..": an absolute path became an address the
+    browser reads as another host (//project/...), and one with a drive (C:\\...) one outside the
+    snapshot (GPT's review R21-F5); and the system follows a symlink before "..", where the key and
+    the page take it away first, so alias/../intro.js was validated as one file and hashed and
+    rendered as another (GPT's review R21-F4)."""
+    if pathmod.isabs(scene) or pathmod.splitdrive(scene)[0] or scene.startswith((pathmod.sep, pathmod.altsep or pathmod.sep)):
+        return "is absolute or names a drive: give it from V40's folder, as scenes/intro.js"
+    parts = [scene]
+    for sep in {pathmod.sep, pathmod.altsep or pathmod.sep}:
+        parts = [q for part in parts for q in part.split(sep)]
+    if ".." in parts:
+        return "has a \"..\": give it from V40's folder without one, as scenes/intro.js"
+    return None
+
+
 def routed(rel: str) -> str | None:
     """The route a path from V40's root, written with /, falls under, or None."""
     first = rel.split("/", 1)[0]
@@ -408,7 +425,9 @@ def validate(film: dict, root: str) -> list[str]:
             errs.append(f"duplicate shot id {sid}")
         seen.add(sid)
         scene = s.get("scene", "")
-        if not scene.endswith(".js") or not os.path.isfile(os.path.join(root, scene)):
+        if isinstance(scene, str) and scene_problem(scene):
+            errs.append(f"{sid}: scene {scene!r} {scene_problem(scene)}")
+        elif not scene.endswith(".js") or not os.path.isfile(os.path.join(root, scene)):
             errs.append(f"{sid}: scene {scene!r} is not a .js file under {root}")
         elif routed(scene_path(scene)):
             errs.append(f"{sid}: scene {scene!r} is under {routed(scene_path(scene))}/, "
