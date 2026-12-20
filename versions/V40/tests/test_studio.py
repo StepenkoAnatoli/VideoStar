@@ -3814,7 +3814,7 @@ class TestRenderKeys(unittest.TestCase):
         helper = os.path.join("scenes", "helper.js")
         for spec in ("/three/../scenes/helper.js", "/three-addons/x/../../scenes/helper.js", "/three/%2e%2e/scenes/helper.js",
                      "/three/.%2E/scenes/helper.js", "./helper.js", "../scenes/./helper.js", "/scenes/helper.js?v=2",
-                     "./helper.js#x", "/scenes/%68elper.js", ".\\helper.js", "/fonts/../scenes/helper.js"):
+                     "./helper.js#x", "/scenes/%68elper.js", ".\\\\helper.js", "/fonts/../scenes/helper.js"):
             with self.subTest(spec):
                 put("scenes/uses.js", f"import {{ color }} from '{spec}';\nexport default {{}};")
                 self.assertIn(helper, render.sources(self.root, "scenes/uses.js"))
@@ -3880,6 +3880,36 @@ class TestRenderKeys(unittest.TestCase):
         put("scenes/loop/a.js", "import './loop/a.js';\nexport default {};")
         with mock.patch.object(render, "MAX_MODULES", 20), self.assertRaisesRegex(ValueError, "more than 20"):
             render.sources(self.root, "scenes/loop/a.js")
+
+    def test_a_name_with_quotes_or_spaces_is_read_as_its_language_quotes_it(self):
+        # GPT review R22-F3: a module artist's-palette.js imported in double quotes was read as
+        # "artist", and url("paper texture.png") in a stylesheet was missed, so Chromium asked for
+        # an image the snapshot lacked and the render failed
+        def put(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+        names = {"artist's-palette.js": '"./artist\'s-palette.js"', 'say "hi".js': "'./say \\\"hi\\\".js'",
+                 "it's.js": "'./it\\'s.js'", "da.js": "'./d\\u0061.js'", "caf\u00e9.js": '"./caf\\u{e9}.js"',
+                 "plain.js": "'./plain.js'"}
+        for name, literal in names.items():
+            with self.subTest(name):
+                put(f"scenes/{name}", "export const c = 1;")
+                put("scenes/uses.js", f"import {{ c }} from {literal};\nimport({literal});\nexport default {{}};")
+                self.assertIn(os.path.join("scenes", name), render.sources(self.root, "scenes/uses.js"))
+        put("library/paper texture.png", "png")
+        put("library/x'y.png", "png")
+        put("library/caf\u00e9.png", "png")
+        put("library/more.css", "body { color: red; }")
+        put("library/base.css", "@font-face { src: url(/fonts/F.ttf); }\n"
+                                "body { background: url(\"paper texture.png\"), url( 'x\\'y.png' ), url(caf\\e9 .png); }\n"
+                                "@import \"more.css\";\ndiv { background: url('data:image/png;base64,AA'); }")
+        got = render.sources(self.root, "scenes/other.js")
+        for name in ("paper texture.png", "x'y.png", "caf\u00e9.png", "more.css"):
+            self.assertIn(os.path.join("library", name), got, name)
+        self.assertIn(os.path.join("..", "V18", "fonts", "F.ttf"), got)
+        self.assertEqual(render._css_unescape("a\\20 b\\\nc\\\"d"), 'a bc"d')
+        self.assertEqual(render._js_unescape("a\\x41\\u0042\\u{43}\\'\\\\"), "aABC'\\")
 
     def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
         # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as

@@ -24,8 +24,41 @@ ROUTES = {"/three/": "node_modules/three/build/", "/three-addons/": "node_module
 RENDERER = os.path.join(ROOT, "studio", "renderer.mjs")
 ALWAYS = ["library/vs.js", "library/base.css"]
 FRAME_TIMEOUT_S = 60   # the slowest final frame so far took about 1 s
-SPEC = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"]([^'"]+)['"]""")
-CSS_SPEC = re.compile(r"""url\(\s*['"]?([^'")\s]+)['"]?\s*\)|@import\s+['"]([^'"]+)['"]""")
+# A module's import and a stylesheet's url() or @import, each string read as its language
+# quotes it: an apostrophe inside double quotes, a quote or a backslash escaped, spaces inside
+# a quoted url(). Read as text up to any quote, artist's-palette.js was "artist", and
+# url("paper texture.png") was missed, so the page asked for a file the snapshot lacked (GPT's
+# review R22-F3).
+_JS_STR = r"""(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)')"""
+SPEC = re.compile(r"(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)" + _JS_STR, re.S)
+_CSS_STR = r"""(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)')"""
+CSS_SPEC = re.compile(r"url\(\s*(?:" + _CSS_STR + r"|((?:[^'\"()\s\\]|\\[0-9A-Fa-f]{1,6}\s?|\\.)+))\s*\)|@import\s+" + _CSS_STR, re.S)
+
+
+def _js_unescape(s: str) -> str:
+    """A JavaScript string literal's text: its escapes read as JavaScript reads them."""
+    def one(m):
+        e = m.group(1)
+        if e[0] == "u":
+            return chr(int(e[2:-1] if e[1] == "{" else e[1:], 16))
+        if e[0] == "x":
+            return chr(int(e[1:], 16))
+        return {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0", "\n": ""}.get(e, e)
+    return re.sub(r"\\(u\{[0-9A-Fa-f]+\}|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2}|[\s\S])", one, s)
+
+
+def _css_unescape(s: str) -> str:
+    """A CSS string's or url()'s text: a backslash and up to six hex digits (and one space after
+    them) is that character; a backslash and a newline is nothing; a backslash and any other
+    character is that character."""
+    def one(m):
+        e = m.group(1)
+        if e == "\n":
+            return ""
+        if re.fullmatch(r"[0-9A-Fa-f]{1,6}\s?", e):
+            return chr(int(e.strip(), 16) or 0xFFFD)
+        return e
+    return re.sub(r"\\([0-9A-Fa-f]{1,6}\s?|[\s\S])", one, s)
 PINNED = ("/three/", "/three-addons/")   # covered by the three.js version
 MAX_MODULES = 10000                      # module addresses one scene may reach
 
@@ -147,9 +180,9 @@ def _specs(f: str, data: bytes) -> list[str]:
     """The addresses a stylesheet or a module names, in the bytes the key hashes; none for a
     font or an image."""
     if f.endswith(".css"):
-        return [a or b for a, b in CSS_SPEC.findall(data.decode("utf-8"))]
+        return [_css_unescape(next(g for g in m if g)) for m in CSS_SPEC.findall(data.decode("utf-8")) if any(m)]
     if f.endswith((".js", ".mjs")):
-        return SPEC.findall(data.decode("utf-8"))
+        return [_js_unescape(a or b) for a, b in SPEC.findall(data.decode("utf-8")) if a or b]
     return []
 
 
