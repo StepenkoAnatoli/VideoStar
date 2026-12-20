@@ -34,6 +34,7 @@ Each folder holds everything for one version: its code, its START or README guid
 | [V37](V37) | 2026-12-13 | First Light: continuous character rig and eight-second performance | [README](V37/README.md) |
 | [V38](V38) | 2026-12-13 | Directed generative production loop and First Light rebuild. The V38.1 round (walk-on landing, auto-ranked candidates, CC0 audio mix) is in the same folder | [README](V38/README.md) |
 | [V39](V39) | 2026-12-13 | Repository shorts and continuity checks for FetchProof and Holdshort | [README](V39/README.md) |
+| [V43](V43) | – | Offline captions (script alignment, burn-in, spoken-line check) and screen-recording fit | [README](V43/README.md) |
 
 V34, V35 and V36 were merged into each other's release branches (`release/v33` ← `release/v34` ← `release/v35` ← `release/v36`) and never into main, so they have no folder here. Their files are on those branches.
 
