@@ -508,16 +508,33 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # standing for those that overlap
     unsure_holds = merged([({**u, "t1": u["t0"] + u["frames"] / fps}, notes[name]) for name, got in held.items()
                            for u in got.get("unsure_stalls", [])], lambda u: u["frames"])
+    # Only the frames a sure hold covers are taken away: a sure hold of four frames took the whole
+    # unsure hold of seven around it, six of its frames outside it (GPT's review R25-F5). What is
+    # left, in runs of two frames or more as a hold needs, is reported
+    def uncovered(u):
+        f0 = u.get("f0", round(u["t0"] * fps))
+        left = set(range(f0, f0 + u["frames"]))
+        for h, _ in holds:
+            hf = h.get("f0", round(h["t0"] * fps))
+            left -= set(range(hf, hf + max(1, round((h["t1"] - h["t0"]) * fps))))
+        runs, run = [], []
+        for k in sorted(left):
+            if run and k != run[-1] + 1:
+                runs.append(run)
+                run = []
+            run.append(k)
+        if run:
+            runs.append(run)
+        return [r for r in runs if len(r) >= 2]
     for u, unote in unsure_holds:
-        t1 = u["t1"]
-        if any(h["t0"] < t1 and u["t0"] < h["t1"] for h, _ in holds):
-            continue
-        defects.append(_locate({"check": "stall", "t": u["t0"], **({"frame": u["f0"]} if "f0" in u else {}),
-                                "t_end": round(t1, 3), "severity": 1,
-                                "message": f"picture holds {u['frames']} frames{unote} while the camera travels; it would move "
-                                           "if the still scene is near the camera, which telemetry does not say",
-                                "fix": "if the scene is near here, render each frame after the scene update; to tell for sure, "
-                                       "return the still scene's points as \"still\" in the scene's telemetry"}, tl, fps))
+        for run in uncovered(u):
+            t0, t1 = round(run[0] / fps, 3), round((run[-1] + 1) / fps, 3)
+            defects.append(_locate({"check": "stall", "t": t0, "frame": run[0],
+                                    "t_end": t1, "severity": 1,
+                                    "message": f"picture holds {len(run)} frames{unote} while the camera travels; it would move "
+                                               "if the still scene is near the camera, which telemetry does not say",
+                                    "fix": "if the scene is near here, render each frame after the scene update; to tell for sure, "
+                                           "return the still scene's points as \"still\" in the scene's telemetry"}, tl, fps))
     for p in seen["pops"]:
         defects.append(_locate({"check": "pop", "t": p["t"], **({"frame": p["frame"]} if "frame" in p else {}), "severity": 2,
                                 "message": f"picture jumps (change {p['change']} against {p['local']} around it)",

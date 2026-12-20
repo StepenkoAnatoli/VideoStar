@@ -2694,6 +2694,24 @@ class TestMedia(unittest.TestCase):
             self.assertTrue(stall[0]["message"].startswith(want[0]), stall[0]["message"])
             self.assertEqual(sorted(p for p, u in given.items() if u and any(u)), ["graded.mkv", "master.mp4", "picture.mp4"])
 
+    def test_a_sure_hold_takes_away_only_the_frames_it_covers(self):
+        # GPT review R25-F5: a sure hold of four frames inside an unsure one of seven took the
+        # whole unsure hold away, frames outside it too
+        from unittest import mock
+        def view(stalls, unsure):
+            return {"frames": 30, "info": {"fps": 30.0}, "cadence": [], "stalls": stalls, "pops": [], "flicker": 0.0,
+                    "unsure_stalls": unsure}
+        views = {"picture.mp4": view([{"t0": round(5 / 30, 3), "f0": 5, "frames": 4}], [{"t0": round(2 / 30, 3), "f0": 2, "frames": 9}]),
+                 "master.mp4": view([], [])}
+        film = {"title": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 1}]}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "frame": k,
+                "camera": {"pos": [0.001 * k, 1.5, 0], "target": [0.001 * k, 1.5, -1], "fov": 40}} for k in range(30)]
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(30)]):
+            rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+        stall = sorted((d["severity"], d["frame"], d["message"].split(" while")[0]) for d in rep["defects"] if d["check"] == "stall")
+        self.assertEqual(stall, [(1, 2, "picture holds 3 frames"), (1, 9, "picture holds 2 frames"), (3, 5, "picture holds 4 frames")])
+
     def test_stepping_once_graded_by_an_allowed_grade_is_not_called_held_frames(self):
         # The breaker's review of the per-plane cadence: a grade the film spec allows keeps every
         # frame, but more saturation makes the 8-bit steps of a slow colour change bigger, and the
