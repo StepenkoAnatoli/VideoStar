@@ -1632,6 +1632,40 @@ class TestFilm(unittest.TestCase):
         self.assertEqual(filmlib.validate(self.film, ROOT), [])
         self.assertEqual(filmlib.total_frames(self.film), 450)
 
+    def test_every_message_can_be_written_out(self):
+        # GPT review R21-F6: a shot id holding "\ud800" was escaped in its own message, but the
+        # duration's message named the shot by it as it was, so encoding that message to UTF-8
+        # raised. Each text in the film, and each key, is given a lone surrogate in turn, with a
+        # duration of zero beside it, and every message must be text
+        import copy
+        def texts(v, at=()):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    yield from texts(x, at + (k,))
+            elif isinstance(v, list):
+                for i, x in enumerate(v):
+                    yield from texts(x, at + (i,))
+            elif isinstance(v, str):
+                yield at
+        spots = list(texts(self.film))
+        self.assertIn(("shots", 0, "id"), spots)
+        for at in spots:
+            for extra in ({}, {"duration": 0}, {"scene": "gone.js"}):
+                with self.subTest(at=at, extra=extra):
+                    f = copy.deepcopy(self.film)
+                    o = f
+                    for k in at[:-1]:
+                        o = o[k]
+                    o[at[-1]] = "x\ud800"
+                    for shot in f["shots"]:
+                        shot.update(extra)
+                    for e in filmlib.validate(f, ROOT):
+                        e.encode("utf-8")
+        f = copy.deepcopy(self.film)
+        f["shots"][0].update(id="x\ud800", duration=0)
+        errs = filmlib.validate(f, ROOT)
+        self.assertIn("x\\ud800: duration must be a positive number of seconds", errs)
+
     def test_a_grade_with_a_filter_that_changes_frames_in_time_is_said_to_hold_them(self):
         # The breaker's review of 981f6d7: tpad=stop=10:stop_mode=clone,hflip clones the last frame
         # ten times, and the report said it could not tell what the grade does to the frames. Each

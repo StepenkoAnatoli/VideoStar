@@ -419,34 +419,37 @@ def validate(film: dict, root: str) -> list[str]:
     seen = set()
     for s in shots:
         sid = s.get("id", "")
+        # the id as later messages name it: escaped where it is not text, so every message can
+        # be written out (GPT's review R21-F6)
+        name = _key(sid)
         if not ID.match(sid):
             errs.append(f"shot id {sid!r} must match {ID.pattern}")
         if sid in seen:
-            errs.append(f"duplicate shot id {sid}")
+            errs.append(f"duplicate shot id {name}")
         seen.add(sid)
         scene = s.get("scene", "")
         if isinstance(scene, str) and scene_problem(scene):
-            errs.append(f"{sid}: scene {scene!r} {scene_problem(scene)}")
+            errs.append(f"{name}: scene {scene!r} {scene_problem(scene)}")
         elif not scene.endswith(".js") or not os.path.isfile(os.path.join(root, scene)):
-            errs.append(f"{sid}: scene {scene!r} is not a .js file under {root}")
+            errs.append(f"{name}: scene {scene!r} is not a .js file under {root}")
         elif routed(scene_path(scene)):
-            errs.append(f"{sid}: scene {scene!r} is under {routed(scene_path(scene))}/, "
+            errs.append(f"{name}: scene {scene!r} is under {routed(scene_path(scene))}/, "
                         "which the renderer serves from elsewhere: move it to another folder")
         d = s.get("duration")
         if not _seconds(d) or d <= 0:
-            errs.append(f"{sid}: duration must be a positive number of seconds")
+            errs.append(f"{name}: duration must be a positive number of seconds")
         elif fps:
             try:
                 frames_of(d, fps)
             except ValueError as e:
-                errs.append(f"{sid}: {e}")
+                errs.append(f"{name}: {e}")
         if s.get("transition", "cut") != "cut":
-            errs.append(f"{sid}: only cuts are supported")
+            errs.append(f"{name}: only cuts are supported")
         if "params" in s:
             if not isinstance(s["params"], dict):
-                errs.append(f"{sid}: params must be an object")
+                errs.append(f"{name}: params must be an object")
             else:
-                errs += [f"{sid}: {e}" for e in _not_json(s["params"], "params")]
+                errs += [f"{name}: {e}" for e in _not_json(s["params"], "params")]
     # story_clock: every shot plays the one story clock, so a shot's params.t0 must be the
     # time it starts in the film; otherwise a cut would jump the aircraft or the lights.
     if film.get("story_clock") and fps and not errs:
