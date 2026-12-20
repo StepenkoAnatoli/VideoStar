@@ -4030,6 +4030,60 @@ class TestRenderKeys(unittest.TestCase):
         self.assertEqual(imports.css_specs("a { content: 'url(x.png)'; } /* @import 'y.css'; */ b { x: y }"), [])
         self.assertEqual(imports.css_specs("@import url(\"z.css\") screen; @import 'w.css' print;"), ["z.css", "w.css"])
 
+    @unittest.skipUnless(HAVE_NODE, "needs Node")
+    def test_a_module_is_read_by_v8_and_a_stylesheet_by_css_rules(self):
+        # GPT review R24-F1: x++ / 2, a division after a property named of and after an object
+        # literal were read as regular expressions, and the import after them was missed; a
+        # regular expression after if (...) was read as holding an import. R24-F2: import from
+        # from './helper.js', an import after U+2003, a hashbang holding import-like text and an
+        # import of 2,001 names were misread. R24-F3: a line continuation with CRLF ended a string.
+        # R24-F4: url("a.png" /* ) */) ended at the comment's ")", so image-set's "b.png" was missed,
+        # and a no-break space after a hex escape was taken away
+        def put(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+        put("scenes/helper.js", "export const color = 1;")
+        helper = os.path.join("scenes", "helper.js")
+        modules = {"x++ / 2": "let x = 2;\nx++ / 2; import './helper.js';",
+                   "a property named of": "const o = { of: 4 }; o.of / 2; import './helper.js';",
+                   "an object literal": "const a = ({}) / 2; import './helper.js';",
+                   "import from from": "import from from './helper.js';",
+                   "after U+2003": "\u2003import './helper.js';",
+                   "2,001 names": "import { " + ", ".join(f"color as a{k}" for k in range(2001)) + " } from './helper.js';",
+                   "a CRLF continuation": "import './hel\\\r\nper.js';\r\nexport default 1;\r\n"}
+        for name, text in modules.items():
+            with self.subTest(name):
+                put("scenes/uses.js", text + "\nexport const scene = {};")
+                self.assertIn(helper, render.sources(self.root, "scenes/uses.js"))
+        for name, text in {"a regular expression after if": "let a = 1, s = '';\nif (a) /import '.\\/gone.js'/.test(s);",
+                           "a hashbang": "#!/usr/bin/env node import './gone.js'\nexport default 1;"}.items():
+            with self.subTest(name):
+                put("scenes/uses.js", text)
+                self.assertNotIn(os.path.join("scenes", "gone.js"), render.sources(self.root, "scenes/uses.js"))
+        # a module V8 cannot parse, the browser cannot load: refused, naming it
+        put("scenes/broken.js", "import { from './helper.js';")
+        with self.assertRaisesRegex(ValueError, "broken.js: a module the browser cannot load"):
+            render.sources(self.root, "scenes/broken.js")
+        # a literal dynamic import is followed where its file exists, and left out where it does not
+        put("scenes/dyn.js", "export const f = () => [import('./helper.js'), import('./not-there.js')];")
+        got = render.sources(self.root, "scenes/dyn.js")
+        self.assertIn(helper, got)
+        self.assertNotIn(os.path.join("scenes", "not-there.js"), got)
+        self.assertEqual(imports.js_dynamic("x++ / 2; import(`./a.js`); import('./b.js', { with: {} }); import(c);"),
+                         ["./a.js", "./b.js"])
+        # stylesheets, as CSS tokenizes them
+        for name in ("a.png", "b.png", "paper.png", "caf\u00e9\u00a0x.png"):
+            put(f"library/{name}", "x")
+        put("library/base.css", "@font-face { src: url(/fonts/F.ttf); }\r\n"
+                                "p { background: image-set(\n  url(\"a.png\" /* ) */) 1x,\n  \"b.png\" 2x\n); }\r\n"
+                                "q { background: url(\"pa\\\r\nper.png\"); } r { background: url(caf\\e9\u00a0x.png); }")
+        got = render.sources(self.root, "scenes/other.js")
+        for name in ("a.png", "b.png", "paper.png", "caf\u00e9\u00a0x.png"):
+            self.assertIn(os.path.join("library", name), got, name)
+        self.assertEqual(imports.css_specs("a { b: url(x y.png); c: url(ok.png) }"), ["ok.png"])     # a bad url is no address
+        self.assertEqual(imports.css_unescape("\\e9 x\\e9\u00a0y\\41\r\nz"), "\u00e9x\u00e9\u00a0yAz")
+
     def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
         # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as
         # real/intro.js, which validation took, while the key and the page took ".." away first and

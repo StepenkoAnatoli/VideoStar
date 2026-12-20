@@ -122,37 +122,68 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     # its relative imports resolve from each, so one of them reached a file the key and the
     # snapshot lacked (GPT's review R22-F1)
     seen: dict[str, bytes] = {}
-    specs_of: dict[str, list[str]] = {}
+    specs_of: dict[str, list[tuple[str, bool]]] = {}
     visited: set[tuple[str, str]] = set()
     while todo:
-        f, url = todo.pop()
-        f = os.path.normpath(f)
-        if (f, url) in visited:
-            continue
-        visited.add((f, url))
-        if len(visited) > MAX_MODULES:
-            raise ValueError(f"the scene reaches more than {MAX_MODULES} module addresses (a folder that links to itself?)")
-        if f not in seen:
+        # one wave at a time, so V8 reads all the new modules of a wave in one run of Node
+        wave, todo = todo, []
+        fresh = []
+        for f, _ in wave:
+            f = os.path.normpath(f)
+            if f in seen:
+                continue
             if not os.path.isfile(f):
                 raise FileNotFoundError(f"{os.path.relpath(f, root)} is imported but missing")
             with open(f, "rb") as fh:
                 seen[f] = fh.read()
-            specs_of[f] = _specs(f, seen[f])
-        for spec in specs_of[f]:
-            got = _local(spec, os.path.relpath(f, root), url, root)
-            if got:
-                todo.append(got)
+            fresh.append(f)
+        specs_of.update(_specs_of(fresh, seen, root))
+        for f, url in wave:
+            f = os.path.normpath(f)
+            if (f, url) in visited:
+                continue
+            visited.add((f, url))
+            if len(visited) > MAX_MODULES:
+                raise ValueError(f"the scene reaches more than {MAX_MODULES} file addresses (a folder that links to itself?)")
+            for spec, required in specs_of[f]:
+                try:
+                    got = _local(spec, os.path.relpath(f, root), url, root)
+                except ValueError:
+                    if required:
+                        raise
+                    continue
+                if not got:
+                    continue
+                # a dynamic import found by walking the tokens may be a misreading: where its file
+                # is missing it is left out, as the page would only miss it if it ran
+                if required or os.path.isfile(got[0]):
+                    todo.append(got)
     return {os.path.relpath(f, root): data for f, data in seen.items()}
 
 
-def _specs(f: str, data: bytes) -> list[str]:
-    """The addresses a stylesheet or a module names, in the bytes the key hashes; none for a
-    font or an image."""
-    if f.endswith(".css"):
-        return imports.css_specs(data.decode("utf-8"))
-    if f.endswith((".js", ".mjs")):
-        return imports.js_specs(data.decode("utf-8"))
-    return []
+def _specs_of(files: list[str], data: dict[str, bytes], root: str) -> dict[str, list[tuple[str, bool]]]:
+    """For each file, the addresses it names, each with whether the page must load it: a
+    stylesheet's and a module's static imports must load; a module's literal dynamic imports are
+    loaded only when they run. Fonts and images name none."""
+    out: dict[str, list[tuple[str, bool]]] = {}
+    js = [f for f in files if f.endswith((".js", ".mjs"))]
+    texts = [data[f].decode("utf-8") for f in js]
+    try:
+        found_all = imports.static_imports(texts)
+    except ValueError:
+        for f, t in zip(js, texts):               # name the module V8 refused
+            try:
+                imports.static_imports([t])
+            except ValueError as e:
+                raise ValueError(f"{os.path.relpath(f, root)}: {e}") from None
+        raise
+    for f, t, found in zip(js, texts, found_all):
+        out[f] = [(x, True) for x in found] + [(x, False) for x in imports.js_dynamic(t) if x not in found]
+    for f in files:
+        if f.endswith(".css"):
+            out[f] = [(x, True) for x in imports.css_specs(data[f].decode("utf-8"))]
+        out.setdefault(f, [])
+    return out
 
 
 def dependencies(root: str, scene: str) -> list[str]:
