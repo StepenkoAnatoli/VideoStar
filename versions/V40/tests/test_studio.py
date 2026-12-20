@@ -3659,16 +3659,62 @@ class TestRenderKeys(unittest.TestCase):
                 errs = filmlib.validate({**self.film, "shots": [{**self.shot, "scene": where}]}, self.root)
                 self.assertFalse(any("serves from elsewhere" in e for e in errs), errs)
                 self.assertIn(where, render.sources(self.root, where))
-        # a file the scene reaches by its own path under a route's folder is refused too; by the
-        # route's address it is the route's file, as the page fetches it
-        put("fonts/helper.js", "export const h = 1;")
-        put("scenes/uses.js", "import { h } from '../fonts/helper.js';\nexport default {};")
-        with self.assertRaisesRegex(ValueError, "imports ../fonts/helper.js"):
-            render.sources(self.root, "scenes/uses.js")
+        # a file a scene reaches under a route's folder is the route's file, as the page fetches
+        # it, however the import spells it (GPT's review R21-F1 replaced R20-F4's refusal of it)
+        put("fonts/helper.js", "export const h = 'V40';")
+        put("../V18/fonts/helper.js", "export const h = 'V18';")
+        for spec in ("../fonts/helper.js", "/scenes/../fonts/helper.js", "/fonts/helper.js"):
+            put("scenes/uses.js", f"import {{ h }} from '{spec}';\nexport default {{}};")
+            got = render.sources(self.root, "scenes/uses.js")
+            self.assertIn(os.path.join("..", "V18", "fonts", "helper.js"), got, spec)
+            self.assertNotIn(os.path.join("fonts", "helper.js"), got, spec)
         put("scenes/routed.js", "import '/fonts/F.ttf';\nexport default {};")
         self.assertIn(os.path.join("..", "V18", "fonts", "F.ttf"), render.sources(self.root, "scenes/routed.js"))
 
     @unittest.skipUnless(HAVE_NODE, "needs Node")
+    def test_an_import_is_followed_as_the_browser_resolves_it(self):
+        # GPT review R21-F1: /three/../scenes/helper.js began with /three/, so the scanner took it
+        # for three.js and left it out, while Chromium fetched /scenes/helper.js; the snapshot lacked
+        # it and the render failed after its attempt
+        def put(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w") as f:
+                f.write(text)
+        put("scenes/helper.js", "export const color = 1;")
+        helper = os.path.join("scenes", "helper.js")
+        for spec in ("/three/../scenes/helper.js", "/three-addons/x/../../scenes/helper.js", "/three/%2e%2e/scenes/helper.js",
+                     "/three/.%2E/scenes/helper.js", "./helper.js", "../scenes/./helper.js", "/scenes/helper.js?v=2",
+                     "./helper.js#x", "/scenes/%68elper.js", ".\\helper.js", "/fonts/../scenes/helper.js"):
+            with self.subTest(spec):
+                put("scenes/uses.js", f"import {{ color }} from '{spec}';\nexport default {{}};")
+                self.assertIn(helper, render.sources(self.root, "scenes/uses.js"))
+        # still three.js after the dots, and so keyed by its version
+        for spec in ("/scenes/../three/three.module.js", "/three/./addons.js"):
+            with self.subTest(spec):
+                put("scenes/uses.js", f"import '{spec}';\nexport default {{}};")
+                plain = set(render.sources(self.root, "scenes/other.js")) - {"scenes/other.js"}
+                self.assertEqual(set(render.sources(self.root, "scenes/uses.js")), plain | {"scenes/uses.js"})
+        # above the root, or a % the server cannot decode: refused
+        for spec in ("/../escape.js", "/three/../../escape.js", "/scenes/%zz.js"):
+            with self.subTest(spec):
+                put("scenes/uses.js", f"import '{spec}';\nexport default {{}};")
+                with self.assertRaises(ValueError):
+                    render.sources(self.root, "scenes/uses.js")
+        # the addresses as the browser and the page server make them
+        self.assertEqual(render._url_path("../a b/c.js", "/scenes/x.js"), "/a%20b/c.js")
+        self.assertEqual(render._url_path("./", "/scenes/x.js"), "/scenes/")
+        self.assertEqual(render._url_path("..", "/scenes/sub/x.js"), "/scenes/")
+        self.assertEqual(render.address("caf\u00e9/a b#.js"), "/caf%C3%A9/a%20b%23.js")
+        if HAVE_NODE:                       # and as Node's URL parser, the browser's standard, makes them
+            cases = [("/three/../scenes/helper.js", "/scenes/x.js"), ("/three/%2e%2e/a.js", "/s/x.js"), ("/three/.%2E/a.js", "/s/x.js"),
+                     ("../a b/c.js", "/scenes/x.js"), ("./", "/scenes/x.js"), ("..", "/scenes/sub/x.js"), (".\\h.js", "/s/x.js"),
+                     ("./h.js?v=1#f", "/s/x.js"), ("./caf\u00e9 \"q\"<>`{}.js", "/s/x.js"), ("./%41%zz.js", "/s/x.js"),
+                     ("/a/./b/../c/.", "/s/x.js"), ("./h.js", "/caf%C3%A9/x%20y.js")]
+            probe = "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([s, b]) => new URL(s, 'http://h' + b).pathname)))"
+            out = subprocess.run(["node", "-e", probe, json.dumps(cases)], capture_output=True, text=True, timeout=60)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual([render._url_path(s, b) for s, b in cases], json.loads(out.stdout))
+
     def test_a_scene_path_reaches_the_page_with_slashes_on_every_system(self):
         # GPT review R20-F5: on Windows, scenes\\intro.js was sent to the page as it was; its
         # backslash, URL-encoded, was part of the file's name, so the scene's import of ./helper.js

@@ -15,7 +15,7 @@ render (or edited and put back) cannot end up cached under the key of other text
 snapshot lacks is not served at all.
 """
 from __future__ import annotations
-import contextlib, functools, hashlib, json, os, re, secrets, shutil, signal, subprocess, threading, time
+import contextlib, functools, hashlib, json, os, re, secrets, shutil, signal, subprocess, threading, time, urllib.parse
 from . import ROOT, film as filmlib
 from .ledger import Ledger
 
@@ -29,34 +29,92 @@ CSS_SPEC = re.compile(r"""url\(\s*['"]?([^'")\s]+)['"]?\s*\)|@import\s+['"]([^'"
 PINNED = ("/three/", "/three-addons/")   # covered by the three.js version
 
 
-def _local(spec: str, importer: str, root: str) -> str | None:
-    """Map an import or url() to a file: under root, or under a route's folder (the fonts).
-    None for bare imports, three.js, data: and web URLs."""
-    if spec.startswith(PINNED) or spec.startswith(("data:", "http:", "https:", "//")):
+# A URL's path as a browser keeps it: "." and ".." segments, also written %2e, are taken out,
+# "\\" is "/" in an http address, a query or fragment is not part of it, and characters that a
+# path cannot hold as they are are percent-encoded; "%" itself stays, as the page's server
+# decodes it. Read as text instead, an import of /three/../scenes/helper.js began with /three/
+# and was left out of the key, while the browser fetched /scenes/helper.js, which the snapshot
+# then lacked (GPT's review R21-F1).
+_DOT, _DOTDOT = {".", "%2e"}, {"..", ".%2e", "%2e.", "%2e%2e"}
+_PATH_SAFE = "!$%&'()*+,;=:@~[]^|/"
+
+
+def _url_path(spec: str, base: str) -> str:
+    """The path of spec's address, as the browser resolves it against base (an importer's
+    address's path)."""
+    spec = spec.replace("\\", "/")
+    for c in "?#":
+        spec = spec.split(c, 1)[0]
+    path = spec if spec.startswith("/") else base.rsplit("/", 1)[0] + "/" + spec
+    out: list[str] = []
+    segs = path.split("/")[1:]
+    for i, seg in enumerate(segs):
+        low = seg.lower()
+        if low in _DOTDOT:
+            if not out:                     # the browser would stop at the root; the spec meant above it
+                raise ValueError(f"{spec} climbs above the page's root")
+            out.pop()
+        elif low not in _DOT:
+            out.append(seg)
+            continue
+        if i == len(segs) - 1:
+            out.append("")              # a path ending in "." or ".." ends with "/"
+    return "/" + "/".join(urllib.parse.quote(seg, safe=_PATH_SAFE) for seg in out)
+
+
+def _served(pathname: str, root: str) -> str | None:
+    """The file the page's server sends for an address's path, as renderer.mjs resolveUrl finds
+    it: the longest route the path starts with, as it is, then the rest decoded. None for three.js,
+    which its version keys."""
+    if pathname.startswith(PINNED):
         return None
-    if spec.startswith("/"):
-        route = next((p for p in sorted(ROUTES, key=len, reverse=True) if spec.startswith(p)), None)
-        base = os.path.normpath(os.path.join(root, ROUTES[route])) if route else os.path.abspath(root)
-        path = os.path.normpath(os.path.join(base, spec[len(route):] if route else spec.lstrip("/")))
-    elif spec.startswith(".") or importer.endswith(".css"):
-        path, base = os.path.normpath(os.path.join(os.path.dirname(importer), spec)), os.path.abspath(root)
-    else:
-        return None
-    if not path.startswith(base + os.sep):
-        raise ValueError(f"{importer} imports {spec}, outside {base}")
+    route = next((p for p in sorted(ROUTES, key=len, reverse=True) if pathname.startswith(p)), None)
+    base = os.path.normpath(os.path.join(root, ROUTES[route])) if route else os.path.abspath(root)
+    rest = pathname[len(route):] if route else pathname[1:]
+    if re.search(r"%(?![0-9A-Fa-f]{2})", rest):
+        raise ValueError(f"{pathname} is not a valid address: a % without two hex digits")
+    path = os.path.normpath(os.path.join(base, urllib.parse.unquote(rest, errors="strict")))
+    if path != base and not path.startswith(base + os.sep):
+        raise ValueError(f"{pathname} is outside {base}")
     return path
+
+
+def address(rel: str) -> str:
+    """A file's address on the page's server, from its path under root written with / (the
+    scene, as renderer.mjs sceneUrl writes it: each part URL-encoded)."""
+    return "/" + "/".join(urllib.parse.quote(part, safe="!'()*") for part in rel.split("/"))
+
+
+def _local(spec: str, importer: str, importer_url: str, root: str) -> tuple[str, str] | None:
+    """Map an import or url() to the file the page's server sends for it, with its address:
+    under root, or under a route's folder (the fonts). None for bare imports, three.js, data:
+    and web URLs."""
+    if spec.startswith(("data:", "http:", "https:", "//", "\\\\", "/\\", "\\/")):
+        return None
+    if not (spec.startswith(("/", ".", "\\")) or importer.endswith(".css")):
+        return None                       # a bare import: the import map's, three.js
+    url = _url_path(spec, importer_url)
+    try:
+        path = _served(url, root)
+    except ValueError as e:
+        raise ValueError(f"{importer} imports {spec}, outside the page's server: {e}") from None
+    return None if path is None else (path, url)
 
 
 def sources(root: str, scene: str) -> dict[str, bytes]:
     """The scene, the runtime files and every local file they reach, keyed by their path
     relative to root (a font served from V18 is ../V18/fonts/...). Each file is read once,
-    and its imports are found in the bytes returned, so they are what the key describes."""
+    and its imports are found in the bytes returned, so they are what the key describes. Each
+    import is followed as the browser resolves it and the page's server answers it (GPT's review
+    R21-F1)."""
     root = os.path.abspath(root)
     if filmlib.routed(filmlib.scene_path(scene)):
         raise ValueError(f"scene {scene} is under a folder the renderer serves from elsewhere (GPT's review R20-F4)")
-    todo, seen = [os.path.join(root, f) for f in [scene] + ALWAYS], {}
+    entry = [filmlib.scene_path(scene)] + ALWAYS
+    todo, seen = [(os.path.join(root, *f.split("/")), address(f)) for f in entry], {}
     while todo:
-        f = os.path.normpath(todo.pop())
+        f, url = todo.pop()
+        f = os.path.normpath(f)
         if f in seen:
             continue
         if not os.path.isfile(f):
@@ -70,14 +128,9 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
         else:
             continue   # a font or an image: hashed, not parsed
         for spec in specs:
-            p = _local(spec, f, root)
-            if p:
-                # a file reached by its own path that the page's server would serve from a route's
-                # folder: it would be hashed here and another file fetched there (GPT's review R20-F4)
-                if not spec.startswith("/") and filmlib.routed(os.path.relpath(p, root).replace(os.sep, "/")):
-                    raise ValueError(f"{os.path.relpath(f, root)} imports {spec}, which the renderer serves from its "
-                                     f"/{filmlib.routed(os.path.relpath(p, root).replace(os.sep, '/'))}/ route instead")
-                todo.append(p)
+            got = _local(spec, os.path.relpath(f, root), url, root)
+            if got:
+                todo.append(got)
     return {os.path.relpath(f, root): data for f, data in seen.items()}
 
 
