@@ -8,7 +8,7 @@ import urllib.parse
 import numpy as np
 
 from studio import ROOT, physics, perception, checks, concepts, render
-from studio import film as filmlib
+from studio import film as filmlib, imports
 from studio import cut, review, reference
 from studio.ledger import Ledger, BudgetExceeded
 
@@ -3910,6 +3910,68 @@ class TestRenderKeys(unittest.TestCase):
         self.assertIn(os.path.join("..", "V18", "fonts", "F.ttf"), got)
         self.assertEqual(render._css_unescape("a\\20 b\\\nc\\\"d"), 'a bc"d')
         self.assertEqual(render._js_unescape("a\\x41\\u0042\\u{43}\\'\\\\"), "aABC'\\")
+
+    def test_an_import_is_read_as_javascript_reads_it(self):
+        # GPT review R23-F1: an import with a comment before its string was missed, so Chromium
+        # asked for helper.js and the snapshot answered 404; and an import inside a comment was
+        # followed, so a scene that renders was refused for a file that does not exist. R23-F3:
+        # an escaped pair of surrogates, \\uD83D\\uDE00, was kept as two lone code points
+        def put(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+        put("scenes/helper.js", "export const color = 1;")
+        put("scenes/uses.js", "import { color } from /* palette */ './helper.js';\n// import './nonexistent.js';\n"
+                              "/* import './gone.js'; */\nexport default { s: \"import './nope.js'\", r: /import '.\\/no.js'/ };")
+        got = render.sources(self.root, "scenes/uses.js")
+        self.assertIn(os.path.join("scenes", "helper.js"), got)
+        put("scenes/\U0001f600.js", "export const e = 1;")
+        put("scenes/emoji.js", "import { e } from './\\uD83D\\uDE00.js';\nexport default {};")
+        self.assertIn(os.path.join("scenes", "\U0001f600.js"), render.sources(self.root, "scenes/emoji.js"))
+        modules = [
+            "import { color } from /* palette */ './helper.js';",
+            "// import './nonexistent.js';\nexport default {};",
+            "/* import './a.js' */ const s = \"import './b.js'\"; const t = `import './c.js'`; export default s + t;",
+            "const r = /import '.\\/d.js'/g; const q = 4 / 2 / 1; import x from './after.js'; export default [r, q, x];",
+            "export { a as b } from \"./e.js\"; export * as ns from './n.js'; export * from './star.js';",
+            "import j from './d.json' with { type: 'json' }; export default j;",
+            "import d, * as all from './\\uD83D\\uDE00.js'; import { 'odd name' as o } from \"./it's.js\"; export default [d, all, o];",
+            "const o = { import: 1 }; const p = o.import; const u = import.meta.url; export default [p, u, `${ `${1}` }`];",
+            "import './side.js'\nimport\n  { k }\n  from\n  './split.js'\nexport default k;",
+            "label: { break label; } const re2 = (1) / 2; const re3 = [1] / 2; export const f = () => import('./dyn.js');",
+            "export default class { m() { return /} import 'x.js'/; } }; import y from './y.js';",
+        ]
+        node = subprocess.run(["node", "--no-warnings", "--experimental-vm-modules", "--input-type=module", "-e",
+                               "import vm from 'node:vm'; import fs from 'node:fs';"
+                               "const s = JSON.parse(fs.readFileSync(0, 'utf8'));"
+                               "console.log(JSON.stringify(s.map(x => new vm.SourceTextModule(x).moduleRequests.map(r => r.specifier))));"],
+                              input=json.dumps(modules), capture_output=True, text=True, timeout=60) if HAVE_NODE else None
+        if node is not None:
+            self.assertEqual(node.returncode, 0, node.stderr)
+            self.assertEqual([imports.js_specs(m, dynamic=False) for m in modules], json.loads(node.stdout))
+        self.assertEqual(imports.js_specs(modules[9]), ["./dyn.js"])
+        self.assertEqual(imports.js_specs("const x = import(`./t.js`); const y = import(`./${n}.js`); import(a);"), ["./t.js"])
+
+    def test_a_stylesheet_address_is_read_as_css_reads_it(self):
+        # GPT review R23-F2: URL("paper texture.png"), which CSS takes as url(), was missed, so
+        # Chromium asked for the image and the snapshot answered 404
+        def put(rel, text):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+        for name in ("paper texture.png", "a.png", "b.png", "c.png", "d.png", "e.css", "f.png", "g.png"):
+            put(f"library/{name}", "x")
+        put("library/base.css", "@font-face { src: url(/fonts/F.ttf); }\n"
+                                "body { background-image: URL(\"paper texture.png\"); }\n"
+                                "p { background: Url( a.png ) , uRl('b.png'); }\n"
+                                "/* url(gone.png) */ q { content: \"url(nope.png)\"; }\n"
+                                "@IMPORT 'e.css'; i { background: image-set(\"c.png\" 1x, url(d.png) 2x); }\n"
+                                "j { background: -webkit-image-set('f.png' 1x); } k { background: u\\72l(g.png); }")
+        got = render.sources(self.root, "scenes/other.js")
+        for name in ("paper texture.png", "a.png", "b.png", "c.png", "d.png", "e.css", "f.png", "g.png"):
+            self.assertIn(os.path.join("library", name), got, name)
+        self.assertEqual(imports.css_specs("a { content: 'url(x.png)'; } /* @import 'y.css'; */ b { x: y }"), [])
+        self.assertEqual(imports.css_specs("@import url(\"z.css\") screen; @import 'w.css' print;"), ["z.css", "w.css"])
 
     def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
         # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as
