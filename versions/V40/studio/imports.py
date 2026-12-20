@@ -11,9 +11,11 @@ A module's static imports and re-exports are read by V8 itself, through Node
 (module_imports.mjs): a hand-written reader of JavaScript's grammar took `x++ / 2` for a regular
 expression and missed the import after it, missed `import from from './helper.js'`, and stopped
 reading an import clause after 4,000 tokens (GPT's review R24-F1 and R24-F2). A dynamic import,
-`import('./x.js')`, is not one V8 lists before the module runs, so it is found by walking the
-module's tokens (js_dynamic); a file found that way and missing is left out, not refused, since
-the walk can misread the grammar where V8 does not. css_specs walks a stylesheet's tokens as CSS
+`import('./x.js')`, is not one V8 lists before the module runs, so it is read by acorn, the parser
+Node ships (module_imports.mjs; GPT's review R26-F1), or, where acorn cannot read a module, found
+by walking the module's tokens (js_dynamic), which cannot fail. A file found that way, and every
+file a stylesheet names, is loaded only if the page asks for it, so one that is missing is left
+out, not refused (render.sources). css_specs walks a stylesheet's tokens as CSS
 Syntax Level 3 does: comments, CSS's own whitespace and escapes, each url() in any case, quoted
 or bare, each @import's string, and each string in an image-set(). An address computed at run
 time is not found (EVALUATION.md, Honest limits).
@@ -42,11 +44,15 @@ def _pairs(s: str) -> str:
 
 
 def js_unescape(s: str) -> str:
-    """A JavaScript string literal's text: its escapes read as JavaScript reads them."""
+    """A JavaScript string literal's text: its escapes read as JavaScript reads them. An escape
+    past U+10FFFF, which JavaScript refuses, raises ValueError."""
     def one(m):
         e = m.group(1)
         if e[0] == "u":
-            return chr(int(e[2:-1] if e[1] == "{" else e[1:], 16))
+            v = int(e[2:-1] if e[1] == "{" else e[1:], 16)
+            if v > 0x10FFFF:
+                raise ValueError(f"\\{e} is past U+10FFFF, which no JavaScript string holds")
+            return chr(v)
         if e[0] == "x":
             return chr(int(e[1:], 16))
         if e[0] == "\r":
@@ -207,6 +213,12 @@ HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "module_import
 def static_imports(sources: list[str]) -> list[list[str]]:
     """Each module's static imports and re-exports, as V8 parses it (module_imports.mjs). A module
     V8 cannot parse, the browser cannot load either, so it is refused with V8's own message."""
+    return [s for s, _ in module_imports(sources)]
+
+
+def module_imports(sources: list[str]) -> list[tuple[list[str], list[str]]]:
+    """Each module's static imports (V8's reading) and its literal dynamic imports (acorn's, or
+    js_dynamic's where acorn cannot read it). A module V8 cannot parse raises ValueError."""
     todo = [t for t in dict.fromkeys(sources) if t not in _READ]
     if todo:
         for t, got in zip(todo, _v8(todo)):
@@ -216,28 +228,40 @@ def static_imports(sources: list[str]) -> list[list[str]]:
         got = _READ[t]
         if isinstance(got, str):
             raise ValueError(f"a module the browser cannot load: {got}")
-        out.append(got)
+        static, dyn = got
+        out.append((static, [d for d in (js_dynamic(t) if dyn is None else dyn) if d not in static]))
     return out
 
 
-_READ: dict[str, list[str] | str] = {}   # a module's text -> its imports, or V8's error, read once a run
+# a module's text -> its static imports and acorn's dynamic ones (None where acorn could not read
+# it), or V8's error, read once a run
+_READ: dict[str, tuple[list[str], list[str] | None] | str] = {}
 
 
 def _v8(sources: list[str]) -> list[list[str] | str]:
     try:
-        r = subprocess.run(["node", "--no-warnings", "--experimental-vm-modules", HELPER], input=json.dumps(sources),
+        r = subprocess.run(["node", "--no-warnings", "--experimental-vm-modules", "--expose-internals", HELPER],
+                           input=json.dumps(sources),
                            capture_output=True, text=True, encoding="utf-8", timeout=120)
     except FileNotFoundError:
         raise RuntimeError("finding a scene's imports needs Node.js, which reads them as V8 does") from None
     if r.returncode != 0:
         raise RuntimeError(f"module_imports.mjs failed: {r.stderr.strip()[-500:]}")
-    return [got["error"] if "error" in got else [_pairs(x) for x in got["imports"]] for got in json.loads(r.stdout)]
+    return [got["error"] if "error" in got else
+            ([_pairs(x) for x in got["imports"]], None if got.get("dynamic") is None else [_pairs(x) for x in got["dynamic"]])
+            for got in json.loads(r.stdout)]
 
 
 def js_dynamic(src: str) -> list[str]:
     """The address of each dynamic import whose whole argument is a string or a template literal
-    with no substitution, found by walking the module's tokens."""
-    toks, _ = _js_tokens(src)
+    with no substitution, found by walking the module's tokens: used only where acorn cannot read
+    the module. The walk can misread the grammar (a regular expression after ")" read as tokens),
+    so it never fails: a literal it cannot read gives no address, and a module it cannot walk
+    gives none (GPT's review R26-F1)."""
+    try:
+        toks, _ = _js_tokens(src)
+    except (RecursionError, ValueError, IndexError):
+        return []
     out = []
     for k, (kind, text) in enumerate(toks):
         if (kind, text) != ("id", "import") or k + 3 > len(toks) or (k > 0 and toks[k - 1] == ("p", ".")):
@@ -254,35 +278,116 @@ def js_dynamic(src: str) -> list[str]:
         while depth and e < len(toks) and toks[e] == ("p", ")"):
             e, depth = e + 1, depth - 1
         if depth == 0 and (e == len(toks) or toks[e] in (("p", ")"), ("p", ","))):
-            out.append(js_unescape(toks[m][1]))
+            try:
+                out.append(js_unescape(toks[m][1]))
+            except ValueError:
+                pass
     return out
 
 
 def js_specs(src: str, dynamic: bool = True) -> list[str]:
     """The address of each static import and re-export in a module (V8's reading), then, with
-    dynamic, of each literal dynamic import (js_dynamic)."""
-    found = static_imports([src])[0]
-    return found + ([d for d in js_dynamic(src) if d not in found] if dynamic else [])
+    dynamic, of each literal dynamic import (acorn's reading, or js_dynamic's)."""
+    found, dyn = module_imports([src])[0]
+    return found + (dyn if dynamic else [])
+
+
+def js_decode(data: bytes) -> str:
+    """A module's text as the browser decodes a module script: always UTF-8, a byte-order mark
+    taken away, and each byte that is not UTF-8 read as U+FFFD, not refused: a module with byte
+    0xFF in a comment renders (GPT's review R26-F2)."""
+    return data.decode("utf-8-sig", errors="replace")
 
 
 # --- CSS --------------------------------------------------------------------------------------
+
+# the labels the Encoding Standard reads as windows-1252, which Python's latin-1 is not
+_WIN1252 = {"ansi_x3.4-1968", "ascii", "cp1252", "cp819", "csisolatin1", "ibm819", "iso-8859-1", "iso-ir-100",
+            "iso8859-1", "iso88591", "iso_8859-1", "iso_8859-1:1987", "l1", "latin1", "us-ascii", "windows-1252",
+            "x-cp1252"}
+_CSS_CODECS = {"utf-8": "utf-8", "unicode-1-1-utf-8": "utf-8", "utf8": "utf-8", "utf-16": "utf-8", "utf-16le": "utf-8",
+               "utf-16be": "utf-8", **{l: "cp1252" for l in _WIN1252},
+               **{f"iso-8859-{k}": f"iso8859-{k}" for k in (2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 15, 16)},
+               **{f"windows-{k}": f"cp{k}" for k in range(1250, 1259) if k != 1252},
+               "koi8-r": "koi8-r", "koi8-u": "koi8-u", "shift_jis": "shift_jis", "sjis": "shift_jis",
+               "euc-jp": "euc-jp", "gbk": "gbk", "gb2312": "gbk", "gb18030": "gb18030", "big5": "big5",
+               "euc-kr": "euc-kr"}
+
+
+def css_decode(data: bytes) -> str:
+    """A stylesheet's text as CSS Syntax Level 3 decodes it: a byte-order mark (UTF-8 or UTF-16)
+    first, then an @charset rule at its very start, whose UTF-16 labels read as UTF-8, then the
+    page's own UTF-8; each byte the encoding cannot read is U+FFFD, not refused (GPT's review
+    R26-F2). Labels outside this table are read as UTF-8 (EVALUATION.md, Honest limits)."""
+    for bom, enc in ((b"\xef\xbb\xbf", "utf-8"), (b"\xfe\xff", "utf-16-be"), (b"\xff\xfe", "utf-16-le")):
+        if data.startswith(bom):
+            return data[len(bom):].decode(enc, errors="replace")
+    m = re.match(rb'@charset "([\x00-\x21\x23-\x7f]*)";', data[:1024])
+    enc = _CSS_CODECS.get(m.group(1).decode("ascii").strip().lower(), "utf-8") if m else "utf-8"
+    return data.decode(enc, errors="replace")
 
 _CSS_WS = " \t\n\r\f"
 _CSS_ESC = re.compile(r"\\(?:[0-9A-Fa-f]{1,6}(?:\r\n|[ \t\n\r\f])?|\r\n|[^\n\r\f])")
 
 
-def _css_string(src: str, i: int) -> tuple[str, int]:
+def _css_string(src: str, i: int) -> tuple[str | None, int]:
+    """A string token from its quote: its text and the index after it. A line end inside it makes
+    a bad string, which the browser drops with its declaration: its text is None, and it ends
+    before the line end, as CSS reads it."""
     q, j = src[i], i + 1
     while j < len(src):
         c = src[j]
         if c == "\\":
-            # an escaped line end, CRLF as one, continues the string (GPT's review R24-F3)
-            j += 3 if src.startswith("\r\n", j + 1) else 2
+            # an escaped line end continues the string (GPT's review R24-F3)
+            j += 2
             continue
-        if c == q or c in "\n\r\f":
-            break
+        if c == q:
+            return css_unescape(src[i + 1:j]), j + 1
+        if c == "\n":
+            return None, j
         j += 1
-    return css_unescape(src[i + 1:j]), j + 1
+    return css_unescape(src[i + 1:j]), j               # the end of the sheet closes it
+
+
+def _css_skip(src: str, i: int) -> int:
+    """The index after the white space and comments from i."""
+    while i < len(src):
+        if src[i] in _CSS_WS:
+            i += 1
+        elif src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            i = len(src) if j < 0 else j + 2
+        else:
+            break
+    return i
+
+
+def _bad_url_end(src: str, i: int) -> int:
+    """The index after a bad url's remnants, as CSS consumes them: to its ")" or the end, a valid
+    escape (a backslash not before a line end) read whole, so an escaped ")" does not end it
+    (GPT's review R26-F3)."""
+    n = len(src)
+    while i < n:
+        if src[i] == ")":
+            return i + 1
+        if src[i] == "\\" and i + 1 < n and src[i + 1] != "\n":
+            m = _CSS_ESC.match(src, i)
+            i = m.end() if m else i + 2
+        else:
+            i += 1
+    return n
+
+
+# code points a bare url may not hold: the browser makes the url bad (GPT's review R26-F3)
+_NONPRINTABLE = set(map(chr, [*range(0x00, 0x09), 0x0B, *range(0x0E, 0x20), 0x7F]))
+
+
+def css_preprocess(src: str) -> str:
+    """A stylesheet's text as CSS reads it before its tokens: CRLF, CR and form feed are one line
+    feed, and U+0000 and any surrogate are U+FFFD, so url(foo<NUL>.png) names foo\ufffd.png, as
+    the browser fetches it (GPT's review R26-F4)."""
+    src = src.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "\n")
+    return re.sub("[\x00\ud800-\udfff]", "\ufffd", src)
 
 
 def _css_ident(src: str, i: int) -> tuple[str, int]:
@@ -316,7 +421,10 @@ def _css_ident_start(src: str, i: int) -> bool:
 
 def css_specs(src: str) -> list[str]:
     """Each url() in any case, quoted or bare, each @import's string and each string in an
-    image-set() in a stylesheet, as CSS Syntax Level 3 tokenizes it."""
+    image-set() in a stylesheet, as CSS Syntax Level 3 tokenizes it. A url( and a string is an
+    address only where a ")" follows it, with white space and comments between: url("a.png" junk)
+    is dropped by the browser (GPT's review R26-F3)."""
+    src = css_preprocess(src)
     out: list[str] = []
     calls: list[str] = []          # the functions whose parentheses we are in
     want_import = False
@@ -328,7 +436,7 @@ def css_specs(src: str) -> list[str]:
             i = n if j < 0 else j + 2
         elif c in "'\"":
             s, i = _css_string(src, i)
-            if want_import or (calls and calls[-1] in ("image-set", "-webkit-image-set")):
+            if s is not None and (want_import or (calls and calls[-1] in ("image-set", "-webkit-image-set"))):
                 out.append(s)
             want_import = False
         elif c == "@" and i + 1 < n and _css_ident_start(src, i + 1):
@@ -347,15 +455,19 @@ def css_specs(src: str) -> list[str]:
                         # url( and a string is a function: what follows is tokens as anywhere,
                         # so a comment may hold a ")" (GPT's review R24-F4)
                         s, i = _css_string(src, j)
-                        out.append(s)
-                        calls.append("url")
+                        k = _css_skip(src, i)
+                        if s is not None and k < n and src[k] == ")":
+                            out.append(s)
+                            i = k + 1
+                        else:
+                            calls.append("url")
                     else:
                         # a bare url: everything to its ")", escapes read, white space at its end
                         k, buf = j, []
                         while k < n and src[k] != ")":
                             if src[k] == "\\":
                                 m = _CSS_ESC.match(src, k)
-                                if not m or src[k + 1:k + 2] in ("\n", "\r", "\f", ""):
+                                if not m or src[k + 1:k + 2] in ("\n", ""):
                                     # a backslash and a line end is no valid escape in a bare url:
                                     # the whole url is bad, no address; read as an escape, a
                                     # name was cut at it (GPT's review R25-F3)
@@ -372,7 +484,7 @@ def css_specs(src: str) -> list[str]:
                                     break
                                 buf = None                 # white space inside: a bad url
                                 break
-                            elif src[k] in "'\"(":
+                            elif src[k] in "'\"(" or src[k] in _NONPRINTABLE:
                                 buf = None
                                 break
                             else:
@@ -382,8 +494,7 @@ def css_specs(src: str) -> list[str]:
                             out.append(css_unescape("".join(buf)))
                             i = k + 1 if k < n else n
                         else:                              # a bad url, to its ")"
-                            close = src.find(")", k)
-                            i = n if close < 0 else close + 1
+                            i = _bad_url_end(src, k)
                     want_import = False
                 else:
                     calls.append(name)

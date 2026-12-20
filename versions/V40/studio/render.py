@@ -134,8 +134,8 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     seen: dict[str, bytes] = {}
     specs_of: dict[str, list[tuple[str, bool]] | ValueError] = {}
     # each address with whether the page must load it: the scene and the runtime must, and so
-    # must what those import statically; what only a dynamic import reaches, and all it reaches in
-    # turn, the page loads only if that import runs, so a file missing there, or a module V8 cannot
+    # must what those import statically; what only a dynamic import or a stylesheet reaches, and
+    # all it reaches in turn, the page loads only if that import runs or it draws with it, so a file missing there, or a module V8 cannot
     # read there, is left out, not refused: refused, a misread "import" in a regular expression
     # stopped a scene that renders at a file it never loads (GPT's review R25-F2)
     visited: dict[tuple[str, str], bool] = {}
@@ -183,30 +183,36 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
 
 
 def _specs_of(files: list[str], data: dict[str, bytes], root: str) -> dict[str, list[tuple[str, bool]] | ValueError]:
-    """For each file, the addresses it names, each with whether the page must load it: a
-    stylesheet's and a module's static imports must load; a module's literal dynamic imports are
-    loaded only when they run. Fonts and images name none. A module V8 cannot read gets its error,
-    raised only where the page must load it."""
+    """For each file, the addresses it names, each with whether the page must load it: a module's
+    static imports must load; its literal dynamic imports are loaded only when they run, and what
+    a stylesheet names only when the page draws with it (an image under @media print, a font no
+    text uses). Fonts and images name none. A module V8 cannot read gets its error, raised only
+    where the page must load it."""
     out: dict[str, list[tuple[str, bool]] | ValueError] = {}
     js = [f for f in files if f.endswith((".js", ".mjs"))]
-    # read as the browser decodes them, a byte-order mark taken away, though the bytes hashed keep
-    # it: kept, V8 read a hashbang after it as an error (GPT's review R25-F6)
-    texts = [data[f].decode("utf-8-sig") for f in js]
+    # read as the browser decodes them, a byte-order mark taken away and a byte that is not UTF-8
+    # read as U+FFFD, though the bytes hashed keep both: kept, V8 read a hashbang after the mark as
+    # an error (GPT's review R25-F6), and decoded strictly, a 0xFF in a comment stopped the scene
+    # (R26-F2)
+    texts = [imports.js_decode(data[f]) for f in js]
     try:
-        found_all = imports.static_imports(texts)
+        found_all = imports.module_imports(texts)
     except ValueError:
         found_all = []
         for f, t in zip(js, texts):
             try:
-                found_all.append(imports.static_imports([t])[0])
+                found_all.append(imports.module_imports([t])[0])
             except ValueError as e:
                 found_all.append(ValueError(f"{os.path.relpath(f, root)}: {e}"))
-    for f, t, found in zip(js, texts, found_all):
-        out[f] = found if isinstance(found, ValueError) else \
-            [(x, True) for x in found] + [(x, False) for x in imports.js_dynamic(t) if x not in found]
+    for f, found in zip(js, found_all):
+        out[f] = found if isinstance(found, ValueError) else [(x, True) for x in found[0]] + [(x, False) for x in found[1]]
     for f in files:
         if f.endswith(".css"):
-            out[f] = [(x, True) for x in imports.css_specs(data[f].decode("utf-8-sig"))]
+            # what a stylesheet names the browser fetches only when it draws with it, so a file it
+            # names that is missing is left out, not refused: refused, url(missing.png) under
+            # @media print stopped a scene that renders (GPT's review R26-F5). A file the page does
+            # fetch and the snapshot lacks stops the render there (renderer.mjs)
+            out[f] = [(x, False) for x in imports.css_specs(imports.css_decode(data[f]))]
         out.setdefault(f, [])
     return out
 

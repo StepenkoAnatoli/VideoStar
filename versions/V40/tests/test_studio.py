@@ -4216,6 +4216,69 @@ class TestRenderKeys(unittest.TestCase):
         self.assertIsNone(render._local(".helper.mjs", "scenes/a.js", "/scenes/a.js", self.root))
         self.assertEqual(render._url_path(" ./hel\tp\ner.mjs ", "/scenes/a.js"), "/scenes/helper.mjs")
 
+    def test_a_scene_is_not_refused_for_bytes_or_rules_the_browser_reads_its_own_way(self):
+        # GPT review R26: each scene rendered in Chromium from its own folder, and dependency
+        # collection failed or refused it (F1 to F5)
+        from unittest import mock
+        def put(rel, data):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "wb") as f:
+                f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        put("scenes/helper.mjs", "export default 42;")
+        helper = os.path.join("scenes", "helper.mjs")
+        # F1: after ")", a regular expression holding an "import" with an escape past U+10FFFF
+        regex = "while(false) /import('\\u{110000}')/.test('');\n"
+        put("scenes/uses.js", regex + "export default {};")
+        render.sources(self.root, "scenes/uses.js")                          # no ValueError
+        self.assertEqual(imports.js_dynamic(regex), [])                         # the walk never fails
+        # dynamic imports are read by acorn, which knows a regular expression: the walk took
+        # /import('./gone.js')/ for an import
+        self.assertEqual(imports.js_dynamic("while(false) /import('.\\/gone.js')/.test('');"), ["./gone.js"])
+        self.assertEqual(imports.module_imports(["while(false) /import('.\\/gone.js')/.test(''); import(('./a.js'));"
+                                                 "import(`./b.js`); import(`./${x}.js`);"]),
+                         [([], ["./a.js", "./b.js"])])
+        # where acorn cannot read a module, the walk stands in
+        imports._READ.clear()
+        with mock.patch.object(imports, "_v8", lambda srcs: [([], None) for _ in srcs]):
+            self.assertEqual(imports.module_imports(["import('./c.js');"]), [([], ["./c.js"])])
+        imports._READ.clear()
+        # F2: a byte that is not UTF-8, in a module the page loads, in one only a dynamic import
+        # reaches, and in a stylesheet; the bytes are hashed as they are
+        put("scenes/latin.js", b"// caf\xff\nexport default 1;")
+        put("scenes/uses.js", b"import './helper.mjs'; // \xff\nexport const f = () => import('./latin.js');\nexport default {};")
+        got = render.sources(self.root, "scenes/uses.js")
+        self.assertIn(helper, got)
+        self.assertIn(os.path.join("scenes", "latin.js"), got)
+        self.assertIn(b"\xff", got[os.path.join("scenes", "uses.js")])
+        put("library/ok.png", "x")
+        put("library/caf\u00e9.png", "x")
+        put("library/foo\ufffd.png", "x")
+        put("library/base.css", b"/* \xff */ a { background: url(ok.png); }")
+        self.assertIn(os.path.join("library", "ok.png"), render.sources(self.root, "scenes/other.js"))
+        # a stylesheet's @charset is read, as the browser reads it
+        put("library/base.css", b'@charset "windows-1252";\nb { background: url(caf\xe9.png); }')
+        self.assertIn(os.path.join("library", "caf\u00e9.png"), render.sources(self.root, "scenes/other.js"))
+        self.assertEqual(imports.css_decode(b'@charset "utf-16";\n\xc3\xa9'), '@charset "utf-16";\n\u00e9')
+        # F3: an escaped ")" in a bad url, a control character in a bare url, and a url( string
+        # followed by anything but ")" give no address; a comment before the ")" is fine
+        self.assertEqual(imports.css_specs("a { b: url(bad url\\) url(gone3.png)); c: url(gone2\x01.png); "
+                                           "d: url(\"gone1.png\" junk); f: url(\"ok.png\" /* c */ ) }"),
+                         ["ok.png"])
+        self.assertEqual(imports.css_specs("e { b: url(\"gone4.png\n\") }"), [])     # a line end: a bad string
+        # F4: U+0000 is U+FFFD before the tokens, as the browser fetches it
+        self.assertEqual(imports.css_specs("a { b: url(foo\x00.png) }"), ["foo\ufffd.png"])
+        put("library/base.css", "a { background: url(foo\x00.png); }")
+        self.assertIn(os.path.join("library", "foo\ufffd.png"), render.sources(self.root, "scenes/other.js"))
+        # F5: a file a stylesheet names is fetched only when the page draws with it: missing, it is
+        # left out, not refused; there, the render stops at the request (renderer.mjs)
+        put("library/base.css", "@media print { #stage { background-image: url(missing.png); } }")
+        got = render.sources(self.root, "scenes/other.js")
+        self.assertNotIn(os.path.join("library", "missing.png"), got)
+        # a module the page loads statically and that is missing is still refused
+        put("scenes/static.js", "import './gone.js';\nexport default {};")
+        with self.assertRaisesRegex(FileNotFoundError, "gone.js"):
+            render.sources(self.root, "scenes/static.js")
+
     def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
         # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as
         # real/intro.js, which validation took, while the key and the page took ".." away first and
