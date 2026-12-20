@@ -1,0 +1,7 @@
+node_modules/
+work/
+*.mp4
+*.wav
+*.png
+__pycache__/
+.hyperframes/
