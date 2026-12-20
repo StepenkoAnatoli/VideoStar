@@ -1261,6 +1261,38 @@ class TestPhysics(unittest.TestCase):
         self.assertTrue(physics._in_frame(0.5, 0.5, 1) and physics._in_frame(0, 1, 1))
         self.assertFalse(physics._in_frame(0.5, 0.5, -1) or physics._in_frame(1.01, 0.5, 1) or physics._in_frame(math.nan, 0.5, 1))
 
+    def test_a_subject_nearer_than_the_near_plane_is_out_of_the_picture(self):
+        # GPT review R21-F2: a sphere 0.2 m, then 0.05 m, then 0.2 m in front of the lens, at the
+        # picture's centre, is clipped by the near plane (0.1 m) on the middle frame, so that frame
+        # is black; the probe stayed at (0.5, 0.5), so a frozen picture was no stall
+        def tel(path, drop=(), planes=None):
+            cam = {"pos": [0, 1.5, 0], "target": [0, 1.5, -1], "fov": 40, **(planes or {})}
+            t = [row(k / 30, camera=dict(cam), bodies={"ball": {"pos": p}}) for k, p in enumerate(path)]
+            for k in drop:
+                del t[k]["camera"]["fov"]
+            return t
+        frozen = np.full((3, 64, 64), 128 / 255, dtype=np.float32)
+        near, far = [0, 1.5, -0.2], [0, 1.5, -0.05]
+        cases = {"GPT's sphere, nearer than the near plane and back": ([near, far, near], None, [False, True, True]),
+                 "the same, with the planes in telemetry": ([near, far, near], {"near": 0.1, "far": 4000}, [False, True, True]),
+                 "a near plane of 0.01 m draws it": ([near, far, near], {"near": 0.01, "far": 4000}, [False, False, False]),
+                 "past the far plane and back": ([[0, 1.5, -50], [0, 1.5, -150], [0, 1.5, -50]], {"near": 0.1, "far": 100}, [False, True, True]),
+                 "nearer than the near plane throughout": ([far, [0, 1.5, -0.06], far], None, [False, False, False])}
+        for name, (path, planes, want) in cases.items():
+            for drop in ((), (1,)):
+                with self.subTest(name, drop=drop):
+                    moving = physics.moving_flags(tel(path, drop, planes), aspect=1, width_px=160)
+                    self.assertEqual(moving, want)
+                    stalls = perception.stalls(frozen, 30, moving=moving)
+                    self.assertEqual(stalls, [{"t0": 0.033, "f0": 1, "frames": 2}] if any(want) else [])
+        self.assertEqual(physics._planes({}), (0.1, 4000.0))
+        self.assertEqual(physics._planes({"near": 0.5, "far": 50}), (0.5, 50.0))
+        self.assertEqual(physics._planes({"near": "x", "far": math.nan}), (0.1, 4000.0))
+        with open(os.path.join(ROOT, "library", "stage.js"), encoding="utf-8") as f:
+            stage = f.read()
+        self.assertIn("new THREE.PerspectiveCamera(fov, ctx.width / ctx.height, 0.1, 4000)", stage)   # the defaults' source
+        self.assertIn("near: camera.near, far: camera.far", stage)
+
     def test_a_picture_frozen_through_a_zoom_with_the_field_of_view_on_some_rows_is_a_stall(self):
         # GPT review R18-F1: a row without fov made its pair of rows judged in the world, where
         # a zoom is no motion, so a picture frozen through a zoom that gave fov on alternate rows

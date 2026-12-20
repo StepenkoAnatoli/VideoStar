@@ -626,10 +626,25 @@ def _fill_fov(tel: list[dict]) -> list[dict]:
     return out
 
 
-def _in_frame(x: float, y: float, z: float) -> bool:
-    """Whether a projected point shows in the picture: in front of the camera, and in its
-    0..1 frame, edge included."""
-    return z > 0 and math.isfinite(x) and math.isfinite(y) and 0 <= x <= 1 and 0 <= y <= 1
+# library/stage.js's camera draws only what is 0.1 to 4000 m in front of it; telemetry gives its
+# near and far planes, and a row without them is taken to have these (GPT's review R21-F2)
+NEAR, FAR = 0.1, 4000.0
+
+
+def _planes(cam: dict) -> tuple[float, float]:
+    near, far = cam.get("near", NEAR), cam.get("far", FAR)
+    ok = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    return (float(near) if ok(near) and near >= 0 else NEAR), (float(far) if ok(far) and far > 0 else FAR)
+
+
+def _in_depth(z: float, near: float = 0.0, far: float = math.inf) -> bool:
+    return math.isfinite(z) and z > 0 and near <= z <= far
+
+
+def _in_frame(x: float, y: float, z: float, near: float = 0.0, far: float = math.inf) -> bool:
+    """Whether a projected point shows in the picture: in front of the camera, between its near
+    and far planes, and in its 0..1 frame, edge included."""
+    return _in_depth(z, near, far) and math.isfinite(x) and math.isfinite(y) and 0 <= x <= 1 and 0 <= y <= 1
 
 
 def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None, width_px: int | None = None,
@@ -651,10 +666,10 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
     evenly over the time between, as physics.camera's moves take it; before the first and after
     the last, the nearest. Only a shot none of whose rows give it is judged in the world, where
     a body's named points count as its position does: judged by its origin alone, an arm whose
-    tip moved held still (GPT's review R18-F1). On the screen, a probe whose move stays wholly
-    shown in neither frame is no motion, even where it crosses the frame between them (GPT's
-    reviews R19-F1 and R20-F2), and one that goes behind the camera
-    from the picture, or comes into it from there, is motion (GPT's review R20-F1).
+    tip moved held still (GPT's review R18-F1). On the screen, a probe shown in neither frame is
+    no motion, even where it crosses the frame between them (GPT's reviews R19-F1 and R20-F2),
+    and one that goes behind the camera or past a clipping plane from the picture, or comes into
+    it from there, is motion (GPT's reviews R20-F1 and R21-F2).
     """
     tel = _fill_fov(tel)
     flags = [False]
@@ -695,14 +710,16 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
                     pairs.append((p["points"][name], xyz))
         height_px = width_px / aspect
         shift = 0.0
+        (na, fa), (nb, fb) = _planes(ca), _planes(cb)
         for pa, pb in pairs:
             xa, ya, za = project(ca, pa, aspect)
             xb, yb, zb = project(cb, pb, aspect)
-            if za <= 0 or zb <= 0 or math.isnan(xa) or math.isnan(xb):
-                # one end behind the camera, the other in the picture: the point came into view
-                # or left it, which changes the picture; skipped, a subject that stepped behind
-                # the camera and back hid three same pictures (GPT's review R20-F1)
-                if _in_frame(xa, ya, za) != _in_frame(xb, yb, zb):
+            if not (_in_depth(za, na, fa) and _in_depth(zb, nb, fb)) or math.isnan(xa) or math.isnan(xb):
+                # one end behind the camera or past a clipping plane, the other in the picture:
+                # the point came into view or left it, which changes the picture. Skipped, a
+                # subject that stepped behind the camera and back hid three same pictures (GPT's
+                # review R20-F1), and so did one that came nearer than the near plane (R21-F2)
+                if _in_frame(xa, ya, za, na, fa) != _in_frame(xb, yb, zb, nb, fb):
                     shift = math.inf
                 continue
             # a point shown in neither frame moves nothing in either picture: a named point 90 m
@@ -710,7 +727,7 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
             # R19-F1). A frame is a moment, with no blur from the move between, so a point that
             # crosses the frame between two frames, shown in neither, is no motion either (GPT's
             # review R20-F2). A move that starts or ends in the frame still counts.
-            if not (_in_frame(xa, ya, za) or _in_frame(xb, yb, zb)):
+            if not (_in_frame(xa, ya, za, na, fa) or _in_frame(xb, yb, zb, nb, fb)):
                 continue
             shift = max(shift, math.hypot((xb - xa) * width_px, (yb - ya) * height_px))
         flags.append(shift >= min_px)

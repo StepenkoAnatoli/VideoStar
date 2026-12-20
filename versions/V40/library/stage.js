@@ -49,7 +49,9 @@ export function createStage(ctx, opts = {}) {
     },
     cameraTelemetry() {
       const p = camera.position;
-      return { pos: [p.x, p.y, p.z], target: [target.x, target.y, target.z], fov: camera.fov, aspect: camera.aspect };
+      // near and far too: a point nearer than the near plane is not drawn (GPT's review R21-F2)
+      return { pos: [p.x, p.y, p.z], target: [target.x, target.y, target.z], fov: camera.fov, aspect: camera.aspect,
+               near: camera.near, far: camera.far };
     },
   };
 }
