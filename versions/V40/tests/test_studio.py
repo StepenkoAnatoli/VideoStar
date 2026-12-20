@@ -1398,6 +1398,23 @@ class TestPhysics(unittest.TestCase):
             self.assertIn(want[0][1], got[0][1])
             self.assertTrue(any(seen["unsure"][1:]))
 
+    def test_the_still_points_of_both_rows_are_used(self):
+        # GPT review R25-F8: a camera moving 10 cm a frame past a still point 0.2 m away, with
+        # another 500 m away; the near one leaves the frame after the first row, and only the
+        # later row's points were used, so a frozen picture passed
+        def cam(x):
+            return {"pos": [x, 1.5, 0], "target": [x, 1.5, -1], "fov": 40}
+        near, far = [0.0, 1.5, -0.2], [0.0, 1.5, -500.0]
+        tel = [row(0.0, camera=cam(0.0), still=[near, far]), row(1 / 30, camera=cam(0.1), still=[far]),
+               row(2 / 30, camera=cam(0.2), still=[far])]
+        moving = physics.moving_flags(tel, aspect=1, width_px=160)
+        self.assertEqual(moving, [False, True, False])
+        frozen = np.full((3, 64, 64), 128 / 255, dtype=np.float32)
+        self.assertEqual(perception.stalls(frozen, 30, moving=moving), [{"t0": 0.033, "f0": 1, "frames": 2}])
+        # the same point given by both rows is one probe
+        both = [row(0.0, camera=cam(0.0), still=[far, far]), row(1 / 30, camera=cam(0.0), still=[far])]
+        self.assertEqual(physics.moving_flags(both, aspect=1, width_px=160), [False, False])
+
     def test_a_picture_frozen_through_a_zoom_with_the_field_of_view_on_some_rows_is_a_stall(self):
         # GPT review R18-F1: a row without fov made its pair of rows judged in the world, where
         # a zoom is no motion, so a picture frozen through a zoom that gave fov on alternate rows

@@ -733,7 +733,10 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
         # They take the place of the guessed probes: kept beside them, the guess on a near ground
         # moved where the scene's far plane, as reported, moved a hundredth of a pixel, and a scene
         # that drew every frame was given a major stall (GPT's review R24-F5)
-        still = b.get("still") or a.get("still")
+        # both rows' still points, as each row gives those it shows: with the later row's alone, a
+        # near point that left the frame after the first row was lost, and a frozen picture passed
+        # (GPT's review R25-F8)
+        still = list({tuple(map(float, w)): w for w in (a.get("still") or []) + (b.get("still") or [])}.values())
         pairs = [(w, w, False) for w in still] if still else \
             [(w, w, True) for w in _world_probes(ca, aspect, near_guess=near_guess)]
         for bid, q in b.get("bodies", {}).items():
