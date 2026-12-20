@@ -132,19 +132,23 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     # its relative imports resolve from each, so one of them reached a file the key and the
     # snapshot lacked (GPT's review R22-F1)
     seen: dict[str, bytes] = {}
-    specs_of: dict[str, list[tuple[str, bool]] | ValueError] = {}
+    specs_of: dict[tuple[str, str | None], list[tuple[str, bool, str]] | ValueError] = {}
     # each address with whether the page must load it: the scene and the runtime must, and so
     # must what those import statically; what only a dynamic import or a stylesheet reaches, and
     # all it reaches in turn, the page loads only if that import runs or it draws with it, so a file missing there, or a module V8 cannot
     # read there, is left out, not refused: refused, a misread "import" in a regular expression
     # stopped a scene that renders at a file it never loads (GPT's review R25-F2)
-    visited: dict[tuple[str, str], bool] = {}
-    todo = [(f, url, True) for f, url in todo]
+    # A stylesheet is decoded in the encoding of the sheet or page that refers to it where it
+    # declares none of its own (GPT's review R27-F2): the page's is UTF-8 (renderer.mjs shell), and
+    # an @import'd sheet takes its importer's, so a sheet is read once for each encoding it is
+    # reached in. Other files are read alike wherever they are reached (env None)
+    visited: dict[tuple[str, str, str | None], bool] = {}
+    todo = [(f, url, True, _env(f, "utf-8")) for f, url in todo]
     while todo:
-        # one wave at a time, so V8 reads all the new modules of a wave in one run of Node
+        # one wave at a time, so Node reads all the new files of a wave in one run
         wave, todo = todo, []
         fresh = []
-        for f, _, required in wave:
+        for f, _, required, _ in wave:
             f = os.path.normpath(f)
             if f in seen or f in fresh:
                 continue
@@ -155,20 +159,23 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
             with open(f, "rb") as fh:
                 seen[f] = fh.read()
             fresh.append(f)
-        specs_of.update(_specs_of(fresh, seen, root))
-        for f, url, required in wave:
+        need = list(dict.fromkeys((os.path.normpath(f), env) for f, _, _, env in wave
+                                  if os.path.normpath(f) in seen and (os.path.normpath(f), env) not in specs_of))
+        specs_of.update(_specs_of(need, seen, root))
+        for f, url, required, env in wave:
             f = os.path.normpath(f)
-            if f not in seen or visited.get((f, url)) is True or (visited.get((f, url)) is False and not required):
+            key = (f, url, env)
+            if f not in seen or visited.get(key) is True or (visited.get(key) is False and not required):
                 continue
-            visited[(f, url)] = required
+            visited[key] = required
             if len(visited) > MAX_MODULES:
                 raise ValueError(f"the scene reaches more than {MAX_MODULES} file addresses (a folder that links to itself?)")
-            found = specs_of[f]
+            found = specs_of[(f, env)]
             if isinstance(found, ValueError):
                 if required:
                     raise found
                 continue
-            for spec, must in found:
+            for spec, must, child_env in found:
                 try:
                     got = _local(spec, os.path.relpath(f, root), url, root)
                 except ValueError:
@@ -176,44 +183,50 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
                         raise
                     continue
                 if got:
-                    todo.append((*got, required and must))
+                    todo.append((*got, required and must, _env(got[0], child_env)))
     # a file reached only by a dynamic import is hashed and put in the snapshot all the same, for
     # when that import runs
     return {os.path.relpath(f, root): data for f, data in seen.items()}
 
 
-def _specs_of(files: list[str], data: dict[str, bytes], root: str) -> dict[str, list[tuple[str, bool]] | ValueError]:
-    """For each file, the addresses it names, each with whether the page must load it: a module's
-    static imports must load; its literal dynamic imports are loaded only when they run, and what
-    a stylesheet names only when the page draws with it (an image under @media print, a font no
+def _env(path: str, env: str) -> str | None:
+    """The encoding a file is read in, where it declares none: a stylesheet's referrer's; any
+    other file is read alike wherever it is reached."""
+    return env if path.endswith(".css") else None
+
+
+def _specs_of(pairs: list[tuple[str, str | None]], data: dict[str, bytes], root: str) -> dict:
+    """For each (file, the encoding of what refers to it), the addresses it names, each with whether
+    the page must load it and the encoding a stylesheet there is referred to in: a module's static
+    imports must load; its literal dynamic imports are loaded only when they run, and what a
+    stylesheet names only when the page draws with it (an image under @media print, a font no
     text uses). Fonts and images name none. A module V8 cannot read gets its error, raised only
-    where the page must load it."""
-    out: dict[str, list[tuple[str, bool]] | ValueError] = {}
-    js = [f for f in files if f.endswith((".js", ".mjs"))]
-    # read as the browser decodes them, a byte-order mark taken away and a byte that is not UTF-8
-    # read as U+FFFD, though the bytes hashed keep both: kept, V8 read a hashbang after the mark as
-    # an error (GPT's review R25-F6), and decoded strictly, a 0xFF in a comment stopped the scene
-    # (R26-F2)
-    texts = [imports.js_decode(data[f]) for f in js]
-    try:
-        found_all = imports.module_imports(texts)
-    except ValueError:
-        found_all = []
-        for f, t in zip(js, texts):
-            try:
-                found_all.append(imports.module_imports([t])[0])
-            except ValueError as e:
-                found_all.append(ValueError(f"{os.path.relpath(f, root)}: {e}"))
-    for f, found in zip(js, found_all):
-        out[f] = found if isinstance(found, ValueError) else [(x, True) for x in found[0]] + [(x, False) for x in found[1]]
-    for f in files:
-        if f.endswith(".css"):
+    where the page must load it.
+
+    Files are decoded as the browser decodes them, by the Encoding Standard's decoders in Node
+    (imports.read): a module always as UTF-8, its byte-order mark taken away and a byte that is
+    not UTF-8 read as U+FFFD; a stylesheet by its byte-order mark, its @charset, then its
+    referrer's encoding, then UTF-8. The bytes hashed keep all they hold (GPT's reviews R25-F6,
+    R26-F2, R27-F1 and R27-F2)."""
+    out: dict = {}
+    items = [(p, ("jsb", data[p[0]]) if p[0].endswith((".js", ".mjs")) else ("css", data[p[0]], p[1]))
+             for p in pairs if p[0].endswith((".js", ".mjs", ".css"))]
+    for (p, item), got in zip(items, imports.read([i for _, i in items])):
+        f = p[0]
+        if isinstance(got, ValueError):
+            out[p] = ValueError(f"{os.path.relpath(f, root)}: {got}")
+        elif item[0] == "jsb":
+            out[p] = [(x, True, "utf-8") for x in got[0]] + [(x, False, "utf-8") for x in got[1]]
+        else:
             # what a stylesheet names the browser fetches only when it draws with it, so a file it
             # names that is missing is left out, not refused: refused, url(missing.png) under
             # @media print stopped a scene that renders (GPT's review R26-F5). A file the page does
-            # fetch and the snapshot lacks stops the render there (renderer.mjs)
-            out[f] = [(x, False) for x in imports.css_specs(imports.css_decode(data[f]))]
-        out.setdefault(f, [])
+            # fetch and the snapshot lacks stops the render there (renderer.mjs). A sheet it
+            # imports takes its encoding
+            text, enc = got
+            out[p] = [(x, False, enc) for x in imports.css_specs(text)]
+    for p in pairs:
+        out.setdefault(p, [])
     return out
 
 
@@ -403,7 +416,10 @@ def _snapshot(root: str, files: dict[str, bytes], dest: str) -> tuple[str, dict]
         with open(out, "wb") as f:
             f.write(files[rel])
     routes = {p: (os.path.join(root, d) if p in PINNED else d) for p, d in ROUTES.items()}
-    return os.path.join(dest, os.path.relpath(root, base)), routes
+    # normalized: a scene whose files are all under root gave dest/., and the renderer, comparing
+    # each file it serves with the root, refused library/base.css and library/vs.js (GPT's review
+    # R27-F4)
+    return os.path.normpath(os.path.join(dest, os.path.relpath(root, base))), routes
 
 
 def _outer_limit(frames: int, frame_timeout_s: float) -> float:

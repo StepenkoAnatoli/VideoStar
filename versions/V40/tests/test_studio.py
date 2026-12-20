@@ -4267,7 +4267,7 @@ class TestRenderKeys(unittest.TestCase):
                          [([], ["./a.js", "./b.js"])])
         # where acorn cannot read a module, the walk stands in
         imports._READ.clear()
-        with mock.patch.object(imports, "_v8", lambda srcs: [([], None) for _ in srcs]):
+        with mock.patch.object(imports, "_node", lambda items: [{"text": i["js"], "imports": [], "dynamic": None} for i in items]):
             self.assertEqual(imports.module_imports(["import('./c.js');"]), [([], ["./c.js"])])
         imports._READ.clear()
         # F2: a byte that is not UTF-8, in a module the page loads, in one only a dynamic import
@@ -4286,7 +4286,8 @@ class TestRenderKeys(unittest.TestCase):
         # a stylesheet's @charset is read, as the browser reads it
         put("library/base.css", b'@charset "windows-1252";\nb { background: url(caf\xe9.png); }')
         self.assertIn(os.path.join("library", "caf\u00e9.png"), render.sources(self.root, "scenes/other.js"))
-        self.assertEqual(imports.css_decode(b'@charset "utf-16";\n\xc3\xa9'), '@charset "utf-16";\n\u00e9')
+        self.assertEqual(imports.read([("css", b'@charset "utf-16";\n\xc3\xa9', "utf-8")]),
+                         [('@charset "utf-16";\n\u00e9', "utf-8")])
         # F3: an escaped ")" in a bad url, a control character in a bare url, and a url( string
         # followed by anything but ")" give no address; a comment before the ")" is fine
         self.assertEqual(imports.css_specs("a { b: url(bad url\\) url(gone3.png)); c: url(gone2\x01.png); "
@@ -4306,6 +4307,56 @@ class TestRenderKeys(unittest.TestCase):
         put("scenes/static.js", "import './gone.js';\nexport default {};")
         with self.assertRaisesRegex(FileNotFoundError, "gone.js"):
             render.sources(self.root, "scenes/static.js")
+
+    def test_a_stylesheet_is_read_in_the_encoding_the_browser_reads_it_in(self):
+        # GPT review R27: each scene rendered in Chromium from its own folder and failed from the
+        # snapshot, which lacked a file the stylesheet names (F1 to F3)
+        def put(rel, data):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "wb") as f:
+                f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        def got(css):
+            put("library/base.css", css)
+            return render.sources(self.root, "scenes/other.js")
+        # F1: the Encoding Standard's mappings, not Python's codecs of the same names
+        for name, css, image in (("Shift_JIS", b'@charset "shift_jis";\na { background: url(\x87\x40.png); }', "\u2460.png"),
+                                 ("GBK", b'@charset "gbk";\na { background: url(\x80.png); }', "\u20ac.png")):
+            with self.subTest(name):
+                put("library/" + image, "x")
+                self.assertIn(os.path.join("library", image), got(css))
+        # F2: an @import'd sheet with no @charset takes its importer's encoding
+        put("library/caf\u00e9.png", "x")
+        put("library/sub.css", b"b { background: url(caf\xe9.png); }")
+        self.assertIn(os.path.join("library", "caf\u00e9.png"), got(b'@charset "windows-1252";\n@import "sub.css";'))
+        self.assertNotIn(os.path.join("library", "caf\u00e9.png"), got(b'@import "sub.css";'))      # from UTF-8: U+FFFD
+        # a label of the Encoding Standard's replacement encoding: one U+FFFD, no address
+        self.assertEqual(imports.read([("css", b'@charset "iso-2022-kr";\na{b:url(x.png)}', "utf-8")]),
+                         [("\ufffd", "replacement")])
+        # F3: tokens the end of the sheet closes
+        put("library/ok.png", "x")
+        self.assertIn(os.path.join("library", "ok.png"), got('body { background-image: url("ok.png"'))
+        self.assertEqual(imports.css_specs("a { b: url(ok.png\\"), ["ok.png\ufffd"])     # an escape at the end: U+FFFD
+        self.assertEqual(imports.css_specs('@import "x.css\\'), ["x.css"])              # in a string: nothing
+        self.assertEqual(imports.css_specs("a { b: url(ok.png"), ["ok.png"])
+
+    @unittest.skipUnless(HAVE_NODE, "needs node")
+    def test_a_snapshot_of_a_scene_with_all_its_files_under_root_serves_them(self):
+        # GPT review R27-F4: with every file under root, the snapshot's root was dest/., and the
+        # renderer, comparing each file it serves with that root, refused library/base.css
+        with open(os.path.join(self.root, "library", "base.css"), "w") as f:
+            f.write("body { margin: 0; }")                                  # no font from ../V18
+        files = render.sources(self.root, "scenes/other.js")
+        self.assertFalse(any(rel.startswith("..") for rel in files))
+        dest = os.path.join(self.base, "snap")
+        snap, routes = render._snapshot(self.root, files, dest)
+        self.assertEqual(snap, os.path.normpath(snap))
+        probe = ("const { resolveUrl } = await import(process.argv[2]);"
+                 "console.log(JSON.stringify(['/library/base.css', '/library/vs.js'].map(p => resolveUrl("
+                 "{ root: process.argv[3], routes: JSON.parse(process.argv[4]) }, p))));")
+        out = subprocess.run(["node", "--input-type=module", "-e", probe, "-", os.path.join(ROOT, "studio", "renderer.mjs"),
+                              snap, json.dumps(routes)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout), [os.path.join(snap, "library", "base.css"), os.path.join(snap, "library", "vs.js")])
 
     def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
         # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as

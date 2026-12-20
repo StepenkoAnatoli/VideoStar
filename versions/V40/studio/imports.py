@@ -21,7 +21,7 @@ or bare, each @import's string, and each string in an image-set(). An address co
 time is not found (EVALUATION.md, Honest limits).
 """
 from __future__ import annotations
-import json, os, re, subprocess, unicodedata
+import base64, json, os, re, subprocess, unicodedata
 
 _LINE = "\n\r\u2028\u2029"
 
@@ -67,9 +67,12 @@ def css_unescape(s: str) -> str:
     after them, is that character; a backslash and a line end is nothing; a backslash and any other
     character is that character. White space is CSS's own (space, tab, line feed, carriage return,
     form feed, and CRLF as one): a no-break space after a hex escape is part of the name, where
-    Python's \\s took it away (GPT's review R24-F4)."""
+    Python's \\s took it away (GPT's review R24-F4). A backslash at the end of the sheet is
+    U+FFFD, as CSS reads it in a name or a bare url (GPT's review R27-F3)."""
     def one(m):
         e = m.group(1)
+        if e == "":
+            return "\ufffd"
         if e in ("\n", "\r\n", "\r", "\f"):
             return ""
         h = re.match(r"[0-9A-Fa-f]{1,6}", e)
@@ -77,7 +80,7 @@ def css_unescape(s: str) -> str:
             v = int(h.group(), 16)
             return chr(v) if 0 < v <= 0x10FFFF and not 0xD800 <= v <= 0xDFFF else "\ufffd"
         return e
-    return re.sub(r"\\([0-9A-Fa-f]{1,6}(?:\r\n|[ \t\n\r\f])?|\r\n|[\s\S])", one, s)
+    return re.sub(r"\\([0-9A-Fa-f]{1,6}(?:\r\n|[ \t\n\r\f])?|\r\n|[\s\S]|$)", one, s)
 
 
 # --- JavaScript --------------------------------------------------------------------------------
@@ -218,38 +221,51 @@ def static_imports(sources: list[str]) -> list[list[str]]:
 
 def module_imports(sources: list[str]) -> list[tuple[list[str], list[str]]]:
     """Each module's static imports (V8's reading) and its literal dynamic imports (acorn's, or
-    js_dynamic's where acorn cannot read it). A module V8 cannot parse raises ValueError."""
-    todo = [t for t in dict.fromkeys(sources) if t not in _READ]
-    if todo:
-        for t, got in zip(todo, _v8(todo)):
-            _READ[t] = got
+    js_dynamic's where acorn cannot read it), from its text. A module V8 cannot parse raises
+    ValueError."""
     out = []
-    for t in sources:
-        got = _READ[t]
-        if isinstance(got, str):
-            raise ValueError(f"a module the browser cannot load: {got}")
-        static, dyn = got
-        out.append((static, [d for d in (js_dynamic(t) if dyn is None else dyn) if d not in static]))
+    for got in read([("js", t) for t in sources]):
+        if isinstance(got, ValueError):
+            raise got
+        out.append(got)
     return out
 
 
-# a module's text -> its static imports and acorn's dynamic ones (None where acorn could not read
-# it), or V8's error, read once a run
-_READ: dict[str, tuple[list[str], list[str] | None] | str] = {}
+def read(items: list[tuple]) -> list:
+    """Each item read as the browser reads it (module_imports.mjs): ("js", text) or ("jsb", bytes)
+    for a module, giving (static imports, dynamic imports), or ValueError where V8 cannot parse it;
+    ("css", bytes, env) for a stylesheet referred to by a sheet or page in encoding env, giving
+    (text, encoding), decoded by the Encoding Standard's decoders (GPT's review R27-F1 and F2)."""
+    keys = [(k[0], k[1], k[2] if len(k) > 2 else None) for k in items]
+    todo = [k for k in dict.fromkeys(keys) if k not in _READ]
+    if todo:
+        for k, got in zip(todo, _node([{"js": k[1]} if k[0] == "js" else {"jsb": base64.b64encode(k[1]).decode()}
+                                       if k[0] == "jsb" else {"cssb": base64.b64encode(k[1]).decode(), "env": k[2]}
+                                       for k in todo])):
+            if k[0] == "css":
+                _READ[k] = (got["text"], got["encoding"])
+            elif "error" in got:
+                _READ[k] = ValueError(f"a module the browser cannot load: {got['error']}")
+            else:
+                static = [_pairs(x) for x in got["imports"]]
+                dyn = js_dynamic(got["text"]) if got.get("dynamic") is None else [_pairs(x) for x in got["dynamic"]]
+                _READ[k] = (static, [d for d in dict.fromkeys(dyn) if d not in static])
+    return [_READ[k] for k in keys]
 
 
-def _v8(sources: list[str]) -> list[list[str] | str]:
+# an item -> what read() gives for it, read once a run
+_READ: dict[tuple, tuple | ValueError] = {}
+
+
+def _node(items: list[dict]) -> list[dict]:
     try:
         r = subprocess.run(["node", "--no-warnings", "--experimental-vm-modules", "--expose-internals", HELPER],
-                           input=json.dumps(sources),
-                           capture_output=True, text=True, encoding="utf-8", timeout=120)
+                           input=json.dumps(items), capture_output=True, text=True, encoding="utf-8", timeout=120)
     except FileNotFoundError:
         raise RuntimeError("finding a scene's imports needs Node.js, which reads them as V8 does") from None
     if r.returncode != 0:
         raise RuntimeError(f"module_imports.mjs failed: {r.stderr.strip()[-500:]}")
-    return [got["error"] if "error" in got else
-            ([_pairs(x) for x in got["imports"]], None if got.get("dynamic") is None else [_pairs(x) for x in got["dynamic"]])
-            for got in json.loads(r.stdout)]
+    return json.loads(r.stdout)
 
 
 def js_dynamic(src: str) -> list[str]:
@@ -292,39 +308,7 @@ def js_specs(src: str, dynamic: bool = True) -> list[str]:
     return found + (dyn if dynamic else [])
 
 
-def js_decode(data: bytes) -> str:
-    """A module's text as the browser decodes a module script: always UTF-8, a byte-order mark
-    taken away, and each byte that is not UTF-8 read as U+FFFD, not refused: a module with byte
-    0xFF in a comment renders (GPT's review R26-F2)."""
-    return data.decode("utf-8-sig", errors="replace")
-
-
 # --- CSS --------------------------------------------------------------------------------------
-
-# the labels the Encoding Standard reads as windows-1252, which Python's latin-1 is not
-_WIN1252 = {"ansi_x3.4-1968", "ascii", "cp1252", "cp819", "csisolatin1", "ibm819", "iso-8859-1", "iso-ir-100",
-            "iso8859-1", "iso88591", "iso_8859-1", "iso_8859-1:1987", "l1", "latin1", "us-ascii", "windows-1252",
-            "x-cp1252"}
-_CSS_CODECS = {"utf-8": "utf-8", "unicode-1-1-utf-8": "utf-8", "utf8": "utf-8", "utf-16": "utf-8", "utf-16le": "utf-8",
-               "utf-16be": "utf-8", **{l: "cp1252" for l in _WIN1252},
-               **{f"iso-8859-{k}": f"iso8859-{k}" for k in (2, 3, 4, 5, 6, 7, 8, 10, 13, 14, 15, 16)},
-               **{f"windows-{k}": f"cp{k}" for k in range(1250, 1259) if k != 1252},
-               "koi8-r": "koi8-r", "koi8-u": "koi8-u", "shift_jis": "shift_jis", "sjis": "shift_jis",
-               "euc-jp": "euc-jp", "gbk": "gbk", "gb2312": "gbk", "gb18030": "gb18030", "big5": "big5",
-               "euc-kr": "euc-kr"}
-
-
-def css_decode(data: bytes) -> str:
-    """A stylesheet's text as CSS Syntax Level 3 decodes it: a byte-order mark (UTF-8 or UTF-16)
-    first, then an @charset rule at its very start, whose UTF-16 labels read as UTF-8, then the
-    page's own UTF-8; each byte the encoding cannot read is U+FFFD, not refused (GPT's review
-    R26-F2). Labels outside this table are read as UTF-8 (EVALUATION.md, Honest limits)."""
-    for bom, enc in ((b"\xef\xbb\xbf", "utf-8"), (b"\xfe\xff", "utf-16-be"), (b"\xff\xfe", "utf-16-le")):
-        if data.startswith(bom):
-            return data[len(bom):].decode(enc, errors="replace")
-    m = re.match(rb'@charset "([\x00-\x21\x23-\x7f]*)";', data[:1024])
-    enc = _CSS_CODECS.get(m.group(1).decode("ascii").strip().lower(), "utf-8") if m else "utf-8"
-    return data.decode(enc, errors="replace")
 
 _CSS_WS = " \t\n\r\f"
 _CSS_ESC = re.compile(r"\\(?:[0-9A-Fa-f]{1,6}(?:\r\n|[ \t\n\r\f])?|\r\n|[^\n\r\f])")
@@ -334,10 +318,12 @@ def _css_string(src: str, i: int) -> tuple[str | None, int]:
     """A string token from its quote: its text and the index after it. A line end inside it makes
     a bad string, which the browser drops with its declaration: its text is None, and it ends
     before the line end, as CSS reads it."""
-    q, j = src[i], i + 1
-    while j < len(src):
+    q, j, n = src[i], i + 1, len(src)
+    while j < n:
         c = src[j]
         if c == "\\":
+            if j + 1 == n:                                # a backslash at the end: nothing (R27-F3)
+                return css_unescape(src[i + 1:j]), n
             # an escaped line end continues the string (GPT's review R24-F3)
             j += 2
             continue
@@ -346,7 +332,7 @@ def _css_string(src: str, i: int) -> tuple[str | None, int]:
         if c == "\n":
             return None, j
         j += 1
-    return css_unescape(src[i + 1:j]), j               # the end of the sheet closes it
+    return css_unescape(src[i + 1:n]), n                # the end of the sheet closes it
 
 
 def _css_skip(src: str, i: int) -> int:
@@ -395,6 +381,9 @@ def _css_ident(src: str, i: int) -> tuple[str, int]:
     while j < len(src):
         c = src[j]
         if c == "\\":
+            if j + 1 == len(src):                         # at the end of the sheet: U+FFFD
+                j += 1
+                break
             m = _CSS_ESC.match(src, j)
             if not m or src[j + 1:j + 2] in ("\n", "\r", "\f"):
                 break
@@ -410,20 +399,22 @@ def _css_ident_start(src: str, i: int) -> bool:
     c = src[i]
     if c.isalpha() or c == "_" or ord(c) > 127:
         return True
+    # a backslash and anything but a line end is a valid escape, the end of the sheet included
     if c == "\\":
-        return src[i + 1:i + 2] not in ("", "\n", "\r", "\f")
+        return src[i + 1:i + 2] not in ("\n", "\r", "\f")
     if c == "-":
         d = src[i + 1:i + 2]
         return d == "-" or (d != "" and (d.isalpha() or d == "_" or ord(d) > 127)) or \
-            (d == "\\" and src[i + 2:i + 3] not in ("", "\n", "\r", "\f"))
+            (d == "\\" and src[i + 2:i + 3] not in ("\n", "\r", "\f"))
     return False
 
 
 def css_specs(src: str) -> list[str]:
     """Each url() in any case, quoted or bare, each @import's string and each string in an
     image-set() in a stylesheet, as CSS Syntax Level 3 tokenizes it. A url( and a string is an
-    address only where a ")" follows it, with white space and comments between: url("a.png" junk)
-    is dropped by the browser (GPT's review R26-F3)."""
+    address only where a ")" or the end of the sheet follows it, with white space and comments
+    between: url("a.png" junk) is dropped by the browser (GPT's review R26-F3), and a sheet that
+    ends in url("ok.png is closed by its end (R27-F3)."""
     src = css_preprocess(src)
     out: list[str] = []
     calls: list[str] = []          # the functions whose parentheses we are in
@@ -456,7 +447,7 @@ def css_specs(src: str) -> list[str]:
                         # so a comment may hold a ")" (GPT's review R24-F4)
                         s, i = _css_string(src, j)
                         k = _css_skip(src, i)
-                        if s is not None and k < n and src[k] == ")":
+                        if s is not None and (k >= n or src[k] == ")"):
                             out.append(s)
                             i = k + 1
                         else:
@@ -466,8 +457,12 @@ def css_specs(src: str) -> list[str]:
                         k, buf = j, []
                         while k < n and src[k] != ")":
                             if src[k] == "\\":
+                                if k + 1 == n:            # at the end of the sheet: U+FFFD (R27-F3)
+                                    buf.append("\ufffd")
+                                    k += 1
+                                    break
                                 m = _CSS_ESC.match(src, k)
-                                if not m or src[k + 1:k + 2] in ("\n", ""):
+                                if not m or src[k + 1:k + 2] == "\n":
                                     # a backslash and a line end is no valid escape in a bare url:
                                     # the whole url is bad, no address; read as an escape, a
                                     # name was cut at it (GPT's review R25-F3)
