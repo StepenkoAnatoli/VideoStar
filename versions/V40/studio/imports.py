@@ -234,16 +234,23 @@ def module_imports(sources: list[str]) -> list[tuple[list[str], list[str]]]:
 def read(items: list[tuple]) -> list:
     """Each item read as the browser reads it (module_imports.mjs): ("js", text) or ("jsb", bytes)
     for a module, giving (static imports, dynamic imports), or ValueError where V8 cannot parse it;
-    ("css", bytes, env) for a stylesheet referred to by a sheet or page in encoding env, giving
-    (text, encoding), decoded by the Encoding Standard's decoders (GPT's review R27-F1 and F2)."""
+    ("css", bytes, env) for a stylesheet, giving (text, encoding). env is what decides the sheet's
+    encoding after its own mark and @charset, the referrer's encoding as a tuple ("=utf-8" for the
+    page, or what an importing sheet's read gave as its encoding), or "module" for a sheet a module
+    imports as a CSS module, which is always UTF-8. A sheet that is not UTF-8 and holds bytes past
+    ASCII is decoded by Chromium itself (GPT's reviews R27-F1, R27-F2, R28-F1, R28-F2 and R28-F5);
+    where Chromium cannot be launched, reading it raises RuntimeError."""
     keys = [(k[0], k[1], k[2] if len(k) > 2 else None) for k in items]
     todo = [k for k in dict.fromkeys(keys) if k not in _READ]
     if todo:
         for k, got in zip(todo, _node([{"js": k[1]} if k[0] == "js" else {"jsb": base64.b64encode(k[1]).decode()}
-                                       if k[0] == "jsb" else {"cssb": base64.b64encode(k[1]).decode(), "env": k[2]}
+                                       if k[0] == "jsb" else {"cssb": base64.b64encode(k[1]).decode(),
+                                                                   "env": k[2] if k[2] == "module" else list(k[2])}
                                        for k in todo])):
             if k[0] == "css":
-                _READ[k] = (got["text"], got["encoding"])
+                if "error" in got:
+                    raise RuntimeError(got["error"])
+                _READ[k] = (got["text"], tuple(got["encoding"]))
             elif "error" in got:
                 _READ[k] = ValueError(f"a module the browser cannot load: {got['error']}")
             else:
@@ -409,16 +416,17 @@ def _css_ident_start(src: str, i: int) -> bool:
     return False
 
 
-def css_specs(src: str) -> list[str]:
+def css_specs(src: str, at_import: bool = True) -> list[str]:
     """Each url() in any case, quoted or bare, each @import's string and each string in an
     image-set() in a stylesheet, as CSS Syntax Level 3 tokenizes it. A url( and a string is an
     address only where a ")" or the end of the sheet follows it, with white space and comments
     between: url("a.png" junk) is dropped by the browser (GPT's review R26-F3), and a sheet that
-    ends in url("ok.png is closed by its end (R27-F3)."""
+    ends in url("ok.png is closed by its end (R27-F3). Without at_import, as in a CSS
+    module, which takes no @import rule, an @import names nothing (R28-F5)."""
     src = css_preprocess(src)
     out: list[str] = []
     calls: list[str] = []          # the functions whose parentheses we are in
-    want_import = False
+    want_import = skip = False       # skip: in an @import a CSS module does not follow
     i, n = 0, len(src)
     while i < n:
         c = src[i]
@@ -427,12 +435,13 @@ def css_specs(src: str) -> list[str]:
             i = n if j < 0 else j + 2
         elif c in "'\"":
             s, i = _css_string(src, i)
-            if s is not None and (want_import or (calls and calls[-1] in ("image-set", "-webkit-image-set"))):
+            if s is not None and not skip and (want_import or (calls and calls[-1] in ("image-set", "-webkit-image-set"))):
                 out.append(s)
             want_import = False
         elif c == "@" and i + 1 < n and _css_ident_start(src, i + 1):
             name, i = _css_ident(src, i + 1)
-            want_import = name.lower() == "import"
+            want_import = name.lower() == "import" and at_import
+            skip = name.lower() == "import" and not at_import
         elif _css_ident_start(src, i):
             name, i = _css_ident(src, i)
             name = name.lower()
@@ -448,7 +457,8 @@ def css_specs(src: str) -> list[str]:
                         s, i = _css_string(src, j)
                         k = _css_skip(src, i)
                         if s is not None and (k >= n or src[k] == ")"):
-                            out.append(s)
+                            if not skip:
+                                out.append(s)
                             i = k + 1
                         else:
                             calls.append("url")
@@ -486,7 +496,8 @@ def css_specs(src: str) -> list[str]:
                                 buf.append(src[k])
                                 k += 1
                         if buf is not None:
-                            out.append(css_unescape("".join(buf)))
+                            if not skip:
+                                out.append(css_unescape("".join(buf)))
                             i = k + 1 if k < n else n
                         else:                              # a bad url, to its ")"
                             i = _bad_url_end(src, k)
@@ -502,6 +513,6 @@ def css_specs(src: str) -> list[str]:
             i += 1
         else:
             if c in ";{}":
-                want_import = False
+                want_import = skip = False
             i += 1
     return out

@@ -143,7 +143,7 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     # an @import'd sheet takes its importer's, so a sheet is read once for each encoding it is
     # reached in. Other files are read alike wherever they are reached (env None)
     visited: dict[tuple[str, str, str | None], bool] = {}
-    todo = [(f, url, True, _env(f, "utf-8")) for f, url in todo]
+    todo = [(f, url, True, _env(f, ("=utf-8",))) for f, url in todo]
     while todo:
         # one wave at a time, so Node reads all the new files of a wave in one run
         wave, todo = todo, []
@@ -189,7 +189,7 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
     return {os.path.relpath(f, root): data for f, data in seen.items()}
 
 
-def _env(path: str, env: str) -> str | None:
+def _env(path: str, env) -> tuple | str | None:
     """The encoding a file is read in, where it declares none: a stylesheet's referrer's; any
     other file is read alike wherever it is reached."""
     return env if path.endswith(".css") else None
@@ -216,7 +216,8 @@ def _specs_of(pairs: list[tuple[str, str | None]], data: dict[str, bytes], root:
         if isinstance(got, ValueError):
             out[p] = ValueError(f"{os.path.relpath(f, root)}: {got}")
         elif item[0] == "jsb":
-            out[p] = [(x, True, "utf-8") for x in got[0]] + [(x, False, "utf-8") for x in got[1]]
+            # a stylesheet a module imports is a CSS module, always UTF-8 (GPT's review R28-F5)
+            out[p] = [(x, True, "module") for x in got[0]] + [(x, False, "module") for x in got[1]]
         else:
             # what a stylesheet names the browser fetches only when it draws with it, so a file it
             # names that is missing is left out, not refused: refused, url(missing.png) under
@@ -224,7 +225,7 @@ def _specs_of(pairs: list[tuple[str, str | None]], data: dict[str, bytes], root:
             # fetch and the snapshot lacks stops the render there (renderer.mjs). A sheet it
             # imports takes its encoding
             text, enc = got
-            out[p] = [(x, False, enc) for x in imports.css_specs(text)]
+            out[p] = [(x, False, enc) for x in imports.css_specs(text, at_import=p[1] != "module")]
     for p in pairs:
         out.setdefault(p, [])
     return out

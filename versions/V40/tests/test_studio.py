@@ -14,6 +14,17 @@ from studio.ledger import Ledger, BudgetExceeded
 
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None
 HAVE_NODE = shutil.which("node") is not None
+
+
+def chromium_launches() -> bool:
+    """Playwright launches a Chromium here as the renderer does: a stylesheet that is not UTF-8,
+    with bytes past ASCII, is decoded by it (GPT's review R28-F2)."""
+    if not HAVE_NODE:
+        return False
+    if not hasattr(chromium_launches, "got"):
+        from tests.test_render import _launches
+        chromium_launches.got = _launches(os.environ.get("VS_CHROMIUM"))
+    return chromium_launches.got
 FILM = os.path.join(ROOT, "productions", "holdshort", "film.json")
 BOARD = os.path.join(ROOT, "productions", "holdshort", "concepts.json")
 
@@ -4128,7 +4139,8 @@ class TestRenderKeys(unittest.TestCase):
         node = subprocess.run(["node", "--no-warnings", "--experimental-vm-modules", "--input-type=module", "-e",
                                "import vm from 'node:vm'; import fs from 'node:fs';"
                                "const s = JSON.parse(fs.readFileSync(0, 'utf8'));"
-                               "console.log(JSON.stringify(s.map(x => new vm.SourceTextModule(x).moduleRequests.map(r => r.specifier))));"],
+                               "console.log(JSON.stringify(s.map(x => { const m = new vm.SourceTextModule(x);"
+                               " return m.moduleRequests ? m.moduleRequests.map(r => r.specifier) : m.dependencySpecifiers; })));"],
                               input=json.dumps(modules), capture_output=True, text=True, timeout=60) if HAVE_NODE else None
         if node is not None:
             self.assertEqual(node.returncode, 0, node.stderr)
@@ -4300,11 +4312,16 @@ class TestRenderKeys(unittest.TestCase):
         put("library/foo\ufffd.png", "x")
         put("library/base.css", b"/* \xff */ a { background: url(ok.png); }")
         self.assertIn(os.path.join("library", "ok.png"), render.sources(self.root, "scenes/other.js"))
-        # a stylesheet's @charset is read, as the browser reads it
+        # a stylesheet's @charset is read, as the browser reads it: one that is not UTF-8, with
+        # bytes past ASCII, by Chromium itself (GPT's review R28-F2)
         put("library/base.css", b'@charset "windows-1252";\nb { background: url(caf\xe9.png); }')
-        self.assertIn(os.path.join("library", "caf\u00e9.png"), render.sources(self.root, "scenes/other.js"))
-        self.assertEqual(imports.read([("css", b'@charset "utf-16";\n\xc3\xa9', "utf-8")]),
-                         [('@charset "utf-16";\n\u00e9', "utf-8")])
+        if chromium_launches():
+            self.assertIn(os.path.join("library", "caf\u00e9.png"), render.sources(self.root, "scenes/other.js"))
+        else:
+            with self.assertRaisesRegex(RuntimeError, "Chromium"):
+                render.sources(self.root, "scenes/other.js")
+        self.assertEqual(imports.read([("css", b'@charset "utf-16";\n\xc3\xa9', ("=utf-8",))]),
+                         [('@charset "utf-16";\n\u00e9', ("=utf-8",))])
         # F3: an escaped ")" in a bad url, a control character in a bare url, and a url( string
         # followed by anything but ")" give no address; a comment before the ")" is fine
         self.assertEqual(imports.css_specs("a { b: url(bad url\\) url(gone3.png)); c: url(gone2\x01.png); "
@@ -4335,20 +4352,29 @@ class TestRenderKeys(unittest.TestCase):
         def got(css):
             put("library/base.css", css)
             return render.sources(self.root, "scenes/other.js")
-        # F1: the Encoding Standard's mappings, not Python's codecs of the same names
-        for name, css, image in (("Shift_JIS", b'@charset "shift_jis";\na { background: url(\x87\x40.png); }', "\u2460.png"),
-                                 ("GBK", b'@charset "gbk";\na { background: url(\x80.png); }', "\u20ac.png")):
-            with self.subTest(name):
-                put("library/" + image, "x")
-                self.assertIn(os.path.join("library", image), got(css))
-        # F2: an @import'd sheet with no @charset takes its importer's encoding
+        # F1: the Encoding Standard's mappings, as Chromium has them, not Python's codecs of the
+        # same names; F2: an @import'd sheet with no @charset takes its importer's encoding. Where
+        # Chromium cannot be launched, such a sheet cannot be read, as it cannot be rendered
         put("library/caf\u00e9.png", "x")
         put("library/sub.css", b"b { background: url(caf\xe9.png); }")
-        self.assertIn(os.path.join("library", "caf\u00e9.png"), got(b'@charset "windows-1252";\n@import "sub.css";'))
+        for name, css, image in (("Shift_JIS", b'@charset "shift_jis";\na { background: url(\x87\x40.png); }', "\u2460.png"),
+                                 ("GBK", b'@charset "gbk";\na { background: url(\x80.png); }', "\u20ac.png"),
+                                 ("an import", b'@charset "windows-1252";\n@import "sub.css";', "caf\u00e9.png")):
+            with self.subTest(name):
+                put("library/" + image, "x")
+                if chromium_launches():
+                    self.assertIn(os.path.join("library", image), got(css))
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "Chromium"):
+                        got(css)
+        # an ASCII sheet reads alike in every such encoding, and needs no browser; the sheet it
+        # imports takes its encoding all the same
+        self.assertEqual(imports.read([("css", b'@charset "windows-1252";\n@import "sub.css";', ("=utf-8",))]),
+                         [('@charset "windows-1252";\n@import "sub.css";', ("windows-1252", "=utf-8"))])
         self.assertNotIn(os.path.join("library", "caf\u00e9.png"), got(b'@import "sub.css";'))      # from UTF-8: U+FFFD
         # a label of the Encoding Standard's replacement encoding: one U+FFFD, no address
-        self.assertEqual(imports.read([("css", b'@charset "iso-2022-kr";\na{b:url(x.png)}', "utf-8")]),
-                         [("\ufffd", "replacement")])
+        self.assertEqual(imports.read([("css", b'@charset "iso-2022-kr";\na{b:url(x.png)}', ("=utf-8",))]),
+                         [("\ufffd", ("=replacement",))])
         # F3: tokens the end of the sheet closes
         put("library/ok.png", "x")
         self.assertIn(os.path.join("library", "ok.png"), got('body { background-image: url("ok.png"'))
@@ -4374,6 +4400,42 @@ class TestRenderKeys(unittest.TestCase):
                               snap, json.dumps(routes)], capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(json.loads(out.stdout), [os.path.join(snap, "library", "base.css"), os.path.join(snap, "library", "vs.js")])
+
+    def test_a_stylesheet_is_decoded_as_chromium_decodes_it(self):
+        # GPT review R28: each scene rendered in Chromium from its own folder and failed from the
+        # snapshot, which lacked a file the stylesheet names (F1, F2, F5)
+        def put(rel, data):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "wb") as f:
+                f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        put("library/caf\u00e9.png", "x")
+        # F1: Chromium takes no label with white space around it: the sheet is UTF-8
+        put("library/base.css", '@charset " windows-1252 ";\nb { background: url(caf\u00e9.png); }')
+        self.assertIn(os.path.join("library", "caf\u00e9.png"), render.sources(self.root, "scenes/other.js"))
+        # F2: Chromium's own decoders, where Node's differ (windows-1252 80 in Node 20, Big5 FF in
+        # Node 24, ISO-8859-16 missing from Node 20)
+        cases = [(b'@charset "windows-1252";\na{b:url(\x80.png)}', "a{b:url(\u20ac.png)}"),
+                 (b'@charset "big5";\na{b:url(\xff.png)}', "a{b:url(\ufffd.png)}"),
+                 (b'@charset "iso-8859-16";\na{b:url(\xa4.png)}', "a{b:url(\u20ac.png)}")]
+        for css, want in cases:
+            with self.subTest(css=css):
+                if chromium_launches():
+                    text, enc = imports.read([("css", css, ("=utf-8",))])[0]
+                    self.assertEqual(text.split("\n", 1)[1], want)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "Chromium"):
+                        imports.read([("css", css, ("=utf-8",))])
+        # F5: a sheet a module imports as a CSS module is UTF-8 whatever its @charset says, and its
+        # @import is not followed
+        put("library/theme.css", '@charset "windows-1252";\n@import "gone.css";\na { background: url(caf\u00e9.png); }')
+        put("library/gone.css", "b { background: url(never.png); }")
+        put("library/never.png", "x")
+        put("scenes/mod.js", "import sheet from '../library/theme.css' with { type: 'css' };\nexport default { sheet };")
+        got = render.sources(self.root, "scenes/mod.js")
+        self.assertIn(os.path.join("library", "caf\u00e9.png"), got)
+        self.assertNotIn(os.path.join("library", "gone.css"), got)
+        self.assertEqual(imports.css_specs('@import "a.css"; @import url(b.css); x { y: url(c.png) }', at_import=False),
+                         ["c.png"])
 
     def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
         # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as
