@@ -21,7 +21,7 @@ Requires Python 3.11+ with NumPy and Pillow, FFmpeg with libx264 and AAC, Node.j
 cd versions/V40
 python -m pip install -r requirements.txt      # V38's packages and Pillow
 npm ci                                         # three.js 0.187.0, pinned
-python -m unittest -v                          # 224 tests; media and render tests skip without ffmpeg / node / playwright
+python -m unittest -v                          # 227 tests; media and render tests skip without ffmpeg / node / playwright
 
 python -m studio concepts productions/holdshort/concepts.json            # the board: 10 concepts, shortlist, reasons
 python -m studio openings productions/holdshort/concepts.json --tier draft   # within the board's budget
