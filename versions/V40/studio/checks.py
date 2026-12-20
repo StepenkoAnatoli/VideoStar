@@ -384,8 +384,14 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
         return f.get("f0", round(f["t0"] * fps))
     def merged(found, rank):
         out = []
+        # holds overlap by their frames; a start rounded to the millisecond against an end that was
+        # not merged a hold of frames 4 to 7 into one of 1 to 3 (GPT's review R28-F3)
+        def overlaps(f, span):
+            if "frames" in f and "frames" in span:
+                return first(f) < span["_f0"] + span["frames"]
+            return f["t0"] < span["t1"]
         for f, note in sorted(found, key=lambda x: (x[0]["t0"], x[0].get("f0", 0))):
-            if out and f["t0"] < out[-1][0]["t1"]:
+            if out and overlaps(f, out[-1][0]):
                 span, (w, wnote) = out[-1][0], out[-1][1]
                 span["t1"] = max(span["t1"], f["t1"])
                 if "frames" in span and "frames" in f:
@@ -474,13 +480,14 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
                   "make what moves change more")
         in_master = "the master holds frames its renders do not: " + encode
     for hold, note in holds:
-        too = [r for r in held["picture"]["stalls"] if r["t0"] < hold["t1"] and hold["t0"] < end(r)] \
+        last = first(hold) + hold["frames"]
+        too = [r for r in held["picture"]["stalls"] if first(r) < last and first(hold) < first(r) + r["frames"]] \
             if note else []
         here = f"; the renders hold here too, for {count(max(r['frames'] for r in too), 'frame')}" if too else ""
         # A grade the spec refuses can hold frames itself (a master made another way; the cut
         # refuses such a grade). Where the master holds longer around them, the hold is the
         # master's, and the grade's own is named before the master's encode
-        own = [g for g in held["graded picture"]["stalls"] if g["t0"] < hold["t1"] and hold["t0"] < end(g)] \
+        own = [g for g in held["graded picture"]["stalls"] if first(g) < last and first(hold) < first(g) + g["frames"]] \
             if note == " in the master" and grade and not allowed else []
         many = count(max(g['frames'] for g in own), 'frame') if own else ""
         grade_own = {"holds": f"the grade holds {many} here: use only filters that keep every frame",

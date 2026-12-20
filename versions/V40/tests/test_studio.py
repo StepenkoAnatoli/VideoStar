@@ -2768,6 +2768,24 @@ class TestMedia(unittest.TestCase):
         stall = [(d["frame"], d["t"], d["t_end"]) for d in rep["defects"] if d["check"] == "stall"]
         self.assertEqual(stall, [(1, 0.033, 0.167)])
 
+    def test_holds_side_by_side_are_two(self):
+        # GPT review R28-F3: the renders holding frames 1 to 3 and the master 4 to 7 were merged
+        # into one hold of seven frames: the master's start, rounded to 0.133, came before the
+        # renders' end, 4/30 s
+        from unittest import mock
+        def view(stalls):
+            return {"frames": 30, "info": {"fps": 30.0}, "cadence": [], "stalls": stalls, "pops": [], "flicker": 0.0,
+                    "unsure_stalls": []}
+        film = {"title": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 1}]}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "frame": k, "bodies": {"jet": {"pos": [0.1 * k, 0, 0]}}}
+               for k in range(30)]
+        views = {"picture.mp4": view([{"t0": 0.033, "f0": 1, "frames": 3}]), "master.mp4": view([{"t0": 0.133, "f0": 4, "frames": 4}])}
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(30)]):
+            rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+        stall = [(d["frame"], d["t_end"], d["message"].split(" while")[0]) for d in rep["defects"] if d["check"] == "stall"]
+        self.assertEqual(stall, [(1, 0.133, "picture holds 3 frames"), (4, 0.267, "picture holds 4 frames")])
+
     def test_stepping_once_graded_by_an_allowed_grade_is_not_called_held_frames(self):
         # The breaker's review of the per-plane cadence: a grade the film spec allows keeps every
         # frame, but more saturation makes the 8-bit steps of a slow colour change bigger, and the
