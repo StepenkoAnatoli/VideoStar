@@ -1362,6 +1362,17 @@ class TestPhysics(unittest.TestCase):
                 far = tel([0, 0.001, 0.002], still=far_square, drop=drop, near=0.1, far=4000)
                 self.assertEqual(physics.moving_flags(far, aspect=1, width_px=160), [False, False, False])
                 self.assertEqual(physics.unsure_flags(far, aspect=1, width_px=160), [False, False, False])
+                # GPT review R24-F5: a far still plane, reported, with the camera moving 1 cm a frame
+                # sideways: its points move 0.0155 px, and the frames are rightly the same; the guessed
+                # probes on the ground nearby moved, so a scene that drew every frame had a major stall
+                plane = [[x, y, -500] for x in (-50, 50) for y in (-30, 30)]
+                gpt = tel([0, 0.01, 0.02], still=plane, drop=drop, near=0.1, far=4000)
+                gpt = [{**r, "camera": {**r["camera"], "target": [r["camera"]["pos"][0], 0.5, -1]}} for r in gpt]
+                self.assertEqual(physics.moving_flags(gpt, aspect=1, width_px=160), [False, False, False])
+                self.assertEqual(perception.stalls(frozen, 30, moving=physics.moving_flags(gpt, aspect=1, width_px=160)), [])
+                # a body that moves is still judged beside the still points
+                mover = [{**r, "bodies": {"jet": {"pos": [0.3 * k, -1.0, -2.5]}}} for k, r in enumerate(gpt)]
+                self.assertEqual(physics.moving_flags(mover, aspect=1, width_px=160), [False, True, True])
                 turn = tel([0, 0, 0], drop=drop, yaw=(0, 0.05, 0.1), **close)       # a turn moves near and far alike
                 self.assertEqual(physics.unsure_flags(turn, aspect=1, width_px=160), [False, False, False])
                 still = tel([0, 0, 0], drop=drop, **close)

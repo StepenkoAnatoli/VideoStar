@@ -728,11 +728,14 @@ def moving_flags(tel: list[dict], eps: float = 1e-4, aspect: float | None = None
         # drawn, so they are judged by their move alone: a far plane changed from 4000 to 100 m
         # put the 1 km probes out of view and back, and three same pictures were a stall (GPT's
         # review R22-F2)
-        pairs = [(w, w, True) for w in _world_probes(ca, aspect, near_guess=near_guess)]
         # points of the still scene the scene reports (a row's "still"), drawn like a body's: with
-        # them the checks know where the still world is, and need not guess (GPT's review R23-F4)
-        for w in b.get("still") or ():
-            pairs.append((w, w, False))
+        # them the checks know where the still world is, and need not guess (GPT's review R23-F4).
+        # They take the place of the guessed probes: kept beside them, the guess on a near ground
+        # moved where the scene's far plane, as reported, moved a hundredth of a pixel, and a scene
+        # that drew every frame was given a major stall (GPT's review R24-F5)
+        still = b.get("still") or a.get("still")
+        pairs = [(w, w, False) for w in still] if still else \
+            [(w, w, True) for w in _world_probes(ca, aspect, near_guess=near_guess)]
         for bid, q in b.get("bodies", {}).items():
             p = a.get("bodies", {}).get(bid)
             if not p:
