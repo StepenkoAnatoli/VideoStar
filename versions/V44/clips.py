@@ -449,14 +449,19 @@ def parse_size(s: str) -> tuple[int, int]:
     return w, h
 
 
+# Anamorphic footage (non-square pixels, e.g. 1440x1080 shown as 16:9) is first turned into
+# square pixels at its display shape, so cropping and fitting see the picture as it is shown.
+SQUARE_PIXELS = "scale=trunc(iw*sar/2)*2:trunc(ih/2)*2,setsar=1"
+
+
 def reframe_filter(size: tuple[int, int], fill: str, fps: int) -> str:
     W, H = size
     if fill == "crop":
-        return (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
-                f"fps={fps},format=yuv420p,setsar=1[v]")
+        return (f"[0:v]{SQUARE_PIXELS},scale={W}:{H}:force_original_aspect_ratio=increase,"
+                f"crop={W}:{H},fps={fps},format=yuv420p,setsar=1[v]")
     if fill != "blur":
         raise ValueError("fill must be blur or crop")
-    return (f"[0:v]split=2[a][b];"
+    return (f"[0:v]{SQUARE_PIXELS},split=2[a][b];"
             f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
             f"gblur=sigma=40,eq=brightness=-0.15[bg];"
             f"[b]scale={W}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];"

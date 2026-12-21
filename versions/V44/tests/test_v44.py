@@ -348,6 +348,20 @@ class ClipMediaTests(unittest.TestCase):
         self.assertLess(float(np.max(lv[:25])), -60)  # first 2.5 s are silent
         self.assertGreater(float(np.min(lv[32:48])), -30)  # tone (about -21 dB) from 3 s to 5 s
 
+    def test_anamorphic_source_keeps_its_shape(self):
+        # 144x108 stored with 4:3 pixels is a 16:9 picture (192x108 on screen).
+        src = os.path.join(self.dir, "anamorphic.mp4")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=white:s=144x108:r=10:d=2",
+                        "-vf", "setsar=4/3", "-c:v", "libx264", "-pix_fmt", "yuv420p", src], check=True)
+        out = clips.render(src, {"clips": [{"id": "wide", "start": 0, "end": 1.5}]},
+                           os.path.join(self.dir, "anamorphic_out"), size=(180, 320), fill="blur", fps=10)
+        mp4 = os.path.join(self.dir, "anamorphic_out", out[0]["file"])
+        p = subprocess.run(["ffmpeg", "-v", "error", "-ss", "0.5", "-i", mp4, "-frames:v", "1",
+                            "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True)
+        frame = np.frombuffer(p.stdout, np.uint8).reshape(320, 180)
+        band = int(np.sum(frame[:, 90] > 235))  # rows of the sharp white foreground
+        self.assertAlmostEqual(band, 180 * 9 / 16, delta=6)  # about 101 rows, not 135 (4:3)
+
     def test_render_refuses_bad_plan(self):
         with self.assertRaises(ValueError):
             clips.render(self.video, {"clips": [{"start": 30, "end": 50}]}, os.path.join(self.dir, "bad"))
