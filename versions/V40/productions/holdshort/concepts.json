@@ -1,0 +1,134 @@
+{
+ "brief": {
+  "subject": "Holdshort (github.com/StepenkoAnatoli/Holdshort): a routing policy that checks permissions, capabilities, verification, budget and economics, in that order, before a coding agent may use a model. A failed check blocks the candidate.",
+  "audience": "developers who run coding agents, watching on a phone",
+  "length_s": 15,
+  "format": "short (1080x1920, 30 fps)",
+  "feeling": "held breath, then release",
+  "source": "Holdshort README at b094c7a, lines 12-39 and the How it works table",
+  "author": "concepts written by the coding agent in this session before anything was built, following the article's first message (ten concepts, two lines each: first frame, twist, last frame)"
+ },
+ "budget": {
+  "max_attempts_per_shot": 8,
+  "max_render_seconds": {
+   "preview": 600,
+   "draft": 1800
+  },
+  "deadline_hours": 24
+ },
+ "concepts": [
+  {
+   "id": "c01",
+   "title": "Five lights",
+   "first_frame": "A jet rolls into a low frame and stops with its nose just short of the yellow hold line; five red stop-bar lights burn across the taxiway.",
+   "twist": "The red lights go out one at a time, each a check that passes (permissions, capabilities, verification, budget, economics); only after the fifth do green lights run toward the runway.",
+   "last_frame": "The jet rolls through the green onto the runway, strobes flashing: 'Check first. Then choose.'"
+  },
+  {
+   "id": "c02",
+   "title": "Two at the line",
+   "first_frame": "Two jets wait side by side at parallel holding points, both stopped by red bars.",
+   "twist": "One bar's fourth light (budget) stays red; the other jet is cleared and goes while the held jet spools down.",
+   "last_frame": "The jet that stayed is still there, safe: 'A failed check is a stop, not a guess.'"
+  },
+  {
+   "id": "c03",
+   "title": "Light gun",
+   "first_frame": "Black screen, a radio squelch, then the tower cab far away across a dark field.",
+   "twist": "A signal lamp in the tower shows steady red, then steady green, the signal for cleared.",
+   "last_frame": "The jet's lights stream down the runway under the tower."
+  },
+  {
+   "id": "c04",
+   "title": "One repair",
+   "first_frame": "A jet waits at the line; the third stop-bar light (verification) flickers and stays red.",
+   "twist": "The crew gets one repair: the light resets and passes on the second try. A third try is not allowed.",
+   "last_frame": "Green lead-on lights: 'One repair. Then stop.'"
+  },
+  {
+   "id": "c05",
+   "title": "Price last",
+   "first_frame": "Three aircraft queue, each tail labelled with a price; the cheapest is first.",
+   "twist": "The cheapest fails permissions and is turned off the taxiway; price only decides among those that pass.",
+   "last_frame": "An eligible aircraft departs: 'Eligibility before economics.'"
+  },
+  {
+   "id": "c06",
+   "title": "Over the nose",
+   "first_frame": "Cockpit view over the nose: wet taxiway, the red stop bar ahead coming closer and stopping.",
+   "twist": "Five annunciators on the glareshield turn green one by one as the bar's lights go out.",
+   "last_frame": "The lead-on lights pull the view onto the runway centreline."
+  },
+  {
+   "id": "c07",
+   "title": "Tower's eye",
+   "first_frame": "From inside the tower cab, a single jet far below waits at a red bar.",
+   "twist": "A controller's five switches flip one by one; the bar goes dark under the window.",
+   "last_frame": "Seen from the tower, the jet's strobes start as it enters the runway."
+  },
+  {
+   "id": "c08",
+   "title": "Route map",
+   "first_frame": "A top-down airfield diagram; a dot (a task) moves along a taxiway line.",
+   "twist": "The dot passes five hold lines drawn as gates; one gate closes on a second dot.",
+   "last_frame": "The cleared route resolves into the Holdshort wordmark."
+  },
+  {
+   "id": "c09",
+   "title": "Rain delay",
+   "first_frame": "A rain-streaked windscreen; the red bar ahead is a blur.",
+   "twist": "The wipers clear the glass on the exact frame the last red light goes out.",
+   "last_frame": "A clear, wet runway ahead in green light."
+  },
+  {
+   "id": "c10",
+   "title": "Lineup",
+   "first_frame": "Extreme close-up: a nose-wheel tyre on the yellow centreline rolls slower and slower and stops.",
+   "twist": "The camera pulls back and up to reveal four more aircraft queued behind; the bar clears only for the leader.",
+   "last_frame": "The leader departs and the queue stays held: 'Only what passes goes.'"
+  }
+ ],
+ "shortlist": [
+  {
+   "id": "c01",
+   "reason": "One idea carried to the last frame (five checks are five lights); tests contact physics at the stop, lighting and the clearance interlock; the clearest mapping to the README's ordered checks."
+  },
+  {
+   "id": "c06",
+   "reason": "The same story from inside: tests a camera attached to a moving body, braking pitch and the lead-on lights as a path that pulls the viewer forward."
+  },
+  {
+   "id": "c10",
+   "reason": "Small, then big (the Crystal Palace order): tests a macro wheel-contact shot and a reveal with several aircraft; shows that blocked candidates wait."
+  }
+ ],
+ "rejected_because": {
+  "c02": "needs a second, parallel holding point; the comparison is better told by c10's queue",
+  "c03": "the light gun is a real but obscure signal; does not show the five checks",
+  "c04": "repairs are a secondary rule; the film would explain instead of show",
+  "c05": "price labels on tails read as advertising slop on a phone",
+  "c07": "a long lens across the field makes the checks too small to read",
+  "c08": "flat motion graphics do not test lighting or physics, the point of this test",
+  "c09": "rain is costly to render on CPU and hides the lights the story depends on"
+ },
+ "openings": {
+  "c01": {
+   "scene": "productions/holdshort/scenes/c01_open.js",
+   "duration": 4.5
+  },
+  "c06": {
+   "scene": "productions/holdshort/scenes/c06_open.js",
+   "duration": 4.5
+  },
+  "c10": {
+   "scene": "productions/holdshort/scenes/c10_open.js",
+   "duration": 4.5
+  }
+ },
+ "chosen": {
+  "id": "c06",
+  "why": "Three blind judges each ranked it first (Borda 6 of 6, Kendall's W 1.0): the five annunciators under the stop bar were the only opening that tied the aviation picture to the five checks. Their notes became the film's first fixes: all five lights must line up over the five labels, the black window frame is too heavy, and the ground must not drop to black.",
+  "evidence": "productions/holdshort/evaluations/openings-review/tally.json",
+  "caveat": "The judged c06 render flickered (the ground plane won the depth test on some frames, one of which the judges saw at 2.62 s). The fix changed all three openings; the ranking was unanimous, so the review was not re-run."
+ }
+}

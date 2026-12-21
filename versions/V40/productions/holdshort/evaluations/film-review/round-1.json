@@ -1,0 +1,63 @@
+{
+ "verdict": "designed",
+ "why": "There is a clear, deliberate idea. Five red stop-bar lights stand for five checks. They go dark left to right as their labels turn green, and green lead-on lights then appear. It uses one restrained navy-and-amber palette and plain captions with no outline, and none of the usual AI clichés appear. But it looks like a careful first pass, not a finished piece: the scene fills a thin band of the frame, a large share of the runtime is static, and the one 3D 'hero' shot looks cheap and breaks the visual style.",
+ "story": "A coding agent is cast as an aircraft holding short of a runway at night behind a red stop bar. Holdshort runs five checks (PERMS, CAPS, VERIFY, BUDGET, ECON), and each red light goes out as its label turns green. Then a plane is shown with green lights leading it out, and the film ends on 'Check first. Then choose.' and a GitHub link. Two things are unclear from the frames: what the plane stands for (it is never in the main runway shot), and how the final check clears, because the cut to the plane hides it.",
+ "notes": [
+  {
+   "time": 9.38,
+   "problem": "The only shot of the plane looks like a toy: a white sphere for a nose, flat grey shading, and the fuselage and left wing cut off by the left edge. Its framing breaks the film's own frame: the top band, grey bars and check labels all disappear. A blown-out green glow sits in the foreground. It also comes in while ECON is still red (8.12), so the payoff, the last light going out and all five turning green, happens off-screen.",
+   "instead": "Let the last light go out in the main shot first, all five labels green, and hold that for a beat. Then either drop the plane or use a matched shot in the same frame: a lit nose or silhouette rolling over the hold line, framed whole, with the labels kept on screen. Another option is to stay in the pilot's view and roll the camera forward over the line."
+  },
+  {
+   "time": "all frames (0.62-14.38)",
+   "problem": "The actual scene (sky, horizon, runway) fills only about the middle 45% of the 1920 px height. Below it is about 25-30% of dead black. Above it is a black band, then a thin grey bar, then black again. Together with a second grey bar under the runway, this looks like leftover letterboxing or a layout bug rather than a choice. The stop-bar lights end up small on a phone.",
+   "instead": "Bring the camera lower and closer so the tarmac fills the bottom third, with foreground pavement and the stop bar large in the lower-middle. Remove the grey bars and the top black band, and let the sky run to the top edge behind the caption."
+  },
+  {
+   "time": 5.62,
+   "problem": "The five check labels carry the whole story from 5.62 to 8.12, yet they are tiny, italic, low-contrast amber and green on black. They are cryptic abbreviations (PERMS, CAPS, ECON) and sit against the frame edges: PERMS touches the left edge, and ECON touches the right, where the Reels/TikTok buttons go. They are also cut off from their lights by a grey bar, and at 0.62 the lights and labels do not line up.",
+   "instead": "Use upright, heavier type, at least about 40 px at 1080 wide, kept 80-100 px in from the edges. Use plain words (Permissions, Capabilities, Verify, Budget, Cost) and place each label on the tarmac directly under its light, or have the caption name each check as it clears."
+  },
+  {
+   "time": 4.38,
+   "problem": "The caption disappears in the middle of a sentence ('Before a coding agent uses a model,' ... blank ... 'Holdshort runs five checks, in order.'). The frame is an empty sky and nothing changes. From 1.88 to 4.38 the lights stay identical as well, so about 3 seconds of a 15-second film are dead.",
+   "instead": "Keep the first line up until the second replaces it, or merge them. Start clearing checks by about 2.5 s so something happens on every beat."
+  },
+  {
+   "time": 10.62,
+   "problem": "From 10.62 to 11.88 there is no caption, no motion of note and no change between frames, nearly 2.5 s of hold right after the climax. The resolution reads as the film stalling.",
+   "instead": "Cut this hold to about 1 s, or use it: show the green lead-on lights running toward the camera, or bring the closing line in earlier."
+  },
+  {
+   "time": 0.62,
+   "problem": "A single bright green light sits at the bottom of the centerline while the stop bar is fully red. It contradicts the 'hold' state, reads like a stray asset or glitch, and is gone by 1.88.",
+   "instead": "Keep the opening all red (only the stop bar lit), so that green first means 'cleared' when it appears at 10.62."
+  },
+  {
+   "time": 13.12,
+   "problem": "The end card is the same runway shot with text added, so nothing marks the ending. The URL is about 70% of the caption size at a light weight, close under the line. At 13.12 it is almost invisible mid-fade, and it is fully visible only near the very end.",
+   "instead": "Give the end its own beat: fade the scene down or push in, make the URL larger with more space above it, add the 'Holdshort' name, and hold it fully legible for at least 2 s."
+  },
+  {
+   "time": 1.88,
+   "problem": "The city-light horizon is a uniform, ruler-straight strip of one-pixel speckles running edge to edge, like a noise texture. It has no clusters, depth or haze, and it is the most generic-looking element in the static frames.",
+   "instead": "Vary the size and density of the lights, cluster them, add a few distant beacons or taxiway edge lights at different depths, and soften the strip with a little atmospheric haze."
+  }
+ ],
+ "worst_three": [
+  9.38,
+  "all frames (0.62-14.38)",
+  5.62
+ ],
+ "readable": "no. The main captions ('Before a coding agent uses a model,', 'Holdshort runs five checks, in order.', 'Check first. Then choose.') read fine at phone size. The PERMS/CAPS/VERIFY/BUDGET/ECON labels do not: they are tiny, italic, low-contrast and against the frame edges, present in every frame except 9.38. The URL is borderline at 14.38 and not readable at 13.12 (mid-fade).",
+ "never_list": {
+  "purple glow": "absent (the sky is navy to amber, with no purple)",
+  "glass cards": "absent",
+  "floating particles": "absent in the stills (the horizon lights are a fixed strip; drift cannot be confirmed without motion)",
+  "spinning logos": "absent (no logo appears at all)",
+  "fat outlined captions": "absent (plain white sans, no outline or stroke)",
+  "text that types itself": "probably absent: at 0.62 and 13.12 whole lines appear at partial opacity, which suggests fades, not typing; motion would be needed to be sure",
+  "everything bouncing at once": "cannot tell from stills"
+ },
+ "score": "4/10. The concept is apt and executed with some restraint: red lights going dark one by one for checks passing, with aviation-correct stop-bar and lead-on details. But the scene fills only a thin band of the frame, the labels that carry the story cannot be read, about a third of the runtime is static, and a cheap, off-style plane shot breaks the film right at its climax, so it is not ready to publish."
+}

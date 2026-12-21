@@ -34,6 +34,7 @@ Each folder holds everything for one version: its code, its START or README guid
 | [V37](V37) | 2026-12-13 | First Light: continuous character rig and eight-second performance | [README](V37/README.md) |
 | [V38](V38) | 2026-12-13 | Directed generative production loop and First Light rebuild. The V38.1 round (walk-on landing, auto-ranked candidates, CC0 audio mix) is in the same folder | [README](V38/README.md) |
 | [V39](V39) | 2026-12-13 | Repository shorts and continuity checks for FetchProof and Holdshort | [README](V39/README.md) |
+| [V40](V40) | 2026-12-14 | Code-first studio: films as Three.js code rendered on a virtual clock, checked from telemetry and the picture, judged blind; the Holdshort short | [README](V40/README.md) |
 
 V34, V35 and V36 were merged into each other's release branches (`release/v33` ← `release/v34` ← `release/v35` ← `release/v36`) and never into main, so they have no folder here. Their files are on those branches.
 
@@ -44,5 +45,6 @@ V34, V35 and V36 were merged into each other's release branches (`release/v33` �
 - **Guide PDFs** are cumulative. Each version's `guide.py` writes its `Studio-VN.pdf` and `Complete-VN.pdf` into its own folder and reads the previous `Complete-V(N-1).pdf` from that version's folder. V13–V18 require it; those PDFs (Complete-V12 to V17) are in Git. V19–V24 add the cumulative edition only when the previous PDF is present, and otherwise build the study PDF alone. Complete-V18 and later are not in Git.
 - **V10–V12 packages.** `V11/assemble_v11.py` first rebuilds the V10 kit with `V10/assemble.py`, then writes `V11/VideoStar-V11.zip`. `V12/inputs.py` reads that zip.
 - **V39** runs on V38's `videostar` package: `cd V38`, then `python ../V39/benchmark.py`.
+- **V40** runs from its own folder (`cd V40`) and reaches V38's `videostar` package and V18's fonts by path.
 
 Since V12, rendered video, audio, model weights and work folders stay outside Git.
