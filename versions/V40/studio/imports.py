@@ -422,11 +422,16 @@ def css_specs(src: str, at_import: bool = True) -> list[str]:
     address only where a ")" or the end of the sheet follows it, with white space and comments
     between: url("a.png" junk) is dropped by the browser (GPT's review R26-F3), and a sheet that
     ends in url("ok.png is closed by its end (R27-F3). Without at_import, as in a CSS
-    module, which takes no @import rule, an @import names nothing (R28-F5)."""
+    module, which takes no @import rule, an @import names nothing (R28-F5). Each string in a
+    custom property's value is taken too, as an address the page may fetch: var(--bg) puts it
+    where it is used, in an image-set() or elsewhere, and only the page knows which (the break
+    test of 0e91881). What a stylesheet names is never required (render._specs_of), so a string
+    that names no file costs nothing."""
     src = css_preprocess(src)
     out: list[str] = []
     calls: list[str] = []          # the functions whose parentheses we are in
     want_import = skip = False       # skip: in an @import a CSS module does not follow
+    custom = False                   # in a custom property's value, --name: ...
     i, n = 0, len(src)
     while i < n:
         c = src[i]
@@ -435,7 +440,7 @@ def css_specs(src: str, at_import: bool = True) -> list[str]:
             i = n if j < 0 else j + 2
         elif c in "'\"":
             s, i = _css_string(src, i)
-            if s is not None and not skip and (want_import or (calls and calls[-1] in ("image-set", "-webkit-image-set"))):
+            if s is not None and not skip and (want_import or custom or (calls and calls[-1] in ("image-set", "-webkit-image-set"))):
                 out.append(s)
             want_import = False
         elif c == "@" and i + 1 < n and _css_ident_start(src, i + 1):
@@ -444,6 +449,11 @@ def css_specs(src: str, at_import: bool = True) -> list[str]:
             skip = name.lower() == "import" and not at_import
         elif _css_ident_start(src, i):
             name, i = _css_ident(src, i)
+            if name.startswith("--") and not calls:
+                k = _css_skip(src, i)
+                if k < n and src[k] == ":":
+                    custom, i = True, k + 1
+                    continue
             name = name.lower()
             if i < n and src[i] == "(":
                 i += 1
@@ -514,5 +524,7 @@ def css_specs(src: str, at_import: bool = True) -> list[str]:
         else:
             if c in ";{}":
                 want_import = skip = False
+                if not calls:
+                    custom = False
             i += 1
     return out

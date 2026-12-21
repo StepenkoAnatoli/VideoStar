@@ -57,9 +57,11 @@ def _url_path(spec: str, base: str) -> str:
     for i, seg in enumerate(segs):
         low = seg.lower()
         if low in _DOTDOT:
-            if not out:                     # the browser would stop at the root; the spec meant above it
-                raise ValueError(f"{spec} climbs above the page's root")
-            out.pop()
+            # at the root, ".." stays there, as the URL standard has it: refused, a stylesheet's
+            # url(../../ok.png), which Chromium fetches as /ok.png, was left out of the snapshot
+            # (the break test of 0e91881)
+            if out:
+                out.pop()
         elif low not in _DOT:
             out.append(seg)
             continue
@@ -96,6 +98,12 @@ def _local(spec: str, importer: str, importer_url: str, root: str) -> tuple[str,
     under root, or under a route's folder (the fonts). None for bare imports, three.js, data:
     and web URLs."""
     bare = re.sub("[\t\n\r]", "", spec).strip("".join(map(chr, range(0x21))))
+    # the page's own origin, http://vs.local/ (renderer.mjs serves the page there), or //vs.local/
+    # from it: the path on the page's server, as the browser fetches it (the break test of 0e91881)
+    own = re.match(r"(?i)(?:http:)?[/\\]{2}vs\.local(?::80)?(?=[/\\?#]|$)", bare)
+    if own:
+        rest = bare[own.end():]
+        spec = bare = "/" + (rest[1:] if rest[:1] in ("/", "\\") else rest)
     # an address with a scheme, in any case (DATA:, https:), another host (//), the document
     # itself or a place in it (#blur, as filter: url(#blur) names): no file of the scene's
     # (GPT's review R25-F7)
@@ -156,8 +164,15 @@ def sources(root: str, scene: str) -> dict[str, bytes]:
                 if required:
                     raise FileNotFoundError(f"{os.path.relpath(f, root)} is imported but missing")
                 continue
-            with open(f, "rb") as fh:
-                seen[f] = fh.read()
+            try:
+                with open(f, "rb") as fh:
+                    seen[f] = fh.read()
+            except OSError:
+                # gone or unreadable since isfile: the page cannot load it either, so a file it
+                # must load is refused and one it need not is left out (the break test of 0e91881)
+                if required:
+                    raise
+                continue
             fresh.append(f)
         need = list(dict.fromkeys((os.path.normpath(f), env) for f, _, _, env in wave
                                   if os.path.normpath(f) in seen and (os.path.normpath(f), env) not in specs_of))

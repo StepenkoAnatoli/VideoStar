@@ -55,12 +55,35 @@ function dynamic(src) {
   }
 }
 
+// A module's static imports and re-exports, as acorn reads them: where the installed Node's V8 is
+// older than the renderer's Chromium, it refuses syntax Chromium takes, such as a regular
+// expression's modifiers, /(?i:a)/, in Node 22 (the break test of 0e91881); acorn, which tracks the
+// language as it is published, reads them then. null where acorn is missing or cannot parse it.
+function staticByAcorn(src) {
+  if (!acorn) return null;
+  try {
+    const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true });
+    const out = [];
+    for (const n of ast.body) {
+      if ((n.type === 'ImportDeclaration' || n.type === 'ExportAllDeclaration' || n.type === 'ExportNamedDeclaration')
+          && n.source && typeof n.source.value === 'string') out.push(n.source.value);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
 function module(src) {
   try {
     const m = new vm.SourceTextModule(src);
     const reqs = m.moduleRequests ? m.moduleRequests.map((r) => r.specifier) : m.dependencySpecifiers;
     return { text: src, imports: [...reqs], dynamic: dynamic(src) };
   } catch (e) {
+    // V8 refused it: where acorn reads it, the module is taken as acorn reads it, since Chromium's
+    // newer V8 may well load it; where neither can, it is refused with V8's message
+    const imports = staticByAcorn(src);
+    if (imports !== null) return { text: src, imports: [...new Set(imports)], dynamic: dynamic(src), by: 'acorn' };
     return { text: src, error: String((e && e.message) || e) };
   }
 }

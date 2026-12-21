@@ -4476,6 +4476,49 @@ class TestRenderKeys(unittest.TestCase):
         self.assertEqual(imports.css_specs('@import "a.css"; @import url(b.css); x { y: url(c.png) }', at_import=False),
                          ["c.png"])
 
+    def test_the_break_test_scenes_are_read_as_chromium_reads_them(self):
+        # The break test of 0e91881: each scene's files are what Chromium fetches from its folder,
+        # and the scan refused the scene or left a file out of the snapshot
+        from unittest import mock
+        def put(rel, data):
+            os.makedirs(os.path.dirname(os.path.join(self.root, rel)), exist_ok=True)
+            with open(os.path.join(self.root, rel), "wb") as f:
+                f.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        put("scenes/helper.mjs", "export default 1;")
+        put("scenes/dep.js", "export default 2;")
+        # Node 22's V8 is older than Chromium's and refuses a regular expression's modifiers;
+        # acorn reads the module then, and its imports are followed, behind a dynamic import too
+        put("scenes/uses.js", "const re = /(?i:a)/;\nimport './helper.mjs';\nexport default { re };")
+        self.assertIn(os.path.join("scenes", "helper.mjs"), render.sources(self.root, "scenes/uses.js"))
+        put("scenes/late.js", "const re = /(?i:a)/;\nimport './dep.js';\nexport default 1;")
+        put("scenes/uses.js", "export const f = () => import('./late.js');\nexport default {};")
+        self.assertIn(os.path.join("scenes", "dep.js"), render.sources(self.root, "scenes/uses.js"))
+        put("scenes/bad.js", "this is not javascript (")
+        put("scenes/uses.js", "import './bad.js';\nexport default {};")
+        with self.assertRaisesRegex(ValueError, "bad.js"):              # what neither reads is refused
+            render.sources(self.root, "scenes/uses.js")
+        # the page's own origin, http://vs.local/, is the page's server
+        put("scenes/uses.js", "import h from 'http://vs.local/scenes/helper.mjs';\nexport default { h };")
+        self.assertIn(os.path.join("scenes", "helper.mjs"), render.sources(self.root, "scenes/uses.js"))
+        self.assertIsNone(render._local("http://vs.localhost/x.js", "scenes/a.js", "/scenes/a.js", self.root))
+        self.assertIsNone(render._local("https://vs.local/x.js", "scenes/a.js", "/scenes/a.js", self.root))
+        # ".." at the root stays at the root, as the URL standard has it
+        put("ok.png", "x")
+        put("ok.mjs", "export default 1;")
+        put("library/base.css", "a { background: url(../../ok.png) }")
+        self.assertIn("ok.png", render.sources(self.root, "scenes/other.js"))
+        put("scenes/uses.js", "import '../../ok.mjs';\nexport default {};")
+        self.assertIn("ok.mjs", render.sources(self.root, "scenes/uses.js"))
+        # a string in a custom property may reach an image-set() through var()
+        put("library/ok.png", "x")
+        put("library/base.css", '#stage { --bg: "ok.png"; background-image: image-set(var(--bg) 1x); }')
+        self.assertIn(os.path.join("library", "ok.png"), render.sources(self.root, "scenes/other.js"))
+        # a file the page need not load, gone between the look and the read, is left out
+        put("library/base.css", "@media print { a { background: url(gone.png) } }")
+        real = os.path.isfile
+        with mock.patch.object(render.os.path, "isfile", lambda p: True if p.endswith("gone.png") else real(p)):
+            self.assertNotIn(os.path.join("library", "gone.png"), render.sources(self.root, "scenes/other.js"))
+
     def test_a_scene_is_given_from_the_folder_without_dots_or_a_root(self):
         # GPT review R21-F4: with alias -> real/sub, the system read alias/../intro.js as
         # real/intro.js, which validation took, while the key and the page took ".." away first and
