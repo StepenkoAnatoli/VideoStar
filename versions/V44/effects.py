@@ -310,6 +310,30 @@ VCODECS = {  # same choices as clips.py; libx264 is GPL, mpeg4 LGPL, libopenh264
 }
 
 
+def display_size(video: str) -> tuple[int, int, int]:
+    """Width, height and whole frame rate of a video as it plays. FFmpeg turns a video by its
+    rotation metadata before filters see it, so a phone clip stored as 1920x1080 with a 90°
+    rotation is 1080x1920 here, the size its overlay must have."""
+    pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                         "stream=width,height,r_frame_rate:stream_side_data=rotation"
+                         ":stream_tags=rotate", "-of", "json", video],
+                        capture_output=True, text=True)
+    if pr.returncode != 0:
+        raise RuntimeError(pr.stderr.strip())
+    s = json.loads(pr.stdout)["streams"][0]
+    rot = next((sd.get("rotation") for sd in s.get("side_data_list", []) if "rotation" in sd),
+               s.get("tags", {}).get("rotate", 0))
+    try:
+        rot = int(round(float(rot)))
+    except (TypeError, ValueError):
+        rot = 0
+    w, h = int(s["width"]), int(s["height"])
+    if rot % 180 == 90 or rot % 180 == -90:
+        w, h = h, w
+    n, d = s["r_frame_rate"].split("/")
+    return w, h, max(1, round(float(n) / float(d)))
+
+
 def apply(video: str, scene: dict, out: str, at: float = 0.0, overlay_path: str | None = None,
           vcodec: str = "libx264") -> str:
     """Render the scene at the video's size and frame rate and lay it over the video from `at`.
@@ -320,19 +344,12 @@ def apply(video: str, scene: dict, out: str, at: float = 0.0, overlay_path: str 
         raise ValueError(f"vcodec must be one of {sorted(VCODECS)}")
     import os
     import tempfile
-    pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                         "stream=width,height,r_frame_rate", "-of", "json", video],
-                        capture_output=True, text=True)
-    if pr.returncode != 0:
-        raise RuntimeError(pr.stderr.strip())
-    s = json.loads(pr.stdout)["streams"][0]
-    n, d = s["r_frame_rate"].split("/")
-    fps = max(1, round(float(n) / float(d)))
+    w, h, fps = display_size(video)
     fc = (f"[1:v]setpts=PTS+{at:.3f}/TB[fx];"
           f"[0:v][fx]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[v]")
     with tempfile.TemporaryDirectory(prefix="v44fx-") as work:
         tmp = overlay_path or os.path.join(work, "overlay.mov")
-        render(scene, tmp, (int(s["width"]), int(s["height"])), fps)
+        render(scene, tmp, (w, h), fps)
         r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", video, "-i", tmp,
                             "-filter_complex", fc, "-map", "[v]", "-map", "0:a?"] + VCODECS[vcodec]
                            + ["-c:a", "copy", "-movflags", "+faststart", out],

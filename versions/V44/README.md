@@ -56,7 +56,7 @@ A scene lists emitters. Any of `x`, `y`, `rate`, `speed`, `spread`, `direction`,
   {"preset": "magic", "start": 0.6, "x": 0.5, "y": 0.4}]}
 ```
 
-`render` writes QuickTime Animation (`.mov`, ARGB) so any editor can lay it over a shot. `apply` renders at the video's own size and frame rate and overlays it from `--at` seconds; its temporary overlay is removed afterwards, also when FFmpeg fails. `--vcodec` works as in `clips.py`. At a keyframe's own time a track has that keyframe's value, also after a `hold`. The same seed gives the same frames.
+`render` writes QuickTime Animation (`.mov`, ARGB) so any editor can lay it over a shot. `apply` renders at the video's own size and frame rate and overlays it from `--at` seconds; its temporary overlay is removed afterwards, also when FFmpeg fails, and it is drawn at the size the video plays at (a phone clip with rotation metadata gets a portrait overlay). `--vcodec` works as in `clips.py`. At a keyframe's own time a track has that keyframe's value, also after a `hold`. The same seed gives the same frames.
 
 ## 3. Posting calendar
 
@@ -73,7 +73,7 @@ The limits are in `platforms.json`. They come from one third-party guide (Social
 
 ## Tests
 
-`python -m unittest -v` here runs 47 tests: transcript reading, cut points that stay between sentences, scoring and rendering when the audio ends before the video or the video before the audio, and when the picture or the sound starts late, plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 18 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
+`python -m unittest -v` here runs 50 tests: transcript reading, cut points that stay between sentences, scoring and rendering when the audio ends before the video or the video before the audio, and when the picture or the sound starts late, plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 20 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
 
 ## Licences of what V44 runs on
 

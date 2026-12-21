@@ -170,11 +170,14 @@ def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None =
     limits = limits or load_platforms()
     stamp = (stamp or dt.datetime.now(dt.timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoStar//V44 publish//EN", "CALSCALE:GREGORIAN"]
+    project = os.path.normcase(os.path.abspath(data.get("clips_dir") or "."))
     for post in data["posts"]:
         when = dt.datetime.fromisoformat(post["when"]).astimezone(dt.timezone.utc)
         end = when + dt.timedelta(minutes=15)
         name = limits["platforms"][post["platform"]]["name"]
-        uid = uuid.uuid5(uuid.NAMESPACE_URL, f"videostar:{post['clip']}:{post['platform']}:{post['when']}")
+        # The clips folder names the project, so clip01 of two projects gets two different UIDs.
+        uid = uuid.uuid5(uuid.NAMESPACE_URL, f"videostar:{project}:{post['clip']}:"
+                                            f"{post['platform']}:{post['when']}")
         lines += ["BEGIN:VEVENT", f"UID:{uid}@videostar", f"DTSTAMP:{stamp}",
                   f"DTSTART:{when.strftime('%Y%m%dT%H%M%SZ')}", f"DTEND:{end.strftime('%Y%m%dT%H%M%SZ')}",
                   _fold("SUMMARY:" + _ics_text(f"Post {post['clip']} to {name}")),

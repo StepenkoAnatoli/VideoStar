@@ -497,6 +497,27 @@ class EffectMediaTests(unittest.TestCase):
             effects.apply(src, scene, os.path.join(d, "ok2.mp4"), overlay_path=keep)
             self.assertTrue(os.path.exists(keep))
 
+    def test_overlay_follows_rotation_metadata(self):
+        with tempfile.TemporaryDirectory() as d:
+            plain = os.path.join(d, "plain.mp4")
+            src = os.path.join(d, "rotated.mp4")  # stored 96x64, plays as 64x96
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+                            "color=c=black:s=96x64:r=10:d=1", "-pix_fmt", "yuv420p", plain], check=True)
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-display_rotation", "90", "-i", plain,
+                            "-c", "copy", src], check=True)
+            self.assertEqual(effects.display_size(src), (64, 96, 10))
+            self.assertEqual(effects.display_size(plain), (96, 64, 10))
+            mov = os.path.join(d, "fx.mov")
+            out = effects.apply(src, {"duration": 0.5, "emitters": [{"preset": "sparks"}]},
+                                os.path.join(d, "out.mp4"), overlay_path=mov)
+            def size(path):
+                r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                    "stream=width,height", "-of", "csv=p=0", path],
+                                   capture_output=True, text=True, check=True)
+                return r.stdout.strip()
+            self.assertEqual(size(mov), "64,96")
+            self.assertEqual(size(out), "64,96")
+
     def test_apply_with_lgpl_encoder(self):
         with tempfile.TemporaryDirectory() as d:
             src = os.path.join(d, "in.mp4")
@@ -550,6 +571,17 @@ class PublishTests(unittest.TestCase):
         self.assertIn("DTSTART:20261221T160000Z", ics)  # 18:00 in Jerusalem in winter
         self.assertTrue(all(len(line.encode()) <= 75 for line in ics.split("\r\n")))
         self.assertEqual(ics, publish.calendar(data, stamp=dt.datetime(2026, 12, 18, tzinfo=dt.timezone.utc)))
+
+    def test_calendar_uids_differ_between_projects(self):
+        stamp = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
+        post = {"clip": "clip01.mp4", "platform": "tiktok", "when": "2026-12-21T18:00:00+02:00",
+                "caption": "hi"}
+        def uids(folder):
+            ics = publish.calendar({"clips_dir": folder, "posts": [dict(post)]}, stamp=stamp)
+            return [line for line in ics.splitlines() if line.startswith("UID:")]
+        a, b = uids("/work/project-a/clips"), uids("/work/project-b/clips")
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, uids("/work/project-a/clips"))  # stable on a second export
 
     def test_recheck_catches_edited_caption(self):
         data = publish.plan(self.dir, dt.date(2026, 12, 21), "09:30", ["reels"])
