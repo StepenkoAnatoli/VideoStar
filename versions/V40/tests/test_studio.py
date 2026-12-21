@@ -1409,6 +1409,27 @@ class TestPhysics(unittest.TestCase):
             self.assertIn(want[0][1], got[0][1])
             self.assertTrue(any(seen["unsure"][1:]))
 
+    @unittest.skipUnless(HAVE_NODE, "needs node")
+    def test_the_aircraft_reports_positions_fine_enough_to_differentiate(self):
+        # Codex's review of c77df1b: the aircraft wrote its position to a tenth of a millimetre,
+        # and dynamics, taking its second difference times fps², read the hero's 2.27 m/s² stop
+        # as 2.88 at 60 fps and 4.32 at 120, over the 2.5 limit of a heavy body
+        probe = ("const m = await import(process.argv[1]); const fps = +process.argv[2];"
+                 "const s = t => 187.3 + m.cruiseThenStop(t, 4.0, 0.1, 3.4) + m.startThenCruise(t, 6.0, 8.6, 5.0);"
+                 "console.log(JSON.stringify(Array.from({ length: 15 * fps }, (_, f) => s(f / fps))));")
+        src = open(os.path.join(ROOT, "library", "aircraft.js"), encoding="utf-8").read()
+        digits = int(re.search(r"pos: \[\+tmp\.x\.toFixed\((\d+)\), 0, \+tmp\.z\.toFixed\((\d+)\)\]", src).group(1))
+        self.assertTrue(re.search(rf"contact: \[\+tmp\.x\.toFixed\({digits}\), \+\(tmp\.y - w\.r\)\.toFixed\({digits}\), "
+                                  rf"\+tmp\.z\.toFixed\({digits}\)\]", src), "wheel contacts as fine as the position")
+        for fps in (30, 60, 120):
+            with self.subTest(fps=fps):
+                out = subprocess.run(["node", "--input-type=module", "-e", probe, os.path.join(ROOT, "library", "motion.js"),
+                                      str(fps)], capture_output=True, text=True, timeout=60)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                tel = [{"t": f / fps, "bodies": {"jet": {"pos": [round(x, digits), 0, 0], "mass": "heavy", "limits": {"accel": 2.5}}}}
+                       for f, x in enumerate(json.loads(out.stdout))]
+                self.assertEqual(physics.dynamics(tel, fps), [])
+
     def test_the_still_points_of_both_rows_are_used(self):
         # GPT review R25-F8: a camera moving 10 cm a frame past a still point 0.2 m away, with
         # another 500 m away; the near one leaves the frame after the first row, and only the

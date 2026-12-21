@@ -352,11 +352,15 @@ export function createAircraft({ beaconPhase = 0, livery = true, dynamicLights =
       Object.assign(state, { s, speed: v, yaw: pose.yaw, accel: a, flash: Math.max(pulse, Math.min(1, st)) });
       return state;
     },
+    // Positions, wheel contacts, travel and speed are written to the micrometre: dynamics takes
+    // the second difference of a position and multiplies it by the frame rate squared, and at 60
+    // fps a tenth of a millimetre of rounding read the hero's 2.27 m/s² stop as 2.88, over its
+    // 2.5 limit, and at 120 fps as 4.32 (Codex's review of c77df1b)
     telemetry() {
       root.updateMatrixWorld(true);
       const ws = wheels.map((w, j) => {
         w.group.getWorldPosition(tmp);
-        return { id: w.id, contact: [+tmp.x.toFixed(4), +(tmp.y - w.r).toFixed(4), +tmp.z.toFixed(4)], radius: w.r, angle: +state.angles[j].toFixed(5) };
+        return { id: w.id, contact: [+tmp.x.toFixed(6), +(tmp.y - w.r).toFixed(6), +tmp.z.toFixed(6)], radius: w.r, angle: +state.angles[j].toFixed(7) };
       });
       const wp = (x, y, z) => { tmp.set(x, y, z); body.localToWorld(tmp); return [+tmp.x.toFixed(3), +tmp.y.toFixed(3), +tmp.z.toFixed(3)]; };
       const spheres = [];
@@ -364,8 +368,8 @@ export function createAircraft({ beaconPhase = 0, livery = true, dynamicLights =
       for (const sx of [-1, 1]) for (let k = 1; k <= 4; k++) spheres.push([...wp(sx * 4 * k, AXIS_Y - 1.0, NOSE_TIP + 14 + k * 1.9), 1.6]);
       root.getWorldPosition(tmp);
       return {
-        pos: [+tmp.x.toFixed(4), 0, +tmp.z.toFixed(4)], yaw: +state.yaw.toFixed(5), s: +state.s.toFixed(4),
-        speed: +state.speed.toFixed(4), mass: 'heavy', limits: { accel: 2.5 }, grounded: true,
+        pos: [+tmp.x.toFixed(6), 0, +tmp.z.toFixed(6)], yaw: +state.yaw.toFixed(5), s: +state.s.toFixed(6),
+        speed: +state.speed.toFixed(6), mass: 'heavy', limits: { accel: 2.5 }, grounded: true,
         wheels: ws, spheres, flash: +(state.flash ?? 0).toFixed(3),
         points: { nose: wp(0, AXIS_Y, NOSE_TIP), tail: wp(0, AXIS_Y + 1, NOSE_TIP + 37.6), fin: wp(0, AXIS_Y + 7.45, NOSE_TIP + 35.6),
                   tipL: wp(root.userData.tipL.x, root.userData.tipL.y, root.userData.tipL.z), tipR: wp(root.userData.tipR.x, root.userData.tipR.y, root.userData.tipR.z) },
