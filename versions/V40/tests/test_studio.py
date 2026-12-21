@@ -4519,13 +4519,14 @@ class TestRenderKeys(unittest.TestCase):
         self.assertIn(os.path.join("scenes", "helper.mjs"), render.sources(self.root, "scenes/uses.js"))
         self.assertIsNone(render._local("http://vs.localhost/x.js", "scenes/a.js", "/scenes/a.js", self.root))
         self.assertIsNone(render._local("https://vs.local/x.js", "scenes/a.js", "/scenes/a.js", self.root))
-        # ".." at the root stays at the root, as the URL standard has it
+        # in a stylesheet, ".." at the root stays at the root, as the URL standard has it; a
+        # module's import that climbs above the root is still refused
         put("ok.png", "x")
-        put("ok.mjs", "export default 1;")
         put("library/base.css", "a { background: url(../../ok.png) }")
         self.assertIn("ok.png", render.sources(self.root, "scenes/other.js"))
         put("scenes/uses.js", "import '../../ok.mjs';\nexport default {};")
-        self.assertIn("ok.mjs", render.sources(self.root, "scenes/uses.js"))
+        with self.assertRaisesRegex(ValueError, "climbs above"):
+            render.sources(self.root, "scenes/uses.js")
         # a string in a custom property may reach an image-set() through var()
         put("library/ok.png", "x")
         put("library/base.css", '#stage { --bg: "ok.png"; background-image: image-set(var(--bg) 1x); }')

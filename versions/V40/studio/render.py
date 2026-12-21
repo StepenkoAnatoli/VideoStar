@@ -42,7 +42,7 @@ _DOT, _DOTDOT = {".", "%2e"}, {"..", ".%2e", "%2e.", "%2e%2e"}
 _PATH_SAFE = "!$%&'()*+,;=:@~[]^|/"
 
 
-def _url_path(spec: str, base: str) -> str:
+def _url_path(spec: str, base: str, clamp: bool = False) -> str:
     """The path of spec's address, as the browser resolves it against base (an importer's
     address's path). As the URL standard does first, a tab, line feed or carriage return anywhere in
     it is taken away, and C0 controls and spaces at its ends: './hel\\nper.mjs' is ./helper.mjs to
@@ -57,9 +57,13 @@ def _url_path(spec: str, base: str) -> str:
     for i, seg in enumerate(segs):
         low = seg.lower()
         if low in _DOTDOT:
-            # at the root, ".." stays there, as the URL standard has it: refused, a stylesheet's
-            # url(../../ok.png), which Chromium fetches as /ok.png, was left out of the snapshot
+            # the browser stops at the root. A module's import that climbs above it is refused,
+            # as the spec meant a file above it; a stylesheet's url(), which may be fetched or not,
+            # stays at the root, as the URL standard has it: refused there, and so left out,
+            # url(../../ok.png), which Chromium fetches as /ok.png, was missing from the snapshot
             # (the break test of 0e91881)
+            if not out and not clamp:
+                raise ValueError(f"{spec} climbs above the page's root")
             if out:
                 out.pop()
         elif low not in _DOT:
@@ -114,7 +118,7 @@ def _local(spec: str, importer: str, importer_url: str, root: str) -> tuple[str,
     # resolves it; any other is bare, the import map's (three.js), and .\\x.js is bare too
     if not (spec.startswith(("/", "./", "../")) or importer.endswith(".css")):
         return None
-    url = _url_path(spec, importer_url)
+    url = _url_path(spec, importer_url, clamp=importer.endswith(".css"))
     try:
         path = _served(url, root)
     except ValueError as e:
