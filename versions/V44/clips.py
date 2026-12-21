@@ -49,6 +49,7 @@ import numpy as np
 SAMPLE_RATE = 16000
 HOP = 0.1  # seconds per loudness value
 QUIET_DB = -45.0  # below this the audio counts as quiet whatever the video's level
+SILENT_DB = -120.0  # level used for time with no sound at all (log10 of 1e-6 RMS)
 PLAN_VERSION = 1
 SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
 
@@ -289,19 +290,19 @@ def score_window(sig: Signals, start: float, end: float, keywords: list[str]) ->
     why: dict[str, float] = {}
     if len(sig.levels):
         a, b = int(start / sig.hop), max(int(start / sig.hop) + 1, int(end / sig.hop))
+        # Where the sound ends before the window does (audio shorter than video), count the
+        # rest of the window as silence, so a mostly silent clip can't score as fully audible.
         seg = sig.levels[a:b]
-    if len(sig.levels) and not len(seg):
-        # The window lies after the last audio sample (audio shorter than video): silent.
-        why.update(loudness=-1.0, speech=0.0, hook=0.0)
-    elif len(sig.levels):
+        if len(seg) < b - a:
+            seg = np.concatenate([seg, np.full(b - a - len(seg), SILENT_DB)])
         if sig._median is None:
             sig._median = float(np.median(sig.levels))
         med = sig._median
         quiet = max(QUIET_DB, med - 15)
         why["loudness"] = round(float(np.clip((np.median(seg) - med) / 6.0, -1, 1)), 3)
         why["speech"] = round(float(np.mean(seg >= quiet)), 3)
-        hook = sig.levels[a:min(b, a + int(3 / sig.hop))]
-        why["hook"] = 0.25 if len(hook) and float(np.median(hook)) > med else 0.0
+        hook = seg[:int(3 / sig.hop)]
+        why["hook"] = 0.25 if float(np.median(hook)) > med else 0.0
     if sig.cues:
         if sig._words is None:  # cues are sorted by start in read_transcript
             sig._words = ([c.start for c in sig.cues],

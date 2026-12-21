@@ -165,6 +165,16 @@ class PlanTests(unittest.TestCase):
         json.dumps(picked, allow_nan=False)  # strict JSON: no NaN anywhere
         self.assertTrue(all(np.isfinite(c["score"]) for c in picked))
 
+    def test_window_partly_past_the_sound_counts_the_silence(self):
+        sig = clips.Signals(duration=60.0, levels=np.full(200, -20.0))  # sound for 20 of 60 s
+        part = clips.score_window(sig, 10.0, 60.0, [])["why"]
+        self.assertAlmostEqual(part["speech"], 0.2, places=2)  # 10 of 50 s have sound
+        self.assertEqual(part["loudness"], -1.0)
+        full = clips.score_window(sig, 0.0, 20.0, [])["why"]
+        self.assertEqual(full["speech"], 1.0)
+        self.assertGreater(clips.score_window(sig, 0.0, 20.0, [])["score"],
+                           clips.score_window(sig, 10.0, 60.0, [])["score"])
+
     def test_bad_lengths(self):
         with self.assertRaises(ValueError):
             clips.choose(clips.Signals(duration=10), min_len=10, max_len=5)
