@@ -597,6 +597,20 @@ class PublishTests(unittest.TestCase):
         self.assertNotEqual(a, b)
         self.assertEqual(a, uids("/work/project-a/clips"))  # stable on a second export
 
+    def test_moved_post_keeps_its_uid_and_raises_sequence(self):
+        post = {"clip": "clip01.mp4", "platform": "tiktok", "caption": "hi"}
+        def export(when, stamp):
+            ics = publish.calendar({"clips_dir": "/work/p/clips", "posts": [dict(post, when=when)]},
+                                   stamp=stamp)
+            lines = ics.splitlines()
+            return ([x for x in lines if x.startswith("UID:")], int(next(x for x in lines if x.startswith("SEQUENCE:"))[9:]),
+                    next(x for x in lines if x.startswith("DTSTART:")))
+        first = export("2026-12-21T18:00:00+02:00", dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc))
+        moved = export("2026-12-21T19:00:00+02:00", dt.datetime(2026, 12, 2, tzinfo=dt.timezone.utc))
+        self.assertEqual(first[0], moved[0])
+        self.assertGreater(moved[1], first[1])
+        self.assertEqual((first[2], moved[2]), ("DTSTART:20261221T160000Z", "DTSTART:20261221T170000Z"))
+
     def test_recheck_catches_edited_caption(self):
         data = publish.plan(self.dir, dt.date(2026, 12, 21), "09:30", ["reels"])
         data["posts"][0]["caption"] = "x" * 2201 + " " + " ".join(f"#t{i}" for i in range(31))

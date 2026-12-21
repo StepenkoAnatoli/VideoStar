@@ -67,13 +67,13 @@ python publish.py check work/clips/posts.json
 python publish.py calendar work/clips/posts.json      # work/clips/calendar.ics
 ```
 
-Each clip gets one slot a day (or every `--every` days) per platform, in `--tz` (default Asia/Jerusalem). On a day the clocks change, a time that doesn't exist moves forward by the jump (02:30 becomes 03:30) and a time that happens twice uses the first one; either way the post gets a `time_note` and `plan` prints it. The checks are length, 9:16 shape, recommended size, caption length, title length (YouTube Shorts) and hashtag count. Import `calendar.ics` into any calendar app to get a reminder ten minutes before each post. Uploading stays manual.
+Each clip gets one slot a day (or every `--every` days) per platform, in `--tz` (default Asia/Jerusalem). On a day the clocks change, a time that doesn't exist moves forward by the jump (02:30 becomes 03:30) and a time that happens twice uses the first one; either way the post gets a `time_note` and `plan` prints it. The checks are length, 9:16 shape, recommended size, caption length, title length (YouTube Shorts) and hashtag count. Import `calendar.ics` into any calendar app to get a reminder ten minutes before each post. If you move a post and export again, importing the new file updates that event rather than adding a second one. Uploading stays manual.
 
 The limits are in `platforms.json`. They come from one third-party guide (Socialync, last updated 2026-11-13), named in the file. Platforms change them, so check each platform's own help pages and edit the file when they change.
 
 ## Tests
 
-`python -m unittest -v` here runs 51 tests: transcript reading, cut points that stay between sentences, scoring and rendering when the audio ends before the video or the video before the audio, and when the picture or the sound starts late, plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 21 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
+`python -m unittest -v` here runs 52 tests: transcript reading, cut points that stay between sentences, scoring and rendering when the audio ends before the video or the video before the audio, and when the picture or the sound starts late, plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 22 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
 
 ## Licences of what V44 runs on
 

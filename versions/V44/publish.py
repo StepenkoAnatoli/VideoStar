@@ -168,18 +168,23 @@ def _fold(line: str) -> str:
 
 def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None = None) -> str:
     limits = limits or load_platforms()
-    stamp = (stamp or dt.datetime.now(dt.timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    stamp_dt = stamp or dt.datetime.now(dt.timezone.utc)
+    stamp = stamp_dt.strftime("%Y%m%dT%H%M%SZ")
+    # Calendar apps take an event with the same UID and a higher SEQUENCE as its new version:
+    # minutes since 2026 grow with every later export.
+    sequence = max(0, int((stamp_dt - dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)).total_seconds() // 60))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoStar//V44 publish//EN", "CALSCALE:GREGORIAN"]
     project = os.path.normcase(os.path.abspath(data.get("clips_dir") or "."))
     for post in data["posts"]:
         when = dt.datetime.fromisoformat(post["when"]).astimezone(dt.timezone.utc)
         end = when + dt.timedelta(minutes=15)
         name = limits["platforms"][post["platform"]]["name"]
-        # The clips folder names the project, so clip01 of two projects gets two different UIDs.
-        uid = uuid.uuid5(uuid.NAMESPACE_URL, f"videostar:{project}:{post['clip']}:"
-                                            f"{post['platform']}:{post['when']}")
+        # A post is one clip on one platform in one project (the clips folder names the
+        # project). The time stays out of the UID, so moving a post and importing the calendar
+        # again updates the event instead of adding a second one.
+        uid = uuid.uuid5(uuid.NAMESPACE_URL, f"videostar:{project}:{post['clip']}:{post['platform']}")
         lines += ["BEGIN:VEVENT", f"UID:{uid}@videostar", f"DTSTAMP:{stamp}",
-                  f"DTSTART:{when.strftime('%Y%m%dT%H%M%SZ')}", f"DTEND:{end.strftime('%Y%m%dT%H%M%SZ')}",
+                  f"SEQUENCE:{sequence}", f"DTSTART:{when.strftime('%Y%m%dT%H%M%SZ')}", f"DTEND:{end.strftime('%Y%m%dT%H%M%SZ')}",
                   _fold("SUMMARY:" + _ics_text(f"Post {post['clip']} to {name}")),
                   _fold("DESCRIPTION:" + _ics_text(post["caption"])),
                   "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT10M",
