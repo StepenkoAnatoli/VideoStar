@@ -529,23 +529,30 @@ def run(film: dict, cut: dict, tel: list[dict]) -> dict:
     # is reported with every view that holds in it. Merged as spans, the longest one's count and
     # view stood for all, and frames and the renders' part were lost (R26-F6)
     sure = {k for name, got in held.items() for h in got["stalls"] for k in range(first(h), first(h) + h["frames"])}
-    unsure_at: dict[int, set[str]] = {}
+    # each view's own runs first, then runs of different views joined only where they share a
+    # frame, as sure holds are (R28-F3): pooled frame by frame, the renders' hold of frames 1 to 3
+    # and the master's of 4 to 7 became one of seven frames (the break test of 0e91881)
+    spans: list[list] = []
     for name, got in held.items():
-        for u in got.get("unsure_stalls", []):
-            for k in range(first(u), first(u) + u["frames"]):
-                if k not in sure:
-                    unsure_at.setdefault(k, set()).add(name)
-    runs, run = [], []
-    for k in sorted(unsure_at):
-        if run and k != run[-1] + 1:
-            runs.append(run)
-            run = []
-        run.append(k)
-    if run:
-        runs.append(run)
+        frames = sorted({k for u in got.get("unsure_stalls", []) for k in range(first(u), first(u) + u["frames"])} - sure)
+        run: list[int] = []
+        for k in frames + [None]:
+            if run and (k is None or k != run[-1] + 1):
+                spans.append([run[0], run[-1], {name}])
+                run = []
+            if k is not None:
+                run.append(k)
+    joined: list[list] = []
+    for a0, a1, names in sorted(spans, key=lambda x: (x[0], x[1])):
+        if joined and a0 <= joined[-1][1]:
+            joined[-1][1] = max(joined[-1][1], a1)
+            joined[-1][2] |= names
+        else:
+            joined.append([a0, a1, set(names)])
     where = {"picture": "in the renders", "graded picture": "once graded", "master": "in the master"}
-    for run in (r for r in runs if len(r) >= 2):
-        names = [v for v in notes if any(v in unsure_at[k] for k in run)]
+    for a0, a1, viewed in (j for j in joined if j[1] > j[0]):
+        run = list(range(a0, a1 + 1))
+        names = [v for v in notes if v in viewed]
         unote = "" if names == ["picture"] else " " + " and ".join(where[v] for v in names)
         t0, t1 = round(run[0] / fps, 3), round((run[-1] + 1) / fps, 3)
         defects.append(_locate({"check": "stall", "t": t0, "frame": run[0],

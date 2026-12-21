@@ -2807,6 +2807,23 @@ class TestMedia(unittest.TestCase):
         stall = [(d["frame"], d["t_end"], d["message"].split(" while")[0]) for d in rep["defects"] if d["check"] == "stall"]
         self.assertEqual(stall, [(1, 0.133, "picture holds 3 frames"), (4, 0.267, "picture holds 4 frames")])
 
+    def test_unsure_holds_side_by_side_are_two(self):
+        # The break test of 0e91881: the renders' unsure hold of frames 1 to 3 and the master's of
+        # 4 to 7 were pooled frame by frame into one of seven, as sure holds were before R28-F3
+        from unittest import mock
+        def view(unsure):
+            return {"frames": 30, "info": {"fps": 30.0}, "cadence": [], "stalls": [], "pops": [], "flicker": 0.0,
+                    "unsure_stalls": unsure}
+        views = {"picture.mp4": view([{"t0": 0.033, "f0": 1, "frames": 3}]), "master.mp4": view([{"t0": 0.133, "f0": 4, "frames": 4}])}
+        film = {"title": "t", "format": "square", "fps": 30, "shots": [{"id": "a", "scene": "a.js", "duration": 1}]}
+        tel = [{"t": k / 30, "t_shot": k / 30, "shot": "a", "frame": k,
+                "camera": {"pos": [0.001 * k, 1.5, 0], "target": [0.001 * k, 1.5, -1], "fov": 40}} for k in range(30)]
+        with mock.patch.object(checks.perception, "watch", lambda path, **kw: views[path]), \
+             mock.patch.object(checks.perception, "frame_times", lambda path: [k / 30 for k in range(30)]):
+            rep = checks.run(film, {"tier": "draft", "picture": "picture.mp4", "master": "master.mp4"}, tel)
+        stall = [(d["frame"], d["t_end"], d["message"].split(" while")[0]) for d in rep["defects"] if d["check"] == "stall"]
+        self.assertEqual(stall, [(1, 0.133, "picture holds 3 frames"), (4, 0.267, "picture holds 4 frames in the master")])
+
     def test_stepping_once_graded_by_an_allowed_grade_is_not_called_held_frames(self):
         # The breaker's review of the per-plane cadence: a grade the film spec allows keeps every
         # frame, but more saturation makes the 8-bit steps of a slow colour change bigger, and the
