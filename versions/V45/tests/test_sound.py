@@ -132,12 +132,34 @@ class Voice(unittest.TestCase):
     def test_an_accepted_spelling_cannot_stand_in_for_another_word(self):
         # second review of #38: with "is" accepted for "Grok", "is here now today" passed
         base = {"id": "a", "text": "Grok AI is here now today", "at": 0, "by": 2, "critical": ["Grok"]}
-        for accept in ({"Grok": ["is"]}, {"Grok": ["here we"]}, {"Grok AI": ["Grok"]}, {"Grok": ["not"]}, {"Grok": ["rock"], "now": ["rock"]},
+        for accept in ({"Grok": ["is"]}, {"Grok": ["is here"]}, {"Grok AI": ["Grok"]}, {"Grok": ["not"]}, {"Grok": ["rock"], "now": ["rock"]},
                        {"Claude": ["cloud"]}, {"Grok": "groc"}, {"Grok": [""]}, ["groc"]):
             self.assertTrue(any("accept" in e for e in voice.validate({"lines": [{**base, "accept": accept}]})), accept)
-        for accept in ({"Grok": ["gee rock", "groc"]}, {"Grok AI": ["Grok A I"]}, {"now": ["gnaw"]}):
+        for accept in ({"Grok": ["gee rock", "groc"]}, {"Grok AI": ["Grok A I"]}, {"now": ["gnaw"]}, {"Grok": ["here we"]}):
             self.assertEqual(voice.validate({"lines": [{**base, "accept": accept}]}), [], accept)
         self.assertEqual(voice.validate({"lines": [{**base, "text": "We can't stop here now", "critical": [], "accept": {"can't": ["cannot"]}}]}), [])
+
+    def test_a_spelling_may_share_a_word_with_the_line(self):
+        # third review of #38: this script was refused, because "rock" is also a word of the line
+        l = {"id": "a", "text": "Grok threw a rock", "at": 0, "by": 3, "critical": ["Grok"], "accept": {"Grok": ["gee rock"]}}
+        self.assertEqual(voice.validate({"lines": [l]}), [])
+        self.assertIsNone(voice.compare(l, "gee rock threw a rock"))
+        self.assertEqual(voice.compare(l, "threw a rock")["lost"], ["grok"])
+        self.assertEqual(voice.compare(l, "gee rock threw a")["severity"], 2)
+        # but not when the line, or the line with the word lost, says the whole spelling itself
+        for text, spelling in (("Grok, gee rock on", "gee rock"), ("Gee Grok rock", "gee rock"), ("Gee Grok, Grok rock", "gee rock")):
+            self.assertTrue(voice.validate({"lines": [{**l, "text": text, "accept": {"Grok": [spelling]}}]}), text)
+        self.assertTrue(voice.validate({"lines": [{**l, "text": "The Grok AI rocks", "accept": {"Grok AI": ["the AI"]}}]}))
+
+    def test_several_neighbours_inside_one_window(self):
+        script = {"lines": [{"id": "a", "text": "Ready or not", "at": 1, "by": 1.9}, {"id": "b", "text": "Go", "at": 2, "by": 2.2},
+                            {"id": "c", "text": "Not yet", "at": 2.25, "by": 3}]}
+        said = {"a": "ready or not go not", "b": "not go not yet", "c": "go not yet"}
+        lengths = {"a": .9, "b": .2, "c": .5}
+        hear = iter(said.values())
+        self.assertEqual(voice.listen(np.zeros((4 * SR, 2)), script, lengths, lambda x: next(hear)), [])
+        hear = iter({**said, "b": "never go not yet"}.values())
+        self.assertEqual([p["line"] for p in voice.listen(np.zeros((4 * SR, 2)), script, lengths, lambda x: next(hear))], ["b"])
 
     def test_a_critical_word_said_twice_must_be_heard_twice(self):
         l = {"id": "a", "text": "Grok can make a better Grok", "critical": ["Grok"]}

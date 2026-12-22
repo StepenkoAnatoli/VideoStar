@@ -104,13 +104,15 @@ def _bad_spellings(line: dict) -> list[str]:
         if not spots:
             errs.append(f"{key!r} is not in the line")
             continue
-        rest = [w for i, w in enumerate(line_words) if not any(a <= i < a + len(k) for a in spots)]
+        # what can be heard with nothing wrong, with all or part of one of the words lost, and with all of them lost
+        heard = [line_words, [w for i, w in enumerate(line_words) if not any(a <= i < a + len(k) for a in spots)]]
+        heard += [line_words[:a + i] + line_words[a + j:] for a in spots for i in range(len(k)) for j in range(i + 1, len(k) + 1)]
         for x in spellings:
             w = words(x)
             if not w or (set(w) <= set(k)):
                 errs.append(f"{x!r} is empty, or only part of {key!r}")
-            elif set(w) & set(rest):
-                errs.append(f"{x!r} has a word the line says elsewhere")
+            elif any(h[i:i + len(w)] == w for h in heard for i in range(len(h))):
+                errs.append(f"{x!r} is what the line itself says, or would say with {key!r} lost")
             elif bool(_nots(w)) != bool(_nots(k)):
                 errs.append(f"{x!r} turns {key!r} round")
             elif taken.setdefault(tuple(w), key) != key:
