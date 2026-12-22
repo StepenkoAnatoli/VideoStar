@@ -1,8 +1,8 @@
 {
-  "name": "videostar-v41",
+  "name": "videostar-v45",
   "private": true,
   "type": "module",
-  "description": "VideoStar V41 code scenes. Playwright and Chromium are not dependencies: use an installed playwright (see README).",
+  "description": "VideoStar V45 code scenes. Playwright and Chromium are not dependencies: use an installed playwright (see README).",
   "license": "UNLICENSED",
   "dependencies": {
     "three": "0.187.0"

@@ -1,6 +1,6 @@
 """Speak this film's lines into vo/, where sound.py looks for them.
 
-  python productions/make_grok_better/narrate.py MODELS      (from versions/V41; MODELS holds the Kokoro files)
+  python productions/make_grok_better/narrate.py MODELS      (from versions/V45; MODELS holds the Kokoro files)
 """
 import os, sys
 sys.path.insert(0, os.getcwd())

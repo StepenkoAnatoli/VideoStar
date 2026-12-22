@@ -1,4 +1,4 @@
-"""VideoStar V41 command line. Run from versions/V41.
+"""VideoStar V45 command line. Run from versions/V45.
 
   python -m director brief check|board|approve BRIEF     the story, before any picture
   python -m director spend BOOK quote PLAN | approve | reserve JOB | settle JOB | release JOB |

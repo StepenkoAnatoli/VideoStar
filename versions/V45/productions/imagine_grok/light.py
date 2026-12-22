@@ -1,7 +1,7 @@
 """The sunrise clip came back with the tower dark, and the story needs it lit. This paints the light
 into the gap and its glow and reflection into the water, following the camera's slow rise.
 
-  python productions/imagine_grok/light.py DAWN.mp4 OUT.mp4      (from versions/V41)
+  python productions/imagine_grok/light.py DAWN.mp4 OUT.mp4      (from versions/V45)
 
 The numbers are measured on that one clip (1280x720, 120 frames); another clip needs its own.
 """

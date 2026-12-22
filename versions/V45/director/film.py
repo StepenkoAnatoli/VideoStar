@@ -1,7 +1,7 @@
 """The film spec: footage, code scenes and black, in one list of shots.
 
 film.json: {title, slug, format, fps, brief, sound, media, shots: [...], titles: [...], look: {...}}
-Paths are relative to V41's folder. A shot is one of
+Paths are relative to V45's folder. A shot is one of
   {"id", "beat", "kind": "clip",  "duration", "take", "in", "crop_y", "zoom", "sound"}
   {"id", "beat", "kind": "scene", "duration", "scene", "params", "crop_y"}
   {"id", "beat", "kind": "black", "duration"}
