@@ -4,16 +4,26 @@
   python -m director spend BOOK quote PLAN | approve | reserve JOB | settle JOB | release JOB |
                                 accept-test | show       the money, before any paid job
   python -m director sound SOUND --out DIR               narrator, score, mix and the listening check
+  python -m director shots prompts|plan SHOTS            prompts for a video model, and what they cost
+  python -m director receive MEDIA TAKE FILE             take a finished clip into the film
+  python -m director stills FILM                         one full-size frame of every shot, first
+  python -m director cut FILM --tier preview|draft|final the film, with its checks
+  python -m director watch pack VIDEO DIR | tally DIR BRIEF   would anyone keep watching?
 """
 from __future__ import annotations
 import argparse, json, os, sys
-from . import brief, soundtrack, spend, voice
+from . import brief, checks, cut, soundtrack, spend, takes, voice, watch
 from .files import load, publish
 
 
 def _yes(p) -> None:
     p.add_argument("--by", required=True, help="who said yes")
     p.add_argument("--words", required=True, help="what they said, word for word")
+
+
+def _voice(p) -> None:
+    p.add_argument("--models", default=os.environ.get("VOICE_MODELS", "models"), help="the folder with the voice's files")
+    p.add_argument("--no-listen", action="store_true", help="skip the recogniser; the report will say so")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -32,9 +42,18 @@ def parser() -> argparse.ArgumentParser:
     p = s.add_parser("release"); p.add_argument("job"); p.add_argument("--why", required=True)
     s.add_parser("accept-test").add_argument("--why", required=True)
     s.add_parser("show")
-    p = sub.add_parser("sound"); p.add_argument("sound"); p.add_argument("--out", default="work/sound")
-    p.add_argument("--models", default=os.environ.get("VOICE_MODELS", "models"), help="the folder with the voice's files")
-    p.add_argument("--no-listen", action="store_true", help="skip the recogniser; the report will say so")
+    p = sub.add_parser("sound"); p.add_argument("sound"); p.add_argument("--out", default="work/sound"); _voice(p)
+    p = sub.add_parser("shots"); p.add_argument("do", choices=["prompts", "plan"]); p.add_argument("shots")
+    p = sub.add_parser("receive"); p.add_argument("media"); p.add_argument("take"); p.add_argument("file")
+    p.add_argument("--seconds", type=float, help="the length that was ordered")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--book", help="the spending book the job is in"); g.add_argument("--source", help="where a clip nobody paid for is from")
+    p = sub.add_parser("stills"); p.add_argument("film"); p.add_argument("--out", default="work/stills")
+    p = sub.add_parser("cut"); p.add_argument("film"); p.add_argument("--tier", choices=["preview", "draft", "final"], default="preview")
+    p.add_argument("--work", default="work"); _voice(p)
+    w = sub.add_parser("watch").add_subparsers(dest="do", required=True)
+    p = w.add_parser("pack"); p.add_argument("video"); p.add_argument("dir")
+    p = w.add_parser("tally"); p.add_argument("dir"); p.add_argument("brief"); p.add_argument("--least", type=int, default=3)
     return ap
 
 
@@ -91,10 +110,46 @@ def _sound(a) -> int:
     return 1 if rep["lost"] else 0
 
 
+def _shots(a) -> int:
+    shots = load(a.shots)
+    print(json.dumps(takes.compile_(shots) if a.do == "prompts" else takes.plan(shots), indent=1, ensure_ascii=False))
+    return 0
+
+
+def _receive(a) -> int:
+    rec = takes.receive(a.media, a.take, a.file, a.seconds, spend.Book(a.book) if a.book else None, a.source or "")
+    print(f"{a.take}: {rec['width']}x{rec['height']}, {rec['fps']:g} fps, {rec['seconds']:g} s{'' if rec['sound'] else ', silent'}")
+    return 0
+
+
+def _stills(a) -> int:
+    print("\n".join(cut.stills(a.film, a.out)))
+    return 0
+
+
+def _cut(a) -> int:
+    film = load(a.film)
+    script = film.get("sound") and load(cut.films.at(film["sound"])).get("script")
+    out = cut.make(a.film, a.tier, a.work, voice.kokoro(a.models) if script else None, voice.whisper() if script and not a.no_listen else None)
+    print(f"{out['master']}: {out['seconds']:g} s, {out['frames']} frames")
+    print(checks.markdown(out["checks"], film["title"]))
+    return 1 if any(f["severity"] == 3 for f in out["checks"]["faults"]) else 0
+
+
+def _watch(a) -> int:
+    if a.do == "pack":
+        watch.pack(a.video, a.dir)
+        print(f"{a.dir}: give each viewer this folder and QUESTIONS.md, and nothing else")
+        return 0
+    print(json.dumps(watch.tally(a.dir, load(a.brief), a.least), indent=1, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None) -> int:
     a = parser().parse_args(argv)
     try:
-        return {"brief": _brief, "spend": _spend, "sound": _sound}[a.cmd](a)
+        return {"brief": _brief, "spend": _spend, "sound": _sound, "shots": _shots, "receive": _receive, "stills": _stills,
+                "cut": _cut, "watch": _watch}[a.cmd](a)
     except (ValueError, spend.Refused, FileNotFoundError) as e:
         print(f"{a.cmd}: {e}", file=sys.stderr)
         return 1
