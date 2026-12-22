@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from . import ROOT, film as films
 
 FONT = os.path.join(ROOT, "..", "V18", "fonts", "SpaceGrotesk_700Bold.ttf")
+BORN, GROWN = 0.972, 1.026        # a title's scale as it appears, and after 4.5 s
 
 
 class Footage:
@@ -81,6 +82,13 @@ def type_size(text: str, w: int, h: int, size: float, track: float) -> float:
     return px if width <= 0.86 * w else px * 0.86 * w / width
 
 
+def outside(text: str, w: int, h: int, size: float, track: float, y: float) -> bool:
+    """Whether some of a title's letters, at the largest they grow to, fall above or below the picture."""
+    px = type_size(text, w, h, size, track)
+    _, top, _, bottom = ImageFont.truetype(FONT, max(4, round(px))).getbbox(text, anchor="lm")
+    return y * h + top * GROWN < 0 or y * h + bottom * GROWN > h
+
+
 @functools.lru_cache(maxsize=256)
 def lettering(text: str, w: int, h: int, size: float, color: str, track: float) -> np.ndarray:
     """One line of capitals-friendly type with a soft shadow, as a BGRA strip w wide, shrunk to
@@ -112,7 +120,7 @@ def titles(img: np.ndarray, t: float, items: list[dict]) -> None:
         if o <= 0:
             continue
         el = lettering(q["text"], w, h, q.get("size", 0.11), q.get("color", "#f6efe2"), q.get("tracking", 0.12))
-        s = 0.972 + 0.012 * min(t - q["at"], 4.5)
+        s = BORN + (GROWN - BORN) * min((t - q["at"]) / 4.5, 1)
         eh, cy = el.shape[0], q.get("y", 0.87) * h
         y0, y1 = max(0, int(cy - eh / 2)), min(h, int(cy + eh / 2) + 1)
         m = np.float32([[s, 0, w / 2 * (1 - s)], [0, s, cy - eh / 2 * s - y0]])

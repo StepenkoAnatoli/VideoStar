@@ -90,6 +90,20 @@ class Receive(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "how many seconds"):
             takes.receive(self.m, "storm", self.c, None, p)
 
+    def test_the_ordered_length_cannot_be_talked_down(self):
+        # review of 6ef5fcb: want_s=1 went over the book's 4 s
+        b = Book(os.path.join(self.d, "b.json"), DAY); b.quote(takes.plan(SHOTS), DAY); b.approve("1", "O", "yes"); b.reserve("storm")
+        for want in (1, 3.9, 5):
+            with self.assertRaisesRegex(ValueError, "the book says 4 s"):
+                takes.receive(self.m, "storm", self.c, want, b)
+        p = Book(os.path.join(self.d, "c.json"), DAY); p.quote(plan(("storm", 1, "1")), DAY); p.approve("1", "O", "yes"); p.reserve("storm")
+        for want in (0, -1, float("nan"), True, "1"):
+            for k in ({"book": p}, {"source": "a phone"}):
+                with self.assertRaisesRegex(ValueError, "positive number of seconds"):
+                    takes.receive(self.m, "storm", self.c, want, **k)
+        long = os.path.join(self.d, "long.mp4"); clip(long, 4)
+        self.assertEqual(takes.receive(self.m, "storm", long, 4, b)["seconds"], 4)
+
     def test_two_clips_received_at_once_are_both_recorded(self):
         both = multiprocessing.Barrier(2)
         ps = [multiprocessing.Process(target=_receive, args=(self.m, t, self.c, both)) for t in "ab"]
@@ -187,15 +201,13 @@ class Marks(unittest.TestCase):
             self.assertEqual(checks.flashes(calm, 24), [])
 
     def test_a_strobe_of_any_rhythm(self):
-        # break test of f7746b8: one frame light and two dark, 8 flashes a second at 24 fps, was not seen
+        # break test of f7746b8: one frame light and two dark, 8 flashes a second at 24 fps, was not seen.
+        # Four flashes are eight turns, and the shortest way from the first to the eighth is three rounds and one more part.
         for fps in (24, 25, 30, 50, 60):
-            for on in range(1, 9):
-                for off in range(1, 9):
-                    hz = fps / (on + off)
-                    if 3 < hz < 4.5:
-                        continue
+            for on in range(1, 13):
+                for off in range(1, 13):
                     got = checks.flashes((np.full((27, 48), 1 if i % (on + off) < on else .1, np.float32) for i in range(fps * 3)), fps)
-                    self.assertEqual(bool(got), hz >= 4.5, (fps, on, off))
+                    self.assertEqual(bool(got), 3 * (on + off) + min(on, off) < fps, (fps, on, off))
 
     def test_two_places_taking_turns_are_not_one_flash(self):
         def turns(hz):
@@ -256,9 +268,22 @@ class Films(unittest.TestCase):
                              ({"titles": self.film["titles"] + [{"text": "ДЛЯ ВСЕХ", "at": 0, "to": 1}]}, "the font has no"),
                              ({"titles": [{**t, "color": "white"} for t in self.film["titles"]]}, "#rrggbb"),
                              ({"titles": self.film["titles"] + [{"text": "X", "at": 0, "to": 1, "fade": "0"}]}, "positive number"),
+                             *(({"titles": self.film["titles"] + [{"text": "Quay Å", "at": 0, "to": 5, "y": y}]}, "outside the picture") for y in (0, .03, .97, 1, 2, 900)),
                              ({"intended": [{"check": "pop", "from": 0, "to": 1}]}, "say why")):
             errs = film.validate({**self.film, **change})
             self.assertTrue(any(text in e for e in errs), (text, errs))
+
+    def test_a_title_the_check_allows_is_drawn_whole(self):
+        w, h = 960, 402
+        for text, size in (("Quay Å", .11), ("GROK.", .3), ("jÅg", .5)):
+            ok = [y / 100 for y in range(101) if not picture.outside(text, w, h, size, .12, y / 100)]
+            self.assertTrue(ok)
+            for y in (ok[0], ok[-1]):
+                big = np.zeros((h * 3, w, 3), np.uint8)                       # the same title with room above and below
+                picture.titles(big, 5, [{"text": text, "at": 0, "to": 9, "size": size / 3, "y": (1 + y) / 3, "tracking": .12}])
+                ink = np.flatnonzero((big > 60).any((1, 2)))
+                self.assertGreaterEqual(ink[0], h - 1, (text, y)); self.assertLessEqual(ink[-1], 2 * h, (text, y))
+            self.assertLess(ok[0], .5 - 0 if size == .5 else .3)
 
     def test_nothing_is_drawn_before_the_yes(self):
         p = self.save()

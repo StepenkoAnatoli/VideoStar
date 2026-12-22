@@ -17,7 +17,7 @@ import contextlib, datetime, json, os
 from decimal import Decimal, InvalidOperation
 from . import ROOT  # noqa: F401  puts studio on the path
 from studio.ledger import locked
-from .files import load, publish
+from .files import load, publish, seconds
 
 MAX_PRICE_AGE_DAYS = 2
 
@@ -56,9 +56,11 @@ def price(plan: dict, today: datetime.date | None = None) -> dict:
     for j in plan.get("jobs") or []:
         if not isinstance(j.get("id"), str) or not j["id"] or j["id"] in jobs:
             raise ValueError(f"job id {j.get('id')!r} is missing or used twice")
+        if "seconds" in j and not (seconds(j["seconds"]) and j["seconds"]):
+            raise ValueError(f"{j['id']}: seconds must be a positive number")
         cost = money(j.get("units")) * money(j.get("unit_price"))
         jobs[j["id"]] = {"what": str(j.get("what", "")), "units": str(j["units"]), "unit_price": str(j["unit_price"]), "cost": str(cost),
-                         "priced_on": plan["priced_on"], **({"seconds": j["seconds"]} if j.get("seconds") else {})}
+                         "priced_on": plan["priced_on"], **({"seconds": j["seconds"]} if "seconds" in j else {})}
     if not jobs:
         raise ValueError("plan: no jobs")
     return {"currency": plan["currency"], "price_source": plan["price_source"], "priced_on": plan["priced_on"], "jobs": jobs,
@@ -131,8 +133,9 @@ class Book:
             sent = [j for j in b["jobs"].values() if j["state"] != "released"]
             if sent and not b.get("test_accepted"):
                 raise Refused("one test first: settle it, look at it, then accept_test()")
-            if _old(b["quoted"][job]["priced_on"], self.today):
-                raise Refused(f"the price of {job} is from {b['quoted'][job]['priced_on']}: look it up and quote it again")
+            day = b["quoted"][job].get("priced_on")         # a book from before 6ef5fcb does not say
+            if not day or _old(day, self.today):
+                raise Refused(f"the price of {job} is from {day or 'an unknown day'}: look it up and quote it again")
             cost, left = money(b["quoted"][job]["cost"]), money(b["limit"]) - self._used(b)
             if cost > left:
                 raise Refused(f"{job} costs {cost} {b['currency']}, and {left} of the {b['limit']} limit is left")

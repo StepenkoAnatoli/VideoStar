@@ -119,6 +119,8 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
         px = picture.type_size(t["text"], w, h, t.get("size", 0.11), t.get("tracking", 0.12)) * 0.7 * PHONE_W / w
         if px < PHONE_MIN_PX:
             errs.append(f"title {i} ({t['text']!r}): {px:.0f} px tall on a phone as drawn; at least {PHONE_MIN_PX:g}. Larger, or fewer words")
+        if picture.outside(t["text"], w, h, t.get("size", 0.11), t.get("tracking", 0.12), t.get("y", 0.87)):
+            errs.append(f"title {i} ({t['text']!r}): y {t.get('y', 0.87):g} puts part of it outside the picture")
         if picture.missing(t["text"]):
             errs.append(f"title {i} ({t['text']!r}): the font has no {' '.join(picture.missing(t['text']))}")
     if story:

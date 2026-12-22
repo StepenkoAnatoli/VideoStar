@@ -116,14 +116,19 @@ def sha256(path: str) -> str:
 def receive(media: str, take: str, path: str, want_s: float | None = None, book: Book | None = None, source: str = "") -> dict:
     """Copy a finished clip into the media folder and record it in media.json. With a book, the
     take must be one the guard let through, and its length must be known: from the plan's "seconds",
-    or want_s. A clip shorter than it was ordered is refused, and so is one with an uneven frame rate."""
+    which want_s cannot change, or from want_s where the plan has none. A clip shorter than it was ordered is refused, and so is one with an uneven frame rate."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", take):
         raise ValueError(f"take id {take!r}")
+    if want_s is not None and not (seconds(want_s) and want_s):
+        raise ValueError(f"{take}: the length ordered must be a positive number of seconds")
     if book is not None:
         job = book.read()["jobs"].get(take, {})
         if job.get("state") not in ("reserved", "settled"):
             raise ValueError(f"{take}: the spending guard never let this job through")
-        want_s = want_s or job.get("seconds")
+        ordered = job.get("seconds")
+        if ordered and want_s is not None and want_s != ordered:
+            raise ValueError(f"{take}: the book says {ordered:g} s was ordered, not {want_s:g} s")
+        want_s = ordered or want_s
         if not want_s:
             raise ValueError(f"{take}: say how many seconds were ordered; the book does not have it")
     if book is None and not source.strip():

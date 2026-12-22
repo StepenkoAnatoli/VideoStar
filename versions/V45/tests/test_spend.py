@@ -1,4 +1,4 @@
-import datetime, multiprocessing, os, tempfile, unittest
+import datetime, json, multiprocessing, os, tempfile, unittest
 from director import spend
 from director.spend import Book, Refused
 
@@ -137,6 +137,25 @@ class Spend(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "quote it again"):
             Book(self.b.path, DAY + datetime.timedelta(days=3)).reserve("test")
         self.b.reserve("test")
+
+    def test_a_quote_from_before_prices_had_dates(self):
+        # review of 6ef5fcb: a book made by an earlier version ended in a KeyError
+        self.ready()
+        b = self.b.read()
+        for j in b["quoted"].values():
+            del j["priced_on"]
+        with open(self.b.path, "w") as f:
+            json.dump(b, f)
+        with self.assertRaisesRegex(Refused, "quote it again"):
+            self.b.reserve("test")
+        self.b.quote(plan(("test", 4, "0.07")), DAY)
+        self.b.reserve("test")
+
+    def test_the_length_in_a_plan_is_a_number(self):
+        for bad in ("4", 0, -1, True):
+            p = plan(("a", 1, "1")); p["jobs"][0]["seconds"] = bad
+            with self.assertRaisesRegex(ValueError, "seconds"):
+                self.b.quote(p, DAY)
 
     def test_an_unquoted_job(self):
         self.ready()
