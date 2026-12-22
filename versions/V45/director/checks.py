@@ -50,8 +50,7 @@ def flashes(grey_frames, fps: float) -> list[dict]:
     side below 0.80, over at least a quarter of an area a third of the screen wide and high. Turns
     are counted for each such area on its own. This is a careful reading of that rule on small
     frames, not a certified test (Harding FPA), and it does not look for saturated red."""
-    lo = hi = way = last = turns = None
-    recent: list[np.ndarray] = []
+    lo = hi = way = last = turns = sign = age = None
     out: list[dict] = []
     keep = 2 * FLASHES + 2                   # the turns of one flash more than is allowed
     for i, g in enumerate(grey_frames):
@@ -60,6 +59,7 @@ def flashes(grey_frames, fps: float) -> list[dict]:
         if lo is None:
             lo, hi, way, last = v.copy(), v.copy(), np.zeros(v.shape, np.int8), np.zeros(v.shape, np.int8)
             turns = np.full((keep, *v.shape), -np.inf)                           # each area's latest turns, newest first
+            sign, age = np.zeros(v.shape, np.int8), np.zeros(v.shape, np.int32)     # each cell's latest turn, and how long ago
             box = (max(1, v.shape[1] // 3), max(1, v.shape[0] // 3))
             continue
         lo, hi = np.minimum(lo, v), np.maximum(hi, v)
@@ -68,9 +68,11 @@ def flashes(grey_frames, fps: float) -> list[dict]:
         way = np.where(up, 1, np.where(down, -1, way)).astype(np.int8)
         turned = up | down
         lo, hi = np.where(turned, v, lo), np.where(turned, v, hi)
-        recent = (recent + [up.astype(np.float32) - down.astype(np.float32)])[-3:]
-        s = np.sum(recent, 0)                # cells that turn within two frames of each other turn together
-        part = {sign: cv2.boxFilter((s * sign > 0).astype(np.float32), -1, box, borderType=cv2.BORDER_CONSTANT) for sign in (1, -1)}
+        # Cells that turn within two frames of each other turn together. Only a cell's latest turn
+        # counts: adding up its turns made a light that flashes every third frame cancel itself out.
+        age = np.where(turned, 0, age + 1)
+        sign = np.where(turned, way, np.where(age <= 2, sign, 0)).astype(np.int8)
+        part = {k: cv2.boxFilter((sign == k).astype(np.float32), -1, box, borderType=cv2.BORDER_CONSTANT) for k in (1, -1)}
         new = np.where((part[1] >= FLASH_AREA) & (last != 1) & (part[1] >= part[-1]), 1,
                        np.where((part[-1] >= FLASH_AREA) & (last != -1), -1, 0)).astype(np.int8)
         hit = new != 0
@@ -124,7 +126,7 @@ def run(film: dict, master: str, sound: dict | None) -> dict:
 
 def markdown(rep: dict, title: str) -> str:
     n = len(rep["faults"])
-    out = [f"# Checks: {title}", "", f"{n} fault{'' if n == 1 else 's'}, {len(rep['intended'])} intended.", ""]
+    out = [f"# Checks: {title}", "", *([f"Film SHA-256: {rep['film_sha256']}", ""] if rep.get("film_sha256") else []), f"{n} fault{'' if n == 1 else 's'}, {len(rep['intended'])} intended.", ""]
     out += [f"- **{f['t']:.2f} s, {f['shot']}, {f['check']}:** {f['message']}" for f in rep["faults"]]
     if rep["intended"]:
         out += ["", "## Intended", ""] + [f"- {f['t']:.2f} s, {f['shot']}, {f['check']}: {f['why']}" for f in rep["intended"]]

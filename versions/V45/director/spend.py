@@ -39,22 +39,26 @@ def money(v) -> Decimal:
     return d
 
 
+def _old(priced_on: str, today: datetime.date | None = None) -> bool:
+    age = ((today or datetime.date.today()) - datetime.date.fromisoformat(priced_on)).days
+    return age > MAX_PRICE_AGE_DAYS or age < -1
+
+
 def price(plan: dict, today: datetime.date | None = None) -> dict:
     """What a plan costs, job by job. plan: {currency, price_source, priced_on (YYYY-MM-DD),
-    jobs: [{id, what, units, unit_price}]}."""
+    jobs: [{id, what, units, unit_price, seconds (optional: a clip's ordered length)}]}."""
     for k in ("currency", "price_source", "priced_on"):
         if not isinstance(plan.get(k), str) or not plan[k].strip():
             raise ValueError(f"plan: {k} is required")
-    day = datetime.date.fromisoformat(plan["priced_on"])
-    age = ((today or datetime.date.today()) - day).days
-    if age > MAX_PRICE_AGE_DAYS or age < -1:
-        raise ValueError(f"the prices are from {day}: look them up again")
+    if _old(plan["priced_on"], today):
+        raise ValueError(f"the prices are from {plan['priced_on']}: look them up again")
     jobs = {}
     for j in plan.get("jobs") or []:
         if not isinstance(j.get("id"), str) or not j["id"] or j["id"] in jobs:
             raise ValueError(f"job id {j.get('id')!r} is missing or used twice")
         cost = money(j.get("units")) * money(j.get("unit_price"))
-        jobs[j["id"]] = {"what": str(j.get("what", "")), "units": str(j["units"]), "unit_price": str(j["unit_price"]), "cost": str(cost)}
+        jobs[j["id"]] = {"what": str(j.get("what", "")), "units": str(j["units"]), "unit_price": str(j["unit_price"]), "cost": str(cost),
+                         "priced_on": plan["priced_on"], **({"seconds": j["seconds"]} if j.get("seconds") else {})}
     if not jobs:
         raise ValueError("plan: no jobs")
     return {"currency": plan["currency"], "price_source": plan["price_source"], "priced_on": plan["priced_on"], "jobs": jobs,
@@ -62,8 +66,8 @@ def price(plan: dict, today: datetime.date | None = None) -> dict:
 
 
 class Book:
-    def __init__(self, path: str):
-        self.path = path
+    def __init__(self, path: str, today: datetime.date | None = None):
+        self.path, self.today = path, today          # today: the date to go by, for tests; else the clock's
 
     def read(self) -> dict:
         return load(self.path) if os.path.isfile(self.path) else {"quoted": {}, "limit": None, "jobs": {}, "log": []}
@@ -86,7 +90,7 @@ class Book:
     def quote(self, plan: dict, today: datetime.date | None = None) -> dict:
         """Price a plan and add its jobs to the book. The same job may be quoted again until it is
         reserved, at a new price."""
-        q = price(plan, today)
+        q = price(plan, today or self.today)
         with self._edit("quote") as (b, note):
             if b.get("currency", q["currency"]) != q["currency"]:
                 raise ValueError(f"this book is in {b['currency']}")
@@ -113,7 +117,7 @@ class Book:
 
     def reserve(self, job: str) -> Decimal:
         """Take a job's price out of the limit, just before it is sent. Raises Refused, and
-        reserves nothing, if the job was not quoted, was already sent, comes before the test is
+        reserves nothing, if the job was not quoted, or too long ago, was already sent, comes before the test is
         accepted, or would pass the limit. Returns what is left."""
         with self._edit("reserve") as (b, note):
             if b["limit"] is None:
@@ -127,6 +131,8 @@ class Book:
             sent = [j for j in b["jobs"].values() if j["state"] != "released"]
             if sent and not b.get("test_accepted"):
                 raise Refused("one test first: settle it, look at it, then accept_test()")
+            if _old(b["quoted"][job]["priced_on"], self.today):
+                raise Refused(f"the price of {job} is from {b['quoted'][job]['priced_on']}: look it up and quote it again")
             cost, left = money(b["quoted"][job]["cost"]), money(b["limit"]) - self._used(b)
             if cost > left:
                 raise Refused(f"{job} costs {cost} {b['currency']}, and {left} of the {b['limit']} limit is left")

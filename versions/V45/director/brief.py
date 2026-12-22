@@ -106,15 +106,23 @@ def approval_path(path: str) -> str:
     return os.path.splitext(path)[0] + ".approval.json"
 
 
-def approve(path: str, by: str, words: str) -> dict:
-    """Record the owner's yes, in their words, for the brief as it is now. Run this only after
-    they gave it: nothing here can tell who typed the command."""
+def code(brief: dict) -> str:
+    """The storyboard's own code, printed on its page: it changes with the brief."""
+    return digest(brief)[:12]
+
+
+def approve(path: str, by: str, words: str, shown: str) -> dict:
+    """Record the owner's yes, in their words, for the storyboard whose code (shown) was on the page
+    they saw. If the brief has changed since, it is refused. Run this only after they gave it:
+    nothing here can tell who typed the command."""
     brief = load(path)
     errs = validate(brief)
     if errs:
         raise ValueError("brief: " + "; ".join(errs))
     if not by.strip() or not words.strip():
         raise ValueError("an approval needs who gave it and what they said")
+    if shown.strip() != code(brief):
+        raise ValueError(f"the brief is no longer the storyboard {shown.strip()!r} they saw: show them {code(brief)}")
     rec = {"brief_sha256": digest(brief), "by": by.strip(), "words": words.strip(),
            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     publish(approval_path(path), json.dumps(rec, indent=1, ensure_ascii=False) + "\n")
@@ -149,6 +157,6 @@ h1{{font-size:2rem;line-height:1.15;margin:0 0 .5rem}}dl{{display:grid;grid-temp
 ol{{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:0 2rem}}li{{border-top:3px solid var(--ink);padding:.75rem 0 1.5rem}}
 p{{margin:.35rem 0}}.time,.turn,.who{{color:var(--dim);font-size:.9rem}}.words{{font-weight:700;font-size:1.2rem;color:var(--hot)}}.none{{color:var(--dim);font-weight:400}}
 </style></head><body><main><h1>{e(brief["title"])}</h1><p>{e(INTENTS[brief["intent"]])}</p>
-<dl><dt>For</dt><dd>{e(brief["audience"])}</dd><dt>They feel</dt><dd>{e(brief["feeling"])}</dd><dt>They leave thinking</dt><dd>{e(brief["takeaway"])}</dd><dt>Length</dt><dd>{t:g} s</dd></dl>
+<dl><dt>For</dt><dd>{e(brief["audience"])}</dd><dt>They feel</dt><dd>{e(brief["feeling"])}</dd><dt>They leave thinking</dt><dd>{e(brief["takeaway"])}</dd><dt>Length</dt><dd>{t:g} s</dd><dt>Storyboard</dt><dd>{code(brief)}</dd></dl>
 <ol>{"".join(cards)}</ol></main></body></html>
 """

@@ -9,9 +9,11 @@ person or agent sends each one after spend reserve; receive() then takes the fil
 """
 from __future__ import annotations
 import hashlib, json, os, re, shutil, subprocess
+import cv2
 from . import ROOT  # noqa: F401
 from .files import load, publish, seconds
 from .spend import Book
+from studio.ledger import locked
 
 NAME = re.compile(r"\{([a-z0-9_]+)\}")
 ALWAYS = "One continuous take, no cuts. No text, letters, numbers, logos or captions. Any people are fictional, not a real person's likeness. No music, no speech."
@@ -44,6 +46,11 @@ def compile_(shots: dict) -> list[dict]:
             used.setdefault(n, []).append(i)
         if not seconds(t.get("seconds")) or t["seconds"] != int(t["seconds"]) or not lo <= t["seconds"] <= hi:
             errs.append(f"{i}: seconds must be a whole number from {lo} to {hi}")
+        left = {n: d for n, d in world.items() if n in names and set("{}") & set(str(d))}
+        if set("{}") & set(NAME.sub("", text)):
+            errs.append(f"{i}: a brace is left in the prompt; names are written {{like_this}}, in lower case")
+        for n in left:
+            errs.append(f"world: {n} has a brace in its description: one description cannot use another")
         prompt = " ".join(f"{style.strip()} {NAME.sub(lambda m: str(world.get(m[1], '')), text).strip()} {ALWAYS}".split())
         if len(prompt) > cap:
             errs.append(f"{i}: the prompt has {len(prompt)} characters; the model takes {cap}")
@@ -62,23 +69,40 @@ def plan(shots: dict) -> dict:
     """The same takes as a plan the spending guard can price."""
     p = shots.get("price") or {}
     return {"currency": p.get("currency"), "price_source": p.get("price_source"), "priced_on": p.get("priced_on"),
-            "jobs": [{"id": t["id"], "what": f"{t['seconds']} s of video", "units": int(t["seconds"]), "unit_price": p.get("unit_price")}
+            "jobs": [{"id": t["id"], "what": f"{t['seconds']} s of video", "units": int(t["seconds"]), "seconds": t["seconds"], "unit_price": p.get("unit_price")}
                      for t in compile_(shots)]}
 
 
 def probe(path: str) -> dict:
-    """Size, frame rate, frames (counted, not taken from the header) and whether there is sound."""
-    r = subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-show_entries",
-                        "stream=codec_type,width,height,avg_frame_rate,nb_read_packets", "-of", "json", path],
-                       capture_output=True, text=True)
+    """Size, frame rate, frames and whether there is sound. The frames are decoded and counted: a
+    header, or the packets of a clip trimmed without re-encoding, can promise more than can be shown."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height", "-of", "json", path], capture_output=True, text=True)
     streams = json.loads(r.stdout or "{}").get("streams", []) if r.returncode == 0 else []
     v = next((s for s in streams if s["codec_type"] == "video"), None)
-    n, d = (int(x) for x in v["avg_frame_rate"].split("/")) if v else (0, 0)
-    if not v or not n or not d or not int(v.get("nb_read_packets") or 0):
+    fps, times = _shown(path) if v else (0.0, [])
+    if not fps > 0 or not times:
         raise ValueError(f"{path}: not a video that can be read")
-    fps, frames = n / d, int(v["nb_read_packets"])
-    return {"width": v["width"], "height": v["height"], "fps": round(fps, 4), "frames": frames, "seconds": round(frames / fps, 4),
+    return {"width": v["width"], "height": v["height"], "fps": round(fps, 4), "frames": len(times), "seconds": round(len(times) / fps, 4),
             "sound": any(s["codec_type"] == "audio" for s in streams)}
+
+
+def _shown(path: str) -> tuple[float, list[float]]:
+    """The frame rate, and the time of each frame, as the picture edit will read them."""
+    cap, times = cv2.VideoCapture(path), []
+    fps = cap.get(cv2.CAP_PROP_FPS) if cap.isOpened() else 0.0
+    while fps > 0:
+        if not cap.grab():
+            break
+        times.append(cap.get(cv2.CAP_PROP_POS_MSEC) / 1000)
+    cap.release()
+    return fps, times
+
+
+def _uneven(path: str) -> bool:
+    """Whether some frame is shown more than a frame away from its place at a steady rate. The edit
+    finds a frame by its number, so such a clip would play at the wrong speed."""
+    fps, times = _shown(path)
+    return any(abs((t - times[0]) * fps - i) > 1 for i, t in enumerate(times))
 
 
 def sha256(path: str) -> str:
@@ -91,27 +115,36 @@ def sha256(path: str) -> str:
 
 def receive(media: str, take: str, path: str, want_s: float | None = None, book: Book | None = None, source: str = "") -> dict:
     """Copy a finished clip into the media folder and record it in media.json. With a book, the
-    take must be one the guard let through. A clip shorter than it was ordered is refused."""
+    take must be one the guard let through, and its length must be known: from the plan's "seconds",
+    or want_s. A clip shorter than it was ordered is refused, and so is one with an uneven frame rate."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", take):
         raise ValueError(f"take id {take!r}")
-    if book is not None and book.read()["jobs"].get(take, {}).get("state") not in ("reserved", "settled"):
-        raise ValueError(f"{take}: the spending guard never let this job through")
+    if book is not None:
+        job = book.read()["jobs"].get(take, {})
+        if job.get("state") not in ("reserved", "settled"):
+            raise ValueError(f"{take}: the spending guard never let this job through")
+        want_s = want_s or job.get("seconds")
+        if not want_s:
+            raise ValueError(f"{take}: say how many seconds were ordered; the book does not have it")
     if book is None and not source.strip():
         raise ValueError(f"{take}: say where the clip is from")
     p = probe(path)
     if want_s and p["seconds"] < want_s - 1 / p["fps"] - 1e-6:
         raise ValueError(f"{take}: {p['seconds']:g} s arrived; {want_s:g} s was ordered")
+    if _uneven(path):
+        raise ValueError(f"{take}: its frames come at uneven times, so it would play at the wrong speed. Make them even first: "
+                         f"ffmpeg -i IN -fps_mode cfr -r {round(p['fps'])} OUT.mp4")
     index = os.path.join(media, "media.json")
-    known = load(index) if os.path.isfile(index) else {}
-    os.makedirs(media, exist_ok=True)
-    name = take + (os.path.splitext(path)[1].lower() or ".mp4")
-    dest = os.path.join(media, name)
-    if os.path.abspath(path) != os.path.abspath(dest):
-        shutil.copyfile(path, dest + ".tmp")
-        os.replace(dest + ".tmp", dest)
-    known[take] = {"file": name, "sha256": sha256(dest), "source": source.strip() or "generated: see the spending book", **p}
-    publish(index, json.dumps(known, indent=1, sort_keys=True) + "\n")
-    return known[take]
+    with locked(index + ".lock", f"another clip is being received into {media}: waiting for it"):
+        known = load(index) if os.path.isfile(index) else {}
+        name = take + (os.path.splitext(path)[1].lower() or ".mp4")
+        dest = os.path.join(media, name)
+        if os.path.abspath(path) != os.path.abspath(dest):
+            shutil.copyfile(path, dest + ".tmp")
+            os.replace(dest + ".tmp", dest)
+        known[take] = {"file": name, "sha256": sha256(dest), "source": source.strip() or "generated: see the spending book", **p}
+        publish(index, json.dumps(known, indent=1, sort_keys=True) + "\n")
+        return known[take]
 
 
 def find(media: str, take: str) -> dict:

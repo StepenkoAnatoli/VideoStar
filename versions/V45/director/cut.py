@@ -5,7 +5,7 @@ ask. Code scenes go through that renderer and its cache; footage is only used if
 was received.
 """
 from __future__ import annotations
-import json, os, shutil, subprocess
+import contextlib, json, os, re, shutil, subprocess
 import cv2
 import numpy as np
 from . import ROOT, brief, checks, film as films, picture, sound, soundtrack, takes
@@ -55,6 +55,9 @@ def stills(path: str, out: str, root: str = ROOT, where: float = 0.6) -> list[st
     film = films.read(path, root)
     need_yes(film, root)
     os.makedirs(out, exist_ok=True)
+    for old in os.listdir(out):              # stills of an earlier edit would sit among the new ones
+        if re.fullmatch(r"\d\d-[a-z0-9][a-z0-9_-]*-\d+\.\d\ds\.png", old):
+            os.remove(os.path.join(out, old))
     tl, fps = films.timeline(film), film["fps"]
     w, h = films.size(film, "final")
     pick = {s["id"]: s["start_frame"] + min(s["frames"] - 1, int(s["frames"] * where)) for s in tl}
@@ -65,7 +68,8 @@ def stills(path: str, out: str, root: str = ROOT, where: float = 0.6) -> list[st
     for s in tl:
         if s["kind"] == "scene":
             img = _one_frame(film, s, pick[s["id"]] - s["start_frame"], os.path.join(out, s["id"]), root)
-            done[pick[s["id"]]] = picture.finish(picture.fit(img, w, h, s.get("crop_y", 0.5), s.get("zoom", 1.0)), pick[s["id"]], film, look)
+            img = picture.fade(picture.fit(img, w, h, s.get("crop_y", 0.5), s.get("zoom", 1.0)), s, pick[s["id"]] - s["start_frame"], fps)
+            done[pick[s["id"]]] = picture.finish(img, pick[s["id"]], film, look)
     names = []
     for i, s in enumerate(tl, 1):
         names.append(os.path.join(out, f"{i:02d}-{s['id']}-{pick[s['id']] / fps:.2f}s.png"))
@@ -104,7 +108,8 @@ def places(film: dict, src: dict[str, str | None], root: str = ROOT, level: floa
         gain = s.get("sound", 0.8)
         if s["kind"] != "clip" or not gain or not takes.find(films.at(film["media"], root), s["take"])["sound"]:
             continue
-        r = subprocess.run(["ffmpeg", "-v", "error", "-i", src[s["id"]], "-map", "0:a:0", "-ar", str(sound.SR), "-ac", "2", "-f", "f32le", "-"],
+        # aresample: sound that starts after its picture keeps its place, with silence before it
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", src[s["id"]], "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-ar", str(sound.SR), "-ac", "2", "-f", "f32le", "-"],
                            capture_output=True, check=True)
         x = np.frombuffer(r.stdout, "<f4").reshape(-1, 2).astype(float)
         a = int(s.get("in", 0) * sound.SR)
@@ -139,6 +144,9 @@ def make(path: str, tier: str, work: str, speak=None, hear=None, root: str = ROO
         picture.encode(film, tier, lambda s: src[s["id"]], silent + ".partial.mp4")
         os.replace(silent + ".partial.mp4", silent)
         master = os.path.join(d, f"{film['slug']}-{tier}.mp4")
+        for old in ("checks.md", "cut.json"):       # they are about the film this one replaces
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(os.path.join(d, old))
         if rep:
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", silent, "-i", rep["master"], "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
                             "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", master + ".partial.mp4"], check=True)
@@ -151,6 +159,6 @@ def make(path: str, tier: str, work: str, speak=None, hear=None, root: str = ROO
         publish(os.path.join(d, "cut.json"), json.dumps(out, indent=1) + "\n")
         if out["frames"] != out["want_frames"]:
             raise RuntimeError(f"the master has {out['frames']} frames; the film has {out['want_frames']}")
-        out["checks"] = checks.run(film, master, rep)
+        out["checks"] = {**checks.run(film, master, rep), "film_sha256": out["sha256"]}
         publish(os.path.join(d, "checks.md"), checks.markdown(out["checks"], film["title"]))
         return out

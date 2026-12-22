@@ -67,17 +67,27 @@ def _runs(text: str, font, track: float) -> tuple[list[tuple[str, float]], float
     return out, x - track
 
 
+def missing(text: str) -> str:
+    """The characters of a title that the font has no shape for: they would be drawn as boxes."""
+    font = ImageFont.truetype(FONT, 40)
+    box = bytes(font.getmask("\uffff"))
+    return "".join(sorted({c for c in text if not c.isspace() and bytes(font.getmask(c)) == box}))
+
+
+def type_size(text: str, w: int, h: int, size: float, track: float) -> float:
+    """The size, in pixels, a title is really drawn at: what was asked, or less to fit 86% of the width."""
+    px = size * h
+    _, width = _runs(text, ImageFont.truetype(FONT, max(4, round(px))), track * px)
+    return px if width <= 0.86 * w else px * 0.86 * w / width
+
+
 @functools.lru_cache(maxsize=256)
 def lettering(text: str, w: int, h: int, size: float, color: str, track: float) -> np.ndarray:
     """One line of capitals-friendly type with a soft shadow, as a BGRA strip w wide, shrunk to
     fit 86% of the width."""
-    px = size * h
-    font = ImageFont.truetype(FONT, max(4, round(px)))
+    px = type_size(text, w, h, size, track)
+    font = ImageFont.truetype(FONT, max(4, round(px) if px == size * h else int(px)))
     glyphs, width = _runs(text, font, track * px)
-    if width > 0.86 * w:
-        px *= 0.86 * w / width
-        font = ImageFont.truetype(FONT, max(4, int(px)))
-        glyphs, width = _runs(text, font, track * px)
     strip = int(px * 3)
     ink = Image.new("L", (w, strip), 0)
     d = ImageDraw.Draw(ink)
@@ -97,7 +107,8 @@ def titles(img: np.ndarray, t: float, items: list[dict]) -> None:
     """Draw the titles showing at t, in place. Each fades in and out and grows very slightly."""
     h, w = img.shape[:2]
     for q in items:
-        o = min((t - q["at"]) / q.get("fade", 0.2), (q["to"] - t) / 0.18, 1.0)
+        since, over = t - q["at"], q.get("fade", 0.2)
+        o = min(since / over if over else float(since >= 0), (q["to"] - t) / 0.18, 1.0)
         if o <= 0:
             continue
         el = lettering(q["text"], w, h, q.get("size", 0.11), q.get("color", "#f6efe2"), q.get("tracking", 0.12))
@@ -131,6 +142,16 @@ class Look:
         return np.clip(img * self.vignette + g[..., None], 0, 255).astype(np.uint8)
 
 
+def fade(img: np.ndarray, s: dict, k: int, fps: float) -> np.ndarray:
+    """Frame k of a shot, darkened by the shot's own fades from and to black."""
+    light = 1.0
+    if s.get("fade_in"):
+        light = min(light, (k + 1) / (s["fade_in"] * fps))
+    if s.get("fade_out"):
+        light = min(light, (s["frames"] - 1 - k) / (s["fade_out"] * fps))
+    return img if light >= 1 else cv2.convertScaleAbs(img, alpha=max(0.0, light))
+
+
 def finish(img: np.ndarray, frame: int, film: dict, look: Look) -> np.ndarray:
     img = look(img, frame)
     titles(img, frame / film["fps"], film.get("titles") or [])
@@ -160,15 +181,8 @@ def frames(film: dict, tier: str, source: Callable[[dict], str | None], only: se
                     old = fit(before.at(k / fps), w, h, p.get("crop_y", 0.5), p.get("zoom", 1.0))
                     a = (k + 1) / (n + 1)
                     img = cv2.addWeighted(img, a, old, 1 - a, 0)
-                light = 1.0
-                if s.get("fade_in"):
-                    light = min(light, (k + 1) / (s["fade_in"] * fps))
-                if s.get("fade_out"):
-                    light = min(light, (s["frames"] - 1 - k) / (s["fade_out"] * fps))
-                if light < 1:
-                    img = cv2.convertScaleAbs(img, alpha=max(0.0, light))
                 f = s["start_frame"] + k
-                yield f, finish(img, f, film, look)
+                yield f, finish(fade(img, s, k, fps), f, film, look)
         finally:
             for x in (foot, before):
                 if x:

@@ -11,7 +11,7 @@ export default { async setup(ctx) {
   const A = .25, B = 2.0;
   return { render(t) {
     const camT = S.frame(t, 1, T => {
-      const f1 = strike(T, A), f2 = strike(T, B), f = f1 * .9 + f2 * 1.25 + .5 * strike(T, B + .55);
+      const f1 = strike(T, A), f2 = strike(T, B), f = f1 * .9 + f2 * 1.25 + .5 * strike(T, B + 1.15);
       sky.u.flash.value = f * 2.2; sky.u.fdir.value.set(f2 > f1 ? .32 : -.24, .30, -1); b1.set(f1); b2.set(f2);
       g.set(0, 0, f * 1.5); g.shell.L.value.set(f2 > f1 ? .8 : -.8, .5, -.12); p.u.flash.value = f * .8;
       sea.u.extra.value.setRGB(f * .05, f * .06, f * .09); rn.u.col.value.setRGB(.17 + f * .5, .22 + f * .6, .30 + f * .8);

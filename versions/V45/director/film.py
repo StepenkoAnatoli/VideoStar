@@ -108,10 +108,19 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
         shown += words(t["text"])
         if not seconds(t.get("at")) or not seconds(t.get("to")) or not t["at"] < t["to"] <= end + 1e-6:
             errs.append(f"title {i}: at and to must be inside the film, in order")
+        odd = [k for k, d in (("size", 0.11), ("fade", 0.2), ("tracking", 0.12), ("y", 0.87)) if not seconds(t.get(k, d))]
+        if odd or not t.get("size", 0.11):
+            errs.append(f"title {i}: {', '.join(odd or ['size'])} must be a positive number")
+            continue
+        if not isinstance(t.get("color", "#ffffff"), str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", t.get("color", "#ffffff")):
+            errs.append(f"title {i}: color must be written as #rrggbb")
         w, h = FORMATS[film["format"]][0]
-        px = t.get("size", 0.11) * h * 0.7 * PHONE_W / w if isinstance(t.get("size", 0.11), (int, float)) else 0
+        from . import picture                     # picture reads films, so it comes in here
+        px = picture.type_size(t["text"], w, h, t.get("size", 0.11), t.get("tracking", 0.12)) * 0.7 * PHONE_W / w
         if px < PHONE_MIN_PX:
-            errs.append(f"title {i} ({t['text']!r}): {px:.0f} px tall on a phone; at least {PHONE_MIN_PX:g}")
+            errs.append(f"title {i} ({t['text']!r}): {px:.0f} px tall on a phone as drawn; at least {PHONE_MIN_PX:g}. Larger, or fewer words")
+        if picture.missing(t["text"]):
+            errs.append(f"title {i} ({t['text']!r}): the font has no {' '.join(picture.missing(t['text']))}")
     if story:
         want, got = [b["id"] for b in story["beats"]], []
         for s in shots:

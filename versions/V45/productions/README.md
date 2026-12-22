@@ -10,6 +10,8 @@ All three come from one chat on 2026-12-22, in this order. The owner's words aft
 
 `imagine_grok` is the delivered trailer rebuilt in V45's form, with the same clips and cuts. The titles, narration timing and music are V45's own, so it is not the same file (see "What V45 found" in the [README](../README.md)). Its `prompts_as_sent.json` has the words that made the clips; `shots.json` says the same with one description for each thing that recurs, and has not been sent to a model. The storyboard has no recorded approval, so `cut` refuses this film until the owner gives one.
 
+**Do not publish the first two as they are.** V45's flash check marks `buy_and_train` in its first second, and in `make_grok_better` as it was delivered the lightning at 0.25 and 2 s and one more place at 16.5 s. The lightning is fixed here; the `row` shot, where bright chips rush past, is still over the limit.
+
 The footage is outside Git. `media/media.json` holds each clip's SHA-256, so a copy can be checked. `light.py` made the `dawn` clip from the one the model returned.
 
 The two code-made films are V40 films and are cut by V40, from `versions/V45`:

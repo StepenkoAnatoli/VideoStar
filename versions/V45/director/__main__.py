@@ -33,6 +33,7 @@ def parser() -> argparse.ArgumentParser:
     b.add_parser("check").add_argument("brief")
     p = b.add_parser("board"); p.add_argument("brief"); p.add_argument("-o", "--out")
     p = b.add_parser("approve"); p.add_argument("brief"); _yes(p)
+    p.add_argument("--board", required=True, help="the storyboard's code, from the page the owner saw")
     s = sub.add_parser("spend"); s.add_argument("book")
     s = s.add_subparsers(dest="do", required=True)
     s.add_parser("quote").add_argument("plan")
@@ -59,7 +60,7 @@ def parser() -> argparse.ArgumentParser:
 
 def _brief(a) -> int:
     if a.do == "approve":
-        rec = brief.approve(a.brief, a.by, a.words)
+        rec = brief.approve(a.brief, a.by, a.words, a.board)
         print(f"approved by {rec['by']}: {rec['brief_sha256'][:12]}")
         return 0
     b = load(a.brief)
@@ -70,7 +71,7 @@ def _brief(a) -> int:
     if a.do == "board":
         out = a.out or os.path.splitext(a.brief)[0] + ".board.html"
         publish(out, brief.board(b))
-        print(out)
+        print(f"{out}: storyboard {brief.code(b)}")
         return 0
     why = brief.approved(a.brief)
     print("brief OK" + (f"; {why}" if why else "; approved"))

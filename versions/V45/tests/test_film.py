@@ -1,22 +1,38 @@
-import copy, json, os, shutil, subprocess, tempfile, unittest
+import copy, json, multiprocessing, os, subprocess, tempfile, time, unittest
 from unittest import mock
 import cv2
 import numpy as np
 from director import ROOT, brief, checks, cut, film, picture, sound, takes, watch
 from director.spend import Book
+from director.files import load
+from tests import MEDIA, can_render
 from tests.test_brief import GOOD
 from tests.test_spend import DAY, plan
 
-FF = shutil.which("ffmpeg")
 SHOTS = {"style": "Film still, 35mm.", "world": {"tower": "one colossal black tower split down the middle"}, "max_chars": 1000, "seconds": [3, 15],
          "price": {"currency": "USD", "unit_price": "0.07", "price_source": "list", "priced_on": "2026-12-22"},
          "takes": [{"id": "storm", "shot": "A figure faces {tower}.", "seconds": 4}, {"id": "dawn", "shot": "Sunrise behind {tower}.", "seconds": 5}]}
+
+
+def ff(*a):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *a], check=True)
 
 
 def clip(path, seconds, fps=24, size="64x36", src="testsrc2", audio=True):
     a = ["-f", "lavfi", "-i", f"sine=440:duration={seconds}"] if audio else []
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"{src}=size={size}:rate={fps}:duration={seconds}", *a,
                     "-c:v", "libx264", "-crf", "4", "-pix_fmt", "yuv420p", path], check=True)
+
+
+def _yes(path, words):
+    return brief.approve(path, "Owner", words, brief.code(load(path)))
+
+
+def _receive(media, take, path, both):
+    real = takes.sha256
+    takes.sha256 = lambda p: (real(p), time.sleep(0.3))[0]       # long enough for the other to come in
+    both.wait(20)
+    takes.receive(media, take, path, source="test")
 
 
 class Takes(unittest.TestCase):
@@ -32,13 +48,15 @@ class Takes(unittest.TestCase):
 
     def test_faults(self):
         for change, text in (({"style": ""}, "style"), ({"max_chars": 50}, "the model takes 50"), ({"seconds": [5, 9]}, "from 5 to 9"),
-                             ({"world": {}}, "{tower} is not in the world"), ({"world": {**SHOTS["world"], "ship": "x"}}, "ship is in no shot"), ({"takes": []}, "no takes")):
+                             ({"world": {}}, "{tower} is not in the world"),
+                             ({"takes": SHOTS["takes"] + [{"id": "x", "shot": "{Tower} again", "seconds": 4}]}, "a brace is left"),
+                             ({"world": {**SHOTS["world"], "gap": "a gap in {tower}"}, "takes": [{"id": "x", "shot": "{gap}, {tower}", "seconds": 4}]}, "gap has a brace"), ({"world": {**SHOTS["world"], "ship": "x"}}, "ship is in no shot"), ({"takes": []}, "no takes")):
             with self.assertRaises(ValueError) as e:
                 takes.compile_({**SHOTS, **change})
             self.assertIn(text, str(e.exception))
 
 
-@unittest.skipUnless(FF, "needs ffmpeg")
+@unittest.skipUnless(MEDIA, "needs ffmpeg and ffprobe")
 class Receive(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)
@@ -46,7 +64,7 @@ class Receive(unittest.TestCase):
         clip(self.c, 1)
 
     def test_only_what_the_guard_let_through(self):
-        b = Book(os.path.join(self.d, "b.json")); b.quote(plan(("storm", 1, "1")), DAY); b.approve("1", "O", "yes")
+        b = Book(os.path.join(self.d, "b.json"), DAY); b.quote(plan(("storm", 1, "1")), DAY); b.approve("1", "O", "yes")
         with self.assertRaisesRegex(ValueError, "never let this job through"):
             takes.receive(self.m, "storm", self.c, 1, b)
         b.reserve("storm")
@@ -62,6 +80,43 @@ class Receive(unittest.TestCase):
             f.write(b"x")
         with self.assertRaisesRegex(ValueError, "not the file that was received"):
             takes.find(self.m, "a")
+
+    def test_the_book_knows_the_length_that_was_ordered(self):
+        # break test of f7746b8: without --seconds a 1 s clip was taken for a 4 s order
+        b = Book(os.path.join(self.d, "b.json"), DAY); b.quote(takes.plan(SHOTS), DAY); b.approve("1", "O", "yes"); b.reserve("storm")
+        with self.assertRaisesRegex(ValueError, "4 s was ordered"):
+            takes.receive(self.m, "storm", self.c, None, b)
+        p = Book(os.path.join(self.d, "c.json"), DAY); p.quote(plan(("storm", 1, "1")), DAY); p.approve("1", "O", "yes"); p.reserve("storm")
+        with self.assertRaisesRegex(ValueError, "how many seconds"):
+            takes.receive(self.m, "storm", self.c, None, p)
+
+    def test_two_clips_received_at_once_are_both_recorded(self):
+        both = multiprocessing.Barrier(2)
+        ps = [multiprocessing.Process(target=_receive, args=(self.m, t, self.c, both)) for t in "ab"]
+        [p.start() for p in ps]; [p.join() for p in ps]
+        self.assertEqual(sorted(load(os.path.join(self.m, "media.json"))), ["a", "b"])
+
+    def test_frames_that_cannot_be_shown_are_not_counted(self):
+        long, cut_ = os.path.join(self.d, "l.mp4"), os.path.join(self.d, "t.mp4")
+        ff("-f", "lavfi", "-i", "testsrc2=size=64x36:rate=24:duration=6", "-c:v", "libx264", "-g", "48", "-pix_fmt", "yuv420p", long)
+        ff("-ss", "1.5", "-i", long, "-c", "copy", cut_)          # keeps the frames from the key frame on, hidden
+        foot, n = picture.Footage(cut_), 0
+        while foot.cap.read()[0]:
+            n += 1
+        foot.close()
+        self.assertEqual(takes.probe(cut_)["frames"], n)
+        with self.assertRaisesRegex(ValueError, "6 s was ordered"):
+            takes.receive(self.m, "a", cut_, 6, source="test")
+
+    def test_an_uneven_frame_rate_is_refused(self):
+        p = os.path.join(self.d, "v.mp4")
+        ff("-f", "lavfi", "-i", "testsrc2=size=64x36:rate=30:duration=4", "-vf", "select='lt(t,2)+gte(t,2)*not(mod(n,3))'", "-fps_mode", "vfr",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", p)
+        with self.assertRaisesRegex(ValueError, "uneven times"):
+            takes.receive(self.m, "a", p, source="a phone")
+        for rate in ("24000/1001", "25", "30", "60"):
+            clip(p, 3, fps=rate)
+            takes.receive(self.m, "a", p, 3, source="test")
 
     def test_not_a_video(self):
         p = os.path.join(self.d, "y.mp4")
@@ -94,6 +149,14 @@ class Picture(unittest.TestCase):
             img = np.zeros((170, 400, 3), np.uint8); picture.titles(img, t, q)
             self.assertEqual(img.any(), seen, t)
 
+    def test_a_title_can_come_in_at_once(self):
+        img = np.zeros((170, 400, 3), np.uint8); picture.titles(img, 1, [{"text": "GROK.", "at": 1, "to": 2, "fade": 0}])
+        self.assertTrue(img.any())
+
+    def test_letters_the_font_has(self):
+        self.assertEqual(picture.missing("Grok: \"what, if?\" 100% – é @you"), "")
+        self.assertEqual(picture.missing("ДА ok"), "АД")
+
     def test_the_look_is_the_same_each_time_and_its_grain_moves(self):
         look, img = picture.Look(96, 54, None), np.full((54, 96, 3), 120, np.uint8)
         self.assertTrue(np.array_equal(look(img, 3), look(img, 3)))
@@ -123,6 +186,17 @@ class Marks(unittest.TestCase):
         for calm in (self.flashing(2), self.flashing(6, area=.04), self.flashing(6, hi=.2)):
             self.assertEqual(checks.flashes(calm, 24), [])
 
+    def test_a_strobe_of_any_rhythm(self):
+        # break test of f7746b8: one frame light and two dark, 8 flashes a second at 24 fps, was not seen
+        for fps in (24, 25, 30, 50, 60):
+            for on in range(1, 9):
+                for off in range(1, 9):
+                    hz = fps / (on + off)
+                    if 3 < hz < 4.5:
+                        continue
+                    got = checks.flashes((np.full((27, 48), 1 if i % (on + off) < on else .1, np.float32) for i in range(fps * 3)), fps)
+                    self.assertEqual(bool(got), hz >= 4.5, (fps, on, off))
+
     def test_two_places_taking_turns_are_not_one_flash(self):
         def turns(hz):
             for i in range(72):
@@ -142,7 +216,7 @@ class Marks(unittest.TestCase):
         self.assertEqual(checks.flashes(sweep(), 24), [])
 
 
-@unittest.skipUnless(FF, "needs ffmpeg")
+@unittest.skipUnless(MEDIA, "needs ffmpeg and ffprobe")
 class Films(unittest.TestCase):
     """A small film of footage, black and, where a browser is installed, a code scene."""
 
@@ -178,6 +252,10 @@ class Films(unittest.TestCase):
         for change, text in (({"titles": self.film["titles"][:2]}, "never says 'for everyone'"), ({"shots": shots[1:] + shots[:1]}, "the brief's beats are"),
                              ({"shots": shots[:2] + [{**shots[2], "duration": 9}]}, "the brief says 6 s"), ({"shots": [{**shots[0], "duration": 2.01}, *shots[1:]]}, "whole number of frames"),
                              ({"brief": "nowhere.json"}, "a film starts from one"), ({"titles": self.film["titles"] + [{"text": "tiny", "at": 0, "to": 1, "size": .04}]}, "tall on a phone"),
+                             ({"titles": self.film["titles"] + [{"text": "WHAT IF THE BEST MINDS CAME TOGETHER TO BUILD IT FOR ALL OF US?", "at": 0, "to": 1}]}, "as drawn"),
+                             ({"titles": self.film["titles"] + [{"text": "ДЛЯ ВСЕХ", "at": 0, "to": 1}]}, "the font has no"),
+                             ({"titles": [{**t, "color": "white"} for t in self.film["titles"]]}, "#rrggbb"),
+                             ({"titles": self.film["titles"] + [{"text": "X", "at": 0, "to": 1, "fade": "0"}]}, "positive number"),
                              ({"intended": [{"check": "pop", "from": 0, "to": 1}]}, "say why")):
             errs = film.validate({**self.film, **change})
             self.assertTrue(any(text in e for e in errs), (text, errs))
@@ -196,25 +274,41 @@ class Films(unittest.TestCase):
         with mock.patch.object(cut.render, "render_shot", return_value={"video": "x.mp4"}) as drawn:
             with self.assertRaisesRegex(ValueError, "nobody has approved"):
                 cut.sources(f, "preview", os.path.join(self.d, "w"))
-            brief.approve(story, "Owner", "yes")
+            _yes(story, "yes")
             self.dump("brief.json", {**self.story, "feeling": "fear"})
             with self.assertRaisesRegex(ValueError, "changed after it was approved"):
                 cut.sources(f, "preview", os.path.join(self.d, "w"))
             drawn.assert_not_called()
-            brief.approve(story, "Owner", "yes again")
+            _yes(story, "yes again")
             self.assertEqual(cut.sources(f, "preview", os.path.join(self.d, "w"))["code"], "x.mp4")
 
     def test_the_cut(self):
         p = self.save()
-        brief.approve(os.path.join(self.d, "brief.json"), "Owner", "yes")
+        _yes(os.path.join(self.d, "brief.json"), "yes")
         out = cut.make(p, "draft", os.path.join(self.d, "w"))
         self.assertEqual((out["frames"], takes.probe(out["master"])["width"], takes.probe(out["master"])["height"]), (144, 960, 402))
         self.assertEqual(out["checks"]["faults"], [])
         names = cut.stills(p, os.path.join(self.d, "s"))
         self.assertEqual([cv2.imread(n).shape for n in names], [(804, 1920, 3)] * 3)
 
+    def test_no_report_or_still_of_an_earlier_film_stays(self):
+        p, w, o = self.save(), os.path.join(self.d, "w"), os.path.join(self.d, "s")
+        _yes(os.path.join(self.d, "brief.json"), "yes")
+        out, report = cut.make(p, "preview", w), os.path.join(w, "preview", "checks.md")
+        with open(report) as f:
+            self.assertIn(takes.sha256(out["master"]), f.read())
+        cut.stills(p, o)
+        with open(os.path.join(o, "mine.png"), "w"):
+            pass
+        s = self.film["shots"]
+        p = self.save(shots=[{**s[0], "duration": 2.5}, {**s[1], "duration": 1.5}, s[2]])
+        with mock.patch.object(cut.checks, "run", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            cut.make(p, "preview", w)
+        self.assertFalse(os.path.exists(report))
+        self.assertEqual(sorted(os.listdir(o) and [os.path.basename(n) for n in cut.stills(p, o)] + ["mine.png"]), sorted(os.listdir(o)))
+
     def test_not_enough_footage(self):
-        brief.approve(os.path.join(self.d, "brief.json"), "Owner", "yes")
+        _yes(os.path.join(self.d, "brief.json"), "yes")
         s = self.film["shots"]
         with self.assertRaisesRegex(ValueError, "one: needs frame"):      # 0.6 s in, 2 s long, and half a second more for the dissolve
             cut.make(self.save(shots=[{**s[0], "in": .6}, *s[1:]]), "preview", os.path.join(self.d, "w"))
@@ -236,20 +330,31 @@ class Films(unittest.TestCase):
         self.assertEqual((len(x), rms(0, 2), rms(4, 6)), (6 * sound.SR, 0, 0))
         self.assertAlmostEqual(rms(2.2, 3.8), .044, 2)
 
-    @unittest.skipUnless(shutil.which("node") and os.path.isdir(os.path.join(ROOT, "node_modules", "three")), "needs node and npm ci")
+    def test_sound_that_starts_late_stays_late(self):
+        p = os.path.join(self.d, "late.mp4")
+        ff("-f", "lavfi", "-i", "testsrc2=size=64x36:rate=24:duration=3", "-itsoffset", "1", "-f", "lavfi", "-i", "sine=440:duration=2",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", p)
+        takes.receive(os.path.join(self.d, "media"), "late", p, 3, source="test")
+        x = cut.places({**self.film, "shots": [{"id": "l", "kind": "clip", "take": "late", "duration": 3}]}, {"l": p})
+        rms = lambda a, b: np.sqrt((x[int(a * sound.SR):int(b * sound.SR)] ** 2).mean())
+        self.assertLess(rms(.1, .9), .002); self.assertGreater(rms(1.2, 2.8), .02)
+
+    @unittest.skipUnless(can_render(), "needs node, npm ci and playwright with Chromium")
     def test_a_code_scene_beside_footage(self):
         s = self.film["shots"]
         p = self.save(shots=[s[0], {"id": "code", "beat": "meet", "kind": "scene", "scene": "tests/scenes/square.js", "duration": 2}, s[2]], titles=self.film["titles"],
                       look={"grain": 0, "vignette": 0})
-        brief.approve(os.path.join(self.d, "brief.json"), "Owner", "yes")
+        _yes(os.path.join(self.d, "brief.json"), "yes")
         where = lambda img: np.flatnonzero(img[20, :, 0] > 128).mean() / img.shape[1]
         out = cut.make(p, "preview", os.path.join(self.d, "w"))
         foot = picture.Footage(out["master"])
         self.assertAlmostEqual(where(foot.at(3.0)), .45, 1); foot.close()
         self.assertAlmostEqual(where(cv2.imread(cut.stills(p, os.path.join(self.d, "s"))[1])), (28 / 24) * .4 + .05, 2)
+        f = load(p); f["shots"][1]["fade_out"] = 1.5; self.dump("film.json", f)       # a still is as dark as the film is there
+        self.assertAlmostEqual(cv2.imread(cut.stills(p, os.path.join(self.d, "s"))[1])[:200].max() / 255, 19 / 36, 1)      # above the title
 
 
-@unittest.skipUnless(FF, "needs ffmpeg")
+@unittest.skipUnless(MEDIA, "needs ffmpeg and ffprobe")
 class Watch(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup)

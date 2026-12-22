@@ -12,7 +12,7 @@ def plan(*jobs, **k):
 
 def _race(path, job, q):
     try:
-        Book(path).reserve(job); q.put(1)
+        Book(path, DAY).reserve(job); q.put(1)
     except Refused:
         q.put(0)
 
@@ -21,7 +21,7 @@ class Spend(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        self.b = Book(os.path.join(d.name, "book.json"))
+        self.b = Book(os.path.join(d.name, "book.json"), DAY)
 
     def ready(self, limit="1.00", *jobs):
         self.b.quote(plan(("test", 4, "0.07"), *(jobs or [("a", 5, "0.07"), ("b", 5, "0.07")])), DAY)
@@ -131,6 +131,12 @@ class Spend(unittest.TestCase):
     def test_old_prices_are_refused(self):
         with self.assertRaisesRegex(ValueError, "look them up again"):
             self.b.quote(plan(("a", 1, "1")), DAY + datetime.timedelta(days=3))
+
+    def test_an_old_quote_cannot_be_reserved(self):
+        self.ready()
+        with self.assertRaisesRegex(Refused, "quote it again"):
+            Book(self.b.path, DAY + datetime.timedelta(days=3)).reserve("test")
+        self.b.reserve("test")
 
     def test_an_unquoted_job(self):
         self.ready()

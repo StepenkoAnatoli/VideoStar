@@ -71,9 +71,20 @@ class Approval(unittest.TestCase):
         with open(self.p, "w") as f:
             json.dump(b, f, **k)
 
+    def shown(self):
+        with open(self.p) as f:
+            return brief.code(json.load(f))
+
+    def test_the_yes_is_for_the_page_they_saw(self):
+        self.assertIn(brief.code(GOOD), brief.board(GOOD))
+        self.save(but(b0__picture="Something else"))         # edited between the page and the yes
+        with self.assertRaisesRegex(ValueError, "no longer the storyboard"):
+            brief.approve(self.p, "Owner", "Yes", brief.code(GOOD))
+        self.assertIn("nobody", brief.approved(self.p))
+
     def test_none_then_yes_then_changed(self):
         self.assertIn("nobody", brief.approved(self.p))
-        brief.approve(self.p, "Owner", "Yes")
+        brief.approve(self.p, "Owner", "Yes", self.shown())
         self.assertIsNone(brief.approved(self.p))
         self.save(GOOD, indent=4, sort_keys=True)       # the same brief, laid out differently
         self.assertIsNone(brief.approved(self.p))
@@ -83,12 +94,12 @@ class Approval(unittest.TestCase):
     def test_a_bad_brief_cannot_be_approved(self):
         self.save(but(title=""))
         with self.assertRaises(ValueError):
-            brief.approve(self.p, "Owner", "Yes")
+            brief.approve(self.p, "Owner", "Yes", self.shown())
         self.assertIsNotNone(brief.approved(self.p))
 
     def test_needs_the_owners_words(self):
         with self.assertRaises(ValueError):
-            brief.approve(self.p, "Owner", " ")
+            brief.approve(self.p, "Owner", " ", brief.code(GOOD))
 
 
 class Board(unittest.TestCase):

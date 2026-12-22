@@ -25,7 +25,7 @@ npm ci
 python -m unittest -v
 
 python -m director brief board productions/imagine_grok/brief.json       # the storyboard, for the owner
-python -m director brief approve BRIEF --by NAME --words "their words"   # only after they said yes
+python -m director brief approve BRIEF --by NAME --words "their words" --board CODE   # only after they said yes; CODE is on the page
 python -m director shots prompts productions/imagine_grok/shots.json     # and "shots plan" for the guard
 python -m director spend BOOK quote PLAN                                 # then approve, reserve, settle
 python -m director receive MEDIA TAKE FILE --book BOOK
@@ -48,6 +48,16 @@ Rebuilding the delivered trailer, [productions/imagine_grok](productions/imagine
 
 The rebuilt preview has 0 faults and 3 intended marks, all the lightning.
 
+A break test before merging found more, each fixed with a test that failed before:
+
+- **The flash check missed a strobe** of one bright frame and two dark (8 to 20 flashes a second). A light that flashed every third frame cancelled itself out. With that fixed, it also caught the lightning in `cinema.js`, which flickered about nine times a second. A strike is two flashes now.
+- **A clip shorter than ordered** was accepted when the book was given without `--seconds`. The book now knows the length.
+- **Frames were counted without decoding**, and an uneven frame rate went unseen. Clips are decoded now, and uneven ones refused.
+- **Two clips received at once** could lose one record.
+- **The yes could go to a changed brief.** The storyboard page now shows a code, and `approve` asks for it.
+- **A long title was measured before it was shrunk**, so it could be unreadable on a phone. Letters the font lacks, and bad colors, are refused too.
+- **Old prices** could be reserved, **old reports and stills** stayed beside a new film, and **sound that starts late** was moved to the start.
+
 ## Honest limits
 
 - No viewers have judged a film through `watch` yet. Its thresholds (more than half leave, or a quarter of the film dull to most) are choices, not measurements.
@@ -56,5 +66,6 @@ The rebuilt preview has 0 faults and 3 intended marks, all the lightning.
 - The approval file records what was typed. It cannot prove who typed it. `cut`, `stills` and the function that renders the scenes ask for it; V40's renderer, called directly, does not.
 - The listening check runs one small recogniser. Lines under five words must come back whole; longer ones may have one word in five wrong, but never a critical word or a "not". A "not" added at a line's end is a fault too, unless the next or previous line is close enough to be heard and says it there; when both could be true, it is taken as the neighbour's. It cannot hear whether music is good. Nobody has yet listened to V45's score for the trailer.
 - The flash check is a reading of WCAG 2.2's general flash limit on small frames. It is not a certified test and does not look for saturated red.
+- On Windows the locks that keep two commands apart do nothing (V40's `ledger.py`): run one command at a time there.
 - Nothing checks generated footage for hands, faces or objects that change.
 - `shots.json` prompts have not been sent to a model, and the guard has not yet held a real purchase.

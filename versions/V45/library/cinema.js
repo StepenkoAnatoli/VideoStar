@@ -226,8 +226,9 @@ export function bolt(S, rng, from, to, w = 1.2) {
   const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal', .1), 180, w, 4), mt = new THREE.MeshBasicMaterial({ color: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const m = new THREE.Mesh(g, mt); S.scene.add(m); return { m, set(v) { m.visible = v > .01; mt.color.setRGB(7 * v, 9 * v, 14 * v); } };
 }
-// a strike flickers: a hit, a gap, a stronger return, then a fade
-export const strike = (t, t0) => { const d = t - t0; if (d < 0 || d > .9) return 0; return Math.max(d < .05 ? .7 : 0, d > .09 ? 1.25 * Math.exp(-(d - .09) * 6.5) * (.75 + .25 * Math.cos((d - .09) * 60)) : .12); };
+// a strike: a hit, a gap, a stronger return, then a smooth fade. Two flashes and no more: over three in a
+// second can cause a seizure, so keep a second strike at least a second away
+export const strike = (t, t0) => { const d = t - t0; if (d < 0 || d > .9) return 0; return Math.max(d < .05 ? .7 : 0, d > .09 ? 1.25 * Math.exp(-(d - .09) * 6.5) : .12); };
 
 // trailer lettering: wide capitals that drift apart very slowly
 export function title(ctx, id, text, s = {}) {
