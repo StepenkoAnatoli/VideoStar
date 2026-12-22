@@ -14,6 +14,7 @@ line are Kokoro (kokoro-onnx) and faster-whisper; both run on the CPU and are op
 """
 from __future__ import annotations
 import difflib, os, re
+from collections import Counter
 from typing import Callable
 import numpy as np
 from . import sound
@@ -141,7 +142,7 @@ def compare(line: dict, heard: str, before: str = "", after: str = "") -> dict |
 
     before and after: the words of the lines whose sound reaches into what was heard. Words added at
     the line's ends do not count, except a "not": that is a fault unless the neighbour on that side
-    says it, that close to the edge."""
+    says that same word, that close to the edge."""
     want, got = words(line["text"]), _spelled(words(heard), line.get("accept") or {})
     critical = {w for c in line.get("critical") or [] for w in words(c)}
     lost, wrong, turned = [], 0, False
@@ -152,7 +153,7 @@ def compare(line: dict, heard: str, before: str = "", after: str = "") -> dict |
         wrong += b - a if first or last else max(b - a, n)
         near = (words(before)[-n:] if first and n else []) + (words(after)[:n] if last else [])
         was, now = _nots(want[a:b]), _nots(got[c:d])
-        turned = turned or len(now) < len(was) or len(now) > len(was) + len(_nots(near))
+        turned = turned or len(now) < len(was) or (Counter(now) - Counter(_nots(near))).total() > len(was)
         lost += [w for w in want[a:b] if w not in lost and (w in critical or (w in was and len(now) < len(was)))]
     if not lost and not turned and wrong <= len(want) // ONE_IN:
         return None

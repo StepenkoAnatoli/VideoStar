@@ -102,6 +102,7 @@ class Voice(unittest.TestCase):
             self.assertEqual(voice.compare(l, heard)["severity"], 3, heard)
         self.assertIsNone(voice.compare(l, "or not we are here to win a race", before="Ready or not"))
         self.assertIsNone(voice.compare(l, "we are here to win a race not", after="Not promised"))
+        self.assertIsNotNone(voice.compare(l, "we are here to win a race never", after="Not promised"), "another word than the neighbour's")
         self.assertIsNotNone(voice.compare(l, "not we are here to win a race", after="Not promised"), "the neighbour on the other side")
         self.assertIsNotNone(voice.compare(l, "we are here to win a race not not promised", after="Not promised"), "one too many")
         self.assertIsNotNone(voice.compare(l, "we are here to win a race not", after="Proven, not promised"), "too deep in the next line")
