@@ -1,0 +1,117 @@
+import datetime, multiprocessing, os, tempfile, unittest
+from director import spend
+from director.spend import Book, Refused
+
+DAY = datetime.date(2026, 12, 22)
+
+
+def plan(*jobs, **k):
+    return {"currency": "USD", "price_source": "provider's price list", "priced_on": "2026-12-22",
+            "jobs": [{"id": i, "units": u, "unit_price": p} for i, u, p in jobs], **k}
+
+
+def _race(path, job, q):
+    try:
+        Book(path).reserve(job); q.put(1)
+    except Refused:
+        q.put(0)
+
+
+class Spend(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.b = Book(os.path.join(d.name, "book.json"))
+
+    def ready(self, limit="1.00", *jobs):
+        self.b.quote(plan(("test", 4, "0.07"), *(jobs or [("a", 5, "0.07"), ("b", 5, "0.07")])), DAY)
+        self.b.approve(limit, "Owner", "Yes go ahead")
+
+    def test_the_whole_life(self):
+        self.ready()
+        self.assertEqual(str(self.b.reserve("test")), "0.72")
+        self.b.settle("test", "0.278016")
+        self.b.accept_test("sharp, and the lightning lands")
+        self.b.reserve("a"); self.b.settle("a", "0.35")
+        s = self.b.summary()
+        self.assertEqual((s["charged"], s["left"], s["reserved"]), ("0.628016", "0.371984", "0.000000"))
+
+    def test_no_yes_no_spending(self):
+        self.b.quote(plan(("test", 1, "0.01")), DAY)
+        with self.assertRaisesRegex(Refused, "not approved"):
+            self.b.reserve("test")
+
+    def test_no_yes_before_a_price(self):
+        with self.assertRaisesRegex(Refused, "no quote"):
+            self.b.approve("4", "Owner", "Yes")
+
+    def test_one_test_first(self):
+        self.ready()
+        self.b.reserve("test")
+        for step in (lambda: None, lambda: self.b.settle("test", "0.28")):
+            step()
+            with self.assertRaisesRegex(Refused, "one test first"):
+                self.b.reserve("a")
+        self.b.accept_test("good")
+        self.b.reserve("a")
+
+    def test_the_test_cannot_be_accepted_before_it_is_made(self):
+        self.ready()
+        self.b.reserve("test")
+        with self.assertRaises(Refused):
+            self.b.accept_test("good")
+
+    def test_the_limit_holds_and_a_refusal_changes_nothing(self):
+        self.ready("0.63", ("a", 5, "0.07"), ("b", 1, "0.01"))
+        self.b.reserve("test"); self.b.settle("test", "0.28"); self.b.accept_test("good")
+        self.b.reserve("a")                                    # exactly the limit
+        before = self.b.read()
+        with self.assertRaisesRegex(Refused, "0.00 of the 0.63 limit is left"):
+            self.b.reserve("b")
+        self.assertEqual(self.b.read(), before)
+
+    def test_a_charge_above_the_price_counts(self):
+        self.ready("0.70")
+        self.b.reserve("test"); self.b.settle("test", "0.50"); self.b.accept_test("good")
+        with self.assertRaises(Refused):
+            self.b.reserve("a")
+
+    def test_a_job_is_sent_once(self):
+        self.ready()
+        self.b.reserve("test")
+        with self.assertRaisesRegex(Refused, "already sent"):
+            self.b.reserve("test")
+        with self.assertRaisesRegex(ValueError, "its own id"):
+            self.b.quote(plan(("test", 4, "0.07")), DAY)
+
+    def test_release_gives_it_back_and_allows_a_new_test(self):
+        self.ready()
+        self.b.reserve("test"); self.b.release("test", "the provider refused the prompt and charged 0")
+        self.assertEqual(self.b.summary()["left"], "1.00")
+        self.b.reserve("a")
+
+    def test_amounts_are_exact(self):
+        for bad in (0.07, "-1", "NaN", "Infinity", "x", None, True):
+            with self.assertRaises(ValueError):
+                spend.money(bad)
+        self.ready("0.3", ("a", 1, "0.1"))
+        self.b.quote(plan(("x", 3, "0.1")), DAY)
+        self.assertEqual(self.b.read()["quoted"]["x"]["cost"], "0.3")
+
+    def test_old_prices_are_refused(self):
+        with self.assertRaisesRegex(ValueError, "look them up again"):
+            self.b.quote(plan(("a", 1, "1")), DAY + datetime.timedelta(days=3))
+
+    def test_an_unquoted_job(self):
+        self.ready()
+        with self.assertRaisesRegex(Refused, "not quoted"):
+            self.b.reserve("surprise")
+
+    def test_jobs_sent_together_cannot_pass_the_limit(self):
+        self.ready("1.00", *[(f"j{i}", 1, "0.10") for i in range(12)])
+        self.b.reserve("test"); self.b.settle("test", "0.28"); self.b.accept_test("good")
+        q = multiprocessing.Queue()
+        ps = [multiprocessing.Process(target=_race, args=(self.b.path, f"j{i}", q)) for i in range(12)]
+        [p.start() for p in ps]; got = sum(q.get(timeout=30) for _ in ps); [p.join() for p in ps]
+        self.assertEqual(got, 7)
+        self.assertEqual(self.b.summary()["left"], "0.02")
