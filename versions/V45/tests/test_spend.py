@@ -76,6 +76,36 @@ class Spend(unittest.TestCase):
         with self.assertRaises(Refused):
             self.b.reserve("a")
 
+    def test_a_charge_past_the_limit_is_a_breach_and_stops_the_book(self):
+        self.ready("1.00", ("a", 1, "0.01"))                   # review of #38: the guard only recorded it
+        self.b.reserve("test")
+        said = self.b.settle("test", "1.50")
+        self.assertIn("0.50 past the 1.00 limit", said)
+        s = self.b.summary()
+        self.assertEqual((s["charged"], s["left"], s["over_limit"], s["stopped"]), ("1.50", "-0.50", "0.50", said))
+        self.b.accept_test("good")
+        with self.assertRaisesRegex(Refused, "test was charged 1.50, not 0.28"):
+            self.b.reserve("a")
+
+    def test_a_charge_above_its_price_stops_the_book_even_inside_the_limit(self):
+        self.ready("5.00")                                     # the price was wrong, so the next one is too
+        self.b.reserve("test"); self.assertTrue(self.b.settle("test", "0.29")); self.b.accept_test("good")
+        with self.assertRaisesRegex(Refused, "ask the owner"):
+            self.b.reserve("a")
+        self.b.approve("5.00", "Owner", "Yes, go on at that price")
+        self.assertIsNone(self.b.summary()["stopped"])
+        self.b.reserve("a")
+        self.assertIsNone(self.b.settle("a", "0.35"))
+        self.assertEqual(self.b.read()["jobs"]["test"]["over_price"], "0.01")      # still on record
+
+    def test_a_job_already_sent_can_be_settled_after_a_breach(self):
+        self.ready("1.00")
+        self.b.reserve("test"); self.b.settle("test", "0.28"); self.b.accept_test("good")
+        self.b.reserve("a"); self.b.reserve("b")
+        self.b.settle("a", "0.90"); self.b.settle("b", "0.35")
+        s = self.b.summary()
+        self.assertEqual((s["charged"], s["over_limit"]), ("1.53", "0.53"))
+
     def test_a_job_is_sent_once(self):
         self.ready()
         self.b.reserve("test")

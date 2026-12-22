@@ -78,7 +78,7 @@ def _brief(a) -> int:
 
 
 def _spend(a) -> int:
-    book = spend.Book(a.book)
+    book, stopped = spend.Book(a.book), None
     if a.do == "quote":
         q = book.quote(load(a.plan))
         print(f"{q['total']} {q['currency']} for {len(q['jobs'])} jobs, at prices from {q['price_source']} on {q['priced_on']}")
@@ -88,13 +88,15 @@ def _spend(a) -> int:
     elif a.do == "reserve":
         book.reserve(a.job)
     elif a.do == "settle":
-        book.settle(a.job, a.charged)
+        stopped = book.settle(a.job, a.charged)
     elif a.do == "release":
         book.release(a.job, a.why)
     elif a.do == "accept-test":
         book.accept_test(a.why)
     print(json.dumps(book.summary(), indent=1))
-    return 0
+    if stopped:
+        print(f"STOPPED: {stopped}", file=sys.stderr)
+    return 1 if stopped else 0
 
 
 def _sound(a) -> int:

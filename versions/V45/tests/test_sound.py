@@ -77,6 +77,35 @@ class Voice(unittest.TestCase):
         self.assertIsNone(voice.compare(l, "another learned to reason"))
         self.assertEqual(voice.compare(l, "")["severity"], 2)
 
+    def test_one_word_missing_from_a_short_line(self):
+        # review of #38: "Grok powerful" passed for "Grok is powerful"
+        for text, heard, ok in (("Grok is powerful", "Grok powerful", False), ("Grok is very powerful", "Grok is powerful", False),
+                                ("Grok is very very powerful", "Grok is very powerful", True), ("Grok is very very powerful", "Grok is powerful", False)):
+            p = voice.compare({"id": "a", "text": text, "critical": []}, heard)
+            self.assertEqual(p is None, ok, (text, heard))
+
+    def test_a_lost_or_added_not_is_never_allowed(self):
+        l = {"id": "a", "text": "Not to win a race", "critical": []}
+        self.assertEqual(voice.compare(l, "to win a race")["lost"], ["not"])
+        self.assertEqual(voice.compare({**l, "text": "We are here to win a race"}, "we are not here to win a race")["severity"], 3)
+        self.assertIsNone(voice.compare(l, "not to win a race"))
+
+    def test_a_word_added_inside_a_line_counts_but_the_next_lines_first_word_does_not(self):
+        l = {"id": "a", "text": "For the one", "critical": []}
+        self.assertIsNotNone(voice.compare(l, "for the wrong one"))
+        self.assertIsNone(voice.compare(l, "so for the one not"))
+
+    def test_an_accepted_spelling_of_several_words(self):
+        l = {"id": "a", "text": "Grok is here", "critical": ["Grok"], "accept": {"Grok": ["gee rock"]}}
+        self.assertIsNone(voice.compare(l, "gee rock is here"))
+        self.assertEqual(voice.compare(l, "rock is here")["lost"], ["grok"])
+
+    def test_a_line_long_enough_to_lose_a_word_says_which_words_matter(self):
+        l = {"id": "a", "text": "What if they came together", "at": 0, "by": 2}
+        self.assertTrue(any("critical" in e for e in voice.validate({"lines": [l]})))
+        self.assertEqual(voice.validate({"lines": [{**l, "critical": []}]}), [])
+        self.assertEqual(voice.validate({"lines": [{**l, "text": "For everyone"}]}), [])
+
     def test_listens_to_each_lines_own_place_in_the_mix(self):
         mix = np.zeros((6 * SR, 2)); mix[SR:2 * SR] = 0.5
         got = []

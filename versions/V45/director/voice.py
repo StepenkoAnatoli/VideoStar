@@ -22,7 +22,8 @@ from .files import seconds
 SR = sound.SR
 PEAK = 0.9
 GAP_S = 0.1               # between one line's end and the next one's start
-MISSED = 0.34             # share of a line's words the recogniser may miss before it is reported
+ONE_IN = 5                # the recogniser may get one word in this many wrong; a shorter line, none
+NOT = {"not", "no", "never", "without", "nothing", "nobody", "none", "cannot"}      # and every ...n't: these turn a line round
 Speak = Callable[[str, dict], tuple[np.ndarray, int]]       # text (or phonemes), line -> mono, rate
 Hear = Callable[[np.ndarray], str]                          # 16 kHz mono -> what it heard
 
@@ -44,7 +45,9 @@ def validate(script: dict) -> list[str]:
             errs.append(f"{n}: text is required")
         if not seconds(l.get("at")) or not seconds(l.get("by")) or l["by"] <= l["at"]:
             errs.append(f"{n}: at and by (when it starts, and when it must have ended) are seconds, by after at")
-        for w in l.get("critical", []):
+        if len(words(l.get("text") or "")) >= ONE_IN and not isinstance(l.get("critical"), list):
+            errs.append(f"{n}: a word of this line may be lost unseen, so name the critical ones, or write [] if none matters")
+        for w in l.get("critical") or []:
             if not set(words(w)) <= set(words(l.get("text") or "")):
                 errs.append(f"{n}: critical word {w!r} is not in the line")
     return errs
@@ -86,20 +89,44 @@ def make(script: dict, out: str, speak: Speak) -> dict:
     return {"lines": got, "problems": problems}
 
 
+def _spelled(got: list[str], accept: dict) -> list[str]:
+    """What was heard, with each accepted spelling (one word or several) put back as the script has it."""
+    for key, spellings in accept.items():
+        for s in sorted((words(x) for x in spellings), key=len, reverse=True):
+            out, i = [], 0
+            while i < len(got):
+                hit = bool(s) and got[i:i + len(s)] == s
+                out += words(key) if hit else got[i:i + 1]
+                i += len(s) if hit else 1
+            got = out
+    return got
+
+
+def _nots(ws: list[str]) -> list[str]:
+    return [w for w in ws if w in NOT or w.endswith("n't")]
+
+
 def compare(line: dict, heard: str) -> dict | None:
-    """What the recogniser lost of a line, or None. A critical word must be there, or one of its
-    accepted spellings; the rest of the line may lose a word or so."""
-    want, got = words(line["text"]), words(heard)
-    alike = {w: {w, *(a for x in line.get("accept", {}).get(w, []) for a in words(x))} for w in want}
-    alike.update({words(k)[0]: {words(k)[0], *(a for x in v for a in words(x))} for k, v in line.get("accept", {}).items() if words(k)})
-    norm = [next((w for w, ok in alike.items() if g in ok), g) for g in got]
-    lost = [w for c in line.get("critical", []) for w in words(c) if w not in norm]
-    kept = sum(m.size for m in difflib.SequenceMatcher(None, want, norm, autojunk=False).get_matching_blocks())
-    missed = 1 - kept / len(want)
-    if not lost and missed <= MISSED:
+    """What the recogniser got wrong in a line, or None. A critical word must be there, in its own or
+    an accepted spelling, and no "not" may be lost, or added inside the line. Of the other words, one
+    in ONE_IN may be missing, replaced or added; a shorter line must be whole. Words added before or
+    after the line are its neighbours' and do not count."""
+    want, got = words(line["text"]), _spelled(words(heard), line.get("accept") or {})
+    lost = [w for c in line.get("critical") or [] for w in words(c) if w not in got]
+    wrong, turned = 0, False
+    for tag, a, b, c, d in difflib.SequenceMatcher(None, want, got, autojunk=False).get_opcodes():
+        at_an_end = a == 0 or b == len(want)
+        if tag == "equal" or (tag == "insert" and at_an_end):
+            continue
+        wrong += b - a if at_an_end else max(b - a, d - c)
+        was, now = _nots(want[a:b]), _nots(got[c:d])
+        if len(was) != len(now):
+            turned = True
+            lost += [w for w in was if w not in lost and len(was) > len(now)]
+    if not lost and not turned and wrong <= len(want) // ONE_IN:
         return None
-    return {"line": line["id"], "severity": 3 if lost else 2, "said": line["text"], "heard": heard.strip(), "lost": lost,
-            "missed": round(missed, 2)}
+    return {"line": line["id"], "severity": 3 if lost or turned else 2, "said": line["text"], "heard": heard.strip(), "lost": lost,
+            "missed": round(wrong / len(want), 2)}
 
 
 def listen(mix: np.ndarray, script: dict, lengths: dict[str, float], hear: Hear, before: float = 0.25, after: float = 0.4) -> list[dict]:

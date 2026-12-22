@@ -1,4 +1,5 @@
 import copy, json, os, shutil, subprocess, tempfile, unittest
+from unittest import mock
 import cv2
 import numpy as np
 from director import ROOT, brief, checks, cut, film, picture, sound, takes, watch
@@ -187,6 +188,21 @@ class Films(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "nobody has approved"):
                 f()
         self.assertFalse(os.path.exists(os.path.join(self.d, "s")))
+
+    def test_the_renderer_itself_asks_for_the_yes(self):
+        # review of #38: sources() drew code scenes when it was called without make()
+        p = self.save(shots=[self.film["shots"][0], {"id": "code", "beat": "meet", "kind": "scene", "scene": "tests/scenes/square.js", "duration": 2}, self.film["shots"][2]])
+        f, story = film.read(p), os.path.join(self.d, "brief.json")
+        with mock.patch.object(cut.render, "render_shot", return_value={"video": "x.mp4"}) as drawn:
+            with self.assertRaisesRegex(ValueError, "nobody has approved"):
+                cut.sources(f, "preview", os.path.join(self.d, "w"))
+            brief.approve(story, "Owner", "yes")
+            self.dump("brief.json", {**self.story, "feeling": "fear"})
+            with self.assertRaisesRegex(ValueError, "changed after it was approved"):
+                cut.sources(f, "preview", os.path.join(self.d, "w"))
+            drawn.assert_not_called()
+            brief.approve(story, "Owner", "yes again")
+            self.assertEqual(cut.sources(f, "preview", os.path.join(self.d, "w"))["code"], "x.mp4")
 
     def test_the_cut(self):
         p = self.save()

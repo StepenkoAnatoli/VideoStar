@@ -1,4 +1,4 @@
-"""The spending guard: a price first, one test, the owner's yes, then a hard limit.
+"""The spending guard: a price first, one test, the owner's yes, then a stop before the limit.
 
 A book is one JSON file for one production. Its life is: quote() a list of paid jobs at prices
 somebody looked up; approve() a limit in the owner's words; reserve() each job before it is sent to
@@ -6,8 +6,11 @@ a provider; settle() it with what was charged, or release() it when nothing was.
 counts as spent, so jobs sent together cannot pass the limit between them. The first job is a test:
 until it is settled and accepted (accept_test), no other may be reserved.
 
-The book sends nothing and holds no key or card. It can only stop someone who asks it first, so
-every paid job goes through reserve().
+The limit is on what may be SENT, at the quoted prices. The book sends nothing and holds no key or
+card, so it cannot stop a provider from charging more than it quoted, nor someone who does not ask
+it first. Where the provider has a spending cap of its own, set that too: only the provider can
+hold a charge down. What the book does is notice: a charge above its price, or past the limit,
+stops it, and no job may be reserved until the owner has seen it and approved again.
 """
 from __future__ import annotations
 import contextlib, datetime, json, os
@@ -97,7 +100,7 @@ class Book:
 
     def approve(self, limit: str, by: str, words: str) -> None:
         """The owner's limit for the whole book, in their words. Only after they gave it. A later
-        yes replaces the limit; what is already spent still counts."""
+        yes replaces the limit and lets a stopped book go on; what is already spent still counts."""
         lim = money(limit)
         if not by.strip() or not words.strip():
             raise ValueError("an approval needs who gave it and what they said")
@@ -105,6 +108,7 @@ class Book:
             if not b["quoted"] and not b["jobs"]:
                 raise Refused("there is no quote yet: show the price before asking for a yes")
             b["limit"] = str(lim)
+            b.pop("stopped", None)
             note.update(limit=str(lim), by=by.strip(), words=words.strip())
 
     def reserve(self, job: str) -> Decimal:
@@ -114,6 +118,8 @@ class Book:
         with self._edit("reserve") as (b, note):
             if b["limit"] is None:
                 raise Refused("the owner has not approved a limit")
+            if b.get("stopped"):
+                raise Refused(b["stopped"])
             if job in b["jobs"]:
                 raise Refused(f"{job} was already sent: collect it, or quote a retake under its own id")
             if job not in b["quoted"]:
@@ -128,15 +134,25 @@ class Book:
             note.update(job=job, cost=str(cost))
         return left - cost
 
-    def settle(self, job: str, charged: str) -> None:
-        """What the provider says it charged. A charge above the price is recorded as it is, and
-        counts, so the next reserve sees it."""
+    def settle(self, job: str, charged: str) -> str | None:
+        """What the provider says it charged. The money is gone, so any amount is recorded. One above
+        the job's price stops the book, since the other prices may be wrong too: the reason is kept
+        as "stopped" and returned. Jobs already sent can still be settled."""
         got = money(charged)
         with self._edit("settle") as (b, note):
             if b["jobs"].get(job, {}).get("state") != "reserved":
                 raise ValueError(f"{job} is not waiting for a charge")
             b["jobs"][job].update(state="settled", charged=str(got))
             note.update(job=job, charged=str(got))
+            cost, said = money(b["jobs"][job]["cost"]), None
+            if got > cost:
+                past = self._used(b) - money(b["limit"])
+                said = (f"{job} was charged {got}, not {cost}" + (f": {past} past the {b['limit']} limit" if past > 0 else "")
+                        + ". Send nothing more: tell the owner, and ask the owner for a new limit")
+                b["jobs"][job]["over_price"] = str(got - cost)
+                b["stopped"] = said
+                note.update(stopped=said)
+        return said
 
     def release(self, job: str, why: str) -> None:
         """Give a reservation back: the provider refused the job and charged nothing. When it is
@@ -163,7 +179,8 @@ class Book:
         b = self.read()
         used = self._used(b)
         settled = sum((money(j["charged"]) for j in b["jobs"].values() if j["state"] == "settled"), Decimal(0))
-        return {"currency": b.get("currency"), "limit": b["limit"], "charged": str(settled), "reserved": str(used - settled),
+        past = Decimal(0) if b["limit"] is None else max(Decimal(0), used - money(b["limit"]))
+        return {"currency": b.get("currency"), "limit": b["limit"], "over_limit": str(past), "stopped": b.get("stopped"), "charged": str(settled), "reserved": str(used - settled),
                 "left": None if b["limit"] is None else str(money(b["limit"]) - used),
                 "quoted_not_sent": str(sum((money(j["cost"]) for j in b["quoted"].values()), Decimal(0))),
                 "jobs": {k: j["state"] for k, j in b["jobs"].items()}}

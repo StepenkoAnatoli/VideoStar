@@ -21,7 +21,9 @@ def need_yes(film: dict, root: str = ROOT) -> None:
 
 def sources(film: dict, tier: str, work: str, root: str = ROOT) -> dict[str, str | None]:
     """The video of every shot, rendering the code scenes that are not cached. Clips are looked up
-    first: a missing one stops the cut before anything is rendered."""
+    first: a missing one stops the cut before anything is rendered. It asks for the owner's yes
+    itself, as make() and stills() do, so calling it alone is no way round."""
+    need_yes(film, root)
     out: dict[str, str | None] = {}
     fps = film["fps"]
     tl = films.timeline(film)

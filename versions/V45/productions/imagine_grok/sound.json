@@ -152,7 +152,11 @@
     "text": "Not to win a race.",
     "at": 30.8,
     "by": 34.0,
-    "speed": 0.8
+    "speed": 0.8,
+    "critical": [
+     "Not",
+     "race"
+    ]
    },
    {
     "id": "heals",
