@@ -50,6 +50,7 @@ def validate(script: dict) -> list[str]:
         for w in l.get("critical") or []:
             if not set(words(w)) <= set(words(l.get("text") or "")):
                 errs.append(f"{n}: critical word {w!r} is not in the line")
+        errs += [f"{n}: accept: {e}" for e in _bad_spellings(l)]
     return errs
 
 
@@ -89,6 +90,33 @@ def make(script: dict, out: str, speak: Speak) -> dict:
     return {"lines": got, "problems": problems}
 
 
+def _bad_spellings(line: dict) -> list[str]:
+    """Why a line's accepted spellings could hide a lost word. One is put back as the word it stands
+    for, so it must not be anything else that can be heard there."""
+    accept, line_words = line.get("accept", {}), words(line.get("text") or "")
+    if not isinstance(accept, dict) or not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in accept.values()):
+        return ["write it as {word: [spellings]}"]
+    errs, taken = [], {}
+    for key, spellings in accept.items():
+        k = words(key)
+        spots = [i for i in range(len(line_words)) if k and line_words[i:i + len(k)] == k]
+        if not spots:
+            errs.append(f"{key!r} is not in the line")
+            continue
+        rest = [w for i, w in enumerate(line_words) if not any(a <= i < a + len(k) for a in spots)]
+        for x in spellings:
+            w = words(x)
+            if not w or (set(w) <= set(k)):
+                errs.append(f"{x!r} is empty, or only part of {key!r}")
+            elif set(w) & set(rest):
+                errs.append(f"{x!r} has a word the line says elsewhere")
+            elif bool(_nots(w)) != bool(_nots(k)):
+                errs.append(f"{x!r} turns {key!r} round")
+            elif taken.setdefault(tuple(w), key) != key:
+                errs.append(f"{x!r} stands for two words")
+    return errs
+
+
 def _spelled(got: list[str], accept: dict) -> list[str]:
     """What was heard, with each accepted spelling (one word or several) put back as the script has it."""
     for key, spellings in accept.items():
@@ -106,23 +134,26 @@ def _nots(ws: list[str]) -> list[str]:
     return [w for w in ws if w in NOT or w.endswith("n't")]
 
 
-def compare(line: dict, heard: str) -> dict | None:
-    """What the recogniser got wrong in a line, or None. A critical word must be there, in its own or
-    an accepted spelling, and no "not" may be lost, or added inside the line. Of the other words, one
-    in ONE_IN may be missing, replaced or added; a shorter line must be whole. Words added before or
-    after the line are its neighbours' and do not count."""
+def compare(line: dict, heard: str, before: str = "", after: str = "") -> dict | None:
+    """What the recogniser got wrong in a line, or None. A critical word must be there each time the
+    line says it, in its own or an accepted spelling, and no "not" may be lost or added. Of the other
+    words, one in ONE_IN may be missing, replaced or added; a shorter line must be whole.
+
+    before and after: the words of the lines whose sound reaches into what was heard. Words added at
+    the line's ends do not count, except a "not": that is a fault unless the neighbour on that side
+    says it, that close to the edge."""
     want, got = words(line["text"]), _spelled(words(heard), line.get("accept") or {})
-    lost = [w for c in line.get("critical") or [] for w in words(c) if w not in got]
-    wrong, turned = 0, False
+    critical = {w for c in line.get("critical") or [] for w in words(c)}
+    lost, wrong, turned = [], 0, False
     for tag, a, b, c, d in difflib.SequenceMatcher(None, want, got, autojunk=False).get_opcodes():
-        at_an_end = a == 0 or b == len(want)
-        if tag == "equal" or (tag == "insert" and at_an_end):
+        if tag == "equal":
             continue
-        wrong += b - a if at_an_end else max(b - a, d - c)
+        n, first, last = d - c, a == 0, b == len(want)
+        wrong += b - a if first or last else max(b - a, n)
+        near = (words(before)[-n:] if first and n else []) + (words(after)[:n] if last else [])
         was, now = _nots(want[a:b]), _nots(got[c:d])
-        if len(was) != len(now):
-            turned = True
-            lost += [w for w in was if w not in lost and len(was) > len(now)]
+        turned = turned or len(now) < len(was) or len(now) > len(was) + len(_nots(near))
+        lost += [w for w in want[a:b] if w not in lost and (w in critical or (w in was and len(now) < len(was)))]
     if not lost and not turned and wrong <= len(want) // ONE_IN:
         return None
     return {"line": line["id"], "severity": 3 if lost or turned else 2, "said": line["text"], "heard": heard.strip(), "lost": lost,
@@ -131,13 +162,20 @@ def compare(line: dict, heard: str) -> dict | None:
 
 def listen(mix: np.ndarray, script: dict, lengths: dict[str, float], hear: Hear, before: float = 0.25, after: float = 0.4) -> list[dict]:
     """Every line the recogniser cannot get back out of the finished mix, worst first."""
-    out = []
-    for l in script["lines"]:
+    errs = validate(script)
+    if errs:
+        raise ValueError("script: " + "; ".join(errs))
+    lines = sorted(script["lines"], key=lambda l: l["at"])
+    for l in lines:
         if l["id"] not in lengths:
             raise ValueError(f"{l['id']}: not spoken, so it cannot be listened for")
+    out = []
+    for i, l in enumerate(lines):
         a, b = max(0.0, l["at"] - before), l["at"] + lengths[l["id"]] + after
         x = mix[int(a * SR):int(b * SR)].mean(1)
-        p = compare(l, hear(sound.resample(x, SR, 16000)) if len(x) else "")
+        p = compare(l, hear(sound.resample(x, SR, 16000)) if len(x) else "",
+                    " ".join(o["text"] for o in lines[:i] if o["at"] + lengths[o["id"]] > a),
+                    " ".join(o["text"] for o in lines[i + 1:] if o["at"] < b))
         if p:
             out.append({**p, "t": l["at"]})
     return sorted(out, key=lambda p: (-p["severity"], p["t"]))

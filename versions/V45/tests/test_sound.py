@@ -90,15 +90,57 @@ class Voice(unittest.TestCase):
         self.assertEqual(voice.compare({**l, "text": "We are here to win a race"}, "we are not here to win a race")["severity"], 3)
         self.assertIsNone(voice.compare(l, "not to win a race"))
 
-    def test_a_word_added_inside_a_line_counts_but_the_next_lines_first_word_does_not(self):
+    def test_a_word_added_inside_a_line_counts_but_one_at_its_ends_does_not(self):
         l = {"id": "a", "text": "For the one", "critical": []}
         self.assertIsNotNone(voice.compare(l, "for the wrong one"))
-        self.assertIsNone(voice.compare(l, "so for the one not"))
+        self.assertIsNone(voice.compare(l, "so for the one and"))
+
+    def test_a_not_at_either_end_needs_a_neighbour_that_says_it(self):
+        # second review of #38: every word added at an end was ignored, a "not" too
+        l = {"id": "a", "text": "We are here to win a race", "critical": []}
+        for heard in ("Not we are here to win a race", "we are here to win a race not", "never we are here to win a race"):
+            self.assertEqual(voice.compare(l, heard)["severity"], 3, heard)
+        self.assertIsNone(voice.compare(l, "or not we are here to win a race", before="Ready or not"))
+        self.assertIsNone(voice.compare(l, "we are here to win a race not", after="Not promised"))
+        self.assertIsNotNone(voice.compare(l, "not we are here to win a race", after="Not promised"), "the neighbour on the other side")
+        self.assertIsNotNone(voice.compare(l, "we are here to win a race not not promised", after="Not promised"), "one too many")
+        self.assertIsNotNone(voice.compare(l, "we are here to win a race not", after="Proven, not promised"), "too deep in the next line")
+
+    def test_listening_to_neighbouring_lines(self):
+        script = {"lines": [{"id": "tested", "text": "Tested by independent minds", "at": 1, "by": 2, "critical": []},
+                            {"id": "proven", "text": "Not promised", "at": 2.2, "by": 3},
+                            {"id": "far", "text": "Not to win a race", "at": 5, "by": 6, "critical": []},
+                            {"id": "end", "text": "For everyone", "at": 7, "by": 8}]}
+        mix, lengths = np.zeros((9 * SR, 2)), {"tested": 1.0, "proven": .8, "far": 1.0, "end": .8}
+        right = {"tested": "tested by independent minds not", "proven": "minds not promised", "far": "not to win a race", "end": "for everyone"}
+
+        def faults(**k):
+            said = iter({**right, **k}.values())
+            return [p["line"] for p in voice.listen(mix, script, lengths, lambda x: next(said))]
+        self.assertEqual(faults(), [])                                     # the next line's "Not" is in the first line's window
+        self.assertEqual(faults(tested="not tested by independent minds not"), ["tested"])
+        self.assertEqual(faults(tested="tested by independent minds not not promised"), ["tested"])
+        self.assertEqual(faults(end="not for everyone"), ["end"])          # "Not to win a race" is over long before this window
+        self.assertEqual(faults(end="for everyone not"), ["end"])
 
     def test_an_accepted_spelling_of_several_words(self):
         l = {"id": "a", "text": "Grok is here", "critical": ["Grok"], "accept": {"Grok": ["gee rock"]}}
         self.assertIsNone(voice.compare(l, "gee rock is here"))
         self.assertEqual(voice.compare(l, "rock is here")["lost"], ["grok"])
+
+    def test_an_accepted_spelling_cannot_stand_in_for_another_word(self):
+        # second review of #38: with "is" accepted for "Grok", "is here now today" passed
+        base = {"id": "a", "text": "Grok AI is here now today", "at": 0, "by": 2, "critical": ["Grok"]}
+        for accept in ({"Grok": ["is"]}, {"Grok": ["here we"]}, {"Grok AI": ["Grok"]}, {"Grok": ["not"]}, {"Grok": ["rock"], "now": ["rock"]},
+                       {"Claude": ["cloud"]}, {"Grok": "groc"}, {"Grok": [""]}, ["groc"]):
+            self.assertTrue(any("accept" in e for e in voice.validate({"lines": [{**base, "accept": accept}]})), accept)
+        for accept in ({"Grok": ["gee rock", "groc"]}, {"Grok AI": ["Grok A I"]}, {"now": ["gnaw"]}):
+            self.assertEqual(voice.validate({"lines": [{**base, "accept": accept}]}), [], accept)
+        self.assertEqual(voice.validate({"lines": [{**base, "text": "We can't stop here now", "critical": [], "accept": {"can't": ["cannot"]}}]}), [])
+
+    def test_a_critical_word_said_twice_must_be_heard_twice(self):
+        l = {"id": "a", "text": "Grok can make a better Grok", "critical": ["Grok"]}
+        self.assertEqual(voice.compare(l, "grok can make a better")["lost"], ["grok"])
 
     def test_a_line_long_enough_to_lose_a_word_says_which_words_matter(self):
         l = {"id": "a", "text": "What if they came together", "at": 0, "by": 2}

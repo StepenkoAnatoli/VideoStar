@@ -1,7 +1,8 @@
 """Make the film: check the owner's yes, render code scenes, edit, soundtrack, master, check.
 
-Nothing is drawn before the storyboard is approved. Code scenes go through V40's renderer and its
-cache; footage is only used if it is the file that was received.
+Nothing here draws a film before its storyboard is approved; V40's renderer, called directly, does not
+ask. Code scenes go through that renderer and its cache; footage is only used if it is the file that
+was received.
 """
 from __future__ import annotations
 import json, os, shutil, subprocess

@@ -6,7 +6,7 @@ It comes from one chat in which the owner called one film boring, and said the n
 
 | Lesson | In V45 |
 |---|---|
-| The story was wrong, not the pixels | `brief`: audience, feeling, takeaway and beats. It refuses a slow first two seconds, a film with nobody in it, three beats with one feeling, more words than can be read, and orders in a film meant to show a vision. Nothing is drawn until the owner's yes is recorded for that exact brief |
+| The story was wrong, not the pixels | `brief`: audience, feeling, takeaway and beats. It refuses a slow first two seconds, a film with nobody in it, three beats with one feeling, more words than can be read, and orders in a film meant to show a vision. V45's `stills` and `cut` draw nothing until the owner's yes is recorded for that exact brief |
 | Footage looks real, code is exact | `film.json` mixes clips, code scenes and black. `shots.json` describes each recurring thing once, so every prompt says it the same way |
 | Paid clips need a limit | `spend`: a quote, one approved limit, one test shot accepted first, then a reservation before each job. It refuses to send a job whose price would pass the limit, and stops if a charge comes back above its price |
 | "Grok" was heard as "wrong" | `sound`: narrator, composed score, ducking, and a recogniser that listens to the finished mix for the words that matter |
@@ -52,9 +52,9 @@ The rebuilt preview has 0 faults and 3 intended marks, all the lightning.
 
 - No viewers have judged a film through `watch` yet. Its thresholds (more than half leave, or a quarter of the film dull to most) are choices, not measurements.
 - The brief's rules catch what went wrong before. They cannot tell whether a story is good.
-- The spending guard limits what is sent, at the quoted prices. It cannot stop a provider from charging more, or someone who sends a job without asking it. A charge above its price stops the book until the owner approves again, but that money is already gone: set the provider's own spending cap too, where it has one.
+- The spending guard limits what is sent, at the quoted prices. It cannot stop a provider from charging more, or someone who sends a job without asking it. A charge above its price stops the book until the owner approves again (look the other prices up first: they may be wrong too), but that money is already gone: set the provider's own spending cap too, where it has one.
 - The approval file records what was typed. It cannot prove who typed it. `cut`, `stills` and the function that renders the scenes ask for it; V40's renderer, called directly, does not.
-- The listening check runs one small recogniser. Lines under five words must come back whole; longer ones may have one word in five wrong, but never a critical word or a "not". It cannot hear whether music is good. Nobody has yet listened to V45's score for the trailer.
+- The listening check runs one small recogniser. Lines under five words must come back whole; longer ones may have one word in five wrong, but never a critical word or a "not". A "not" added at a line's end is a fault too, unless the next or previous line is close enough to be heard and says it there; when both could be true, it is taken as the neighbour's. It cannot hear whether music is good. Nobody has yet listened to V45's score for the trailer.
 - The flash check is a reading of WCAG 2.2's general flash limit on small frames. It is not a certified test and does not look for saturated red.
 - Nothing checks generated footage for hands, faces or objects that change.
 - `shots.json` prompts have not been sent to a model, and the guard has not yet held a real purchase.
