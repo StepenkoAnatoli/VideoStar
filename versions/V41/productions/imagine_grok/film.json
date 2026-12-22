@@ -1,0 +1,280 @@
+{
+ "title": "Imagine: this could be Grok",
+ "slug": "imagine-grok",
+ "format": "scope",
+ "fps": 24,
+ "brief": "productions/imagine_grok/brief.json",
+ "sound": "productions/imagine_grok/sound.json",
+ "media": "productions/imagine_grok/media",
+ "shots": [
+  {
+   "id": "plain",
+   "beat": "alone",
+   "kind": "clip",
+   "take": "plain",
+   "duration": 4,
+   "crop_y": 0.326,
+   "fade_in": 0.3333333333333333
+  },
+  {
+   "id": "gpt",
+   "beat": "minds",
+   "kind": "clip",
+   "take": "gpt",
+   "duration": 3,
+   "crop_y": 0.272
+  },
+  {
+   "id": "claude",
+   "beat": "minds",
+   "kind": "clip",
+   "take": "claude",
+   "duration": 3,
+   "crop_y": 0.109
+  },
+  {
+   "id": "river",
+   "beat": "together",
+   "kind": "clip",
+   "take": "river",
+   "duration": 4,
+   "crop_y": 0.652
+  },
+  {
+   "id": "ignite",
+   "beat": "together",
+   "kind": "clip",
+   "take": "ignite",
+   "duration": 2.5,
+   "in": 0.458333,
+   "crop_y": 0.489
+  },
+  {
+   "id": "chip",
+   "beat": "chips",
+   "kind": "clip",
+   "take": "chip",
+   "duration": 1.5,
+   "in": 0.166667,
+   "crop_y": 0.329,
+   "zoom": 1.16
+  },
+  {
+   "id": "row",
+   "beat": "chips",
+   "kind": "clip",
+   "take": "row",
+   "duration": 2,
+   "crop_y": 0.512,
+   "zoom": 1.16
+  },
+  {
+   "id": "city",
+   "beat": "chips",
+   "kind": "clip",
+   "take": "city",
+   "duration": 5,
+   "crop_y": 0.109
+  },
+  {
+   "id": "review",
+   "beat": "tested",
+   "kind": "clip",
+   "take": "review",
+   "duration": 5,
+   "crop_y": 0.489
+  },
+  {
+   "id": "hero",
+   "beat": "why",
+   "kind": "clip",
+   "take": "hero",
+   "duration": 4,
+   "in": 0.5,
+   "crop_y": 0.245
+  },
+  {
+   "id": "heals",
+   "beat": "people",
+   "kind": "clip",
+   "take": "heals",
+   "duration": 2.5,
+   "in": 0.5,
+   "crop_y": 0.043,
+   "dissolve": 0.375
+  },
+  {
+   "id": "grows",
+   "beat": "people",
+   "kind": "clip",
+   "take": "grows",
+   "duration": 2.5,
+   "in": 0.5,
+   "crop_y": 0.0
+  },
+  {
+   "id": "dreams",
+   "beat": "people",
+   "kind": "clip",
+   "take": "dreams",
+   "duration": 2.5,
+   "in": 0.5,
+   "crop_y": 0.109
+  },
+  {
+   "id": "dawn",
+   "beat": "dawn",
+   "kind": "clip",
+   "take": "dawn",
+   "duration": 5,
+   "crop_y": 0.408,
+   "fade_out": 0.4166666666666667
+  },
+  {
+   "id": "card",
+   "beat": "card",
+   "kind": "black",
+   "duration": 4
+  }
+ ],
+ "titles": [
+  {
+   "text": "IMAGINE.",
+   "at": 2.17,
+   "to": 3.9,
+   "size": 0.164,
+   "tracking": 0.3,
+   "color": "#f6efe2"
+  },
+  {
+   "text": "GPT LEARNED TO SPEAK.",
+   "at": 4.35,
+   "to": 6.9,
+   "size": 0.114,
+   "tracking": 0.12,
+   "color": "#d3ffec"
+  },
+  {
+   "text": "CLAUDE LEARNED TO REASON.",
+   "at": 7.4,
+   "to": 9.9,
+   "size": 0.109,
+   "tracking": 0.1,
+   "color": "#ffe6cc"
+  },
+  {
+   "text": "WHAT IF THEY CAME TOGETHER?",
+   "at": 10.6,
+   "to": 13.85,
+   "size": 0.104,
+   "tracking": 0.09,
+   "color": "#f6efe2"
+  },
+  {
+   "text": "GROK.",
+   "at": 14.62,
+   "to": 16.45,
+   "size": 0.187,
+   "tracking": 0.32,
+   "color": "#ffffff"
+  },
+  {
+   "text": "MILLIONS OF CHIPS",
+   "at": 18.1,
+   "to": 19.98,
+   "size": 0.124,
+   "tracking": 0.14,
+   "color": "#fff0d6"
+  },
+  {
+   "text": "THINKING AS ONE.",
+   "at": 20.4,
+   "to": 24.7,
+   "size": 0.129,
+   "tracking": 0.15,
+   "color": "#fff0d6"
+  },
+  {
+   "text": "TESTED BY INDEPENDENT MINDS.",
+   "at": 25.45,
+   "to": 27.4,
+   "size": 0.1,
+   "tracking": 0.09,
+   "color": "#e4f1ff"
+  },
+  {
+   "text": "NOT PROMISED. PROVEN.",
+   "at": 27.65,
+   "to": 29.8,
+   "size": 0.114,
+   "tracking": 0.12,
+   "color": "#e4f1ff"
+  },
+  {
+   "text": "NOT TO WIN A RACE.",
+   "at": 30.8,
+   "to": 33.4,
+   "size": 0.119,
+   "tracking": 0.13,
+   "color": "#f6efe2"
+  },
+  {
+   "text": "FOR THE ONE WHO HEALS.",
+   "at": 34.3,
+   "to": 36.4,
+   "size": 0.107,
+   "tracking": 0.11,
+   "color": "#fff3e0"
+  },
+  {
+   "text": "FOR THE ONE WHO GROWS.",
+   "at": 36.75,
+   "to": 38.9,
+   "size": 0.107,
+   "tracking": 0.11,
+   "color": "#fff3e0"
+  },
+  {
+   "text": "FOR THE ONE WHO DREAMS.",
+   "at": 39.2,
+   "to": 41.4,
+   "size": 0.107,
+   "tracking": 0.11,
+   "color": "#fff3e0"
+  },
+  {
+   "text": "FOR EVERYONE.",
+   "at": 42.65,
+   "to": 46.0,
+   "size": 0.159,
+   "tracking": 0.18,
+   "color": "#ffffff"
+  },
+  {
+   "text": "THIS COULD BE GROK.",
+   "at": 46.95,
+   "to": 50.15,
+   "size": 0.139,
+   "tracking": 0.13,
+   "color": "#f6efe2",
+   "y": 0.535
+  },
+  {
+   "text": "@elonmusk",
+   "at": 48.0,
+   "to": 50.15,
+   "size": 0.1,
+   "tracking": 0.03,
+   "color": "#ffd9a0",
+   "y": 0.7
+  }
+ ],
+ "intended": [
+  {
+   "check": "pop",
+   "from": 2.0,
+   "to": 2.5,
+   "why": "the lightning strike behind the tower"
+  }
+ ]
+}

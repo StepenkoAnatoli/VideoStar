@@ -35,6 +35,7 @@ Each folder holds everything for one version: its code, its START or README guid
 | [V38](V38) | 2026-12-13 | Directed generative production loop and First Light rebuild. The V38.1 round (walk-on landing, auto-ranked candidates, CC0 audio mix) is in the same folder | [README](V38/README.md) |
 | [V39](V39) | 2026-12-13 | Repository shorts and continuity checks for FetchProof and Holdshort | [README](V39/README.md) |
 | [V40](V40) | 2026-12-14 | Code-first studio: films as Three.js code rendered on a virtual clock, checked from telemetry and the picture, judged blind; the Holdshort short | [README](V40/README.md) |
+| [V41](V41) | 2026-12-22 | Director: an approved story brief, a spending guard, narrator and score, generated footage and code scenes in one film, and a blind keep-watching test | [README](V41/README.md) |
 
 V34, V35 and V36 were merged into each other's release branches (`release/v33` ← `release/v34` ← `release/v35` ← `release/v36`) and never into main, so they have no folder here. Their files are on those branches.
 
@@ -46,5 +47,6 @@ V34, V35 and V36 were merged into each other's release branches (`release/v33` �
 - **V10–V12 packages.** `V11/assemble_v11.py` first rebuilds the V10 kit with `V10/assemble.py`, then writes `V11/VideoStar-V11.zip`. `V12/inputs.py` reads that zip.
 - **V39** runs on V38's `videostar` package: `cd V38`, then `python ../V39/benchmark.py`.
 - **V40** runs from its own folder (`cd V40`) and reaches V38's `videostar` package and V18's fonts by path.
+- **V41** runs from its own folder (`cd V41`) and reaches V40's `studio` and renderer, V38's `videostar` package and V18's fonts by path.
 
 Since V12, rendered video, audio, model weights and work folders stay outside Git.

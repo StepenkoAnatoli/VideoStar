@@ -1,0 +1,89 @@
+{
+ "title": "Imagine: this could be Grok",
+ "intent": "vision",
+ "audience": "people on X who follow AI, and Elon Musk",
+ "feeling": "hope",
+ "takeaway": "The best AI minds could come together, be tested by others, and serve everyone.",
+ "length_s": 50.5,
+ "beats": [
+  {
+   "id": "alone",
+   "seconds": 4,
+   "picture": "A lone figure in a storm, before a dark tower split down the middle",
+   "change": "lightning shows how big the tower is",
+   "feeling": "awe",
+   "words": "Imagine.",
+   "hook_s": 2,
+   "who": "a lone figure in a long black coat"
+  },
+  {
+   "id": "minds",
+   "seconds": 6,
+   "picture": "Two great towers wake: one green, one amber",
+   "change": "light climbs each of them in turn",
+   "feeling": "wonder",
+   "words": "GPT learned to speak. Claude learned to reason."
+  },
+  {
+   "id": "together",
+   "seconds": 6.5,
+   "picture": "Two rivers of light race over black water into the dark tower",
+   "change": "the light reaches it and it bursts awake",
+   "feeling": "excitement",
+   "words": "What if they came together? Grok.",
+   "who": "the figure, coat thrown back by the blast"
+  },
+  {
+   "id": "chips",
+   "seconds": 8.5,
+   "picture": "One chip lights, then a hall of machines, then a city to the horizon",
+   "change": "one light becomes millions",
+   "feeling": "power",
+   "words": "Millions of chips, thinking as one."
+  },
+  {
+   "id": "tested",
+   "seconds": 5,
+   "picture": "Three people in a dark room study the tower through rain on glass",
+   "change": "noise becomes quiet, and others judge",
+   "feeling": "calm",
+   "words": "Tested by independent minds. Not promised. Proven.",
+   "who": "three independent scientists"
+  },
+  {
+   "id": "why",
+   "seconds": 4,
+   "picture": "The storm breaks over all three towers",
+   "change": "the reason turns from winning to people",
+   "feeling": "resolve",
+   "words": "Not to win a race.",
+   "who": "the figure"
+  },
+  {
+   "id": "people",
+   "seconds": 7.5,
+   "picture": "A doctor with good news, a farmer in green wheat, an engineer watching a launch",
+   "change": "from machines to faces, night to morning",
+   "feeling": "tenderness",
+   "words": "For the one who heals. For the one who grows. For the one who dreams.",
+   "who": "a doctor, a farmer, a young engineer"
+  },
+  {
+   "id": "dawn",
+   "seconds": 5,
+   "picture": "Thousands walk through still water toward the tower at sunrise",
+   "change": "one figure becomes a crowd; the storm is over",
+   "feeling": "hope",
+   "words": "For everyone.",
+   "who": "people of every age"
+  },
+  {
+   "id": "card",
+   "seconds": 4,
+   "picture": "Black",
+   "change": "the picture ends and the thought stays",
+   "feeling": "hope",
+   "words": "This could be Grok."
+  }
+ ]
+}

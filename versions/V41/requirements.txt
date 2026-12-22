@@ -1,4 +1,4 @@
 -r ../V40/requirements.txt
-# optional, for the narrator and the listening check (python -m director voice):
+# optional, for the narrator and the listening check (python -m director sound, cut):
 #   kokoro-onnx, with kokoro-v1.0.onnx and voices-v1.0.bin in the folder VOICE_MODELS names
 #   faster-whisper

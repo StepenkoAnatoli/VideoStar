@@ -47,17 +47,20 @@ def sort_out(faults: list[dict], marks: list[dict]) -> tuple[list[dict], list[di
 def flashes(grey_frames, fps: float) -> list[dict]:
     """Stretches with more than three flashes inside one second, after WCAG 2.2's general flash
     limit: a flash is a pair of opposing changes of at least 10% in relative luminance, the darker
-    side below 0.80, over at least a quarter of an area a third of the screen wide and high. This is
-    a careful reading of that rule on small frames, not a certified test (Harding FPA), and it does
-    not look for saturated red."""
-    lo = hi = way = None
-    turns: list[tuple[int, int]] = []       # frame, direction
+    side below 0.80, over at least a quarter of an area a third of the screen wide and high. Turns
+    are counted for each such area on its own. This is a careful reading of that rule on small
+    frames, not a certified test (Harding FPA), and it does not look for saturated red."""
+    lo = hi = way = last = turns = None
     recent: list[np.ndarray] = []
+    out: list[dict] = []
+    keep = 2 * FLASHES + 2                   # the turns of one flash more than is allowed
     for i, g in enumerate(grey_frames):
         v = np.asarray(g, np.float32)
         v = np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)      # sRGB to relative luminance
         if lo is None:
-            lo, hi, way = v.copy(), v.copy(), np.zeros(v.shape, np.int8)
+            lo, hi, way, last = v.copy(), v.copy(), np.zeros(v.shape, np.int8), np.zeros(v.shape, np.int8)
+            turns = np.full((keep, *v.shape), -np.inf)                           # each area's latest turns, newest first
+            box = (max(1, v.shape[1] // 3), max(1, v.shape[0] // 3))
             continue
         lo, hi = np.minimum(lo, v), np.maximum(hi, v)
         up = (v - lo >= FLASH_STEP) & (lo < FLASH_DARK) & (way <= 0)
@@ -66,21 +69,20 @@ def flashes(grey_frames, fps: float) -> list[dict]:
         turned = up | down
         lo, hi = np.where(turned, v, lo), np.where(turned, v, hi)
         recent = (recent + [up.astype(np.float32) - down.astype(np.float32)])[-3:]
-        # cells that turn within two frames of each other turn together
-        s = np.sum(recent, 0)
-        k = (max(1, v.shape[1] // 3), max(1, v.shape[0] // 3))
-        for sign in (1, -1):
-            area = cv2.boxFilter((s * sign > 0).astype(np.float32), -1, k, borderType=cv2.BORDER_CONSTANT)
-            if area.max() >= FLASH_AREA and (not turns or turns[-1][1] != sign):
-                turns.append((i, sign))
-    out: list[dict] = []
-    for j in range(len(turns) - 2 * FLASHES - 1):
-        a, b = turns[j][0], turns[j + 2 * FLASHES + 1][0]
-        if b - a < fps:
+        s = np.sum(recent, 0)                # cells that turn within two frames of each other turn together
+        part = {sign: cv2.boxFilter((s * sign > 0).astype(np.float32), -1, box, borderType=cv2.BORDER_CONSTANT) for sign in (1, -1)}
+        new = np.where((part[1] >= FLASH_AREA) & (last != 1) & (part[1] >= part[-1]), 1,
+                       np.where((part[-1] >= FLASH_AREA) & (last != -1), -1, 0)).astype(np.int8)
+        hit = new != 0
+        last = np.where(hit, new, last)
+        turns = np.where(hit, np.concatenate([np.full((1, *v.shape), float(i)), turns[:-1]]), turns)
+        bad = hit & (i - turns[-1] < fps)
+        if bad.any():
+            a = int(turns[-1][bad].min())
             if out and a <= out[-1]["f1"]:
-                out[-1]["f1"] = b
+                out[-1]["f1"] = i
             else:
-                out.append({"f0": a, "f1": b})
+                out.append({"f0": a, "f1": i})
     return [{"t": round(x["f0"] / fps, 3), "to": round(x["f1"] / fps, 3)} for x in out]
 
 

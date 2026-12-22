@@ -122,6 +122,17 @@ class Marks(unittest.TestCase):
         for calm in (self.flashing(2), self.flashing(6, area=.04), self.flashing(6, hi=.2)):
             self.assertEqual(checks.flashes(calm, 24), [])
 
+    def test_two_places_taking_turns_are_not_one_flash(self):
+        def turns(hz):
+            for i in range(72):
+                g = np.full((27, 48), .1, np.float32)
+                on = int(i * hz * 2 / 24) % 2
+                g[:, :12] = 1 if on else .1
+                g[:, 36:] = .1 if on else 1
+                yield g
+        self.assertEqual(checks.flashes(turns(2), 24), [])
+        self.assertTrue(checks.flashes(turns(5), 24))
+
     def test_a_slow_pulse_and_a_moving_edge_are_not_flashes(self):
         self.assertEqual(checks.flashes([np.full((27, 48), .3 + .2 * np.sin(i / 24 * 2 * np.pi), np.float32) for i in range(96)], 24), [])
         def sweep():

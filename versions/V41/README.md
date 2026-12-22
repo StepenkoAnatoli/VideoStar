@@ -1,0 +1,60 @@
+# V41 · Director
+
+V41 puts a story, a budget and an audience around V40's renderer. A film starts from a brief the owner approves, can mix generated footage with code scenes, has a narrator and a score, and is shown to viewers who know nothing about it before the owner sees it.
+
+It comes from one chat in which the owner called one film boring, and said the next should show a vision instead of telling someone what to do. V41 is the seven-point plan the owner approved there:
+
+| Lesson | In V41 |
+|---|---|
+| The story was wrong, not the pixels | `brief`: audience, feeling, takeaway and beats. It refuses a slow first two seconds, a film with nobody in it, three beats with one feeling, more words than can be read, and orders in a film meant to show a vision. Nothing is drawn until the owner's yes is recorded for that exact brief |
+| Footage looks real, code is exact | `film.json` mixes clips, code scenes and black. `shots.json` describes each recurring thing once, so every prompt says it the same way |
+| Paid clips need a limit | `spend`: a quote, one approved limit, one test shot accepted first, then a reservation before each job. It refuses anything over the limit |
+| "Grok" was heard as "wrong" | `sound`: narrator, composed score, ducking, and a recogniser that listens to the finished mix for the words that matter |
+| Nobody asked "would I keep watching?" | `watch`: viewers get the film and seven questions, never the brief. The verdict can be "start over" |
+| 39 warnings, nearly all intended | `intended` marks with a reason; a mark that covers nothing is reported. `stills` draws one full-size frame of each shot before any full render |
+| Good parts were stuck in one film | `library/cinema.js` (film camera, storm, water, rain, towers, titles), `library/person.js`, and the 1920×804 `scope` format |
+
+## Run
+
+Requires what [V40](../V40/README.md) requires. The narrator and the listening check also need `kokoro-onnx` with its two model files, and `faster-whisper`.
+
+```bash
+cd versions/V41
+python -m pip install -r requirements.txt
+npm ci
+python -m unittest -v
+
+python -m director brief board productions/imagine_grok/brief.json       # the storyboard, for the owner
+python -m director brief approve BRIEF --by NAME --words "their words"   # only after they said yes
+python -m director shots prompts productions/imagine_grok/shots.json     # and "shots plan" for the guard
+python -m director spend BOOK quote PLAN                                 # then approve, reserve, settle
+python -m director receive MEDIA TAKE FILE --book BOOK
+python -m director stills FILM                                           # look at these first
+python -m director cut FILM --tier preview --models MODELS               # then draft, then final
+python -m director watch pack VIDEO DIR                                  # then "watch tally DIR BRIEF"
+```
+
+`python -m director COMMAND --help` lists the rest. V41 talks to no paid service: whoever runs it sends the jobs, after `spend reserve`.
+
+## What V41 found
+
+Rebuilding the delivered trailer, [productions/imagine_grok](productions/imagine_grok), with its own clips was the first real use. It found faults in that film and in V41:
+
+- **Two narration lines overlapped** by about half a second in the delivered trailer ("Tested, by independent minds" and "Not promised"). The timing check stopped the cut. Retimed here.
+- **"@elonmusk" was 9 px tall on a phone.** The least allowed is 11. Larger here.
+- **"Heals" was heard as "has"** in one V41 mix. Spoken more slowly here.
+- **The flash check was wrong.** It called three shots dangerous because it added up changes in different parts of the picture. It now counts each area on its own, with a test. Neither version of the trailer goes over the limit.
+- **Vertical bars in the light streaks** of the code-made trailer came from a blur with samples too far apart. Fixed in `cinema.js`, with a test that failed before.
+
+The rebuilt preview has 0 faults and 3 intended marks, all the lightning.
+
+## Honest limits
+
+- No viewers have judged a film through `watch` yet. Its thresholds (more than half leave, or a quarter of the film dull to most) are choices, not measurements.
+- The brief's rules catch what went wrong before. They cannot tell whether a story is good.
+- The spending guard keeps the book. It cannot stop someone who sends a job without asking it.
+- The approval file records what was typed. It cannot prove who typed it.
+- The listening check runs one small recogniser and cannot hear whether music is good. Nobody has yet listened to V41's score for the trailer.
+- The flash check is a reading of WCAG 2.2's general flash limit on small frames. It is not a certified test and does not look for saturated red.
+- Nothing checks generated footage for hands, faces or objects that change.
+- `shots.json` prompts have not been sent to a model, and the guard has not yet held a real purchase.
