@@ -85,8 +85,8 @@ def _spend(a) -> int:
         print(f"{q['total']} {q['currency']} for {len(q['jobs'])} jobs, at prices from {q['price_source']} on {q['priced_on']}"
               + (f"; already sent, and left as they are: {', '.join(q['sent'])}" if q["sent"] else "")
               + (f"; released, so not in this quote until they have a new id: {', '.join(q['released'])}" if q["released"] else ""))
-        if q["used"] != "0":
-            print(f"{q['used']} is used already: a limit of {q['limit_needed']} covers both")
+        if q["limit_needed"] != q["total"]:
+            print(f"The limit is for the whole book: {q['limit_needed']} covers the {q['used']} used already and every job not sent yet ({', '.join(q['waiting'])})")
         return 0
     if a.do == "approve":
         book.approve(a.limit, a.by, a.words)

@@ -191,6 +191,14 @@ class Spend(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "a was released.*new id"):
             self.b.quote(plan(("test", 4, "0.07"), ("a", 5, "0.07"), ("b", 5, "0.07")), DAY)
 
+    def test_the_limit_needed_covers_every_job_still_to_be_sent(self):
+        # review of b889311: a second quote gave a limit for itself alone
+        self.b.quote(plan(("a", 1, "1"), ("b", 1, "1")), DAY)
+        q = self.b.quote(plan(("c", 1, "1")), DAY)
+        self.assertEqual((q["total"], q["waiting"], q["limit_needed"]), ("1", ["a", "b", "c"], "3"))
+        self.b.approve(q["limit_needed"], "O", "yes")
+        self.b.reserve("a"); self.b.settle("a", "1"); self.b.accept_test("good"); self.b.reserve("b"); self.b.reserve("c")
+
     def test_an_unquoted_job(self):
         self.ready()
         with self.assertRaisesRegex(Refused, "not quoted"):

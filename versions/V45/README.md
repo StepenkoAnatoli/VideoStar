@@ -6,7 +6,7 @@ It comes from one chat in which the owner called one film boring, and said the n
 
 | Lesson | In V45 |
 |---|---|
-| The story was wrong, not the pixels | `brief`: audience, feeling, takeaway and beats. It refuses a slow first two seconds, a film with nobody in it, three beats with one feeling, more words than can be read, and orders in a film meant to show a vision. V45's `stills` and `cut` draw nothing until the owner's yes is recorded for that exact brief |
+| The story was wrong, not the pixels | `brief`: audience, feeling, takeaway and beats. It refuses a slow first two seconds, a film with nobody in it (unless the brief says why), three beats with one feeling, more words than can be read, and orders in a film meant to show a vision. V45's `stills` and `cut` draw nothing until the owner's yes is recorded for that exact brief |
 | Footage looks real, code is exact | `film.json` mixes clips, code scenes and black. `shots.json` describes each recurring thing once, so every prompt says it the same way |
 | Paid clips need a limit | `spend`: a quote, one approved limit, one test shot accepted first, then a reservation before each job. It refuses to send a job whose price would pass the limit, and stops if a charge comes back above its price |
 | "Grok" was heard as "wrong" | `sound`: narrator, composed score, ducking, and a recogniser that listens to the finished mix for the words that matter |
@@ -41,7 +41,7 @@ python -m director watch pack VIDEO DIR                                  # then 
 Rebuilding the delivered trailer, [productions/imagine_grok](productions/imagine_grok), with its own clips was the first real use. It found faults in that film and in V45:
 
 - **Two narration lines overlapped** by about half a second in the delivered trailer ("Tested, by independent minds" and "Not promised"). The timing check stopped the cut. Retimed here.
-- **"@elonmusk" was 9 px tall on a phone.** The least allowed is 11. Larger here.
+- **"@elonmusk" was 9 px tall on a phone.** The least allowed is 11, counted from the font's size, not measured letter by letter. Larger here.
 - **"Heals" was heard as "has"** in one V45 mix. Spoken more slowly here.
 - **The flash check was wrong.** It called three shots dangerous because it added up changes in different parts of the picture. It now counts each area on its own, with a test. Neither version of the trailer goes over the limit.
 - **Vertical bars in the light streaks** of the code-made trailer came from a blur with samples too far apart. Fixed in `cinema.js`, with a test that failed before.
@@ -52,7 +52,7 @@ A break test before merging found more, each fixed with a test that failed befor
 
 - **The flash check missed a strobe** of one bright frame and two dark (8 to 20 flashes a second). A light that flashed every third frame cancelled itself out. With that fixed, it also caught the lightning in `cinema.js`, which flickered about nine times a second. A strike is two flashes now.
 - **A clip shorter than ordered** was accepted when the book was given without `--seconds`. The book now knows the length, and `--seconds` cannot change it.
-- **Frames were counted without decoding**, and an uneven frame rate went unseen. Clips are decoded now, and uneven ones refused.
+- **Frames were counted without decoding**, and an uneven frame rate went unseen. Clips are decoded now, and uneven ones refused. Where trimming left a hole in the last frames, the clip counts as ending at the hole.
 - **Two clips received at once** could lose one record.
 - **The yes could go to a changed brief.** The storyboard page now shows a code, and `approve` asks for it.
 - **A long title was measured before it was shrunk**, so it could be unreadable on a phone. Letters the font lacks, bad colors, and titles placed partly outside the picture are refused too.

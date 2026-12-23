@@ -19,6 +19,7 @@ from studio import film as v40
 FORMATS = {**{k: (v, k) for k, v in v40.FORMATS.items()}, "scope": ((1920, 804), "cinematic")}
 TIERS = v40.TIERS
 PHONE_W, PHONE_MIN_PX = 390, 11.0     # a phone held upright, and the smallest capitals it can show
+TITLE_MIN_S = 0.5                     # shorter than this, a title is a flicker
 KINDS = {"clip", "scene", "black"}
 ID = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
@@ -115,6 +116,10 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
         if odd:
             errs.append(f"title {i}: {'; '.join(odd)}")
             continue
+        if seconds(t.get("at")) and seconds(t.get("to")):
+            need = max(TITLE_MIN_S, len(t["text"].split()) / briefs.READ_WPS)
+            if t["to"] - t["at"] < need - 1e-6 or t.get("fade", 0.2) > (t["to"] - t["at"]) / 2:
+                errs.append(f"title {i} ({t['text']!r}): too short to read: show it for at least {need:.2g} s, and fade it in within half its time")
         if not isinstance(t.get("color", "#ffffff"), str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", t.get("color", "#ffffff")):
             errs.append(f"title {i}: color must be written as #rrggbb")
         w, h = FORMATS[film["format"]][0]

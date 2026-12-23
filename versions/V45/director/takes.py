@@ -98,14 +98,11 @@ def _shown(path: str) -> tuple[float, list[float]]:
     return fps, times
 
 
-def _uneven(path: str) -> bool:
-    """Whether frames are shown more than a frame away from their place at a steady rate. The edit
-    finds a frame by its number, so such a clip would play at the wrong speed. A few late ones at the
-    very end do not count, if they are only a few frames late: trimming by copying can drop frames there."""
+def _steady(path: str) -> int:
+    """How many frames, from the first, are shown within a frame of their place at a steady rate. The
+    edit finds a frame by its number, so one after a hole would come too early for its sound."""
     fps, times = _shown(path)
-    late = [abs((t - times[0]) * fps - i) for i, t in enumerate(times)]
-    off = [i for i, x in enumerate(late) if x > 1]
-    return bool(off) and (off[0] < len(times) - max(3, 0.02 * len(times)) or max(late) > 5)
+    return next((i for i, t in enumerate(times) if abs((t - times[0]) * fps - i) > 1), len(times))
 
 
 def picture_starts(path: str) -> float:
@@ -133,7 +130,8 @@ def sha256(path: str) -> str:
 def receive(media: str, take: str, path: str, want_s: float | None = None, book: Book | None = None, source: str = "") -> dict:
     """Copy a finished clip into the media folder and record it in media.json. With a book, the
     take must be one the guard let through, and its length must be known: from the plan's "seconds",
-    which want_s cannot change, or from want_s where the plan has none. A clip shorter than it was ordered is refused, and so is one with an uneven frame rate."""
+    which want_s cannot change, or from want_s where the plan has none. A clip shorter than
+    it was ordered is refused, and so is one with an uneven frame rate."""
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", take):
         raise ValueError(f"take id {take!r}")
     if want_s is not None and not (seconds(want_s) and want_s):
@@ -151,11 +149,14 @@ def receive(media: str, take: str, path: str, want_s: float | None = None, book:
     if book is None and not source.strip():
         raise ValueError(f"{take}: say where the clip is from")
     p = probe(path)
-    if want_s and p["seconds"] < want_s - 1 / p["fps"] - 1e-6:
-        raise ValueError(f"{take}: {p['seconds']:g} s arrived; {want_s:g} s was ordered")
-    if _uneven(path):
+    steady = _steady(path)
+    if steady < p["frames"] - max(3, 0.02 * p["frames"]):
         raise ValueError(f"{take}: its frames come at uneven times, or the file does not say when, so it could play at the wrong speed. Make them even first: "
                          f"ffmpeg -i IN -fps_mode cfr -r {round(p['fps'])} OUT.mp4")
+    # trimming by copying can leave a hole near the end: the clip counts as ending there, and the cut uses nothing after it
+    p.update(frames=steady, seconds=round(steady / p["fps"], 4))
+    if want_s and p["seconds"] < want_s - 1 / p["fps"] - 1e-6:
+        raise ValueError(f"{take}: {p['seconds']:g} s arrived; {want_s:g} s was ordered")
     index = os.path.join(media, "media.json")
     with locked(index + ".lock", f"another clip is being received into {media}: waiting for it"):
         known = load(index) if os.path.isfile(index) else {}

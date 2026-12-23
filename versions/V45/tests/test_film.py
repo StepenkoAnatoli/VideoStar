@@ -140,7 +140,20 @@ class Receive(unittest.TestCase):
             t = os.path.join(self.d, "t.mp4"); ff("-ss", at, "-i", whole, "-c", "copy", "-t", "4", t)
             takes.receive(self.m, "a", t, source="me")
         with mock.patch.object(takes, "_shown", lambda p: (24.0, [i / 24 for i in range(589)] + [29.55 + i / 24 for i in range(11)])):
-            self.assertTrue(takes._uneven("x"), "five seconds missing before the last half second")
+            self.assertEqual(takes._steady("x"), 589, "five seconds missing before the last half second")
+
+    def test_frames_after_a_hole_near_the_end_are_not_used(self):
+        # review of b889311: four frames missing near the end passed, and the picture ran ahead of the sound
+        late = [i / 24 for i in range(590)] + [(i + 4) / 24 for i in range(590, 600)]
+        with mock.patch.object(takes, "_shown", lambda p: (24.0, late)):
+            self.assertEqual(takes._steady("x"), 590)
+            r = takes.receive(self.m, "a", self.c, source="me")
+            self.assertEqual((r["frames"], r["seconds"]), (590, round(590 / 24, 4)))
+            with self.assertRaisesRegex(ValueError, "25 s was ordered"):
+                takes.receive(self.m, "a", self.c, 25, source="me")
+        with mock.patch.object(takes, "_shown", lambda p: (24.0, [i / 24 for i in range(300)] + [(i + 4) / 24 for i in range(300, 600)])):
+            with self.assertRaisesRegex(ValueError, "uneven times"):
+                takes.receive(self.m, "a", self.c, source="me")
 
     def test_not_a_video(self):
         p = os.path.join(self.d, "y.mp4")
@@ -259,7 +272,7 @@ class Films(unittest.TestCase):
                      "shots": [{"id": "one", "beat": "storm", "kind": "clip", "take": "a", "duration": 2},
                                {"id": "two", "beat": "meet", "kind": "clip", "take": "b", "duration": 2, "dissolve": .5},
                                {"id": "end", "beat": "dawn", "kind": "black", "duration": 2}],
-                     "titles": [{"text": "IMAGINE.", "at": .5, "to": 1.9}, {"text": "WHAT IF THEY CAME TOGETHER?", "at": 2.2, "to": 3.8}, {"text": "FOR EVERYONE.", "at": 4.2, "to": 5.8}]}
+                     "titles": [{"text": "IMAGINE.", "at": .5, "to": 1.9}, {"text": "WHAT IF THEY CAME TOGETHER?", "at": 2.1, "to": 3.9}, {"text": "FOR EVERYONE.", "at": 4.2, "to": 5.8}]}
 
     def dump(self, name, obj):
         p = os.path.join(self.d, name)
@@ -282,6 +295,9 @@ class Films(unittest.TestCase):
                              ({"titles": self.film["titles"] + [{"text": "X", "at": 0, "to": 1, "fade": "0"}]}, "must be from"),
                              *(({"titles": self.film["titles"] + [{"text": t, "at": 0, "to": 1}]}, "one line") for t in ("Two\nlines", "A\tB", "A\u00a0B")),
                              ({"titles": self.film["titles"] + [{"text": "X", "at": 0, "to": 1, "tracking": -.5}]}, "must be from"),
+                             ({"titles": self.film["titles"] + [{"text": "HELLO", "at": 1.01, "to": 1.02, "size": .2}]}, "too short to read"),
+                             ({"titles": self.film["titles"] + [{"text": "One two three four five six", "at": 0, "to": 1.5}]}, "too short to read"),
+                             ({"titles": self.film["titles"] + [{"text": "HELLO", "at": 0, "to": 1, "fade": 5}]}, "too short to read"),
                              *(({"titles": self.film["titles"] + [{"text": "Quay Å", "at": 0, "to": 5, "y": y}]}, "outside the picture") for y in (0, .03, .97, 1)),
                              *(({"titles": self.film["titles"] + [{"text": "Quay", "at": 0, "to": 5, "y": y}]}, "y must be from 0 to 1") for y in (-.1, 2, 900, float("nan"))),
                              ({"intended": [{"check": "pop", "from": 0, "to": 1}]}, "say why")):

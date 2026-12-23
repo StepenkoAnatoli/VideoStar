@@ -93,8 +93,8 @@ class Book:
         """Price a plan and add its jobs to the book. The same job may be quoted again until it is
         reserved, at a new price. Jobs of the plan that were sent already are left as they are, so a
         whole plan can be priced again half way. They are named in "sent", and released ones in
-        "released"; neither is in the total. The limit is for the whole book, so "limit_needed" adds
-        what is used already."""
+        "released"; neither is in the total. The limit is for the whole book, so "limit_needed" is
+        what is used already and every job still "waiting" to be sent, from earlier quotes too."""
         q = price(plan, today or self.today)
         with self._edit("quote") as (b, note):
             if b.get("currency", q["currency"]) != q["currency"]:
@@ -111,9 +111,10 @@ class Book:
                                  + ". Give a retake its own id: a new id")
             q["total"] = str(sum((money(j["cost"]) for j in q["jobs"].values()), Decimal(0)))
             q["used"] = str(self._used(b))
-            q["limit_needed"] = str(money(q["used"]) + money(q["total"]))
             b["currency"] = q["currency"]
             b["quoted"].update(q["jobs"])
+            q["waiting"] = sorted(b["quoted"])
+            q["limit_needed"] = str(sum((money(j["cost"]) for j in b["quoted"].values()), money(q["used"])))
             note.update(total=q["total"], price_source=q["price_source"], priced_on=q["priced_on"])
         return q
 
