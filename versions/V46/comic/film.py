@@ -126,8 +126,9 @@ def render_shot(spec: dict, shot_id: str, work: str) -> str:
     return path
 
 
-def assemble(spec: dict, work: str, sound: str | None, out: str) -> str:
-    """The shots end to end, with the soundtrack if there is one. The pictures are copied, not encoded again."""
+def assemble(spec: dict, work: str, sound: str | None, out: str, crf: int = 20) -> str:
+    """The shots end to end, with the soundtrack if there is one. The shot files are kept nearly lossless, so the
+    film is encoded here, once, at a size that can be sent."""
     listing = os.path.join(work, "shots", "list.txt")
     with open(listing, "w", encoding="utf-8") as f:
         for s in spec["shots"]:
@@ -138,5 +139,7 @@ def assemble(spec: dict, work: str, sound: str | None, out: str) -> str:
     cmd = ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", listing]
     if sound:
         cmd += ["-i", sound, "-c:a", "aac", "-b:a", "256k", "-shortest"]
-    subprocess.run(cmd + ["-c:v", "copy", "-movflags", "+faststart", out], check=True)
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-colorspace", "bt709", "-color_range", "tv", "-movflags", "+faststart", out]
+    subprocess.run(cmd, check=True)
     return out
