@@ -97,7 +97,7 @@ class Receive(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "the book says 4 s"):
                 takes.receive(self.m, "storm", self.c, want, b)
         p = Book(os.path.join(self.d, "c.json"), DAY); p.quote(plan(("storm", 1, "1")), DAY); p.approve("1", "O", "yes"); p.reserve("storm")
-        for want in (0, -1, float("nan"), True, "1"):
+        for want in (0, -1, float("nan"), float("inf"), 1e300, True, "1"):
             for k in ({"book": p}, {"source": "a phone"}):
                 with self.assertRaisesRegex(ValueError, "positive number of seconds"):
                     takes.receive(self.m, "storm", self.c, want, **k)
@@ -284,6 +284,17 @@ class Films(unittest.TestCase):
                 ink = np.flatnonzero((big > 60).any((1, 2)))
                 self.assertGreaterEqual(ink[0], h - 1, (text, y)); self.assertLessEqual(ink[-1], 2 * h, (text, y))
             self.assertLess(ok[0], .5 - 0 if size == .5 else .3)
+
+    def test_the_edge_a_title_may_reach_to_the_pixel(self):
+        # review of 9c8fdd7: the check measures the font, the picture draws a scaled strip; they must agree
+        w, h, size, draw = 960, 402, .12, picture.lettering
+        with mock.patch.object(picture, "lettering", lambda t, ww, hh, s, c, k: draw(t, ww, h, size, c, k)):
+            for row in [*range(10, 60), *range(h - 60, h - 10)]:
+                big = np.zeros((h * 3, w, 3), np.uint8)
+                picture.titles(big, 5, [{"text": "Quay Å", "at": 0, "to": 9, "y": (row + h) / (3 * h)}])
+                ink = np.flatnonzero((big > 90).any((1, 2))) - h
+                over = max(-ink[0], ink[-1] - (h - 1))
+                self.assertEqual(picture.outside("Quay Å", w, h, size, .12, row / h), over > 0, (row, over)) if abs(over) > 2 else None
 
     def test_nothing_is_drawn_before_the_yes(self):
         p = self.save()

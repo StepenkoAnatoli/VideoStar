@@ -142,17 +142,19 @@ class Spend(unittest.TestCase):
         # review of 6ef5fcb: a book made by an earlier version ended in a KeyError
         self.ready()
         b = self.b.read()
-        for j in b["quoted"].values():
-            del j["priced_on"]
-        with open(self.b.path, "w") as f:
-            json.dump(b, f)
-        with self.assertRaisesRegex(Refused, "quote it again"):
-            self.b.reserve("test")
+        for undated in ({}, {"priced_on": None}, {"priced_on": ""}):
+            for j in b["quoted"].values():
+                j.pop("priced_on", None)
+                j.update(undated)
+            with open(self.b.path, "w") as f:
+                json.dump(b, f)
+            with self.assertRaisesRegex(Refused, "quote it again"):
+                self.b.reserve("test")
         self.b.quote(plan(("test", 4, "0.07")), DAY)
         self.b.reserve("test")
 
     def test_the_length_in_a_plan_is_a_number(self):
-        for bad in ("4", 0, -1, True):
+        for bad in ("4", 0, -1, True, None, float("inf"), 1e300):
             p = plan(("a", 1, "1")); p["jobs"][0]["seconds"] = bad
             with self.assertRaisesRegex(ValueError, "seconds"):
                 self.b.quote(p, DAY)
