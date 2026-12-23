@@ -122,7 +122,7 @@ def titles(img: np.ndarray, t: float, items: list[dict]) -> None:
     h, w = img.shape[:2]
     for q in items:
         since, over = t - q["at"], q.get("fade", 0.2)
-        o = min(since / over if over else float(since >= 0), (q["to"] - t) / 0.18, 1.0)
+        o = min(since / over if over else float(since >= 0), (q["to"] - t) / films.FADE_OUT_S, 1.0)
         if o <= 0:
             continue
         el = lettering(q["text"], w, h, q.get("size", 0.11), q.get("color", "#f6efe2"), q.get("tracking", 0.12))

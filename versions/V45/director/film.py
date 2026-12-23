@@ -19,6 +19,7 @@ from studio import film as v40
 FORMATS = {**{k: (v, k) for k, v in v40.FORMATS.items()}, "scope": ((1920, 804), "cinematic")}
 TIERS = v40.TIERS
 PHONE_W, PHONE_MIN_PX = 390, 11.0     # a phone held upright, and the smallest capitals it can show
+FADE_OUT_S = 0.18                     # how long every title takes to go
 TITLE_MIN_S = 0.5                     # shorter than this, a title is a flicker
 KINDS = {"clip", "scene", "black"}
 ID = re.compile(r"[a-z0-9][a-z0-9_-]*")
@@ -26,6 +27,12 @@ ID = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
 def at(path: str, root: str = ROOT) -> str:
     return os.path.normpath(os.path.join(root, path))
+
+
+def _sentences(text: str) -> list[list[str]]:
+    """The words of each sentence. Only . ! ? before a space or the end close one: after a comma, a
+    colon or "..." the rest can mean the opposite without its start."""
+    return [w for w in (words(x) for x in re.split(r"(?:(?<!\.)\.|[!?]+)(?=\s|$)", text)) if w]
 
 
 def size(film: dict, tier: str) -> tuple[int, int]:
@@ -119,8 +126,9 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
             continue
         if seconds(t.get("at")) and seconds(t.get("to")):
             need = max(TITLE_MIN_S, len(t["text"].split()) / briefs.READ_WPS)
-            if t["to"] - t["at"] < need - 1e-6 or t.get("fade", 0.2) > (t["to"] - t["at"]) / 2:
-                errs.append(f"title {i} ({t['text']!r}): too short to read: show it for at least {need:.2g} s, and fade it in within half its time")
+            # while it fades, a title counts as readable from half its strength
+            if t["to"] - t["at"] - (t.get("fade", 0.2) + FADE_OUT_S) / 2 < need - 1e-6 or t.get("fade", 0.2) > (t["to"] - t["at"]) / 2:
+                errs.append(f"title {i} ({t['text']!r}): too short to read: show it for {need:.2g} s beside its fades, and fade it in within half its time")
         if not isinstance(t.get("color", "#ffffff"), str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", t.get("color", "#ffffff")):
             errs.append(f"title {i}: color must be written as #rrggbb")
         w, h = FORMATS[film["format"]][0]
@@ -145,11 +153,11 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
             for l in (load(at(film["sound"], root)).get("script") or {}).get("lines") or []:
                 shown += words(str(l.get("text", "")))
                 said.append(str(l.get("text", "")))
-        seen = [words(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])]
+        seen = [_sentences(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])]
         for x in said:
-            w = words(x)
-            if not any(s[i:i + len(w)] == w for s in seen for i in range(len(s))):
-                errs.append(f"{x!r} is not in the brief the owner saw: put it in a beat's words, or in the brief's \"also\"")
+            if not any(words(x) == sum(s[i:j], []) for s in seen for i in range(len(s)) for j in range(i + 1, len(s) + 1)):
+                errs.append(f"{x!r} is not in the brief the owner saw: only whole sentences of it may be shown or said. "
+                            "Put it in a beat's words as a sentence of its own, or in the brief's \"also\"")
         for b in story["beats"]:
             lost = [w for w in words(b.get("words", "")) if w not in shown]
             if lost:

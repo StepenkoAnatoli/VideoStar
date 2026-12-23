@@ -286,7 +286,7 @@ class Films(unittest.TestCase):
                      "shots": [{"id": "one", "beat": "storm", "kind": "clip", "take": "a", "duration": 2},
                                {"id": "two", "beat": "meet", "kind": "clip", "take": "b", "duration": 2, "dissolve": .5},
                                {"id": "end", "beat": "dawn", "kind": "black", "duration": 2}],
-                     "titles": [{"text": "IMAGINE.", "at": .5, "to": 1.9}, {"text": "WHAT IF THEY CAME TOGETHER?", "at": 2.1, "to": 3.9}, {"text": "FOR EVERYONE.", "at": 4.2, "to": 5.8}]}
+                     "titles": [{"text": "IMAGINE.", "at": .5, "to": 1.9}, {"text": "WHAT IF THEY CAME TOGETHER?", "at": 2.02, "to": 3.98}, {"text": "FOR EVERYONE.", "at": 4.2, "to": 5.8}]}
 
     def dump(self, name, obj):
         p = os.path.join(self.d, name)
@@ -376,6 +376,26 @@ class Films(unittest.TestCase):
         self.assertTrue(any("'Trust me.' is not in the brief" in e for e in film.validate({**self.film, "sound": f"{self.rel}/sound.json"})))
         self.dump("brief.json", {**self.story, "also": ["Trust me."]})
         self.assertEqual(film.validate({**self.film, "sound": f"{self.rel}/sound.json"}), [])
+
+    def test_part_of_an_approved_sentence_is_not_approved(self):
+        # review of c29f8ee: "Buy Grok." passed, from an approved "We should not buy Grok."
+        say = lambda words, title, also=(): (self.dump("brief.json", {**self.story, "also": [words, *also]}),
+                                             [e for e in film.validate({**self.film, "titles": self.film["titles"] + [{"text": title, "at": 4.2, "to": 5.8, "y": .3}]}) if "not in the brief" in e])[1]
+        no = "We should not buy Grok. It is 3.5 times too dear! Really?"
+        for cut_out in ("Buy Grok.", "We should", "It is 3", "too dear", "Grok. It is 3.5 times too dear"):
+            self.assertTrue(say(no, cut_out), cut_out)
+        for turned in ("We should not, ever, own Grok", "We should not... own Grok", "Nobody says: own Grok", "Is it wrong; own Grok"):
+            self.assertTrue(say(turned, "Own Grok"), turned)
+        for whole in ("WE SHOULD NOT BUY GROK", "Really?", "It is 3.5 times too dear. Really?", no):
+            self.assertEqual(say(no, whole), [], whole)
+        self.assertEqual(say(no, "Too dear", ["Too dear."]), [])
+
+    def test_the_time_to_read_leaves_out_the_fades(self):
+        # review of c29f8ee: six words for 2 s passed with a fade of 1 s
+        self.dump("brief.json", {**self.story, "also": ["One two three four five six."]})
+        short = lambda to, fade: any("too short to read" in e for e in film.validate(
+            {**self.film, "titles": self.film["titles"] + [{"text": "One two three four five six", "at": 1, "to": to, "fade": fade, "y": .3}]}))
+        self.assertEqual([short(*x) for x in ((3, 1), (3, .2), (3.2, .2), (3.2, 1), (3.6, 1), (3.0, 0), (3.1, 0))], [True, True, False, True, False, True, False])
 
     def test_tight_letters_are_allowed(self):
         self.assertEqual(film.validate({**self.film, "titles": [{**t, "tracking": -.02} for t in self.film["titles"]]}), [])
