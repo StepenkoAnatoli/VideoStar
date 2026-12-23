@@ -10,9 +10,10 @@ import os
 import subprocess
 import cv2
 import numpy as np
-from . import cast, film, lettering, soundfx
+from attention import measure
+from . import cues
 from .page import layout
-from .spec import duration, lines as film_lines, timeline
+from .spec import duration, timeline
 from .voices import V45  # noqa: F401
 from director import checks
 from studio.cut import loudness
@@ -24,88 +25,16 @@ def probe(path: str) -> dict:
     return json.loads(r.stdout)
 
 
-def _grid(img: np.ndarray) -> np.ndarray:
-    """A frame as 18 x 32 grey cells: rain and grain average out, a thing that moves does not."""
-    return cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (18, 32), interpolation=cv2.INTER_AREA).astype(np.float32)
-
-
-def stillness(path: str, spec: dict) -> dict:
-    """The attention rulebook's rule 5 on a finished film: over each half second that holds no cut, the share of
-    grid cells that change by more than 6 levels; and the runs of three such half seconds under 10%."""
-    cap, fps = cv2.VideoCapture(path), spec["fps"]
-    cuts = [round(s["start"] * fps) for s in timeline(spec)][1:]
-    grids = []
-    while True:
-        ok, img = cap.read()
-        if not ok:
-            break
-        grids.append(_grid(img))
-    cap.release()
-    half, out = fps // 2, []
-    for a in range(0, len(grids) - half, half):
-        if any(a < c <= a + half for c in cuts):
-            out.append((a / fps, None))
-            continue
-        out.append((a / fps, float((np.abs(grids[a + half] - grids[a]) > 6).mean())))
-    runs = [out[i][0] for i in range(len(out) - 2) if all(v is not None and v < 0.10 for _, v in out[i:i + 3])]
-    seen = [v for _, v in out if v is not None]
-    return {"lowest": round(min(seen), 3), "half_seconds_under_10pc": sum(v < 0.10 for v in seen), "still_runs_start": runs, "still_runs_in_first_6s": [t for t in runs if t < 6],
-            "first_frame_luma_spread": round(float(grids[0].std()), 1)}
-
-
-def keyframe_gap(path: str) -> float:
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey", "-show_entries", "frame=pts_time", "-of", "csv=p=0", path],
-                       capture_output=True, text=True, check=True)
-    t = [float(x.split(",")[0]) for x in r.stdout.split() if x.strip(",")]
-    return round(max(b - a for a, b in zip(t, t[1:])), 2) if len(t) > 1 else float("inf")
-
-
-def quiet_before_loud(path: str, at: float | None = None) -> dict:
-    """Rule 18, near enough: the loudest 0.4 s of the film (or the loudest within half a second after `at`) against
-    the 0.4 s a second before it, in dB of plain RMS (not K-weighted, so read it as about so many LU)."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "48000", "-f", "f32le", "-"], capture_output=True, check=True).stdout
-    x = np.frombuffer(raw, np.float32).astype(np.float64)
-    win, hop = 19200, 4800
-    level = np.array([10 * np.log10((x[i:i + win] ** 2).mean() + 1e-12) for i in range(0, len(x) - win, hop)])
-    a = 0 if at is None else int(at * 10)
-    p = a + int(level[a:a + 6].argmax()) if at is not None else int(level.argmax())
-    return {"hit_at": round(p * hop / 48000, 2), "rise_db": round(float(level[p] - level[max(0, p - 10)]), 1)}
-
-
 def rules(spec: dict, out: str, path: str) -> dict:
-    """What can be measured of the owner's attention rulebook (/home/claude/x/attention/RULEBOOK.md) without a model
-    or an ear: rules 2, 4, 5, 7, 8, 11, 14, 18 and 20. Thresholds there marked as guesses are guesses here too."""
-    words = film.captions(spec, out)
-    said = {}
-    if os.path.exists(os.path.join(out, "voice", "lines.json")):
-        with open(os.path.join(out, "voice", "lines.json"), encoding="utf-8") as f:
-            said = json.load(f)["lines"]
-    lines, total, h = film_lines(spec), duration(spec), spec["size"][1]
-    cover = []
-    for l in lines:
-        n = said.get(l["id"], 0.075 * len(l["text"]))
-        shown = sum(max(0.0, min(e["to"], l["at"] + n) - max(e["at"], l["at"])) for e in words if e["line"] == l["id"])
-        cover.append(shown / n)
-    safe = lettering.SAFE
-    boxes = [lettering.box(lettering.caption(e["text"], e["loud"], e["color"]), e["y"]) for e in words]
-    faces = lambda t: [b for b in film.keep_clear(spec, t, zones=cast.HEADS)]
-    tall = lambda t: max([(b[3] - b[1]) / h for b in faces(t)] or [0.0])
-    small = [l["id"] for l in lines if tall(l["at"] + 0.4) < 0.15]
-    thoom = soundfx.thoom()
-    db = lambda v: 10 * np.log10((v ** 2).mean() + 1e-12)
-    last = max(l["at"] + said.get(l["id"], 0.075 * len(l["text"])) for l in lines)
-    return {
-        "R02_first_frame": {"face_height_share": round(tall(0.0), 2), "luma_spread": stillness(path, spec)["first_frame_luma_spread"]},
-        "R04_muted": {"lines": len(lines), "lines_with_text": sum(c >= 0.8 for c in cover), "least_cover": round(min(cover), 2) if cover else 0.0},
-        "R05_stillness": {k: v for k, v in stillness(path, spec).items() if k != "first_frame_luma_spread"},
-        "R07_speaking_faces_under_15pc": small,
-        "R08_text": {"captions": len(words), "most_chars_a_second": round(max((len(e["text"]) / (e["to"] - e["at"]) for e in words), default=0.0), 1),
-                     "shortest_s": round(min((e["to"] - e["at"] for e in words), default=0.0), 2), "most_words": max((len(e["text"].split()) for e in words), default=0),
-                     "outside_safe_area": sum(not (b[0] >= safe[0] and b[1] >= safe[1] and b[2] <= safe[2] and b[3] <= safe[3]) for b in boxes)},
-        "R11_heartbeat_loss_through_300Hz_db": round(float(db(thoom) - db(soundfx.sound.band(thoom, 300, 20000))), 1),
-        "R14_after_last_line_share": round((total - last) / total, 3),
-        "R18_quiet_before_loud": {"loudest": quiet_before_loud(path), **({"marked": quiet_before_loud(path, spec["loud_at"])} if "loud_at" in spec else {})},
-        "R20_longest_keyframe_gap_s": keyframe_gap(path)}
+    """The film against the attention rules (../attention): writes out/cues.json, what is on screen and heard when,
+    and out/attention.md, the report."""
+    sheet, stems, report = cues.sheet(spec, out), os.path.join(out, "sound", "stems"), os.path.join(out, "attention.md")
+    with open(os.path.join(out, "cues.json"), "w", encoding="utf-8") as f:
+        json.dump(sheet, f, indent=1, ensure_ascii=False)
+    rep = measure.film(path, sheet, stems if os.path.isdir(stems) else None)
+    with open(report, "w", encoding="utf-8") as f:
+        f.write(rep.markdown(spec["title"]))
+    return {"report": report, "faults": [f"{f['rule']}: {f['text']}" for f in rep.faults], "warnings": len(rep.of("warning"))}
 
 
 def check(spec: dict, out: str) -> dict:

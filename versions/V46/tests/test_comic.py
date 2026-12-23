@@ -5,9 +5,10 @@ import json
 import os
 import unittest
 import numpy as np
-from comic import anim, art, cast, film, fx, lettering, page, rig, scenery, soundfx, spec, stage, voices  # noqa: F401
+from attention import rules
+from comic import anim, art, cast, cues, film, fx, lettering, mixdown, page, rig, scenery, soundfx, spec, stage, voices  # noqa: F401
 from comic.voices import V45  # noqa: F401
-from director import checks
+from director import checks, score
 
 STORY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stories", "sleeping_bridge.json")
 KNOWN = dict(painters=art.PAINTERS, layers=fx.LAYERS, posts=fx.POST, sounds=soundfx.SOUNDS)
@@ -413,6 +414,38 @@ class Page(unittest.TestCase):
         lines = page._wrap(Canvas(10, 10), "IT DIES AT DAWN UNLESS I CROSS.", 34, 300)
         self.assertGreater(len(lines), 1)
         self.assertEqual(" ".join(lines), "IT DIES AT DAWN UNLESS I CROSS.")
+
+
+class Cues(unittest.TestCase):
+    def test_the_film_describes_itself_to_the_attention_checks(self):
+        s = story()
+        sheet = rules.load(cues.sheet(s, "no such folder"))
+        self.assertEqual([x["id"] for x in sheet["shots"]], [x["id"] for x in s["shots"]])
+        self.assertAlmostEqual(sheet["shots"][-1]["to"], spec.duration(s), places=6)
+        self.assertEqual({e["line"] for e in sheet["texts"]}, {l["id"] for l in sheet["lines"]})
+        self.assertGreater(sheet["shots"][0]["look_at"]["box"][3], 0.2)
+        seen = {x["id"]: x.get("picture_at") for x in sheet["sounds"]}
+        self.assertAlmostEqual(seen["THOOM (deck)"], 20.65)
+        self.assertIsNone(seen["THOOM (below)"])            # nothing in the story says when that one is seen
+
+
+class Mixdown(unittest.TestCase):
+    CUES = [{"mood": "drive", "at": 0.0, "to": 4.0}, {"mood": "hit", "at": 4.0, "to": 7.0}]
+
+    def test_the_silence_before_a_hit_is_not_filled_by_the_reverb(self):
+        """V45 cuts the silence and then adds the hall, whose tail fills it: 8 to 13 dB where 26 were meant."""
+        sr = mixdown.SR
+        db = lambda x: 10 * np.log10((x ** 2).mean() + 1e-12)
+        drop = lambda m: db(m[int(3.4 * sr):int(3.88 * sr)]) - db(m[int(3.935 * sr):int(3.995 * sr)])
+        self.assertGreater(drop(mixdown.compose(self.CUES, 7.0)), 20)
+
+    def test_the_parts_of_the_mix_add_up_to_v45s_mix(self):
+        n, g = 3 * mixdown.SR, np.random.default_rng(1)
+        music, weather, hits = (g.normal(0, s, (n, 2)) for s in (0.5, 0.05, 0.4))
+        spoken = [(np.sin(np.arange(30000) / 20) * np.hanning(30000), 0.7)]
+        parts = mixdown.mix(music, spoken, weather, hits, 0.55)
+        self.assertEqual(set(parts), {"voice", "music", "ambience", "effects"})
+        self.assertLess(np.abs(sum(parts.values()) - score.mix(music, spoken, weather + hits, 0.55)).max(), 1e-9)
 
 
 if __name__ == "__main__":

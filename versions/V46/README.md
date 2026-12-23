@@ -14,7 +14,8 @@ camera, effects, lines, sounds) and the panels of its page. From it the `comic` 
 The test story is `stories/sleeping_bridge.json`: sixteen shots, fourteen panels, three voices, 40.9 s.
 This is its second cut, made against the owner's attention rulebook: it opens on a face and the living
 flame instead of two backs, every line is captioned, and each heartbeat has a picture and a knock a
-phone can play. `python -m comic check` now also reports what can be measured of that rulebook.
+phone can play. The rulebook itself is now the `attention` package beside `comic`: checks on any film,
+checks on a shot list, and notes for the director ([its README](attention/README.md)).
 
 ## Run
 
@@ -31,7 +32,7 @@ python -m comic page  stories/sleeping_bridge.json     # the comic page
 python -m comic shot  stories/sleeping_bridge.json     # every shot (or name some); about a minute each on two cores
 python -m comic sound stories/sleeping_bridge.json     # effects, music, mix, master, and listen to the mix
 python -m comic film  stories/sleeping_bridge.json     # join them
-python -m comic check stories/sleeping_bridge.json     # flashes, loudness, lost words
+python -m comic check stories/sleeping_bridge.json     # flashes, loudness, lost words; and out/attention.md, the attention rules
 python -m comic sheet stories/sleeping_bridge.json     # panels beside the frames they became
 ```
 
@@ -49,8 +50,8 @@ Run `voice` before `shot`: mouths move from the voice track. `COMIC_OUT` names a
 | `fx.py` | Rain, splashes and embers (in the world, through the camera); lightning, bloom, speed lines, an impact frame, grade, lettering |
 | `page.py` | The page: panels as stills of the shots' staging in their own frames, balloons, sound words |
 | `voices.py` | One Kokoro voice per character, each line set in a place: close, near, far down the bridge, inside the lantern's glass, over the picture; a line marked `"shout"` is spoken faster and higher, then driven |
-| `soundfx.py`, `mixdown.py` | Each sound word of the page as a synthesised sound, weather under them, V45's score, mix and master, and V45's check that a recogniser can still hear every line in the mix |
-| `review.py` | V45's flash check and V40's loudness meter on the finished film; stillness, first frame, captions, heartbeat, quiet-before-loud and keyframes against the rulebook; the frame sheet |
+| `soundfx.py`, `mixdown.py` | Each sound word of the page as a synthesised sound, weather under them, V45's instruments and master, and V45's check that a recogniser can still hear every line in the mix. The silence before a hit is cut after the reverb (V45 cuts it before, and the reverb fills it), and the mix's parts are kept in `out/sound/stems/` |
+| `cues.py`, `review.py` | What is on screen and heard when, for the attention checks; V45's flash check and V40's loudness meter on the finished film; the frame sheet |
 
 ## What it does not do
 
