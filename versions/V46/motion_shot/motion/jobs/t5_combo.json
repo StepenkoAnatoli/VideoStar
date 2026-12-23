@@ -1,0 +1,21 @@
+[
+ {
+  "out": "/home/claude/x/motion/out/t5_doha_combo_320.mp4",
+  "prompt": "doha_walk_turn",
+  "w": 320,
+  "h": 576,
+  "frames": 65,
+  "seed": 5,
+  "control": "/home/claude/x/mocap/out/16_17_c2",
+  "control_prefix": "d_",
+  "first": "/home/claude/x/motion/paint/try/k_0001.png",
+  "last": "/home/claude/x/motion/paint/try/k_0065.png",
+  "keys": {
+   "32": "/home/claude/x/motion/paint/try/k_0033.png"
+  },
+  "ref": [
+   "/home/claude/x/gate/sheets/doha_front.png"
+  ],
+  "steps": "dmd3"
+ }
+]

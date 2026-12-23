@@ -1,0 +1,2 @@
+[{"out": "/home/claude/x/motion/out/t4_king_strike_320.mp4", "prompt": "king_strike", "w": 320, "h": 576, "frames": 17, "seed": 4,
+  "first": "/home/claude/x/gate/v2/s07_mid.png", "last": "/home/claude/x/gate/v2/s07_down.png", "steps": "dmd3"}]
