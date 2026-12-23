@@ -111,6 +111,10 @@ class Board(unittest.TestCase):
         for bad in ("@someone", [""], [3], ["Buy it now"]):
             self.assertTrue(any("also" in e for e in brief.validate({**GOOD, "also": bad})), bad)
 
+    def test_the_page_shows_which_lines_may_stand_alone(self):
+        self.assertIn("Not promised.<br>Proven &amp; tested.", brief.board(but(b1__words="Not promised.\nProven & tested.")))
+        self.assertIn("One<br>Two", brief.board({**GOOD, "also": ["One\nTwo"]}))
+
     def test_shows_the_story_and_escapes_it(self):
         page = brief.board(but(title="<script>x</script>", b1__words='"Two" & <b>three</b>'))
         self.assertNotIn("<script>", page)

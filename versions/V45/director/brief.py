@@ -146,12 +146,13 @@ def approved(path: str) -> str | None:
 def board(brief: dict) -> str:
     """The storyboard as one page that needs no network, for the owner to say yes or no to."""
     e = lambda v: html.escape(str(v), quote=True)
+    lines = lambda v: "<br>".join(e(x.strip()) for x in str(v).splitlines() if x.strip())      # each may be shown or said alone
     t, cards = 0.0, []
-    also = "".join(f'<p class="words">{e(x)}</p>' for x in brief.get("also") or [])
+    also = "".join(f'<p class="words">{lines(x)}</p>' for x in brief.get("also") or [])
     also = f"<h2>Also shown or said</h2>{also}" if also else ""
     for i, b in enumerate(brief["beats"], 1):
         who = f'<p class="who">{e(b["who"])}</p>' if b.get("who") else ""
-        words = f'<p class="words">{e(b["words"])}</p>' if b.get("words") else '<p class="words none">No words</p>'
+        words = f'<p class="words">{lines(b["words"])}</p>' if b.get("words") else '<p class="words none">No words</p>'
         cards.append(f'<li><p class="time">{i} · {t:g}–{t + b["seconds"]:g} s · {e(b["feeling"])}</p><p class="pic">{e(b["picture"])}</p>'
                      f'{who}{words}<p class="turn">What changes: {e(b["change"])}</p></li>')
         t = round(t + b["seconds"], 3)

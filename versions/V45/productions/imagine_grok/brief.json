@@ -22,7 +22,7 @@
    "picture": "Two great towers wake: one green, one amber",
    "change": "light climbs each of them in turn",
    "feeling": "wonder",
-   "words": "GPT learned to speak. Claude learned to reason."
+   "words": "GPT learned to speak.\nClaude learned to reason."
   },
   {
    "id": "together",
@@ -30,7 +30,7 @@
    "picture": "Two rivers of light race over black water into the dark tower",
    "change": "the light reaches it and it bursts awake",
    "feeling": "excitement",
-   "words": "What if they came together? Grok.",
+   "words": "What if they came together?\nGrok.",
    "who": "the figure, coat thrown back by the blast"
   },
   {
@@ -39,7 +39,7 @@
    "picture": "One chip lights, then a hall of machines, then a city to the horizon",
    "change": "one light becomes millions",
    "feeling": "power",
-   "words": "Millions of chips. Thinking as one."
+   "words": "Millions of chips.\nThinking as one."
   },
   {
    "id": "tested",
@@ -47,7 +47,7 @@
    "picture": "Three people in a dark room study the tower through rain on glass",
    "change": "noise becomes quiet, and others judge",
    "feeling": "calm",
-   "words": "Tested by independent minds. Not promised. Proven.",
+   "words": "Tested by independent minds.\nNot promised.\nProven.",
    "who": "three independent scientists"
   },
   {
@@ -65,7 +65,7 @@
    "picture": "A doctor with good news, a farmer in green wheat, an engineer watching a launch",
    "change": "from machines to faces, night to morning",
    "feeling": "tenderness",
-   "words": "For the one who heals. For the one who grows. For the one who dreams.",
+   "words": "For the one who heals.\nFor the one who grows.\nFor the one who dreams.",
    "who": "a doctor, a farmer, a young engineer"
   },
   {

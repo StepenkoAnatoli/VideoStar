@@ -377,18 +377,20 @@ class Films(unittest.TestCase):
         self.dump("brief.json", {**self.story, "also": ["Trust me."]})
         self.assertEqual(film.validate({**self.film, "sound": f"{self.rel}/sound.json"}), [])
 
-    def test_part_of_an_approved_sentence_is_not_approved(self):
-        # review of c29f8ee: "Buy Grok." passed, from an approved "We should not buy Grok."
-        say = lambda words, title, also=(): (self.dump("brief.json", {**self.story, "also": [words, *also]}),
-                                             [e for e in film.validate({**self.film, "titles": self.film["titles"] + [{"text": title, "at": 4.2, "to": 5.8, "y": .3}]}) if "not in the brief" in e])[1]
-        no = "We should not buy Grok. It is 3.5 times too dear! Really?"
-        for cut_out in ("Buy Grok.", "We should", "It is 3", "too dear", "Grok. It is 3.5 times too dear"):
-            self.assertTrue(say(no, cut_out), cut_out)
-        for turned in ("We should not, ever, own Grok", "We should not... own Grok", "Nobody says: own Grok", "Is it wrong; own Grok"):
-            self.assertTrue(say(turned, "Own Grok"), turned)
-        for whole in ("WE SHOULD NOT BUY GROK", "Really?", "It is 3.5 times too dear. Really?", no):
-            self.assertEqual(say(no, whole), [], whole)
-        self.assertEqual(say(no, "Too dear", ["Too dear."]), [])
+    def test_only_whole_lines_of_the_brief_may_be_shown_alone(self):
+        # reviews of c29f8ee and d79872b: "Buy Grok." passed from "We should not buy Grok.", and "Smith." from "Never trust Dr. Smith."
+        def refused(text, title):
+            self.dump("brief.json", {**self.story, "also": [text]})
+            errs = film.validate({**self.film, "titles": self.film["titles"] + [{"text": title, "at": 4.2, "to": 5.8, "y": .3}]})
+            self.assertFalse([e for e in errs if e.startswith("brief:")], text)
+            return any("not in the brief" in e for e in errs)
+        for text, title in (("We should not own Grok.", "Own Grok."), ("We should not, ever, own Grok", "Own Grok"), ("We should not... own Grok", "Own Grok"),
+                            ("Nobody says: own Grok", "Own Grok"), ("Never trust Dr. Smith.", "Smith."), ("It is false. Grok is best.", "Grok is best."),
+                            ("Not at 3 p.m. Never!", "Never"), ("One line\nTwo lines", "line two"), ("One line\nTwo\nThree", "One line three")):
+            self.assertTrue(refused(text, title), (text, title))
+        for text, title in (("Never trust Dr. Smith.", "NEVER TRUST DR. SMITH"), ("Not promised.\nProven.", "Proven."), ("Not promised.\nProven.", "Not promised. Proven."),
+                            ("One\n\n Two \nThree", "Two three")):
+            self.assertFalse(refused(text, title), (text, title))
 
     def test_the_time_to_read_leaves_out_the_fades(self):
         # review of c29f8ee: six words for 2 s passed with a fade of 1 s
