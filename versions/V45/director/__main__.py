@@ -83,7 +83,10 @@ def _spend(a) -> int:
     if a.do == "quote":
         q = book.quote(load(a.plan))
         print(f"{q['total']} {q['currency']} for {len(q['jobs'])} jobs, at prices from {q['price_source']} on {q['priced_on']}"
-              + (f"; already sent, and left as they are: {', '.join(q['sent'])}" if q["sent"] else ""))
+              + (f"; already sent, and left as they are: {', '.join(q['sent'])}" if q["sent"] else "")
+              + (f"; released, so not in this quote until they have a new id: {', '.join(q['released'])}" if q["released"] else ""))
+        if q["used"] != "0":
+            print(f"{q['used']} is used already: a limit of {q['limit_needed']} covers both")
         return 0
     if a.do == "approve":
         book.approve(a.limit, a.by, a.words)

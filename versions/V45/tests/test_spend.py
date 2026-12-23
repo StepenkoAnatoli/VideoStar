@@ -178,6 +178,19 @@ class Spend(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "nothing is left"):
             b.quote(new)
 
+    def test_a_new_quote_names_what_it_leaves_out_and_what_is_used(self):
+        # second look at the break test's fixes: a released job was called sent, and the total was not a limit to approve
+        self.ready("5.00")
+        self.b.reserve("test"); self.b.settle("test", "0.28"); self.b.accept_test("good")
+        self.b.reserve("a"); self.b.release("a", "refused, charged 0")
+        q = self.b.quote(plan(("test", 4, "0.07"), ("a", 5, "0.07"), ("b", 5, "0.07")), DAY)
+        self.assertEqual((q["sent"], q["released"], q["total"], q["used"], q["limit_needed"]), (["test"], ["a"], "0.35", "0.28", "0.63"))
+        with self.assertRaisesRegex(Refused, "was released"):
+            self.b.reserve("a")
+        self.b.reserve("b")
+        with self.assertRaisesRegex(ValueError, "a was released.*new id"):
+            self.b.quote(plan(("test", 4, "0.07"), ("a", 5, "0.07"), ("b", 5, "0.07")), DAY)
+
     def test_an_unquoted_job(self):
         self.ready()
         with self.assertRaisesRegex(Refused, "not quoted"):

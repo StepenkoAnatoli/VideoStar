@@ -139,6 +139,8 @@ class Receive(unittest.TestCase):
         for at in ("1.1", "1.3", "1.7", "2.0", "2.45"):
             t = os.path.join(self.d, "t.mp4"); ff("-ss", at, "-i", whole, "-c", "copy", "-t", "4", t)
             takes.receive(self.m, "a", t, source="me")
+        with mock.patch.object(takes, "_shown", lambda p: (24.0, [i / 24 for i in range(589)] + [29.55 + i / 24 for i in range(11)])):
+            self.assertTrue(takes._uneven("x"), "five seconds missing before the last half second")
 
     def test_not_a_video(self):
         p = os.path.join(self.d, "y.mp4")
@@ -299,7 +301,9 @@ class Films(unittest.TestCase):
         whole, media = os.path.join(self.d, "whole.mp4"), os.path.join(self.d, "media")
         ff("-f", "lavfi", "-i", "color=black:size=64x36:rate=24:duration=8", "-f", "lavfi", "-i", "sine=440:duration=8",
            "-vf", "drawbox=color=white:t=fill:enable='gte(t,4)'", "-af", "volume=0:enable='lt(t,4)'", "-c:v", "libx264", "-g", "48", "-bf", "0", "-pix_fmt", "yuv420p", whole)
-        for i, args in enumerate((["-i", whole, "-ss", "1.3"], ["-ss", "1.3", "-i", whole], ["-i", whole])):
+        slow = os.path.join(self.d, "slow.mp4")             # no whole picture for a while: the first packets show nothing
+        ff("-i", whole, "-c:a", "copy", "-c:v", "libx264", "-x264-params", "intra-refresh=1:keyint=48", "-bf", "0", slow)
+        for i, args in enumerate((["-i", whole, "-ss", "1.3"], ["-ss", "1.3", "-i", whole], ["-i", whole], ["-i", slow, "-ss", "1.3"])):
             t = os.path.join(self.d, f"t{i}.mp4"); ff(*args, "-c", "copy", t)
             r = takes.receive(media, f"t{i}", t, source="me")
             n = min(r["frames"], 24 * 5)

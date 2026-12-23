@@ -101,19 +101,24 @@ def _shown(path: str) -> tuple[float, list[float]]:
 def _uneven(path: str) -> bool:
     """Whether frames are shown more than a frame away from their place at a steady rate. The edit
     finds a frame by its number, so such a clip would play at the wrong speed. A few late ones at the
-    very end do not count: trimming by copying can drop frames there."""
+    very end do not count, if they are only a few frames late: trimming by copying can drop frames there."""
     fps, times = _shown(path)
-    off = [i for i, t in enumerate(times) if abs((t - times[0]) * fps - i) > 1]
-    return bool(off) and off[0] < len(times) - max(3, 0.02 * len(times))
+    late = [abs((t - times[0]) * fps - i) for i, t in enumerate(times)]
+    off = [i for i, x in enumerate(late) if x > 1]
+    return bool(off) and (off[0] < len(times) - max(3, 0.02 * len(times)) or max(late) > 5)
 
 
 def picture_starts(path: str) -> float:
     """How long after the file's own start its first picture is shown, in seconds. A clip trimmed by
     copying can begin with sound and wait for its first whole picture."""
-    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1", "-show_entries",
-                        "frame=best_effort_timestamp_time:format=start_time", "-of", "json", path], capture_output=True, text=True, check=True)
-    d = json.loads(r.stdout)
-    first = next((f.get("best_effort_timestamp_time") for f in d.get("frames", [])), None)
+    first, d = None, {}
+    for part in (["-read_intervals", "%+#1"], []):         # one packet is enough, unless it shows nothing: then read on
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", *part, "-show_entries",
+                            "frame=best_effort_timestamp_time:format=start_time", "-of", "json", path], capture_output=True, text=True, check=True)
+        d = json.loads(r.stdout)
+        first = next((f.get("best_effort_timestamp_time") for f in d.get("frames", [])), None)
+        if first is not None:
+            break
     return max(0.0, float(first or 0) - float(d.get("format", {}).get("start_time") or 0))
 
 

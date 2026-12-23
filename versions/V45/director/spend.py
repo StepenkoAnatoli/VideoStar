@@ -92,19 +92,26 @@ class Book:
     def quote(self, plan: dict, today: datetime.date | None = None) -> dict:
         """Price a plan and add its jobs to the book. The same job may be quoted again until it is
         reserved, at a new price. Jobs of the plan that were sent already are left as they are, so a
-        whole plan can be priced again half way; they are named in "sent" and are not in the total."""
+        whole plan can be priced again half way. They are named in "sent", and released ones in
+        "released"; neither is in the total. The limit is for the whole book, so "limit_needed" adds
+        what is used already."""
         q = price(plan, today or self.today)
         with self._edit("quote") as (b, note):
             if b.get("currency", q["currency"]) != q["currency"]:
                 raise ValueError(f"this book is in {b['currency']}")
-            q["sent"] = sorted(set(q["jobs"]) & set(b["jobs"]))
-            for j in q["sent"]:
+            known = sorted(set(q["jobs"]) & set(b["jobs"]))
+            q["released"] = [j for j in known if b["jobs"][j]["state"] == "released"]
+            q["sent"] = [j for j in known if j not in q["released"]]
+            for j in known:
                 new, old = q["jobs"].pop(j), b["jobs"][j]
                 if any(new.get(k, old.get(k)) != old.get(k, new.get(k)) for k in ("what", "units", "seconds")):
                     raise ValueError(f"{j} was already sent as another order, so give a retake its own id")
             if not q["jobs"]:
-                raise ValueError(f"nothing is left to quote: {', '.join(q['sent'])} already sent. Give a retake its own id")
+                raise ValueError("nothing is left to quote: " + "; ".join([f"{j} was already sent" for j in q["sent"]] + [f"{j} was released" for j in q["released"]])
+                                 + ". Give a retake its own id: a new id")
             q["total"] = str(sum((money(j["cost"]) for j in q["jobs"].values()), Decimal(0)))
+            q["used"] = str(self._used(b))
+            q["limit_needed"] = str(money(q["used"]) + money(q["total"]))
             b["currency"] = q["currency"]
             b["quoted"].update(q["jobs"])
             note.update(total=q["total"], price_source=q["price_source"], priced_on=q["priced_on"])
@@ -132,6 +139,8 @@ class Book:
                 raise Refused("the owner has not approved a limit")
             if b.get("stopped"):
                 raise Refused(b["stopped"])
+            if b["jobs"].get(job, {}).get("state") == "released":
+                raise Refused(f"{job} was released: quote it again under a new id")
             if job in b["jobs"]:
                 raise Refused(f"{job} was already sent: collect it, or quote a retake under its own id")
             if job not in b["quoted"]:
