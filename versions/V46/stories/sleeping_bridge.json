@@ -2785,8 +2785,7 @@
    "id": "flare",
    "seconds": 2.4,
    "sets": [
-    "bridge",
-    "storm"
+    "bridge"
    ],
    "camera": {
     "pos": [
@@ -2810,7 +2809,7 @@
        ],
        [
         2.4,
-        0.64
+        0.556
        ]
       ]
      },
@@ -3010,12 +3009,12 @@
        0.62,
        1.95
       ],
-      "count": 70,
-      "rise": 0.6,
+      "count": 36,
+      "rise": 0.2,
       "spread": 0.3,
-      "size": 0.005,
-      "life": 1.2,
-      "wind": 0.06,
+      "size": 0.0035,
+      "life": 2.2,
+      "wind": 0.02,
       "strength": {
        "keys": [
         [
@@ -3029,6 +3028,57 @@
        ]
       }
      }
+    },
+    {
+     "fx": "rain",
+     "depth": 40,
+     "args": {
+      "count": 520,
+      "length": 30,
+      "width": 1.0,
+      "alpha": 0.16,
+      "speed": 1.2,
+      "seed": 1
+     }
+    },
+    {
+     "fx": "splashes",
+     "depth": 14,
+     "args": {
+      "count": 90,
+      "z": [
+       -8,
+       24
+      ],
+      "alpha": 0.35
+     }
+    },
+    {
+     "fx": "rain",
+     "depth": 7,
+     "args": {
+      "count": 230,
+      "length": 72,
+      "width": 1.5,
+      "alpha": 0.26,
+      "speed": 1.9,
+      "seed": 2,
+      "screen": true
+     }
+    },
+    {
+     "fx": "rain",
+     "depth": 0.3,
+     "args": {
+      "count": 34,
+      "length": 210,
+      "width": 5,
+      "alpha": 0.2,
+      "speed": 2.6,
+      "seed": 3,
+      "soft": 5,
+      "screen": true
+     }
     }
    ],
    "post": [
@@ -3036,7 +3086,7 @@
      "fx": "glow",
      "at": [
       0.5,
-      0.47
+      0.48
      ],
      "radius": {
       "keys": [

@@ -32,19 +32,23 @@ def _bgr(c) -> tuple:
     return (int(c[4:6], 16), int(c[2:4], 16), int(c[0:2], 16))
 
 
-def _add(img: np.ndarray, mask: np.ndarray, color, k: float) -> None:
-    """Light of one colour, shaped by a grey mask, added to the frame."""
+def _add(img: np.ndarray, mask: np.ndarray, color, k: float, screen: bool = False) -> None:
+    """Light of one colour, shaped by a grey mask, added to the frame. screen: added only as far as the frame is
+    dark there, as a thin bright thing shows against a dark ground and is lost against a bright one."""
     if mask.shape[:2] != img.shape[:2]:
         mask = cv2.resize(mask, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_LINEAR)
     b, g, r = (c * k / 255 for c in color)
-    img[:] = cv2.add(img, cv2.merge([cv2.convertScaleAbs(mask, alpha=b), cv2.convertScaleAbs(mask, alpha=g), cv2.convertScaleAbs(mask, alpha=r)]))
+    light = cv2.merge([cv2.convertScaleAbs(mask, alpha=b), cv2.convertScaleAbs(mask, alpha=g), cv2.convertScaleAbs(mask, alpha=r)])
+    img[:] = cv2.add(img, cv2.multiply(light, cv2.bitwise_not(img), scale=1 / 255) if screen else light)
 
 
 @layer
 def rain(img, cam, clock, count: int = 240, length: float = 80, width: float = 1.3, slant: float = 0.16, speed: float = 1.7, alpha: float = 0.3,
-         seed: int = 1, color: str = "#cfe0f5", soft: float = 0.0, spread: float = 0.0, **_):
+         seed: int = 1, color: str = "#cfe0f5", soft: float = 0.0, spread: float = 0.0, screen: bool = False, **_):
     """Streaks falling down the frame. soft: blurred, for drops close to the lens. spread: 0 parallel, 1 fanning out
-    from a point above (rain seen while looking up) or -1 running in to a point (looking down)."""
+    from a point above (rain seen while looking up) or -1 running in to a point (looking down). screen: for a bright
+    picture. Big soft streaks added over a glow make it flicker (V45's flash check found it in this film's flare
+    shot); screened, they show only against the dark."""
     h, w = img.shape[:2]
     q = 4 if soft else 1
     s = w / 1080 / q
@@ -66,7 +70,7 @@ def rain(img, cam, clock, count: int = 240, length: float = 80, width: float = 1
         cv2.line(mask, (int(x[i] * 16), int(y[i] * 16)), (int((x[i] + dx) * 16), int((y[i] + dy) * 16)), 255, th, cv2.LINE_AA, 4)
     if soft:
         mask = cv2.GaussianBlur(mask, (0, 0), soft * s * q / 4 + 0.5)
-    _add(img, mask, _bgr(color), alpha * min(1.0, width * s) if th == 1 and not soft else alpha)
+    _add(img, mask, _bgr(color), alpha * min(1.0, width * s) if th == 1 and not soft else alpha, screen)
 
 
 @layer

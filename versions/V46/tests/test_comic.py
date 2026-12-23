@@ -183,6 +183,10 @@ class Light(unittest.TestCase):
     def test_the_impact_frame_is_one_flash(self):
         self.assertEqual(self.flashes("dash", 0.8, 2.0), [])
 
+    def test_the_lantern_flaring_does_not_flicker(self):
+        """Sparks were big, bright and fast past the lens: the finished film had more than three flashes a second here."""
+        self.assertEqual(self.flashes("flare", 0, 2.4), [])
+
     def test_the_check_does_see_a_strobe(self):
         self.assertTrue(checks.flashes([np.full((9, 16), float(i % 2)) for i in range(48)], 24))
 
