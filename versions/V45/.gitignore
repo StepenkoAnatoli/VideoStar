@@ -1,0 +1,13 @@
+# Rendered media, caches and installs stay out of Git
+work/
+node_modules/
+__pycache__/
+*.mp4
+*.mov
+*.webm
+*.wav
+*.png
+*.jpg
+*.html
+*.woff2
+*.lock

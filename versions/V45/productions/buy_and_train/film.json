@@ -1,0 +1,13 @@
+{
+ "title": "Buy one, train Grok",
+ "slug": "buy-and-train",
+ "format": "portrait",
+ "fps": 30,
+ "story_clock": true,
+ "never": ["purple glow", "glass cards", "floating particles", "spinning logos", "fat outlined captions", "text that types itself", "everything bouncing at once"],
+ "budget": {"max_attempts_per_shot": 30, "max_render_seconds": {"preview": 3000, "draft": 4000, "final": 7200}, "deadline_hours": 24},
+ "sound": "productions/buy_and_train/sound.py",
+ "shots": [
+  {"id": "take", "scene": "productions/buy_and_train/scenes/take.js", "duration": 18.9, "params": {"t0": 0}}
+ ]
+}

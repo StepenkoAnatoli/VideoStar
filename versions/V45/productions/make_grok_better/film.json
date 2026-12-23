@@ -1,0 +1,95 @@
+{
+ "title": "Make Grok better",
+ "slug": "make-grok-better",
+ "format": "cinematic",
+ "fps": 24,
+ "never": [
+  "purple glow",
+  "glass cards",
+  "floating particles",
+  "spinning logos",
+  "fat outlined captions",
+  "text that types itself",
+  "everything bouncing at once"
+ ],
+ "budget": {
+  "max_attempts_per_shot": 40,
+  "max_render_seconds": {
+   "preview": 6000,
+   "draft": 6000,
+   "final": 14000
+  },
+  "deadline_hours": 24
+ },
+ "shots": [
+  {
+   "id": "plain",
+   "scene": "productions/make_grok_better/scenes/s1_plain.js",
+   "duration": 4.0,
+   "params": {}
+  },
+  {
+   "id": "gpt",
+   "scene": "productions/make_grok_better/scenes/s2_gpt.js",
+   "duration": 2.5,
+   "params": {}
+  },
+  {
+   "id": "claude",
+   "scene": "productions/make_grok_better/scenes/s3_claude.js",
+   "duration": 2.5,
+   "params": {}
+  },
+  {
+   "id": "river",
+   "scene": "productions/make_grok_better/scenes/s4_river.js",
+   "duration": 4.0,
+   "params": {}
+  },
+  {
+   "id": "ignite",
+   "scene": "productions/make_grok_better/scenes/s5_ignite.js",
+   "duration": 2.0,
+   "params": {}
+  },
+  {
+   "id": "chip",
+   "scene": "productions/make_grok_better/scenes/s6_chip.js",
+   "duration": 1.5,
+   "params": {}
+  },
+  {
+   "id": "row",
+   "scene": "productions/make_grok_better/scenes/s6_chip.js",
+   "duration": 1.5,
+   "params": {
+    "row": true
+   }
+  },
+  {
+   "id": "city",
+   "scene": "productions/make_grok_better/scenes/s7_city.js",
+   "duration": 4.5,
+   "params": {}
+  },
+  {
+   "id": "review",
+   "scene": "productions/make_grok_better/scenes/s8_review.js",
+   "duration": 5.0,
+   "params": {}
+  },
+  {
+   "id": "hero",
+   "scene": "productions/make_grok_better/scenes/s9_hero.js",
+   "duration": 4.5,
+   "params": {}
+  },
+  {
+   "id": "card",
+   "scene": "productions/make_grok_better/scenes/s10_card.js",
+   "duration": 3.5,
+   "params": {}
+  }
+ ],
+ "sound": "productions/make_grok_better/sound.py"
+}

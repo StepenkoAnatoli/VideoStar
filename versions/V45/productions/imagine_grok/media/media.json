@@ -1,0 +1,156 @@
+{
+ "chip": {
+  "file": "chip.mp4",
+  "fps": 24.0,
+  "frames": 72,
+  "height": 720,
+  "seconds": 3.0,
+  "sha256": "45cb9baf4b17aaadb41f3f0055fecaaf215f31f144d31111044525a84fd17f03",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "city": {
+  "file": "city.mp4",
+  "fps": 24.0,
+  "frames": 120,
+  "height": 720,
+  "seconds": 5.0,
+  "sha256": "3a12b7e8576bfd6ec77d79a6b65e2f969a535fa797530d89ee6aa3ff5583c238",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "claude": {
+  "file": "claude.mp4",
+  "fps": 24.0,
+  "frames": 72,
+  "height": 720,
+  "seconds": 3.0,
+  "sha256": "9d71e55673047862fd8b3f6ab1adb41b7730a12a02d5a9aad88db54a923165d7",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "dawn": {
+  "file": "dawn.mp4",
+  "fps": 24.0,
+  "frames": 120,
+  "height": 720,
+  "seconds": 5.0,
+  "sha256": "3151ecf70aa989bfc43c694182093603aac069c69df16883e21964e56e02be73",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json, then light.py",
+  "width": 1280
+ },
+ "dreams": {
+  "file": "dreams.mp4",
+  "fps": 24.0,
+  "frames": 72,
+  "height": 720,
+  "seconds": 3.0,
+  "sha256": "af90d6001a4187faa8dc4349dcad07ebfbcf31dbeb1dced0cb7df667016bb356",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "gpt": {
+  "file": "gpt.mp4",
+  "fps": 24.0,
+  "frames": 72,
+  "height": 720,
+  "seconds": 3.0,
+  "sha256": "de3afcb6af455c77756330032897c122a6c4b71bc40dd5d4773ee7af03ab94b8",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "grows": {
+  "file": "grows.mp4",
+  "fps": 24.0,
+  "frames": 72,
+  "height": 720,
+  "seconds": 3.0,
+  "sha256": "3cfc786e4e159eb3da45e390d9b05960e9f8b92699c0957f32409bc9656c56d3",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "heals": {
+  "file": "heals.mp4",
+  "fps": 24.0,
+  "frames": 72,
+  "height": 720,
+  "seconds": 3.0,
+  "sha256": "c847dbeb79736a5ec89828c4e09d3c8f3a1f8b0eb5c65ea28be0d34052e2bfd8",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "hero": {
+  "file": "hero.mp4",
+  "fps": 24.0,
+  "frames": 120,
+  "height": 720,
+  "seconds": 5.0,
+  "sha256": "90f9ef0f6bedc611276449a96d374c4f763d363f21eb3ee04dded7b14d46e496",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "ignite": {
+  "file": "ignite.mp4",
+  "fps": 24.0,
+  "frames": 72,
+  "height": 720,
+  "seconds": 3.0,
+  "sha256": "5e38455afe0fe57c079b3ff84a82c41df98be76cd465c1e49fb9a2b92b145834",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "plain": {
+  "file": "plain.mp4",
+  "fps": 24.0,
+  "frames": 96,
+  "height": 720,
+  "seconds": 4.0,
+  "sha256": "b2e72902cc2c9ebe2b04519ed0209d7d76dae81510a2c289b96476a99cec5ce4",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "review": {
+  "file": "review.mp4",
+  "fps": 24.0,
+  "frames": 120,
+  "height": 720,
+  "seconds": 5.0,
+  "sha256": "3c2c602c74e95427014f05e6bc943e0743150b08d6792a31fd70fae0162f930e",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "river": {
+  "file": "river.mp4",
+  "fps": 24.0,
+  "frames": 96,
+  "height": 720,
+  "seconds": 4.0,
+  "sha256": "70eafa565e1146668bec01ef23a24d2002e092e290021bc360b088bf62724723",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ },
+ "row": {
+  "file": "row.mp4",
+  "fps": 24.0,
+  "frames": 72,
+  "height": 720,
+  "seconds": 3.0,
+  "sha256": "a014973d9c846c90b5931b6d78e1c4c02d32ed48a7f12b92121858fb23be105a",
+  "sound": true,
+  "source": "Gemini video through Composio, 2026-12-22, prompt in prompts_as_sent.json",
+  "width": 1280
+ }
+}

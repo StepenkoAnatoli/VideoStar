@@ -1,0 +1,227 @@
+{
+ "duration": 50.5,
+ "cues": [
+  {
+   "mood": "dark",
+   "at": 0,
+   "to": 4
+  },
+  {
+   "mood": "wide",
+   "at": 4,
+   "to": 10
+  },
+  {
+   "mood": "drive",
+   "at": 10,
+   "to": 14.4
+  },
+  {
+   "mood": "hit",
+   "at": 14.5,
+   "to": 16.5
+  },
+  {
+   "mood": "drive",
+   "at": 16.5,
+   "to": 20
+  },
+  {
+   "mood": "wide",
+   "at": 20,
+   "to": 25
+  },
+  {
+   "mood": "quiet",
+   "at": 25,
+   "to": 30
+  },
+  {
+   "mood": "dark",
+   "at": 30,
+   "to": 34
+  },
+  {
+   "mood": "hope",
+   "at": 34,
+   "to": 41.5
+  },
+  {
+   "mood": "bright",
+   "at": 41.5,
+   "to": 46.5
+  },
+  {
+   "mood": "resolve",
+   "at": 46.5,
+   "to": 50.5
+  }
+ ],
+ "script": {
+  "semitones": -2,
+  "voice": {
+   "blend": {
+    "am_onyx": 0.6,
+    "bm_george": 0.4
+   }
+  },
+  "lines": [
+   {
+    "id": "imagine",
+    "text": "Imagine.",
+    "at": 2.245,
+    "by": 3.95,
+    "speed": 0.72,
+    "critical": [
+     "Imagine"
+    ]
+   },
+   {
+    "id": "gpt",
+    "text": "One mind, that learned to speak.",
+    "at": 4.35,
+    "by": 7,
+    "speed": 0.84,
+    "critical": [
+     "speak"
+    ]
+   },
+   {
+    "id": "claude",
+    "text": "Another, that learned to reason.",
+    "at": 7.4,
+    "by": 10.2,
+    "speed": 0.84,
+    "critical": [
+     "reason"
+    ]
+   },
+   {
+    "id": "river",
+    "text": "What if... they came together?",
+    "at": 10.7,
+    "by": 14.3,
+    "speed": 0.8,
+    "critical": [
+     "together"
+    ]
+   },
+   {
+    "id": "chips",
+    "text": "Millions of chips,",
+    "at": 18.1,
+    "by": 20.1,
+    "speed": 0.82,
+    "critical": [
+     "chips"
+    ]
+   },
+   {
+    "id": "asone",
+    "text": "thinking, as one.",
+    "at": 20.35,
+    "by": 24.0,
+    "speed": 0.78,
+    "critical": [
+     "one"
+    ]
+   },
+   {
+    "id": "tested",
+    "text": "Tested, by independent minds.",
+    "at": 25.35,
+    "by": 27.7,
+    "speed": 0.98,
+    "critical": [
+     "Tested",
+     "independent"
+    ]
+   },
+   {
+    "id": "proven",
+    "text": "Not promised. Proven.",
+    "at": 27.85,
+    "by": 30.2,
+    "speed": 0.88,
+    "critical": [
+     "Proven"
+    ]
+   },
+   {
+    "id": "race",
+    "text": "Not to win a race.",
+    "at": 30.8,
+    "by": 34.0,
+    "speed": 0.8,
+    "critical": [
+     "Not",
+     "race"
+    ]
+   },
+   {
+    "id": "heals",
+    "text": "For the one who heals.",
+    "at": 34.3,
+    "by": 36.5,
+    "speed": 0.8,
+    "critical": [
+     "heals"
+    ],
+    "accept": {
+     "heals": [
+      "heels"
+     ]
+    }
+   },
+   {
+    "id": "grows",
+    "text": "For the one who grows.",
+    "at": 36.75,
+    "by": 39.0,
+    "speed": 0.84,
+    "critical": [
+     "grows"
+    ]
+   },
+   {
+    "id": "dreams",
+    "text": "For the one who dreams.",
+    "at": 39.2,
+    "by": 41.7,
+    "speed": 0.84,
+    "critical": [
+     "dreams"
+    ]
+   },
+   {
+    "id": "everyone",
+    "text": "For everyone.",
+    "at": 42.7,
+    "by": 46.5,
+    "speed": 0.74,
+    "critical": [
+     "everyone"
+    ]
+   },
+   {
+    "id": "could",
+    "text": "This could be Grok.",
+    "at": 47.05,
+    "by": 50.2,
+    "speed": 0.7,
+    "critical": [
+     "Grok"
+    ],
+    "say": "ðɪs kʊd bˈiː, ɡɹˈɑːk.",
+    "phonemes": true,
+    "accept": {
+     "Grok": [
+      "groc",
+      "grock",
+      "grokk"
+     ]
+    }
+   }
+  ]
+ }
+}
