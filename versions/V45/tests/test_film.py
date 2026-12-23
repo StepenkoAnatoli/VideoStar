@@ -132,6 +132,14 @@ class Receive(unittest.TestCase):
             clip(p, 3, fps=rate)
             takes.receive(self.m, "a", p, 3, source="test")
 
+    def test_a_hole_at_the_very_end_is_not_an_uneven_rate(self):
+        # break test of c1d9323: trimming by copying drops a few of the last frames that others lean on
+        whole, n = os.path.join(self.d, "w.mp4"), 0
+        ff("-f", "lavfi", "-i", "testsrc2=size=64x36:rate=24:duration=8", "-c:v", "libx264", "-bf", "3", "-pix_fmt", "yuv420p", whole)
+        for at in ("1.1", "1.3", "1.7", "2.0", "2.45"):
+            t = os.path.join(self.d, "t.mp4"); ff("-ss", at, "-i", whole, "-c", "copy", "-t", "4", t)
+            takes.receive(self.m, "a", t, source="me")
+
     def test_not_a_video(self):
         p = os.path.join(self.d, "y.mp4")
         with open(p, "w") as f:
@@ -170,6 +178,8 @@ class Picture(unittest.TestCase):
     def test_letters_the_font_has(self):
         self.assertEqual(picture.missing("Grok: \"what, if?\" 100% – é @you"), "")
         self.assertEqual(picture.missing("ДА ok"), "АД")
+        self.assertEqual(picture.missing("Cafe\u0301"), "")               # an accent typed apart is joined first
+        self.assertTrue(np.array_equal(picture.lettering("CAFE\u0301", 960, 402, .11, "#ffffff", .1), picture.lettering("CAFÉ", 960, 402, .11, "#ffffff", .1)))
 
     def test_the_look_is_the_same_each_time_and_its_grain_moves(self):
         look, img = picture.Look(96, 54, None), np.full((54, 96, 3), 120, np.uint8)
@@ -267,11 +277,37 @@ class Films(unittest.TestCase):
                              ({"titles": self.film["titles"] + [{"text": "WHAT IF THE BEST MINDS CAME TOGETHER TO BUILD IT FOR ALL OF US?", "at": 0, "to": 1}]}, "as drawn"),
                              ({"titles": self.film["titles"] + [{"text": "ДЛЯ ВСЕХ", "at": 0, "to": 1}]}, "the font has no"),
                              ({"titles": [{**t, "color": "white"} for t in self.film["titles"]]}, "#rrggbb"),
-                             ({"titles": self.film["titles"] + [{"text": "X", "at": 0, "to": 1, "fade": "0"}]}, "positive number"),
-                             *(({"titles": self.film["titles"] + [{"text": "Quay Å", "at": 0, "to": 5, "y": y}]}, "outside the picture") for y in (0, .03, .97, 1, 2, 900)),
+                             ({"titles": self.film["titles"] + [{"text": "X", "at": 0, "to": 1, "fade": "0"}]}, "must be from"),
+                             *(({"titles": self.film["titles"] + [{"text": t, "at": 0, "to": 1}]}, "one line") for t in ("Two\nlines", "A\tB", "A\u00a0B")),
+                             ({"titles": self.film["titles"] + [{"text": "X", "at": 0, "to": 1, "tracking": -.5}]}, "must be from"),
+                             *(({"titles": self.film["titles"] + [{"text": "Quay Å", "at": 0, "to": 5, "y": y}]}, "outside the picture") for y in (0, .03, .97, 1)),
+                             *(({"titles": self.film["titles"] + [{"text": "Quay", "at": 0, "to": 5, "y": y}]}, "y must be from 0 to 1") for y in (-.1, 2, 900, float("nan"))),
                              ({"intended": [{"check": "pop", "from": 0, "to": 1}]}, "say why")):
             errs = film.validate({**self.film, **change})
             self.assertTrue(any(text in e for e in errs), (text, errs))
+
+    def test_a_film_that_leaves_out_its_clips_sound_says_so(self):
+        # break test of c1d9323: with no sound file the film was silent, with 0 faults
+        p = self.save()
+        _yes(os.path.join(self.d, "brief.json"), "yes")
+        out = cut.make(p, "preview", os.path.join(self.d, "w"))
+        self.assertEqual([(f["check"], f["severity"]) for f in out["checks"]["faults"]], [("silent", 2)])
+        self.assertIn("one, two", out["checks"]["faults"][0]["message"])
+
+    def test_sound_and_picture_of_a_trimmed_clip_stay_together(self):
+        # break test of c1d9323: a clip trimmed by copying starts with sound, and its picture 0.7 s later
+        whole, media = os.path.join(self.d, "whole.mp4"), os.path.join(self.d, "media")
+        ff("-f", "lavfi", "-i", "color=black:size=64x36:rate=24:duration=8", "-f", "lavfi", "-i", "sine=440:duration=8",
+           "-vf", "drawbox=color=white:t=fill:enable='gte(t,4)'", "-af", "volume=0:enable='lt(t,4)'", "-c:v", "libx264", "-g", "48", "-bf", "0", "-pix_fmt", "yuv420p", whole)
+        for i, args in enumerate((["-i", whole, "-ss", "1.3"], ["-ss", "1.3", "-i", whole], ["-i", whole])):
+            t = os.path.join(self.d, f"t{i}.mp4"); ff(*args, "-c", "copy", t)
+            r = takes.receive(media, f"t{i}", t, source="me")
+            n = min(r["frames"], 24 * 5)
+            f = {"fps": 24, "media": f"{self.rel}/media", "shots": [{"id": "a", "kind": "clip", "take": f"t{i}", "duration": n / 24}]}
+            foot = picture.Footage(takes.find(media, f"t{i}")["path"])
+            white = next(k for k in range(n) if foot.at(k / 24).mean() > 128) / 24; foot.close()
+            tone = np.flatnonzero(np.abs(cut.places(f, {"a": t})).max(1) > .01)[0] / sound.SR
+            self.assertAlmostEqual(white, tone, delta=.06, msg=args)
 
     def test_a_title_the_check_allows_is_drawn_whole(self):
         w, h = 960, 402
@@ -296,6 +332,9 @@ class Films(unittest.TestCase):
                 over = max(-ink[0], ink[-1] - (h - 1))
                 self.assertEqual(picture.outside("Quay Å", w, h, size, .12, row / h), over > 0, (row, over)) if abs(over) > 2 else None
 
+    def test_tight_letters_are_allowed(self):
+        self.assertEqual(film.validate({**self.film, "titles": [{**t, "tracking": -.02} for t in self.film["titles"]]}), [])
+
     def test_nothing_is_drawn_before_the_yes(self):
         p = self.save()
         for f in (lambda: cut.make(p, "preview", os.path.join(self.d, "w")), lambda: cut.stills(p, os.path.join(self.d, "s"))):
@@ -319,7 +358,7 @@ class Films(unittest.TestCase):
             self.assertEqual(cut.sources(f, "preview", os.path.join(self.d, "w"))["code"], "x.mp4")
 
     def test_the_cut(self):
-        p = self.save()
+        p = self.save(shots=[{**s, "sound": 0} for s in self.film["shots"]])
         _yes(os.path.join(self.d, "brief.json"), "yes")
         out = cut.make(p, "draft", os.path.join(self.d, "w"))
         self.assertEqual((out["frames"], takes.probe(out["master"])["width"], takes.probe(out["master"])["height"]), (144, 960, 402))

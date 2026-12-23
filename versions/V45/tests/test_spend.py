@@ -159,6 +159,25 @@ class Spend(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "seconds"):
                 self.b.quote(p, DAY)
 
+    def test_the_whole_plan_can_be_priced_again_after_some_of_it_was_sent(self):
+        # break test of c1d9323: prices ran out after the test shot, and the plan's next quote was refused
+        self.ready("5.00")
+        self.b.reserve("test"); self.b.settle("test", "0.28"); self.b.accept_test("good")
+        later = DAY + datetime.timedelta(days=4)
+        b, new = Book(self.b.path, later), plan(("test", 4, "0.08"), ("a", 5, "0.08"), ("b", 5, "0.08"), priced_on=str(later))
+        with self.assertRaisesRegex(Refused, "quote it again"):
+            b.reserve("a")
+        self.assertEqual(b.quote(new)["total"], "0.80")                # what is still to be sent
+        b.reserve("a")
+        self.assertEqual((b.read()["jobs"]["test"]["charged"], b.read()["jobs"]["a"]["cost"]), ("0.28", "0.40"))
+        with self.assertRaisesRegex(Refused, "already sent"):
+            b.reserve("test")
+        with self.assertRaisesRegex(ValueError, "its own id"):         # a different order under a sent job's name
+            b.quote(plan(("test", 9, "0.08"), priced_on=str(later)))
+        b.reserve("b")
+        with self.assertRaisesRegex(ValueError, "nothing is left"):
+            b.quote(new)
+
     def test_an_unquoted_job(self):
         self.ready()
         with self.assertRaisesRegex(Refused, "not quoted"):

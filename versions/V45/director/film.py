@@ -108,9 +108,12 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
         shown += words(t["text"])
         if not seconds(t.get("at")) or not seconds(t.get("to")) or not t["at"] < t["to"] <= end + 1e-6:
             errs.append(f"title {i}: at and to must be inside the film, in order")
-        odd = [k for k, d in (("size", 0.11), ("fade", 0.2), ("tracking", 0.12), ("y", 0.87)) if not seconds(t.get(k, d))]
-        if odd or not t.get("size", 0.11):
-            errs.append(f"title {i}: {', '.join(odd or ['size'])} must be a positive number")
+        odd = [f"{k} must be from {a:g} to {b:g}" for k, d, a, b in (("size", 0.11, 0.01, 1), ("fade", 0.2, 0, 60), ("tracking", 0.12, -0.1, 2), ("y", 0.87, 0, 1))
+               if isinstance(t.get(k, d), bool) or not isinstance(t.get(k, d), (int, float)) or not a <= t.get(k, d) <= b]
+        if any(c.isspace() and c != " " for c in t["text"]):
+            odd.append("a title is one line, with ordinary spaces")
+        if odd:
+            errs.append(f"title {i}: {'; '.join(odd)}")
             continue
         if not isinstance(t.get("color", "#ffffff"), str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", t.get("color", "#ffffff")):
             errs.append(f"title {i}: color must be written as #rrggbb")

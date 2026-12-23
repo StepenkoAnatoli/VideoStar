@@ -99,10 +99,22 @@ def _shown(path: str) -> tuple[float, list[float]]:
 
 
 def _uneven(path: str) -> bool:
-    """Whether some frame is shown more than a frame away from its place at a steady rate. The edit
-    finds a frame by its number, so such a clip would play at the wrong speed."""
+    """Whether frames are shown more than a frame away from their place at a steady rate. The edit
+    finds a frame by its number, so such a clip would play at the wrong speed. A few late ones at the
+    very end do not count: trimming by copying can drop frames there."""
     fps, times = _shown(path)
-    return any(abs((t - times[0]) * fps - i) > 1 for i, t in enumerate(times))
+    off = [i for i, t in enumerate(times) if abs((t - times[0]) * fps - i) > 1]
+    return bool(off) and off[0] < len(times) - max(3, 0.02 * len(times))
+
+
+def picture_starts(path: str) -> float:
+    """How long after the file's own start its first picture is shown, in seconds. A clip trimmed by
+    copying can begin with sound and wait for its first whole picture."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1", "-show_entries",
+                        "frame=best_effort_timestamp_time:format=start_time", "-of", "json", path], capture_output=True, text=True, check=True)
+    d = json.loads(r.stdout)
+    first = next((f.get("best_effort_timestamp_time") for f in d.get("frames", [])), None)
+    return max(0.0, float(first or 0) - float(d.get("format", {}).get("start_time") or 0))
 
 
 def sha256(path: str) -> str:
@@ -137,7 +149,7 @@ def receive(media: str, take: str, path: str, want_s: float | None = None, book:
     if want_s and p["seconds"] < want_s - 1 / p["fps"] - 1e-6:
         raise ValueError(f"{take}: {p['seconds']:g} s arrived; {want_s:g} s was ordered")
     if _uneven(path):
-        raise ValueError(f"{take}: its frames come at uneven times, so it would play at the wrong speed. Make them even first: "
+        raise ValueError(f"{take}: its frames come at uneven times, or the file does not say when, so it could play at the wrong speed. Make them even first: "
                          f"ffmpeg -i IN -fps_mode cfr -r {round(p['fps'])} OUT.mp4")
     index = os.path.join(media, "media.json")
     with locked(index + ".lock", f"another clip is being received into {media}: waiting for it"):

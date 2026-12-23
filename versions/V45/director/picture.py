@@ -4,7 +4,7 @@ Frames are read and written one at a time, so length does not need memory. The s
 give the same frames.
 """
 from __future__ import annotations
-import functools, os, subprocess
+import functools, os, subprocess, unicodedata
 from typing import Callable, Iterator
 import cv2
 import numpy as np
@@ -60,9 +60,14 @@ def fit(img: np.ndarray, w: int, h: int, crop_y: float = 0.5, zoom: float = 1.0)
     return out
 
 
+def _joined(text: str) -> str:
+    """Accents typed as marks of their own, joined to their letters: the type is set letter by letter."""
+    return unicodedata.normalize("NFC", text)
+
+
 def _runs(text: str, font, track: float) -> tuple[list[tuple[str, float]], float]:
     x, out = 0.0, []
-    for c in text:
+    for c in _joined(text):
         out.append((c, x))
         x += font.getlength(c) + track
     return out, x - track
@@ -72,7 +77,8 @@ def missing(text: str) -> str:
     """The characters of a title that the font has no shape for: they would be drawn as boxes."""
     font = ImageFont.truetype(FONT, 40)
     box = bytes(font.getmask("\uffff"))
-    return "".join(sorted({c for c in text if not c.isspace() and bytes(font.getmask(c)) == box}))
+    return "".join(sorted({c for c in _joined(text)
+                           if c != " " and (unicodedata.category(c)[0] in "MCZ" or bytes(font.getmask(c)) == box)}))
 
 
 def type_size(text: str, w: int, h: int, size: float, track: float) -> float:
@@ -85,7 +91,7 @@ def type_size(text: str, w: int, h: int, size: float, track: float) -> float:
 def outside(text: str, w: int, h: int, size: float, track: float, y: float) -> bool:
     """Whether some of a title's letters, at the largest they grow to, fall above or below the picture."""
     px = type_size(text, w, h, size, track)
-    _, top, _, bottom = ImageFont.truetype(FONT, max(4, round(px))).getbbox(text, anchor="lm")
+    _, top, _, bottom = ImageFont.truetype(FONT, max(4, round(px))).getbbox(_joined(text), anchor="lm")
     return y * h + top * GROWN < 0 or y * h + bottom * GROWN > h
 
 

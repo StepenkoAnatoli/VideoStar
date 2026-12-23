@@ -112,7 +112,7 @@ def places(film: dict, src: dict[str, str | None], root: str = ROOT, level: floa
         r = subprocess.run(["ffmpeg", "-v", "error", "-i", src[s["id"]], "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-ar", str(sound.SR), "-ac", "2", "-f", "f32le", "-"],
                            capture_output=True, check=True)
         x = np.frombuffer(r.stdout, "<f4").reshape(-1, 2).astype(float)
-        a = int(s.get("in", 0) * sound.SR)
+        a = int((s.get("in", 0) + takes.picture_starts(src[s["id"]])) * sound.SR)       # film time 0 of a clip is its first picture
         x = x[a:a + int(s["frames"] / film["fps"] * sound.SR)].copy()
         rms = np.sqrt((x ** 2).mean()) if len(x) else 0
         if rms < 1e-5:
@@ -159,6 +159,8 @@ def make(path: str, tier: str, work: str, speak=None, hear=None, root: str = ROO
         publish(os.path.join(d, "cut.json"), json.dumps(out, indent=1) + "\n")
         if out["frames"] != out["want_frames"]:
             raise RuntimeError(f"the master has {out['frames']} frames; the film has {out['want_frames']}")
-        out["checks"] = {**checks.run(film, master, rep), "film_sha256": out["sha256"]}
+        left_out = [] if rep else [s["id"] for s in film["shots"] if s["kind"] == "clip" and s.get("sound", 0.8)
+                                   and takes.find(films.at(film["media"], root), s["take"])["sound"]]
+        out["checks"] = {**checks.run(film, master, rep, left_out), "film_sha256": out["sha256"]}
         publish(os.path.join(d, "checks.md"), checks.markdown(out["checks"], film["title"]))
         return out

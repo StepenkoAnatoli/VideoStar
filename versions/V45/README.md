@@ -57,6 +57,9 @@ A break test before merging found more, each fixed with a test that failed befor
 - **The yes could go to a changed brief.** The storyboard page now shows a code, and `approve` asks for it.
 - **A long title was measured before it was shrunk**, so it could be unreadable on a phone. Letters the font lacks, bad colors, and titles placed partly outside the picture are refused too.
 - **Old prices** could be reserved, **old reports and stills** stayed beside a new film, and **sound that starts late** was moved to the start.
+- **A clip trimmed by copying** could play its sound up to a second or so apart from its picture. Both now count from the first picture.
+- **A plan could not be priced again** once its first clip was sent. Sent jobs are now left as they are.
+- **A film without a sound file** dropped its clips' own sound and reported 0 faults. It is reported now.
 
 ## Honest limits
 
@@ -67,5 +70,6 @@ A break test before merging found more, each fixed with a test that failed befor
 - The listening check runs one small recogniser. Lines under five words must come back whole; longer ones may have one word in five wrong, but never a critical word or a "not". A "not" added at a line's end is a fault too, unless the next or previous line is close enough to be heard and says it there; when both could be true, it is taken as the neighbour's. It cannot hear whether music is good. No one's opinion of V45's score for the trailer is recorded yet.
 - The flash check is a reading of WCAG 2.2's general flash limit on small frames. It reports four flashes inside one second, so a steady light at about three and a half a second or slower passes. It is not a certified test and does not look for saturated red.
 - On Windows the locks that keep two commands apart do nothing (V40's `ledger.py`): run one command at a time there.
+- The clips' own sound is only used in a film with a sound file, and a sound file needs at least one stretch of score.
 - Nothing checks generated footage for hands, faces or objects that change.
 - `shots.json` prompts have not been sent to a model, and the guard has not yet held a real purchase.

@@ -91,14 +91,20 @@ class Book:
 
     def quote(self, plan: dict, today: datetime.date | None = None) -> dict:
         """Price a plan and add its jobs to the book. The same job may be quoted again until it is
-        reserved, at a new price."""
+        reserved, at a new price. Jobs of the plan that were sent already are left as they are, so a
+        whole plan can be priced again half way; they are named in "sent" and are not in the total."""
         q = price(plan, today or self.today)
         with self._edit("quote") as (b, note):
             if b.get("currency", q["currency"]) != q["currency"]:
                 raise ValueError(f"this book is in {b['currency']}")
-            busy = sorted(set(q["jobs"]) & set(b["jobs"]))
-            if busy:
-                raise ValueError(f"already reserved, so give a retake its own id: {', '.join(busy)}")
+            q["sent"] = sorted(set(q["jobs"]) & set(b["jobs"]))
+            for j in q["sent"]:
+                new, old = q["jobs"].pop(j), b["jobs"][j]
+                if any(new.get(k, old.get(k)) != old.get(k, new.get(k)) for k in ("what", "units", "seconds")):
+                    raise ValueError(f"{j} was already sent as another order, so give a retake its own id")
+            if not q["jobs"]:
+                raise ValueError(f"nothing is left to quote: {', '.join(q['sent'])} already sent. Give a retake its own id")
+            q["total"] = str(sum((money(j["cost"]) for j in q["jobs"].values()), Decimal(0)))
             b["currency"] = q["currency"]
             b["quoted"].update(q["jobs"])
             note.update(total=q["total"], price_source=q["price_source"], priced_on=q["priced_on"])

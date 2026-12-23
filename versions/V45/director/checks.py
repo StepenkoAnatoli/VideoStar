@@ -101,12 +101,16 @@ def small_grey(path: str, width: int = 48):
         cap.release()
 
 
-def run(film: dict, master: str, sound: dict | None) -> dict:
+def run(film: dict, master: str, sound: dict | None, left_out: list[str] = ()) -> dict:
+    """left_out: the shots whose own sound is not in the film, because it has no sound file."""
     fps, tl = film["fps"], films.timeline(film)
     seen = perception.watch(master, cut_frames={s["start_frame"] for s in tl[1:]})
     faults = [{"check": "pop", "severity": 2, "t": p["t"], "message": "the picture jumps inside a shot"} for p in seen["pops"]]
     faults += [{"check": "flash", "severity": 3, "t": f["t"], "message": f"more than {FLASHES} flashes in a second, until {f['to']:g} s: "
                 "it can cause a seizure; slow the light down or show less of it"} for f in flashes(small_grey(master), fps)]
+    if left_out:
+        faults.append({"check": "silent", "severity": 2, "t": 0.0, "message": f"the film is silent, and these clips have sound: {', '.join(left_out)}. "
+                       "Give the film a sound file, or these shots \"sound\": 0"})
     for p in (sound or {}).get("lost", []):
         faults.append({"check": "words", "severity": p["severity"], "t": p["t"], "message": f"{p['line']}: said {p['said']!r}, heard {p['heard']!r}"})
     if sound and not sound["listened"]:
