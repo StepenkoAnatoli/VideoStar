@@ -191,6 +191,19 @@ class PlanTests(unittest.TestCase):
             picked = clips.choose(clips.Signals(duration=60.0, cues=cues), n=1, min_len=10, max_len=20)
             self.assertEqual(len(picked), 1, end)
 
+    def test_video_end_stays_a_cut_point_after_rounding(self):
+        # round(20.0337, 3) is 20.034, above the end; it used to be dropped as out of range.
+        for dur in (20.0337, 20.0332, 20.9996):
+            sig = clips.Signals(duration=dur, cues=[clips.Cue(0, 4, "Hi there.")])
+            picked = clips.choose(sig, n=1, min_len=15, max_len=30)
+            self.assertEqual(len(picked), 1, dur)
+            self.assertLessEqual(picked[0]["end"], dur)
+            self.assertEqual(clips.check({"clips": picked}, dur), [], dur)
+
+    def test_arabic_sentence_ends_with_direction_marks(self):
+        for text in ("مرحبا؟\u200f", "\u202bمرحبا؟\u202c", "سلام۔", "مرحبا.\u200e"):
+            self.assertTrue(clips.SENTENCE_END.search(clips.clean_text(text)), repr(text))
+
     def test_bad_lengths(self):
         with self.assertRaises(ValueError):
             clips.choose(clips.Signals(duration=10), min_len=10, max_len=5)
@@ -377,6 +390,14 @@ class ClipMediaTests(unittest.TestCase):
         frame = np.frombuffer(p.stdout, np.uint8).reshape(320, 180)
         band = int(np.sum(frame[:, 90] > 235))  # rows of the sharp white foreground
         self.assertAlmostEqual(band, 180 * 9 / 16, delta=6)  # about 101 rows, not 135 (4:3)
+
+    def test_clip_from_a_silent_source_says_so(self):
+        src = os.path.join(self.dir, "no_sound.mp4")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=10:d=3",
+                        "-c:v", "libx264", src], check=True)
+        out = clips.render(src, {"clips": [{"id": "quiet", "start": 0, "end": 2}]},
+                           os.path.join(self.dir, "no_sound_out"), size=(90, 160), fps=10)
+        self.assertIs(out[0]["audio"], False)
 
     def test_clip_without_sound_says_so(self):
         src = os.path.join(self.dir, "early_sound.mp4")
@@ -654,6 +675,38 @@ class PublishTests(unittest.TestCase):
             else:
                 os.environ["TZ"] = old
             time.tzset()
+
+    def test_calendar_refuses_an_offset_that_does_not_match_the_zone(self):
+        stamp = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
+        data = {"clips_dir": "/x", "timezone": "Asia/Jerusalem",
+                "posts": [{"clip": "c.mp4", "platform": "tiktok", "when": "2027-04-01T18:00:00+02:00", "caption": "x"}]}
+        with self.assertRaises(ValueError) as e:  # Jerusalem is +03:00 on 1 April 2027
+            publish.calendar(data, stamp=stamp)
+        self.assertIn("+03:00", str(e.exception))
+        data["posts"][0]["when"] = "2027-04-01T18:00:00+03:00"
+        self.assertIn("DTSTART:20270401T150000Z", publish.calendar(data, stamp=stamp))
+
+    def test_calendar_needs_the_zone_only_for_times_without_offset(self):
+        stamp = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
+        data = {"clips_dir": "/x", "timezone": "IST",
+                "posts": [{"clip": "c.mp4", "platform": "tiktok", "when": "2026-12-21T18:00:00+02:00", "caption": "x"}]}
+        self.assertIn("DTSTART:20261221T160000Z", publish.calendar(data, stamp=stamp))
+
+    def test_calendar_keeps_seconds_of_a_time_without_offset(self):
+        stamp = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
+        data = {"clips_dir": "/x", "timezone": "Asia/Jerusalem",
+                "posts": [{"clip": "c.mp4", "platform": "tiktok", "when": "2026-12-21T18:00:45", "caption": "x"}]}
+        self.assertIn("DTSTART:20261221T160045Z", publish.calendar(data, stamp=stamp))
+
+    def test_check_reports_a_clip_missing_from_a_moved_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "A"), os.path.join(d, "B")
+            shutil.copytree(self.dir, a)
+            data = publish.plan(a, dt.date(2026, 12, 21), "18:00", ["tiktok"])
+            shutil.copytree(a, b)
+            os.remove(os.path.join(b, "clip02.mp4"))
+            fails = publish.recheck(json.loads(json.dumps(data)), b)
+            self.assertTrue(any("clip02.mp4" in x and "missing" in x for x in fails), fails)
 
     def test_check_reads_the_clips_beside_a_moved_plan(self):
         with tempfile.TemporaryDirectory() as d:

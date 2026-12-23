@@ -42,6 +42,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -227,7 +228,13 @@ def clip_srt(cues: list[Cue], start: float, end: float) -> str:
 
 # ---------------------------------------------------------------- planning
 # Western, full-width (Chinese, Japanese) and Arabic sentence ends, then closing quotes/brackets.
-SENTENCE_END = re.compile(r"[.!?…。！？｡؟]['\"”’)」』）]*$")
+SENTENCE_END = re.compile(r"[.!?…。！？｡؟۔]['\"”’)」』）]*$")
+
+
+def clean_text(text: str) -> str:
+    """Text without invisible format characters (such as the right-to-left marks Arabic and
+    Hebrew subtitles carry) and outer spaces, so its last visible character can be checked."""
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf").strip()
 
 
 def pauses(levels: np.ndarray, quiet: float, min_len: float, hop: float = HOP) -> list[float]:
@@ -257,9 +264,10 @@ class Signals:
 
 
 def cut_points(sig: Signals, pause_len: float = 0.4) -> list[float]:
-    pts = {round(sig.start, 3), round(sig.duration, 3)}
+    # Rounded inward, so rounding can never push the picture's own start or end out of range.
+    pts = {math.ceil(sig.start * 1000) / 1000, math.floor(sig.duration * 1000) / 1000}
     if sig.cues:
-        pts.update(round(c.end, 3) for c in sig.cues if SENTENCE_END.search(c.text.strip()))
+        pts.update(round(c.end, 3) for c in sig.cues if SENTENCE_END.search(clean_text(c.text)))
         pts.update(round(c.start, 3) for c in sig.cues)
     if len(sig.levels):
         quiet = max(QUIET_DB, float(np.median(sig.levels)) - 15)
@@ -274,7 +282,7 @@ def sentence_spans(cues: list[Cue]) -> list[tuple[float, float]]:
     for c in cues:
         if first is None:
             first = c.start
-        if SENTENCE_END.search(c.text.strip()):
+        if SENTENCE_END.search(clean_text(c.text)):
             spans.append((first, c.end))
             first = None
     if first is not None:
@@ -498,10 +506,9 @@ def render(video: str, plan_data: dict, outdir: str, size=(1080, 1920), fill: st
             raise RuntimeError(f"FFmpeg failed on {cid}: {r.stderr.strip()[-400:]}")
         item = {"id": cid, "file": os.path.basename(out), "start": s, "end": e,
                 "duration": round(probe(out)["duration"], 3)}
-        if info["audio"]:
-            # A clip cut where the source has no sound (after its audio ends) comes out with no
-            # audio track at all; say so rather than list it like the others.
-            item["audio"] = probe(out)["audio"]
+        # A clip cut where the source has no sound (none at all, or after its audio ends) comes
+        # out with no audio track; say so rather than list it like the others.
+        item["audio"] = bool(info["audio"]) and probe(out)["audio"]
         if cues:
             srt = os.path.join(outdir, f"{cid}.srt")
             with open(srt, "w", encoding="utf-8") as f:

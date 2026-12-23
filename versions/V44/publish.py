@@ -85,13 +85,14 @@ def check_post(post: dict, spec: dict, info: dict) -> list[dict]:
     return out
 
 
-def local_time(day: dt.date, hh: int, mm: int, zone: ZoneInfo) -> tuple[dt.datetime, str | None]:
+def local_time(day: dt.date, hh: int, mm: int, zone: ZoneInfo,
+               ss: int = 0) -> tuple[dt.datetime, str | None]:
     """The posting time on `day`, and a note when the clocks change around it.
 
     When clocks go forward the hour in between does not exist: the post moves forward by the
     jump (02:30 becomes 03:30). When they go back the hour happens twice: the first one is used.
     """
-    naive = dt.datetime(day.year, day.month, day.day, hh, mm)
+    naive = dt.datetime(day.year, day.month, day.day, hh, mm, ss)
     first, second = naive.replace(tzinfo=zone, fold=0), naive.replace(tzinfo=zone, fold=1)
     if first.utcoffset() == second.utcoffset():
         return first, None
@@ -139,11 +140,19 @@ def plan(clips_dir: str, start: dt.date, time: str, platforms: list[str], tz: st
 def recheck(data: dict, base: str, limits: dict | None = None) -> list[str]:
     limits = limits or load_platforms()
     failures = []
+    # One folder for the whole plan: the one beside posts.json when it holds any of the clips (a
+    # copied or moved project checks its own files), else the folder it was planned in. A clip
+    # missing from that folder is a failure, never quietly checked somewhere else.
+    names = {post["clip"] for post in data["posts"]}
+    folder = base
+    if data.get("clips_dir") and not any(os.path.exists(os.path.join(base, n)) for n in names):
+        folder = data["clips_dir"]
     for post in data["posts"]:
-        # Prefer the clip beside posts.json: a copied or moved project still checks its own files,
-        # not the ones in the folder where it was planned.
-        here = os.path.join(base, post["clip"])
-        path = here if os.path.exists(here) else os.path.join(data.get("clips_dir") or base, post["clip"])
+        path = os.path.join(folder, post["clip"])
+        if not os.path.exists(path):
+            post["checks"] = [{"check": "file", "ok": False, "detail": f"missing from {folder}"}]
+            failures.append(f"{post['clip']} on {post['platform']}: file missing from {folder}")
+            continue
         info = media_info(path)
         post["checks"] = check_post(post, limits["platforms"][post["platform"]], info)
         for c in post["checks"]:
@@ -170,6 +179,11 @@ def _fold(line: str) -> str:
     return "\r\n".join(out)
 
 
+def _fmt_offset(o: dt.timedelta) -> str:
+    m = int(o.total_seconds() // 60)
+    return f"{'+' if m >= 0 else '-'}{abs(m) // 60:02d}:{abs(m) % 60:02d}"
+
+
 def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None = None) -> str:
     limits = limits or load_platforms()
     stamp_dt = stamp or dt.datetime.now(dt.timezone.utc)
@@ -179,15 +193,38 @@ def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None =
     sequence = max(0, int((stamp_dt - dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)).total_seconds() // 60))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoStar//V44 publish//EN", "CALSCALE:GREGORIAN"]
     project = os.path.normcase(os.path.abspath(data.get("clips_dir") or "."))
-    plan_zone = ZoneInfo(data["timezone"]) if data.get("timezone") else None
+    zone_cache: list = []
+
+    def plan_zone():
+        # Looked up only when a time needs it, so an unknown zone name doesn't stop a calendar
+        # whose times all carry their own offset.
+        if not zone_cache:
+            zone_cache.append(ZoneInfo(data["timezone"]) if data.get("timezone") else None)
+        return zone_cache[0]
     for post in data["posts"]:
         when = dt.datetime.fromisoformat(post["when"])
+        where = f"{post['clip']} on {post['platform']}"
         if when.tzinfo is None:
             # A time edited by hand without an offset is the plan's local time, not this machine's.
-            if plan_zone is None:
-                raise ValueError(f"{post['clip']} on {post['platform']}: time {post['when']} has no "
-                                 "offset and posts.json names no timezone")
-            when, _ = local_time(when.date(), when.hour, when.minute, plan_zone)
+            if plan_zone() is None:
+                raise ValueError(f"{where}: time {post['when']} has no offset and posts.json "
+                                 "names no timezone")
+            when, _ = local_time(when.date(), when.hour, when.minute, plan_zone(), when.second)
+        elif data.get("timezone"):
+            # An edited time that kept an offset from another season (+02:00 in summer) would land
+            # an hour off; the offset has to be the zone's own at that time.
+            try:
+                zone = plan_zone()
+            except Exception:  # unknown zone name: the offset alone decides
+                zone = None
+            if zone is not None:
+                wall = when.replace(tzinfo=None)
+                offsets = {wall.replace(tzinfo=zone, fold=f).utcoffset() for f in (0, 1)}
+                if when.utcoffset() not in offsets:
+                    want = " or ".join(sorted(_fmt_offset(o) for o in offsets))
+                    raise ValueError(f"{where}: time {post['when']} has offset "
+                                     f"{_fmt_offset(when.utcoffset())}, but {data['timezone']} is "
+                                     f"{want} then; fix the offset or remove it")
         when = when.astimezone(dt.timezone.utc)
         end = when + dt.timedelta(minutes=15)
         name = limits["platforms"][post["platform"]]["name"]
