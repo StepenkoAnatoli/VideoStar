@@ -140,7 +140,11 @@ def recheck(data: dict, base: str, limits: dict | None = None) -> list[str]:
     limits = limits or load_platforms()
     failures = []
     for post in data["posts"]:
-        info = media_info(os.path.join(data.get("clips_dir") or base, post["clip"]))
+        # Prefer the clip beside posts.json: a copied or moved project still checks its own files,
+        # not the ones in the folder where it was planned.
+        here = os.path.join(base, post["clip"])
+        path = here if os.path.exists(here) else os.path.join(data.get("clips_dir") or base, post["clip"])
+        info = media_info(path)
         post["checks"] = check_post(post, limits["platforms"][post["platform"]], info)
         for c in post["checks"]:
             if c["ok"] is False:
@@ -175,8 +179,16 @@ def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None =
     sequence = max(0, int((stamp_dt - dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)).total_seconds() // 60))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoStar//V44 publish//EN", "CALSCALE:GREGORIAN"]
     project = os.path.normcase(os.path.abspath(data.get("clips_dir") or "."))
+    plan_zone = ZoneInfo(data["timezone"]) if data.get("timezone") else None
     for post in data["posts"]:
-        when = dt.datetime.fromisoformat(post["when"]).astimezone(dt.timezone.utc)
+        when = dt.datetime.fromisoformat(post["when"])
+        if when.tzinfo is None:
+            # A time edited by hand without an offset is the plan's local time, not this machine's.
+            if plan_zone is None:
+                raise ValueError(f"{post['clip']} on {post['platform']}: time {post['when']} has no "
+                                 "offset and posts.json names no timezone")
+            when, _ = local_time(when.date(), when.hour, when.minute, plan_zone)
+        when = when.astimezone(dt.timezone.utc)
         end = when + dt.timedelta(minutes=15)
         name = limits["platforms"][post["platform"]]["name"]
         # A post is one clip on one platform in one project (the clips folder names the

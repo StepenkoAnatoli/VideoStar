@@ -226,7 +226,8 @@ def clip_srt(cues: list[Cue], start: float, end: float) -> str:
 
 
 # ---------------------------------------------------------------- planning
-SENTENCE_END = re.compile(r"[.!?…]['\"”’)]*$")
+# Western, full-width (Chinese, Japanese) and Arabic sentence ends, then closing quotes/brackets.
+SENTENCE_END = re.compile(r"[.!?…。！？｡؟]['\"”’)」』）]*$")
 
 
 def pauses(levels: np.ndarray, quiet: float, min_len: float, hop: float = HOP) -> list[float]:
@@ -341,11 +342,14 @@ def choose(sig: Signals, n: int = 3, min_len: float = 15, max_len: float = 60,
     if not cands and sig.cues:
         raise ValueError(f"no clip of {min_len:g}-{max_len:g} s starts and ends between sentences; "
                          "try other --min/--max values")
-    if not cands and sig.duration > sig.start:
-        # No transcript and no cut points fit: fall back to fixed windows.
+    if not cands and sig.duration - sig.start < min_len:
+        raise ValueError(f"the picture is {sig.duration - sig.start:.1f} s, shorter than --min "
+                         f"{min_len:g} s")
+    if not cands:
+        # No transcript and no cut points fit: fall back to fixed windows of at least --min.
         length = min(max_len, sig.duration - sig.start)
         s = sig.start
-        while s + min(min_len, length) <= sig.duration + 1e-9 and len(cands) < 1000:
+        while s + min_len <= sig.duration + 1e-9 and len(cands) < 1000:
             e = min(s + length, sig.duration)
             r = score_window(sig, s, e, keywords)
             cands.append((r["score"], -s, -(e - s), s, e, r["why"]))
@@ -494,6 +498,10 @@ def render(video: str, plan_data: dict, outdir: str, size=(1080, 1920), fill: st
             raise RuntimeError(f"FFmpeg failed on {cid}: {r.stderr.strip()[-400:]}")
         item = {"id": cid, "file": os.path.basename(out), "start": s, "end": e,
                 "duration": round(probe(out)["duration"], 3)}
+        if info["audio"]:
+            # A clip cut where the source has no sound (after its audio ends) comes out with no
+            # audio track at all; say so rather than list it like the others.
+            item["audio"] = probe(out)["audio"]
         if cues:
             srt = os.path.join(outdir, f"{cid}.srt")
             with open(srt, "w", encoding="utf-8") as f:

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 import numpy as np
@@ -174,6 +175,21 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(full["speech"], 1.0)
         self.assertGreater(clips.score_window(sig, 0.0, 20.0, [])["score"],
                            clips.score_window(sig, 10.0, 60.0, [])["score"])
+
+    def test_fallback_windows_respect_min(self):
+        # No transcript and no cut points: windows still have to be --min long.
+        with self.assertRaises(ValueError) as e:
+            clips.choose(clips.Signals(duration=8.0), n=1, min_len=15, max_len=60)
+        self.assertIn("shorter than --min", str(e.exception))
+        picked = clips.choose(clips.Signals(duration=50.0), n=5, min_len=15, max_len=20)
+        self.assertTrue(picked)
+        self.assertTrue(all(c["end"] - c["start"] >= 15 - 1e-6 for c in picked), picked)
+
+    def test_full_width_and_arabic_sentence_ends(self):
+        for end in ("。", "！", "？", "؟", "｡"):
+            cues = [clips.Cue(i * 3.0, i * 3.0 + 2.5, f"part {i}{end}") for i in range(20)]
+            picked = clips.choose(clips.Signals(duration=60.0, cues=cues), n=1, min_len=10, max_len=20)
+            self.assertEqual(len(picked), 1, end)
 
     def test_bad_lengths(self):
         with self.assertRaises(ValueError):
@@ -361,6 +377,16 @@ class ClipMediaTests(unittest.TestCase):
         frame = np.frombuffer(p.stdout, np.uint8).reshape(320, 180)
         band = int(np.sum(frame[:, 90] > 235))  # rows of the sharp white foreground
         self.assertAlmostEqual(band, 180 * 9 / 16, delta=6)  # about 101 rows, not 135 (4:3)
+
+    def test_clip_without_sound_says_so(self):
+        src = os.path.join(self.dir, "early_sound.mp4")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=10:d=10",
+                        "-f", "lavfi", "-i", "sine=d=3", "-c:v", "libx264", "-c:a", "aac", src], check=True)
+        out = clips.render(src, {"clips": [{"id": "late", "start": 5, "end": 9}, {"id": "early", "start": 0, "end": 2.5}]},
+                           os.path.join(self.dir, "early_sound_out"), size=(90, 160), fps=10)
+        by_id = {c["id"]: c for c in out}
+        self.assertIs(by_id["late"]["audio"], False)
+        self.assertIs(by_id["early"]["audio"], True)
 
     def test_render_refuses_bad_plan(self):
         with self.assertRaises(ValueError):
@@ -610,6 +636,40 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(first[0], moved[0])
         self.assertGreater(moved[1], first[1])
         self.assertEqual((first[2], moved[2]), ("DTSTART:20261221T160000Z", "DTSTART:20261221T170000Z"))
+
+    def test_calendar_reads_a_time_without_offset_in_the_plan_zone(self):
+        stamp = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
+        data = {"clips_dir": "/x", "timezone": "Asia/Jerusalem",
+                "posts": [{"clip": "c.mp4", "platform": "tiktok", "when": "2026-12-21T18:00:00", "caption": "x"}]}
+        old = os.environ.get("TZ")
+        try:
+            for tz in ("UTC", "America/New_York"):
+                os.environ["TZ"] = tz
+                time.tzset()
+                ics = publish.calendar(data, stamp=stamp)
+                self.assertIn("DTSTART:20261221T160000Z", ics, tz)  # 18:00 in Jerusalem
+        finally:
+            if old is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old
+            time.tzset()
+
+    def test_check_reads_the_clips_beside_a_moved_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = os.path.join(d, "A"), os.path.join(d, "B")
+            shutil.copytree(self.dir, a)
+            data = publish.plan(a, dt.date(2026, 12, 21), "18:00", ["tiktok"])
+            with open(os.path.join(a, "posts.json"), "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            shutil.copytree(a, b)
+            # In the copy, clip01 is re-rendered landscape: its check has to fail.
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=192x108:r=10:d=3",
+                            "-pix_fmt", "yuv420p", os.path.join(b, "clip01.mp4")], check=True)
+            with open(os.path.join(b, "posts.json"), encoding="utf-8") as f:
+                moved = json.load(f)
+            fails = publish.recheck(moved, b)
+            self.assertTrue(any("clip01.mp4" in x and "aspect" in x for x in fails), fails)
 
     def test_recheck_catches_edited_caption(self):
         data = publish.plan(self.dir, dt.date(2026, 12, 21), "09:30", ["reels"])

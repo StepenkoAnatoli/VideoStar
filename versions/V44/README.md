@@ -31,11 +31,11 @@ python clips.py check talk.mp4 work/plan.json
 python clips.py render talk.mp4 work/plan.json work/clips --transcript talk.srt --fill blur
 ```
 
-- **Cut points** are the start and end of the video, every transcript sentence end, the middle of every pause and every scene change. With a transcript, only points between sentences count, so a clip never starts or ends mid-sentence. If no clip of the asked length fits between sentences, `plan` stops and says so. Without a transcript, when no cut point fits, it uses fixed windows.
+- **Cut points** are the start and end of the video, every transcript sentence end, the middle of every pause and every scene change. With a transcript, only points between sentences count, so a clip never starts or ends mid-sentence. If no clip of the asked length fits between sentences, `plan` stops and says so. Without a transcript, when no cut point fits, it uses fixed windows of at least `--min` seconds, and stops with a message when the picture is shorter than that. Sentence ends include `。！？` and `؟`, so Chinese, Japanese and Arabic transcripts are cut between sentences too.
 - **Score** adds up loudness against the whole video, the share of non-quiet audio, words per second, `--keyword` hits and a bonus for a loud first three seconds. Each part is written to the plan under `why`.
 - **The best windows that don't overlap** win; ties go to the earlier one.
 - **Hand-written plans** work too: any JSON with `"clips": [{"id": "intro", "start": 12.5, "end": 40}]`. `check` reports clips that are not objects, clips outside the picture (from where the video stream starts to where it ends on the file's timeline, so an audio-only head or tail can't be cut), start and end that aren't plain numbers, overlaps, ids that are not text, unsafe ids, ids used twice (also ignoring case, and counting a clip without an id as `clipNN` from its place, as `render` names it), and a plan made for a different file (by SHA-256). Plans are written as strict JSON (no `NaN`).
-- **`render`** writes `clipNN.mp4` at 1080×1920, 30 fps, H.264 with AAC loudness-normalised to −14 LUFS, (`--vcodec mpeg4` or `--vcodec libopenh264` for another encoder), plus `clipNN.srt` with the transcript lines shifted to the clip's own time and a `clips.json` index. `--fill blur` keeps the whole picture over a blurred copy; `--fill crop` fills the frame and cuts the sides. Footage with non-square pixels (anamorphic) is turned into square pixels at its display shape first.
+- **`render`** writes `clipNN.mp4` at 1080×1920, 30 fps, H.264 with AAC loudness-normalised to −14 LUFS, (`--vcodec mpeg4` or `--vcodec libopenh264` for another encoder), plus `clipNN.srt` with the transcript lines shifted to the clip's own time and a `clips.json` index (a clip cut where the source has no sound is marked `"audio": false`). `--fill blur` keeps the whole picture over a blurred copy; `--fill crop` fills the frame and cuts the sides. Footage with non-square pixels (anamorphic) is turned into square pixels at its display shape first.
 
 The transcript is optional. Without one the plan uses pauses and scene changes only and has no titles.
 
@@ -73,7 +73,7 @@ The limits are in `platforms.json`. They come from one third-party guide (Social
 
 ## Tests
 
-`python -m unittest -v` here runs 52 tests: transcript reading, cut points that stay between sentences, scoring and rendering when the audio ends before the video or the video before the audio, and when the picture or the sound starts late, plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 22 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
+`python -m unittest -v` here runs 57 tests: transcript reading, cut points that stay between sentences, scoring and rendering when the audio ends before the video or the video before the audio, and when the picture or the sound starts late, plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 25 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
 
 ## Licences of what V44 runs on
 
