@@ -17,10 +17,11 @@ NIGHT = {"ambient": (0.42, 0.48, 0.62)}
 
 
 class Lit:
-    """Two canvases over one another: colour (c) and where the lamp's light falls (g)."""
+    """Three canvases over one another: colour (c), where the lamp's light falls (g), and what shines by itself
+    whatever the light (e): the glint in an eye."""
 
     def __init__(self, w: float, h: float, scale: float):
-        self.c, self.g = Canvas(w, h, scale), Canvas(w, h, scale)
+        self.c, self.g, self.e = Canvas(w, h, scale), Canvas(w, h, scale), Canvas(w, h, scale)
 
     def lit(self, pts, k: float = 1.0, smooth: bool = True):
         (self.g.curve(pts) if smooth else self.g.poly(pts)).fill("#ffffff", k)
@@ -49,10 +50,12 @@ class Lit:
                 edge = np.clip(a - cv2.warpAffine(a, m, (w, h)), 0, 1)
                 out += (edge * rim.get("power", 1.0) * 255)[..., None] * np.array(rim["color"][::-1], np.float32)
         img[..., :3] = np.minimum(np.clip(out, 0, 255), img[..., 3:].astype(np.float32)).astype(np.uint8)     # premultiplied: never above alpha
-        return img
+        shine = self.e.array()
+        inv = cv2.merge([255 - shine[..., 3]] * 4)
+        return cv2.add(shine, cv2.multiply(img, inv, scale=1 / 255))
 
 
-def _eye(c: Canvas, cx, cy, s, look, open_=1.0, gaze=(0.0, 0.0), fear=0.0, line=INK, size=1.0):
+def _eye(c: Canvas, cx, cy, s, look, open_=1.0, gaze=(0.0, 0.0), fear=0.0, line=INK, size=1.0, shine: Canvas | None = None):
     """One big eye. s: 1 for the eye on the picture's right, -1 for the left."""
     low = [(-52, 10), (-30, 26), (0, 33), (35, 26), (60, -4)]
     up = [(-52, 10), (-25, -28), (8, -38), (40, -22), (60, -4)]
@@ -82,6 +85,9 @@ def _eye(c: Canvas, cx, cy, s, look, open_=1.0, gaze=(0.0, 0.0), fear=0.0, line=
     c.ellipse(ix - 13 * z, iy - 14 * z, 9.5 * z, 8 * z).fill("#ffffff")
     c.ellipse(ix + 12 * z, iy + 13 * z, 4.5 * z, 4 * z).fill("#ffffff", 0.9)
     c.c.restore()
+    if shine is not None and open_ > 0.5:
+        shine.ellipse(ix - 13 * z, iy - 14 * z, 9.5 * z, 8 * z).fill("#ffffff", 0.9)
+        shine.ellipse(ix + 12 * z, iy + 13 * z, 4.5 * z, 4 * z).fill("#ffffff", 0.7)
     c.curve(top, False).stroke(line, 9.5 * z)
     ox, oy = top[-1]
     c.poly([(ox - s * 14 * z, oy - 9 * z), (ox + s * 16 * z, oy - 16 * z), (ox + s * 2 * z, oy + 3 * z)]).fill(line)
@@ -90,14 +96,15 @@ def _eye(c: Canvas, cx, cy, s, look, open_=1.0, gaze=(0.0, 0.0), fear=0.0, line=
 
 
 def _mouth(c: Canvas, x, y, open_, wide, mood, line, size=1.0):
-    w = (30 + 12 * wide - 6 * open_ * (1 - wide)) * size
+    w = (26 + 10 * wide - 6 * open_ * (1 - wide)) * size
     if open_ < 0.08:
         d = 4 * mood * size
         c.curve([(x - w, y + d), (x - w * 0.4, y - 1), (x + w * 0.4, y - 1), (x + w, y + d)], False).stroke(line, 4.2 * size)
         c.curve([(x - 12 * size, y + 14 * size), (x + 12 * size, y + 14 * size)], False).stroke(line, 2.4 * size, 0.4)
         return
     hgt = (10 + 50 * open_) * size
-    shape = [(x - w, y, 1), (x - w * 0.5, y - 5 * size), (x + w * 0.5, y - 5 * size), (x + w, y, 1), (x + w * 0.62, y + hgt * 0.8), (x, y + hgt), (x - w * 0.62, y + hgt * 0.8)]
+    drop = 5 * mood * size                              # a set mouth keeps its corners down even when it opens
+    shape = [(x - w, y + drop, 1), (x - w * 0.5, y - 6 * size), (x + w * 0.5, y - 6 * size), (x + w, y + drop, 1), (x + w * 0.7, y + hgt * 0.8), (x, y + hgt), (x - w * 0.7, y + hgt * 0.8)]
     c.c.save()
     c.curve(shape).fill("#3a1216", keep=True).clip()
     c.ellipse(x, y + hgt * 1.05, w * 0.62, hgt * 0.45).fill("#c05a62")
@@ -144,7 +151,7 @@ def courier_bust(look: dict, scale: float = 1.0, mouth: float = 0.0, wide: float
     c.c.restore()
     ex, ey = 500 + 16 * t, 572
     for s in (-1, 1):
-        _eye(c, ex + s * 96, ey, s, L, 1 - blink, gaze, fear)
+        _eye(c, ex + s * 96, ey, s, L, 1 - blink, gaze, fear, shine=p.e)
         bx, by = ex + s * 96, ey - 80 - 10 * fear
         inner = 13 * max(mood, 0) - 22 * fear
         c.curve([(bx - s * 50, by + inner), (bx + s * 5, by - 14), (bx + s * 66, by - 2 + 6 * fear)], False).stroke(hair, 11)
@@ -255,6 +262,9 @@ def warden_bust(look: dict, scale: float = 1.0, mouth: float = 0.0, blink: float
     c.ellipse(ex - 104 + 6 * glare, ey + 2, 8, 8).fill("#0b0d14")
     c.ellipse(ex - 111 + 6 * glare, ey - 5, 5, 4).fill("#ffffff")
     c.c.restore()
+    if blink < 0.5:
+        p.e.ellipse(ex - 111 + 6 * glare, ey - 5, 5.5, 4.5).fill("#ffffff", 0.95)
+        p.e.ellipse(ex - 104 + 6 * glare, ey + 6, 13, 9).fill(L["eye"], 0.35)
     c.curve([(ex - 156, ey + 4), (ex - 104, ey - 26 * (1 - blink) + 2), (ex - 52, ey + 8)], False).stroke(INK, 8)
     c.curve([(ex - 150, ey + 10), (ex - 104, ey + 19), (ex - 60, ey + 10)], False).stroke(INK, 3.5)
     c.curve([(ex + 56, ey + 4), (ex + 104, ey - 12), (ex + 150, ey + 4), (ex + 104, ey + 12)]).fill("#9aa3a8")
@@ -296,7 +306,7 @@ def warden_bust(look: dict, scale: float = 1.0, mouth: float = 0.0, blink: float
 
 @painter
 def warden_full(look: dict, scale: float = 1.0, sway: float = 0.0, lift: float = 0.0, lean: float = 0.0, shield: float = 0.0, back: bool = False,
-                pole: bool = True, light: dict | None = None) -> np.ndarray:
+                pole: bool = True, mouth: float = 0.0, light: dict | None = None) -> np.ndarray:
     """The warden standing, pole in his left hand. lift: the pole raised off the ground (0..1); lean: the pole swung
     across him, in degrees; shield: his free arm thrown up before his face (0..1)."""
     p, L = Lit(900, 1800, scale), look
@@ -327,14 +337,19 @@ def warden_full(look: dict, scale: float = 1.0, sway: float = 0.0, lift: float =
         c.curve([(372, 300), (366, 430), (400, 500), (500, 500), (534, 430), (528, 300)]).ink(grey, INK, 4)
         c.curve([(340, 520), (360, 440), (450, 470), (540, 440), (560, 520), (450, 560)]).ink(dark, INK, 5)
     else:
-        c.curve([(380, 360), (372, 500), (410, 620), (450 + 8 * sw, 720, 1), (490, 620), (528, 500), (520, 360)]).ink(grey, INK, 5)
-        c.curve([(400, 430), (430, 560), (448 + 6 * sw, 680)], False).stroke(mix(grey, "#000000", 0.35), 4)
-        c.curve([(480, 430), (468, 560), (452 + 6 * sw, 680)], False).stroke(mix(grey, "#000000", 0.35), 4)
-        c.curve([(372, 300), (372, 400), (410, 440), (490, 440), (528, 400), (528, 300)]).ink(L["skin_shade"], INK, 4)
-        c.curve([(396, 378), (418, 366), (440, 378), (418, 384)]).fill("#eef4ff")
-        c.ellipse(420, 375, 5, 5).fill("#3a5a80")
-        c.curve([(462, 380), (482, 372), (500, 380)], False).stroke("#8a96a2", 4)
+        jaw = 20 * mouth                                  # the beard goes down with the jaw when he speaks
+        c.curve([(380, 360), (372, 500 + jaw * 0.5), (410, 620 + jaw), (450 + 8 * sw, 720 + jaw, 1), (490, 620 + jaw), (528, 500 + jaw * 0.5), (520, 360)]).ink(grey, INK, 5)
+        c.curve([(400, 430 + jaw), (430, 560 + jaw), (448 + 6 * sw, 680 + jaw)], False).stroke(mix(grey, "#000000", 0.35), 4)
+        c.curve([(480, 430 + jaw), (468, 560 + jaw), (452 + 6 * sw, 680 + jaw)], False).stroke(mix(grey, "#000000", 0.35), 4)
+        if mouth > 0.1:
+            c.ellipse(450, 452 + jaw * 0.4, 22, 4 + 9 * mouth).fill("#1c0b0d")
         c.curve([(392, 440), (450, 424), (508, 440), (450, 452)]).fill(mix(grey, "#ffffff", 0.15))
+        c.curve([(372, 300), (372, 400), (410, 440), (490, 440), (528, 400), (528, 300)]).ink(L["skin_shade"], INK, 4)
+        c.curve([(396, 404), (418, 392), (440, 404), (418, 410)]).fill("#eef4ff")
+        c.ellipse(420, 401, 5, 5).fill("#3a5a80")
+        c.curve([(462, 406), (482, 398), (500, 406)], False).stroke("#8a96a2", 4)
+        p.e.curve([(398, 404), (418, 394), (438, 404), (418, 409)]).fill("#dfeaff", 0.8)
+        p.e.ellipse(420, 401, 4.5, 4.5).fill("#1c3350")
     c.curve([(232, 322 + 8 * sw), (330, 286), (450, 276), (570, 286), (668, 322 - 8 * sw), (590, 366), (450, 378), (310, 366)]).ink(L["hat"], INK, 5)
     c.curve([(366, 300, 1), (378, 176), (420, 140), (480, 140), (522, 176), (534, 300, 1), (450, 286)]).ink(L["hat"], INK, 5)
     c.curve([(368, 272, 1), (450, 256), (532, 272, 1), (534, 298, 1), (450, 282), (366, 298, 1)]).ink(L["band"], INK, 3)

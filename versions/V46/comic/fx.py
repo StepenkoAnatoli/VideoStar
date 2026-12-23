@@ -156,19 +156,22 @@ def glow(img, clock, at=(0.5, 0.5), radius: float = 0.4, k: float = 0.5, color: 
 
 
 @post
-def speedlines(img, clock, k: float = 0.0, center=(0.5, 0.45), count: int = 90, inner: float = 0.28, color: str = "#dfeaff", **_):
-    """Lines of speed running in to a point; redrawn on twos."""
+def speedlines(img, clock, k: float = 0.0, center=(0.5, 0.45), count: int = 90, inner: float = 0.28, color: str = "#dfeaff", seed: int = 99, **_):
+    """Lines of speed running in to a point. Each line keeps its place and only breathes in and out along its
+    length: lines redrawn at random every other frame flicker over the whole picture, and V45's flash check
+    counted that as more than three flashes a second."""
     if k <= 0.01:
         return img
     h, w = img.shape[:2]
-    g = np.random.default_rng(int(clock.film * 12) + 99)
+    g = np.random.default_rng(seed)
     mask = np.zeros((h, w), np.uint8)
     cx, cy, far = center[0] * w, center[1] * h, math.hypot(w, h)
     for _ in range(count):
-        a, r0, wd = g.uniform(0, 6.283), g.uniform(inner, inner + 0.35) * w, g.uniform(0.004, 0.016)
+        a, r0, wd, ph, tone = g.uniform(0, 6.283), g.uniform(inner, inner + 0.35) * w, g.uniform(0.004, 0.016), g.uniform(0, 6.283), g.uniform(120, 255)
+        r0 *= 1 + 0.3 * math.sin(clock.film * 9 + ph)
         p0 = (cx + math.cos(a) * r0, cy + math.sin(a) * r0)
         p1, p2 = (cx + math.cos(a - wd) * far, cy + math.sin(a - wd) * far), (cx + math.cos(a + wd) * far, cy + math.sin(a + wd) * far)
-        cv2.fillConvexPoly(mask, np.round(np.array([p0, p1, p2]) * 16).astype(np.int32), int(g.uniform(120, 255)), cv2.LINE_AA, 4)
+        cv2.fillConvexPoly(mask, np.round(np.array([p0, p1, p2]) * 16).astype(np.int32), int(tone), cv2.LINE_AA, 4)
     out = img.copy()
     _add(out, mask, _bgr(color), k)
     return out

@@ -1,0 +1,95 @@
+"""Looking at what was made: checks on the finished film, and a sheet that sets the comic's panels
+beside the frames they became.
+
+The flash check and the loudness meter are V45's and V40's. They find flashing light and a wrong
+level; they do not say whether the film is any good. Someone has to watch it for that.
+"""
+from __future__ import annotations
+import json
+import os
+import subprocess
+import cv2
+import numpy as np
+from .page import layout
+from .spec import duration, timeline
+from .voices import V45  # noqa: F401
+from director import checks
+from studio.cut import loudness
+
+
+def probe(path: str) -> dict:
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,nb_frames:format=duration,size", "-of", "json", path],
+                       capture_output=True, text=True, check=True)
+    return json.loads(r.stdout)
+
+
+def check(spec: dict, out: str) -> dict:
+    """Writes out/checks.json: size, rate and length against the comic file, flashes (V45's reading of WCAG's limit),
+    loudness and true peak, and the lines the recogniser lost in the mix."""
+    path = os.path.join(out, "film.mp4")
+    info = probe(path)
+    video = next(s for s in info["streams"] if s["codec_type"] == "video")
+    num, den = (int(v) for v in video["r_frame_rate"].split("/"))
+    fps = num / den
+    faults = []
+    if [video["width"], video["height"]] != list(spec["size"]) or abs(fps - spec["fps"]) > 1e-6:
+        faults.append(f"the film is {video['width']}x{video['height']} at {fps:g} fps; the comic file says {spec['size'][0]}x{spec['size'][1]} at {spec['fps']}")
+    if abs(float(info["format"]["duration"]) - duration(spec)) > 0.1:
+        faults.append(f"the film runs {float(info['format']['duration']):.2f} s; its shots add up to {duration(spec):.2f} s")
+    flashes = checks.flashes(checks.small(path), fps)
+    faults += [f"more than {checks.FLASHES} flashes in a second from {f['t']:g} s to {f['to']:g} s" for f in flashes]
+    loud = loudness(path) if any(s["codec_type"] == "audio" for s in info["streams"]) else None
+    if loud is None:
+        faults.append("the film has no sound")
+    else:
+        if abs(loud["integrated_lufs"] - checks.LUFS) > checks.LUFS_OFF:
+            faults.append(f"{loud['integrated_lufs']} LUFS; {checks.LUFS:g} is expected")
+        if loud["true_peak_dbtp"] > -1.0 + 0.05:
+            faults.append(f"true peak {loud['true_peak_dbtp']} dBTP; it should stay under -1")
+    lost, sound = None, os.path.join(out, "sound", "sound.json")
+    if os.path.exists(sound):
+        with open(sound, encoding="utf-8") as f:
+            lost = json.load(f)["lost"]
+        faults += [f"{p['line']}: said {p['said']!r}, heard {p['heard']!r}" for p in lost]
+    else:
+        faults.append("nobody listened to the mix")
+    rep = {"film": path, "seconds": float(info["format"]["duration"]), "megabytes": round(int(info["format"]["size"]) / 1e6, 1), "size": [video["width"], video["height"]],
+           "fps": fps, "flashes": flashes, "loudness": loud, "lines_lost": lost, "faults": faults,
+           "not_checked": ["whether anyone would keep watching", "how the voices and music feel", "lip movement against the words, by eye"]}
+    with open(os.path.join(out, "checks.json"), "w", encoding="utf-8") as f:
+        json.dump(rep, f, indent=1)
+    return rep
+
+
+def sheet(spec: dict, out: str, cell: int = 300) -> str:
+    """out/sheet.jpg: for every shot, its panel as lettered on the page, then three frames of the film."""
+    page, cap = cv2.imread(os.path.join(out, "page.png")), cv2.VideoCapture(os.path.join(out, "film.mp4"))
+    _, places, _ = layout(spec)
+    fw = cell * spec["size"][0] // spec["size"][1]
+    rows = []
+    for s in timeline(spec):
+        tiles = []
+        for p, (x, y, w, h) in zip(spec["panels"], places):
+            if p["shot"] == s["id"] and len(tiles) < 1:
+                crop = page[max(0, y - 40):y + h + 40, max(0, x - 30):x + w + 30]
+                k = min(cell / crop.shape[0], (fw * 1.25) / crop.shape[1])
+                small = cv2.resize(crop, (int(crop.shape[1] * k), int(crop.shape[0] * k)), interpolation=cv2.INTER_AREA)
+                tile = np.full((cell, int(fw * 1.25), 3), 16, np.uint8)
+                oy, ox = (cell - small.shape[0]) // 2, (tile.shape[1] - small.shape[1]) // 2
+                tile[oy:oy + small.shape[0], ox:ox + small.shape[1]] = small
+                tiles.append(tile)
+        for u in (0.12, 0.5, 0.9):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(s["start"] * spec["fps"])) + int(s["frames"] * u))
+            ok, img = cap.read()
+            tiles.append(cv2.resize(img, (fw, cell), interpolation=cv2.INTER_AREA) if ok else np.zeros((cell, fw, 3), np.uint8))
+        row = np.hstack([np.hstack([t, np.full((cell, 8, 3), 16, np.uint8)]) for t in tiles])
+        cv2.putText(row, f"{s['id']}  {s['start']:.1f}s", (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
+        rows.append(row)
+    cap.release()
+    half = (len(rows) + 1) // 2
+    cols = [np.vstack([np.vstack([r, np.full((8, r.shape[1], 3), 16, np.uint8)]) for r in rows[a:a + half]]) for a in (0, half)]
+    tall = max(c.shape[0] for c in cols)
+    cols = [np.vstack([c, np.full((tall - c.shape[0], c.shape[1], 3), 16, np.uint8)]) for c in cols]
+    path = os.path.join(out, "sheet.jpg")
+    cv2.imwrite(path, np.hstack(cols), [cv2.IMWRITE_JPEG_QUALITY, 88])
+    return path

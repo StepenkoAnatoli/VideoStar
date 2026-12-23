@@ -834,6 +834,29 @@
        "hz": 0.4,
        "phase": 0.0,
        "base": 0.0
+      },
+      "mouth": {
+       "lip": "warden"
+      },
+      "lift": {
+       "keys": [
+        [
+         0.8,
+         0
+        ],
+        [
+         1.15,
+         0.7
+        ],
+        [
+         2.5,
+         0.7
+        ],
+        [
+         2.8,
+         0
+        ]
+       ]
       }
      },
      "light": {
@@ -1264,6 +1287,9 @@
         ]
        ],
        "ease": "in"
+      },
+      "mouth": {
+       "lip": "warden"
       }
      },
      "light": {
@@ -1517,7 +1543,7 @@
    "sounds": [
     {
      "sound": "tik",
-     "word": "TIK TIK",
+     "word": "tik tik",
      "at": 0.3
     },
     {
@@ -1582,6 +1608,9 @@
        "hz": 0.4,
        "phase": 0.0,
        "base": 0.0
+      },
+      "mouth": {
+       "lip": "warden"
       }
      },
      "light": {
@@ -3619,7 +3648,502 @@
    "rain": 0.0
   }
  ],
- "panels": [],
+ "panels": [
+  {
+   "shot": "hook",
+   "t": 0.1,
+   "size": [
+    1000,
+    1500
+   ],
+   "camera": {
+    "shake": 0
+   },
+   "words": [
+    {
+     "text": "KRA-KOOM",
+     "at": [
+      0.05,
+      0.2
+     ],
+     "size": 0.11,
+     "angle": -8,
+     "color": "#eaf3ff",
+     "grow": 0.5
+    }
+   ],
+   "balloons": [
+    {
+     "who": "warden",
+     "text": "Put out that light!",
+     "at": [
+      0.3,
+      0.44
+     ],
+     "tail": [
+      0.47,
+      0.6
+     ],
+     "style": "shout",
+     "width": 0.34
+    }
+   ]
+  },
+  {
+   "shot": "tamsin",
+   "t": 1.0,
+   "size": [
+    640,
+    880
+   ],
+   "x": 40,
+   "gap": 90,
+   "balloons": [
+    {
+     "who": "tamsin",
+     "text": "I can't.",
+     "at": [
+      0.76,
+      0.09
+     ],
+     "tail": [
+      0.6,
+      0.3
+     ],
+     "width": 0.3
+    },
+    {
+     "who": "tamsin",
+     "text": "It dies at dawn unless I cross.",
+     "at": [
+      0.36,
+      0.9
+     ],
+     "width": 0.52
+    }
+   ]
+  },
+  {
+   "shot": "warden",
+   "t": 0.56,
+   "size": [
+    640,
+    1000
+   ],
+   "x": 400,
+   "gap": -110,
+   "camera": {
+    "shake": 0
+   },
+   "words": [
+    {
+     "text": "CLANG",
+     "at": [
+      0.46,
+      0.95
+     ],
+     "size": 0.13,
+     "angle": -7,
+     "color": "#ffe14a",
+     "grow": 0.3
+    }
+   ],
+   "balloons": [
+    {
+     "who": "warden",
+     "text": "Nothing lit crosses.",
+     "at": [
+      0.72,
+      0.08
+     ],
+     "tail": [
+      0.56,
+      0.2
+     ],
+     "width": 0.36
+    },
+    {
+     "who": "warden",
+     "text": "Not tonight.",
+     "at": [
+      0.22,
+      0.42
+     ],
+     "tail": [
+      0.4,
+      0.3
+     ],
+     "width": 0.3
+    }
+   ]
+  },
+  {
+   "shot": "wick",
+   "t": 2.2,
+   "size": [
+    600,
+    800
+   ],
+   "x": 40,
+   "gap": 70,
+   "words": [
+    {
+     "text": "tik tik",
+     "at": [
+      0.62,
+      0.5
+     ],
+     "size": 0.07,
+     "angle": -12,
+     "color": "#ffd27a",
+     "grow": 0.1
+    }
+   ],
+   "balloons": [
+    {
+     "who": "wick",
+     "text": "He's afraid of something.",
+     "at": [
+      0.62,
+      0.83
+     ],
+     "tail": [
+      0.47,
+      0.66
+     ],
+     "style": "flame",
+     "width": 0.5
+    }
+   ]
+  },
+  {
+   "shot": "ots",
+   "t": 3.2,
+   "size": [
+    1000,
+    920
+   ],
+   "gap": 70,
+   "camera": {
+    "shift": [
+     0,
+     0.12
+    ]
+   },
+   "balloons": [
+    {
+     "who": "tamsin",
+     "text": "Afraid of a lantern?",
+     "at": [
+      0.24,
+      0.12
+     ],
+     "tail": [
+      0.14,
+      0.6
+     ],
+     "width": 0.34
+    },
+    {
+     "who": "warden",
+     "text": "Not of the lantern.",
+     "at": [
+      0.46,
+      0.24
+     ],
+     "tail": [
+      0.7,
+      0.38
+     ],
+     "width": 0.3
+    }
+   ]
+  },
+  {
+   "shot": "dash",
+   "t": 0.7,
+   "size": [
+    1000,
+    640
+   ],
+   "gap": 70,
+   "camera": {
+    "shake": 0,
+    "shift": [
+     0,
+     0.1
+    ]
+   },
+   "words": [
+    {
+     "text": "FWSH",
+     "at": [
+      0.05,
+      0.42
+     ],
+     "size": 0.13,
+     "angle": -12,
+     "color": "#dfeaff",
+     "grow": 0.6,
+     "skew": 0.4
+    }
+   ]
+  },
+  {
+   "shot": "dash",
+   "t": 1.26,
+   "size": [
+    1000,
+    560
+   ],
+   "gap": 24,
+   "camera": {
+    "shake": 0,
+    "shift": [
+     0,
+     0.2
+    ]
+   },
+   "words": [
+    {
+     "text": "CLANG!",
+     "at": [
+      0.5,
+      0.86
+     ],
+     "size": 0.13,
+     "angle": -9,
+     "color": "#ffe14a",
+     "grow": 0.4
+    }
+   ]
+  },
+  {
+   "shot": "listen",
+   "t": 2.75,
+   "size": [
+    760,
+    900
+   ],
+   "x": 160,
+   "gap": 110,
+   "camera": {
+    "shake": 0
+   },
+   "words": [
+    {
+     "text": "THOOM",
+     "at": [
+      0.08,
+      0.96
+     ],
+     "size": 0.13,
+     "angle": -4,
+     "color": "#ff7a3c",
+     "edge": "#1a0602",
+     "grow": 0.15
+    }
+   ],
+   "balloons": [
+    {
+     "who": "warden",
+     "text": "Listen.",
+     "at": [
+      0.8,
+      0.66
+     ],
+     "tail": [
+      0.6,
+      0.6
+     ],
+     "style": "small",
+     "width": 0.3
+    }
+   ]
+  },
+  {
+   "shot": "below",
+   "t": 5.1,
+   "size": [
+    1000,
+    1700
+   ],
+   "gap": 90,
+   "camera": {
+    "shake": 0
+   },
+   "words": [
+    {
+     "text": "THOOM",
+     "at": [
+      0.42,
+      0.93
+     ],
+     "size": 0.13,
+     "angle": -5,
+     "color": "#ff7a3c",
+     "edge": "#1a0602",
+     "grow": 0.2
+    }
+   ],
+   "balloons": [
+    {
+     "who": "warden",
+     "text": "No one built this bridge.",
+     "at": [
+      0.3,
+      0.07
+     ],
+     "style": "caption",
+     "width": 0.5
+    },
+    {
+     "who": "warden",
+     "text": "It is sleeping.",
+     "at": [
+      0.7,
+      0.56
+     ],
+     "style": "caption",
+     "width": 0.4
+    }
+   ]
+  },
+  {
+   "shot": "fear",
+   "t": 2.4,
+   "size": [
+    640,
+    840
+   ],
+   "x": 40,
+   "gap": 90,
+   "balloons": [
+    {
+     "who": "wick",
+     "text": "I know that heartbeat.",
+     "at": [
+      0.34,
+      0.86
+     ],
+     "tail": [
+      0.42,
+      1.0
+     ],
+     "style": "flame",
+     "width": 0.5
+    },
+    {
+     "who": "tamsin",
+     "text": "No, don't!",
+     "at": [
+      0.76,
+      0.1
+     ],
+     "tail": [
+      0.6,
+      0.3
+     ],
+     "style": "shout",
+     "width": 0.34
+    }
+   ]
+  },
+  {
+   "shot": "flare",
+   "t": 1.6,
+   "size": [
+    640,
+    900
+   ],
+   "x": 400,
+   "gap": -60,
+   "camera": {
+    "shake": 0
+   },
+   "words": [
+    {
+     "text": "FWOOM",
+     "at": [
+      0.06,
+      0.2
+     ],
+     "size": 0.13,
+     "angle": -9,
+     "color": "#fff0b0",
+     "edge": "#7a2606",
+     "grow": 0.5
+    }
+   ],
+   "balloons": [
+    {
+     "who": "warden",
+     "text": "Cover it!",
+     "at": [
+      0.68,
+      0.9
+     ],
+     "tail": [
+      0.98,
+      0.78
+     ],
+     "style": "shout",
+     "width": 0.4
+    }
+   ]
+  },
+  {
+   "shot": "eye",
+   "t": 5.0,
+   "size": [
+    1000,
+    1700
+   ],
+   "gap": 120,
+   "camera": {
+    "shake": 0
+   },
+   "words": [
+    {
+     "text": "KRRRK",
+     "at": [
+      0.06,
+      0.2
+     ],
+     "size": 0.11,
+     "angle": -6,
+     "color": "#c9d6e6",
+     "grow": 0.35,
+     "skew": 0.0
+    }
+   ]
+  },
+  {
+   "shot": "mother",
+   "t": 2.4,
+   "size": [
+    1000,
+    1300
+   ],
+   "gap": 70,
+   "balloons": [
+    {
+     "who": "wick",
+     "text": "Hello, Mother.",
+     "at": [
+      0.5,
+      0.82
+     ],
+     "tail": [
+      0.5,
+      0.7
+     ],
+     "style": "flame",
+     "width": 0.5
+    }
+   ]
+  }
+ ],
  "music": [
   {
    "mood": "dark",
@@ -3661,5 +4185,8 @@
    "at": 43.0,
    "to": 44.6
   }
- ]
+ ],
+ "page": {
+  "last": "TO BE CONTINUED"
+ }
 }
