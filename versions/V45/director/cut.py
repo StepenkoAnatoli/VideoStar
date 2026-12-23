@@ -128,7 +128,7 @@ def places(film: dict, src: dict[str, str | None], root: str = ROOT, level: floa
     return total if heard else None
 
 
-def make(path: str, tier: str, work: str, speak=None, hear=None, root: str = ROOT) -> dict:
+def make(path: str, tier: str, work: str, speak=None, hear=None, root: str = ROOT, deliver: str | None = None) -> dict:
     with locked(os.path.join(work, tier, ".cut.lock"), f"another {tier} cut is running in {work}: waiting for it"):
         film = films.read(path, root)
         need_yes(film, root)
@@ -141,7 +141,7 @@ def make(path: str, tier: str, work: str, speak=None, hear=None, root: str = ROO
                 raise ValueError(f"the soundtrack is {spec.get('duration')} s and the film {films.duration(film):g} s")
             rep = soundtrack.make(spec, os.path.join(d, "sound"), speak, hear, places(film, src, root))
         silent = os.path.join(d, "picture.mp4")
-        picture.encode(film, tier, lambda s: src[s["id"]], silent + ".partial.mp4")
+        picture.encode(film, tier, lambda s: src[s["id"]], silent + ".partial.mp4", deliver=deliver)
         os.replace(silent + ".partial.mp4", silent)
         master = os.path.join(d, f"{film['slug']}-{tier}.mp4")
         for old in ("checks.md", "cut.json"):       # they are about the film this one replaces

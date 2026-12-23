@@ -24,12 +24,29 @@ def compile_(shots: dict) -> list[dict]:
     currency, unit_price (a second), price_source, priced_on}, takes: [{id, shot, seconds}]}.
     Returns [{id, prompt, seconds}]; raises ValueError naming every fault."""
     errs, out, used, ids = [], [], {}, set()
-    world, style = shots.get("world") or {}, shots.get("style")
+    world_raw = shots.get("world") or {}
+    characters = shots.get("characters") or {}
+    locations = shots.get("locations") or {}
+    world = {**world_raw}
+    refs_map: dict[str, str] = {}
+    for group in (characters, locations):
+        for k, v in group.items():
+            if isinstance(v, dict):
+                if v.get("prompt"):
+                    world[k] = v["prompt"]
+                if v.get("sheet_ref"):
+                    refs_map[k] = v["sheet_ref"]
+            elif isinstance(v, str):
+                world[k] = v
+    style = shots.get("style")
     if not isinstance(style, str) or not style.strip():
         errs.append("style is required: one look for every shot")
         style = ""
     cap = shots.get("max_chars", 1000)
     lo, hi = shots.get("seconds", [1, 60])
+    style_clean = style.strip()
+    if style_clean and style_clean[-1] not in ".!?":
+        style_clean += "."
     for t in shots.get("takes") or []:
         i, text = t.get("id"), t.get("shot")
         if not isinstance(i, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", i) or i in ids:
@@ -51,10 +68,24 @@ def compile_(shots: dict) -> list[dict]:
             errs.append(f"{i}: a brace is left in the prompt; names are written {{like_this}}, in lower case")
         for n in left:
             errs.append(f"world: {n} has a brace in its description: one description cannot use another")
-        prompt = " ".join(f"{style.strip()} {NAME.sub(lambda m: str(world.get(m[1], '')), text).strip()} {ALWAYS}".split())
+        body = NAME.sub(lambda m: str(world.get(m[1], '')), text).strip()
+        if body and body[-1] not in ".!?":
+            body += "."
+        prompt = " ".join(f"{style_clean} {body} {ALWAYS}".split())
         if len(prompt) > cap:
             errs.append(f"{i}: the prompt has {len(prompt)} characters; the model takes {cap}")
-        out.append({"id": i, "prompt": prompt, "seconds": t.get("seconds")})
+        rec: dict = {"id": i, "prompt": prompt, "seconds": t.get("seconds")}
+        take_refs: list[str] = []
+        for n in list(t.get("character_refs") or []) + sorted(names):
+            ref = refs_map.get(n)
+            if ref and ref not in take_refs:
+                take_refs.append(ref)
+        for ref in t.get("reference_images") or []:
+            if ref not in take_refs:
+                take_refs.append(ref)
+        if take_refs:
+            rec["reference_images"] = take_refs
+        out.append(rec)
     if not out and not errs:
         errs.append("no takes")
     for n in world:

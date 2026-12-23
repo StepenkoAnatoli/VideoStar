@@ -172,7 +172,19 @@ def run(film: dict, master: str, sound: dict | None, left_out: list[str] = ()) -
         if got is None or abs(got - LUFS) > LUFS_OFF:
             faults.append({"check": "loudness", "severity": 2, "t": 0.0, "message": f"{got} LUFS; {LUFS:g} is expected"})
     for f in faults:
-        f["shot"] = next((s["id"] for s in reversed(tl) if f["t"] * fps + 1e-6 >= s["start_frame"]), tl[0]["id"])
+        sh = next((s for s in reversed(tl) if f["t"] * fps + 1e-6 >= s["start_frame"]), tl[0])
+        f["shot"] = sh["id"]
+        if f["check"] == "pop":
+            s0, s1 = sh["start_t"], sh["start_t"] + sh["frames"] / fps
+            from_start, to_end = f["t"] - s0, s1 - f["t"]
+            if to_end <= 0.75:
+                trim_s = round(to_end + 1.0 / fps, 3)
+                f["suggestion"] = f"tail jump near end of {sh['id']}: trim duration by -{trim_s:g} s (or re-take)"
+            elif from_start <= 0.75:
+                adv_s = round(from_start + 1.0 / fps, 3)
+                f["suggestion"] = f"head jump near start of {sh['id']}: advance 'in' by +{adv_s:g} s"
+            else:
+                f["suggestion"] = f"mid-shot jump inside {sh['id']} at +{from_start:.2f} s: split around jump or re-take"
     wrong, meant, idle = sort_out(faults, film.get("intended") or [])
     return {"faults": sorted(wrong, key=lambda f: (-f["severity"], f["t"])), "intended": meant, "marks_with_nothing_there": idle,
             "not_checked": ["whether anyone would keep watching (python -m director watch)", "how the voice and music feel",
@@ -182,7 +194,7 @@ def run(film: dict, master: str, sound: dict | None, left_out: list[str] = ()) -
 def markdown(rep: dict, title: str) -> str:
     n = len(rep["faults"])
     out = [f"# Checks: {title}", "", *([f"Film SHA-256: {rep['film_sha256']}", ""] if rep.get("film_sha256") else []), f"{n} fault{'' if n == 1 else 's'}, {len(rep['intended'])} intended.", ""]
-    out += [f"- **{f['t']:.2f} s, {f['shot']}, {f['check']}:** {f['message']}" for f in rep["faults"]]
+    out += [f"- **{f['t']:.2f} s, {f['shot']}, {f['check']}:** {f['message']}" + (f" ({f['suggestion']})" if f.get("suggestion") else "") for f in rep["faults"]]
     if rep["intended"]:
         out += ["", "## Intended", ""] + [f"- {f['t']:.2f} s, {f['shot']}, {f['check']}: {f['why']}" for f in rep["intended"]]
     if rep["marks_with_nothing_there"]:

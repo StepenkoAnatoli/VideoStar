@@ -5,7 +5,7 @@ sound.json: {"duration": s, "cues": [...score sections], "script": {...voice scr
 from __future__ import annotations
 import json, os
 import numpy as np
-from . import score, sound, voice
+from . import score, sfx, sound, voice
 from .files import publish, seconds
 from videostar import mix as mastering
 
@@ -19,6 +19,8 @@ def validate(spec: dict) -> list[str]:
         errs += voice.validate(spec["script"])
         errs += [f"{l['id']}: by is after the film's end" for l in spec["script"].get("lines") or []
                  if seconds(l.get("by")) and l["by"] > d + 1e-6]
+    if "sfx" in spec:
+        errs += sfx.validate(spec["sfx"], d)
     return errs
 
 
@@ -40,7 +42,12 @@ def make(spec: dict, out: str, speak: voice.Speak | None = None, hear: voice.Hea
     music = score.compose(spec["cues"], spec["duration"])
     spoken = [(sound.read(os.path.join(out, "voice", l["id"] + ".wav")), l["at"]) for l in script["lines"]] if script else []
     raw, master = os.path.join(out, "mix.wav"), os.path.join(out, "master.wav")
-    sound.write(raw, score.mix(music, spoken, places))
+    mixed = score.mix(music, spoken, places)
+    if spec.get("sfx"):
+        fx = sfx.render(spec["sfx"], spec["duration"])
+        n = min(len(mixed), len(fx))
+        mixed[:n] = mixed[:n] + fx[:n]
+    sound.write(raw, mixed)
     mastering.master(raw, master, lufs=lufs)
     lost = voice.listen(sound.read(master), script, lines, hear) if script and hear else None
     rep = {"master": master, "duration": spec["duration"], "lines": lines,

@@ -23,6 +23,7 @@ def _yes(p) -> None:
 
 def _voice(p) -> None:
     p.add_argument("--models", default=os.environ.get("VOICE_MODELS", "models"), help="the folder with the voice's files")
+    p.add_argument("--voice-engine", choices=["kokoro", "edge"], default="kokoro", help="TTS engine for spoken scripts")
     p.add_argument("--no-listen", action="store_true", help="skip the recogniser; the report will say so")
 
 
@@ -51,6 +52,7 @@ def parser() -> argparse.ArgumentParser:
     g.add_argument("--book", help="the spending book the job is in"); g.add_argument("--source", help="where a clip nobody paid for is from")
     p = sub.add_parser("stills"); p.add_argument("film"); p.add_argument("--out", default="work/stills")
     p = sub.add_parser("cut"); p.add_argument("film"); p.add_argument("--tier", choices=["preview", "draft", "final"], default="preview")
+    p.add_argument("--deliver", choices=["mobile_9x16", "youtube_4k", "cinema", "archive"], default=None, help="delivery bitrate preset")
     p.add_argument("--work", default="work"); _voice(p)
     w = sub.add_parser("watch").add_subparsers(dest="do", required=True)
     p = w.add_parser("pack"); p.add_argument("video"); p.add_argument("dir")
@@ -137,7 +139,8 @@ def _stills(a) -> int:
 def _cut(a) -> int:
     film = load(a.film)
     script = film.get("sound") and load(cut.films.at(film["sound"])).get("script")
-    out = cut.make(a.film, a.tier, a.work, voice.kokoro(a.models) if script else None, voice.whisper() if script and not a.no_listen else None)
+    spk = (voice.edge_tts() if a.voice_engine == "edge" else voice.kokoro(a.models)) if script else None
+    out = cut.make(a.film, a.tier, a.work, spk, voice.whisper() if script and not a.no_listen else None, deliver=a.deliver)
     print(f"{out['master']}: {out['seconds']:g} s, {out['frames']} frames")
     print(checks.markdown(out["checks"], film["title"]))
     return 1 if any(f["severity"] == 3 for f in out["checks"]["faults"]) else 0

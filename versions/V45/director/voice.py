@@ -72,13 +72,17 @@ def make(script: dict, out: str, speak: Speak) -> dict:
     if errs:
         raise ValueError("script: " + "; ".join(errs))
     got, problems, shift = {}, [], float(script.get("semitones", 0))
+    speakers = script.get("speakers") or {}
     for l in script["lines"]:
-        x, rate = speak(l.get("say") or l["text"], {**script.get("voice", {}), **l})
+        sp_opts = speakers.get(l.get("speaker"), {}) if l.get("speaker") else {}
+        opts = {**script.get("voice", {}), **sp_opts, **l}
+        line_shift = float(opts.get("semitones", shift))
+        x, rate = speak(l.get("say") or l["text"], opts)
         x = trim(np.asarray(x, float).reshape(-1))
         if not len(x) or np.abs(x).max() < 1e-4:
             problems.append(f"{l['id']}: the voice made no sound")
             continue
-        x = sound.resample(x, rate * 2 ** (shift / 12), SR)
+        x = sound.resample(x, rate * 2 ** (line_shift / 12), SR)
         sound.write(os.path.join(out, l["id"] + ".wav"), x / np.abs(x).max() * PEAK)
         got[l["id"]] = round(len(x) / SR, 3)
     order = sorted((l for l in script["lines"] if l["id"] in got), key=lambda l: l["at"])
@@ -207,3 +211,24 @@ def whisper(model: str = "base.en") -> Hear:
     def hear(x: np.ndarray) -> str:
         return " ".join(s.text for s in m.transcribe(x.astype("float32"), condition_on_previous_text=False)[0])
     return hear
+
+
+def edge_tts(default_voice: str = "en-US-AndrewNeural") -> Speak:
+    """Neural TTS voice via Microsoft edge-tts + ffmpeg decoding to mono float PCM at 24 kHz.
+    Per-speaker/line options: 'edge_voice', 'rate' (e.g. '+10%'), 'pitch' (e.g. '-8Hz')."""
+    import asyncio, subprocess, tempfile, edge_tts as _edge
+
+    def speak(text: str, o: dict) -> tuple[np.ndarray, int]:
+        vname = o.get("edge_voice") or default_voice
+        rate = o.get("rate", "+0%")
+        pitch = o.get("pitch", "+0Hz")
+        with tempfile.TemporaryDirectory() as td:
+            mp3 = os.path.join(td, "line.mp3")
+            wav = os.path.join(td, "line.wav")
+            async def _run():
+                comm = _edge.Communicate(text, voice=vname, rate=rate, pitch=pitch)
+                await comm.save(mp3)
+            asyncio.run(_run())
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mp3, "-ac", "1", "-ar", "24000", wav], check=True)
+            return sound.read(wav), 24000
+    return speak

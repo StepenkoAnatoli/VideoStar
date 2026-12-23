@@ -19,9 +19,12 @@ from studio import film as v40
 FORMATS = {**{k: (v, k) for k, v in v40.FORMATS.items()}, "scope": ((1920, 804), "cinematic")}
 TIERS = v40.TIERS
 PHONE_W, PHONE_MIN_PX = 390, 11.0     # a phone held upright, and the smallest capitals it can show
+DESKTOP_MIN_PX = 7.5                  # gentler floor for widescreen cinematic/scope editorial type
+MOBILE_FORMATS = {"short", "square"}
 FADE_OUT_S = 0.18                     # how long every title takes to go
 TITLE_MIN_S = 0.5                     # shorter than this, a title is a flicker
-KINDS = {"clip", "scene", "black"}
+KINDS = {"clip", "scene", "black", "timeskip"}
+TITLE_STYLES = {"title", "speech", "narration", "system", "sfx"}
 ID = re.compile(r"[a-z0-9][a-z0-9_-]*")
 
 
@@ -100,17 +103,27 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
             errs.append(f"{n}: duration must be a whole number of frames, in seconds")
             bad = True
         if s.get("kind") not in KINDS:
-            errs.append(f"{n}: kind must be clip, scene or black")
+            errs.append(f"{n}: kind must be clip, scene, black or timeskip")
         if s.get("kind") == "clip" and (not isinstance(s.get("take"), str) or not film.get("media")):
             errs.append(f"{n}: a clip needs take, and the film needs media")
         if s.get("kind") == "scene" and (not isinstance(s.get("scene"), str) or not os.path.isfile(at(s["scene"], root))):
             errs.append(f"{n}: scene {s.get('scene')!r} is missing")
         if not seconds(s.get("in", 0)):
             errs.append(f"{n}: in must be seconds")
-        if not isinstance(s.get("zoom", 1), (int, float)) or not 1 <= s.get("zoom", 1) <= 2:
-            errs.append(f"{n}: zoom must be from 1 to 2")
-        if not isinstance(s.get("crop_y", .5), (int, float)) or not 0 <= s.get("crop_y", .5) <= 1:
-            errs.append(f"{n}: crop_y must be from 0 (top) to 1 (bottom)")
+        for zk in ("zoom", "zoom_from", "zoom_to"):
+            if zk in s and (isinstance(s[zk], bool) or not isinstance(s[zk], (int, float)) or not 1 <= s[zk] <= 2):
+                errs.append(f"{n}: {zk} must be from 1 to 2")
+        for ck in ("crop_y", "crop_x", "pan_x_from", "pan_x_to", "pan_y_from", "pan_y_to"):
+            if ck in s and (isinstance(s[ck], bool) or not isinstance(s[ck], (int, float)) or not 0 <= s[ck] <= 1):
+                errs.append(f"{n}: {ck} must be from 0 to 1")
+        if "ease" in s and s["ease"] not in ("linear", "in_out", "out", "in"):
+            errs.append(f"{n}: ease must be linear, in_out, out or in")
+        if "transition" in s and s["transition"] not in ("dissolve", "whip_pan", "zoom_punch"):
+            errs.append(f"{n}: transition must be dissolve, whip_pan or zoom_punch")
+        if "shake" in s:
+            sh = s["shake"]
+            if not isinstance(sh, dict) or not seconds(sh.get("at", 0)) or not isinstance(sh.get("intensity", 10), (int, float)):
+                errs.append(f"{n}: shake must be an object with at and intensity")
         for k in ("dissolve", "fade_in", "fade_out"):
             if not _whole(s.get(k, 0), fps) or (seconds(s.get("duration")) and s.get(k, 0) > s["duration"]):
                 errs.append(f"{n}: {k} must be whole frames, no longer than the shot")
@@ -124,33 +137,42 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
         if not isinstance(t.get("text"), str) or not t["text"].strip():
             errs.append(f"title {i}: text is required")
             continue
-        shown += words(t["text"])
-        said.append(t["text"])
+        style = t.get("style", "title")
+        if style not in TITLE_STYLES:
+            errs.append(f"title {i}: style must be one of {', '.join(sorted(TITLE_STYLES))}")
+            continue
+        if style != "sfx":
+            shown += words(t["text"])
+            said.append(t["text"])
         if not seconds(t.get("at")) or not seconds(t.get("to")) or not t["at"] < t["to"] <= end + 1e-6:
             errs.append(f"title {i}: at and to must be inside the film, in order")
-        odd = [f"{k} must be from {a:g} to {b:g}" for k, d, a, b in (("size", 0.11, 0.01, 1), ("fade", 0.2, 0, 60), ("tracking", 0.12, -0.1, 2), ("y", 0.87, 0, 1))
+        odd = [f"{k} must be from {a:g} to {b:g}" for k, d, a, b in (("size", 0.11, 0.01, 1), ("fade", 0.2 if style == "title" else 0.08, 0, 60), ("tracking", 0.12, -0.1, 2), ("y", 0.87, 0, 1))
                if isinstance(t.get(k, d), bool) or not isinstance(t.get(k, d), (int, float)) or not a <= t.get(k, d) <= b]
-        if any(c.isspace() and c != " " for c in t["text"]):
+        if style == "title" and any(c.isspace() and c != " " for c in t["text"]):
             odd.append("a title is one line, with ordinary spaces")
         if odd:
             errs.append(f"title {i}: {'; '.join(odd)}")
             continue
-        if seconds(t.get("at")) and seconds(t.get("to")):
+        if seconds(t.get("at")) and seconds(t.get("to")) and style != "sfx":
+            fade_in = t.get("fade", 0.2 if style == "title" else 0.08)
+            fade_out = t.get("fade_out", FADE_OUT_S if style == "title" else 0.12)
             need = max(TITLE_MIN_S, len(t["text"].split()) / briefs.READ_WPS)
             # while it fades, a title counts as readable from half its strength
-            if t["to"] - t["at"] - (t.get("fade", 0.2) + FADE_OUT_S) / 2 < need - 1e-6 or t.get("fade", 0.2) > (t["to"] - t["at"]) / 2:
+            if t["to"] - t["at"] - (fade_in + fade_out) / 2 < need - 1e-6 or fade_in > (t["to"] - t["at"]) / 2:
                 errs.append(f"title {i} ({t['text']!r}): too short to read: show it for {need:.2g} s beside its fades, and fade it in within half its time")
         if not isinstance(t.get("color", "#ffffff"), str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", t.get("color", "#ffffff")):
             errs.append(f"title {i}: color must be written as #rrggbb")
-        w, h = FORMATS[film["format"]][0]
-        from . import picture                     # picture reads films, so it comes in here
-        px = picture.type_size(t["text"], w, h, t.get("size", 0.11), t.get("tracking", 0.12)) * 0.7 * PHONE_W / w
-        if px < PHONE_MIN_PX:
-            errs.append(f"title {i} ({t['text']!r}): {px:.0f} px tall on a phone as drawn; at least {PHONE_MIN_PX:g}. Larger, or fewer words")
-        if picture.outside(t["text"], w, h, t.get("size", 0.11), t.get("tracking", 0.12), t.get("y", 0.87)):
-            errs.append(f"title {i} ({t['text']!r}): y {t.get('y', 0.87):g} puts part of it outside the picture")
-        if picture.missing(t["text"]):
-            errs.append(f"title {i} ({t['text']!r}): the font has no {' '.join(picture.missing(t['text']))}")
+        if style == "title":
+            w, h = FORMATS[film["format"]][0]
+            from . import picture                     # picture reads films, so it comes in here
+            min_px = PHONE_MIN_PX if film["format"] in MOBILE_FORMATS else DESKTOP_MIN_PX
+            px = picture.type_size(t["text"], w, h, t.get("size", 0.11), t.get("tracking", 0.12)) * 0.7 * PHONE_W / w
+            if px < min_px:
+                errs.append(f"title {i} ({t['text']!r}): {px:.0f} px tall on a phone as drawn; at least {min_px:g}. Larger, or fewer words")
+            if picture.outside(t["text"], w, h, t.get("size", 0.11), t.get("tracking", 0.12), t.get("y", 0.87)):
+                errs.append(f"title {i} ({t['text']!r}): y {t.get('y', 0.87):g} puts part of it outside the picture")
+            if picture.missing(t["text"]):
+                errs.append(f"title {i} ({t['text']!r}): the font has no {' '.join(picture.missing(t['text']))}")
     if story:
         want, got = [b["id"] for b in story["beats"]], []
         for s in shots:
