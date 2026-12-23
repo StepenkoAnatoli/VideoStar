@@ -41,11 +41,9 @@ def message(text: str) -> str:
 def _seen(text: str) -> set[str]:
     """What the lines of a text say, each alone or with those that follow it. Lines, not sentences: no
     rule about full stops is safe ("Never trust Dr. Smith."), so whoever writes the brief says which
-    pieces may stand alone. Each may also be set all in capitals, as titles are, unless it has a digit:
-    there a capital can be another unit."""
+    pieces may stand alone."""
     lines = [x for x in text.splitlines() if x.strip()]
-    said = {message(" ".join(lines[i:j])) for i in range(len(lines)) for j in range(i + 1, len(lines) + 1)}
-    return said | {x.upper() for x in said if not any(c.isnumeric() for c in x)}
+    return {message(" ".join(lines[i:j])) for i in range(len(lines)) for j in range(i + 1, len(lines) + 1)}
 
 
 def size(film: dict, tier: str) -> tuple[int, int]:
@@ -172,7 +170,7 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
         seen = set().union(*(_seen(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])))
         for x in said:
             if message(x) not in seen:
-                errs.append(f"{x!r} is not in the brief the owner saw: only whole lines of it may be shown or said, as they are written. "
+                errs.append(f"{x!r} is not in the brief the owner saw: only whole lines of it may be shown or said, as they are written, capitals too. "
                             "Put it on a line of its own in a beat's words, or in the brief's \"also\"")
         for b in story["beats"]:
             lost = [w for w in words(b.get("words", "")) if w not in shown]

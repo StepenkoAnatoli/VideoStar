@@ -319,7 +319,7 @@ class Films(unittest.TestCase):
                      "shots": [{"id": "one", "beat": "storm", "kind": "clip", "take": "a", "duration": 2},
                                {"id": "two", "beat": "meet", "kind": "clip", "take": "b", "duration": 2, "dissolve": .5},
                                {"id": "end", "beat": "dawn", "kind": "black", "duration": 2}],
-                     "titles": [{"text": "IMAGINE.", "at": .5, "to": 1.9}, {"text": "WHAT IF THEY CAME TOGETHER?", "at": 2.02, "to": 3.98}, {"text": "FOR EVERYONE.", "at": 4.2, "to": 5.8}]}
+                     "titles": [{"text": "Imagine.", "at": .5, "to": 1.9}, {"text": "What if they came together?", "at": 2.02, "to": 3.98}, {"text": "For everyone.", "at": 4.2, "to": 5.8}]}
 
     def dump(self, name, obj):
         p = os.path.join(self.d, name)
@@ -404,7 +404,7 @@ class Films(unittest.TestCase):
         add = lambda t: {**self.film, "titles": self.film["titles"] + [{"text": t, "at": 4.2, "to": 5.8, "y": .3}]}
         for t in ("BUY GROK NOW.", "FOR EVERYONE NOW.", "EVERYONE FOR"):
             self.assertTrue(any("not in the brief" in e for e in film.validate(add(t))), t)
-        self.assertEqual(film.validate(add("FOR EVERYONE.")), [])
+        self.assertEqual(film.validate(add("For everyone.")), [])
         self.dump("sound.json", {"duration": 6, "script": {"lines": [{"id": "a", "text": "Trust me.", "at": 1, "by": 2}]}})
         self.assertTrue(any("'Trust me.' is not in the brief" in e for e in film.validate({**self.film, "sound": f"{self.rel}/sound.json"})))
         self.dump("brief.json", {**self.story, "also": ["Trust me."]})
@@ -421,7 +421,7 @@ class Films(unittest.TestCase):
                             ("Nobody says: own Grok", "Own Grok"), ("Never trust Dr. Smith.", "Smith."), ("It is false. Grok is best.", "Grok is best."),
                             ("Not at 3 p.m. Never!", "Never"), ("One line\nTwo lines", "line two"), ("One line\nTwo\nThree", "One line three")):
             self.assertTrue(refused(text, title), (text, title))
-        for text, title in (("Never trust Dr. Smith.", "NEVER TRUST DR. SMITH."), ("Not promised.\nProven.", "Proven."), ("Not promised.\nProven.", "Not promised. Proven."),
+        for text, title in (("Never trust Dr. Smith.", "Never trust Dr. Smith."), ("Not promised.\nProven.", "Proven."), ("Not promised.\nProven.", "Not promised. Proven."),
                             ("One\n\n Two \nThree", "Two Three")):
             self.assertFalse(refused(text, title), (text, title))
 
@@ -441,9 +441,10 @@ class Films(unittest.TestCase):
                      ("Balance – twenty", "Balance twenty"), ("No. Grok wins", "No Grok wins"), ("Let's eat, Grok", "Let's eat Grok"), ("One – two", "One, two"), ("Ready!", "Ready"), ("5\"", "5"),
                      ("1:2", "1 2"), ("a;b", "a b"), ("«A»", "A"), ("...", "."), ("x\u2212y", "x-y"),
                      # review of 12371a7: a capital can be a unit, and a last point can be part of a number
-                     ("Revenue: $10m", "Revenue: $10M"), ("Revenue: $10m", "REVENUE: $10M"), ("10 mm", "10 Mm"), ("It weighs 1.", "It weighs 1"), ("Proven.", "Proven"), ("Call us", "Call US")):
+                     ("Revenue: $10m", "Revenue: $10M"), ("Revenue: $10m", "REVENUE: $10M"), ("10 mm", "10 Mm"), ("It weighs 1.", "It weighs 1"), ("Proven.", "Proven"), ("Call us", "Call US"),
+                     ("The patient has aids.", "THE PATIENT HAS AIDS."), ("Grok.", "GROK.")):          # review of d32e287: so can a whole line in capitals
             self.assertFalse(ok(a, b), (a, b)); self.assertTrue(ok(a, a), a)
-        for a, b in (("It’s here.", "IT'S HERE."), ("Wait... now", "Wait…  now"), ("Caf\u00e9", "Cafe\u0301"), ("“Yes,” she said", '"Yes," she said'), ("One – two", "ONE – TWO"), ("...", "…")):
+        for a, b in (("It’s here.", "It's here."), ("Wait... now", "Wait…  now"), ("Caf\u00e9", "Cafe\u0301"), ("“Yes,” she said", '"Yes," she said'), ("One – two", "One  – two"), ("...", "…")):
             self.assertTrue(ok(a, b), (a, b))
 
     def test_what_the_voice_is_told_to_say_is_approved_too(self):
