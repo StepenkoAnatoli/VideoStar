@@ -59,6 +59,11 @@ def validate(brief: dict) -> list[str]:
     if not seconds(length) or not length:
         errs.append("length_s must be a positive number of seconds")
         length = None
+    also = brief.get("also", [])
+    if not isinstance(also, list) or not all(isinstance(x, str) and x.strip() for x in also):
+        errs.append("also must be a list of texts: whatever else the film shows or says, such as a name at the end")
+    elif intent not in ("request", "joke"):
+        errs += [f"also: {orders(x)[0]!r} is an order, but the intent is {intent}" for x in also if orders(x)]
     beats = brief.get("beats")
     if not isinstance(beats, list) or len(beats) < 3 or not all(isinstance(b, dict) for b in beats):
         return errs + ["beats must be a list of at least three: a start, a turn and an end"]
@@ -142,6 +147,8 @@ def board(brief: dict) -> str:
     """The storyboard as one page that needs no network, for the owner to say yes or no to."""
     e = lambda v: html.escape(str(v), quote=True)
     t, cards = 0.0, []
+    also = "".join(f'<p class="words">{e(x)}</p>' for x in brief.get("also") or [])
+    also = f"<h2>Also shown or said</h2>{also}" if also else ""
     for i, b in enumerate(brief["beats"], 1):
         who = f'<p class="who">{e(b["who"])}</p>' if b.get("who") else ""
         words = f'<p class="words">{e(b["words"])}</p>' if b.get("words") else '<p class="words none">No words</p>'
@@ -158,5 +165,5 @@ ol{{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fil
 p{{margin:.35rem 0}}.time,.turn,.who{{color:var(--dim);font-size:.9rem}}.words{{font-weight:700;font-size:1.2rem;color:var(--hot)}}.none{{color:var(--dim);font-weight:400}}
 </style></head><body><main><h1>{e(brief["title"])}</h1><p>{e(INTENTS[brief["intent"]])}</p>
 <dl><dt>For</dt><dd>{e(brief["audience"])}</dd><dt>They feel</dt><dd>{e(brief["feeling"])}</dd><dt>They leave thinking</dt><dd>{e(brief["takeaway"])}</dd><dt>Length</dt><dd>{t:g} s</dd><dt>Storyboard</dt><dd>{code(brief)}</dd></dl>
-<ol>{"".join(cards)}</ol></main></body></html>
+<ol>{"".join(cards)}</ol>{also}</main></body></html>
 """

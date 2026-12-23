@@ -101,12 +101,13 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
     if bad:
         return errs
     end = duration(film)
-    shown = []
+    shown, said = [], []
     for i, t in enumerate(film.get("titles") or [], 1):
         if not isinstance(t.get("text"), str) or not t["text"].strip():
             errs.append(f"title {i}: text is required")
             continue
         shown += words(t["text"])
+        said.append(t["text"])
         if not seconds(t.get("at")) or not seconds(t.get("to")) or not t["at"] < t["to"] <= end + 1e-6:
             errs.append(f"title {i}: at and to must be inside the film, in order")
         odd = [f"{k} must be from {a:g} to {b:g}" for k, d, a, b in (("size", 0.11, 0.01, 1), ("fade", 0.2, 0, 60), ("tracking", 0.12, -0.1, 2), ("y", 0.87, 0, 1))
@@ -143,6 +144,12 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
         if film.get("sound") and os.path.isfile(at(film["sound"], root)):
             for l in (load(at(film["sound"], root)).get("script") or {}).get("lines") or []:
                 shown += words(str(l.get("text", "")))
+                said.append(str(l.get("text", "")))
+        seen = [words(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])]
+        for x in said:
+            w = words(x)
+            if not any(s[i:i + len(w)] == w for s in seen for i in range(len(s))):
+                errs.append(f"{x!r} is not in the brief the owner saw: put it in a beat's words, or in the brief's \"also\"")
         for b in story["beats"]:
             lost = [w for w in words(b.get("words", "")) if w not in shown]
             if lost:

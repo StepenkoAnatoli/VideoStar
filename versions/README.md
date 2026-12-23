@@ -35,7 +35,7 @@ Each folder holds everything for one version: its code, its START or README guid
 | [V38](V38) | 2026-12-13 | Directed generative production loop and First Light rebuild. The V38.1 round (walk-on landing, auto-ranked candidates, CC0 audio mix) is in the same folder | [README](V38/README.md) |
 | [V39](V39) | 2026-12-13 | Repository shorts and continuity checks for FetchProof and Holdshort | [README](V39/README.md) |
 | [V40](V40) | 2026-12-14 | Code-first studio: films as Three.js code rendered on a virtual clock, checked from telemetry and the picture, judged blind; the Holdshort short | [README](V40/README.md) |
-| [V45](V45) | 2026-12-22 | Director: an approved story brief, a spending guard, narrator and score, generated footage and code scenes in one film, and a blind keep-watching test | [README](V45/README.md) |
+| [V45](V45) | With pull request #38 | Director: an approved story brief, a spending guard, narrator and score, generated footage and code scenes in one film, and a blind keep-watching test | [README](V45/README.md) |
 
 V34, V35 and V36 were merged into each other's release branches (`release/v33` ← `release/v34` ← `release/v35` ← `release/v36`) and never into main, so they have no folder here. Their files are on those branches.
 

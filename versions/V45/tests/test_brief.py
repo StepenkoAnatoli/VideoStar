@@ -103,6 +103,14 @@ class Approval(unittest.TestCase):
 
 
 class Board(unittest.TestCase):
+    def test_other_words_are_on_the_page_and_part_of_the_yes(self):
+        b = {**GOOD, "also": ["@someone", "Another way to <say> it"]}
+        self.assertEqual(brief.validate(b), [])
+        self.assertIn("@someone", brief.board(b)); self.assertIn("&lt;say&gt;", brief.board(b))
+        self.assertNotEqual(brief.code(b), brief.code(GOOD))
+        for bad in ("@someone", [""], [3], ["Buy it now"]):
+            self.assertTrue(any("also" in e for e in brief.validate({**GOOD, "also": bad})), bad)
+
     def test_shows_the_story_and_escapes_it(self):
         page = brief.board(but(title="<script>x</script>", b1__words='"Two" & <b>three</b>'))
         self.assertNotIn("<script>", page)

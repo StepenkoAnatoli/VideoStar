@@ -60,15 +60,18 @@ A break test before merging found more, each fixed with a test that failed befor
 - **A clip trimmed by copying** could play its sound up to a second or so apart from its picture. Both now count from the first picture.
 - **A plan could not be priced again** once its first clip was sent. Sent jobs are now left as they are.
 - **A film without a sound file** dropped its clips' own sound and reported 0 faults. It is reported now.
+- **Red flashing went unseen**, because the flash check looked at a grey picture, where pure red is nearly black.
+- **Words could be added after the yes.** Titles and spoken lines must now be in the brief; its "also" lists what is not in a beat, such as a name at the end.
+- **Code scenes come out with slightly wrong colors** (pure green as 215 of 255). The fault is in V40's renderer and is not fixed here.
 
 ## Honest limits
 
 - No viewers have judged a film through `watch` yet. Its thresholds (more than half leave, or a quarter of the film dull to most) are choices, not measurements.
 - The brief's rules catch what went wrong before. They cannot tell whether a story is good.
 - The spending guard limits what is sent, at the quoted prices. It cannot stop a provider from charging more, or someone who sends a job without asking it. A charge above its price stops the book until the owner approves again (look the other prices up first: they may be wrong too), but that money is already gone: set the provider's own spending cap too, where it has one.
-- The approval file records what was typed. It cannot prove who typed it. `cut`, `stills` and the function that renders the scenes ask for it; V40's renderer, called directly, does not.
+- The approval file records what was typed. It cannot prove who typed it. It covers the film's words: a title or a spoken line that is not in the brief is refused. It cannot read words that a code scene draws itself. `cut`, `stills` and the function that renders the scenes ask for it; V40's renderer, called directly, does not.
 - The listening check runs one small recogniser. Lines under five words must come back whole; longer ones may have one word in five wrong, but never a critical word or a "not". A "not" added at a line's end is a fault too, unless the next or previous line is close enough to be heard and says it there; when both could be true, it is taken as the neighbour's. It cannot hear whether music is good. No one's opinion of V45's score for the trailer is recorded yet.
-- The flash check is a reading of WCAG 2.2's general flash limit on small frames. It reports four flashes inside one second, so a steady light at about three and a half a second or slower passes. It is not a certified test and does not look for saturated red.
+- The flash check is a reading of WCAG 2.2's general flash limit on small frames. It reports four flashes inside one second, so a steady light at about three and a half a second or slower passes. It looks at color, and at saturated red on its own. It is not a certified test.
 - On Windows the locks that keep two commands apart do nothing (V40's `ledger.py`): run one command at a time there.
 - The clips' own sound is only used in a film with a sound file, and a sound file needs at least one stretch of score.
 - Nothing checks generated footage for hands, faces or objects that change.

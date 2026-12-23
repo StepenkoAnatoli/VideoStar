@@ -234,6 +234,20 @@ class Marks(unittest.TestCase):
                     got = checks.flashes((np.full((27, 48), 1 if i % (on + off) < on else .1, np.float32) for i in range(fps * 3)), fps)
                     self.assertEqual(bool(got), 3 * (on + off) + min(on, off) < fps, (fps, on, off))
 
+    @unittest.skipUnless(MEDIA, "needs ffmpeg and ffprobe")
+    def test_colored_flashes(self):
+        # whole-repo review: the check looked at a grey picture, where pure red is nearly black
+        W, K, R, G, B, D = (255,) * 3, (0,) * 3, (255, 0, 0), (0, 255, 0), (0, 0, 255), (150, 0, 0)
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.mp4")
+            for a, b, hz, bad in ((W, K, 5, True), (R, K, 5, True), (R, K, 15, True), (R, B, 5, True), (R, G, 5, True), (R, W, 5, True), (D, K, 5, True),
+                                  (R, (200, 0, 0), 5, True), (R, K, 2, False), ((90, 90, 90), (80, 80, 80), 5, False), ((60, 0, 0), K, 5, False), ((255, 120, 0), (253, 121, 3), 5, False)):
+                on = lambda i: int(i * hz * 2 / 30) % 2
+                raw = b"".join(np.full((90, 160, 3), a if on(i) else b, np.uint8).tobytes() for i in range(60))
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "160x90", "-r", "30", "-i", "-",
+                                "-c:v", "libx264", "-crf", "4", "-pix_fmt", "yuv420p", p], input=raw, check=True)
+                self.assertEqual(bool(checks.flashes(checks.small(p), 30)), bad, (a, b, hz))
+
     def test_two_places_taking_turns_are_not_one_flash(self):
         def turns(hz):
             for i in range(72):
@@ -351,6 +365,17 @@ class Films(unittest.TestCase):
                 ink = np.flatnonzero((big > 90).any((1, 2))) - h
                 over = max(-ink[0], ink[-1] - (h - 1))
                 self.assertEqual(picture.outside("Quay Å", w, h, size, .12, row / h), over > 0, (row, over)) if abs(over) > 2 else None
+
+    def test_the_film_says_nothing_the_owner_did_not_see(self):
+        # whole-repo review, found twice: words added after the yes were drawn and spoken
+        add = lambda t: {**self.film, "titles": self.film["titles"] + [{"text": t, "at": 4.2, "to": 5.8, "y": .3}]}
+        for t in ("BUY GROK NOW.", "FOR EVERYONE NOW.", "EVERYONE FOR"):
+            self.assertTrue(any("not in the brief" in e for e in film.validate(add(t))), t)
+        self.assertEqual(film.validate(add("For everyone!")), [])
+        self.dump("sound.json", {"duration": 6, "script": {"lines": [{"id": "a", "text": "Trust me.", "at": 1, "by": 2}]}})
+        self.assertTrue(any("'Trust me.' is not in the brief" in e for e in film.validate({**self.film, "sound": f"{self.rel}/sound.json"})))
+        self.dump("brief.json", {**self.story, "also": ["Trust me."]})
+        self.assertEqual(film.validate({**self.film, "sound": f"{self.rel}/sound.json"}), [])
 
     def test_tight_letters_are_allowed(self):
         self.assertEqual(film.validate({**self.film, "titles": [{**t, "tracking": -.02} for t in self.film["titles"]]}), [])
