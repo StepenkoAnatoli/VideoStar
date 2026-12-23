@@ -4,9 +4,9 @@ import json
 import os
 import subprocess
 import numpy as np
-from . import art, cast, fx, scenery, stage  # noqa: F401  (cast and scenery register their painters)
+from . import art, cast, fx, lettering, scenery, stage  # noqa: F401  (cast and scenery register their painters)
 from .anim import Clock, resolve
-from .spec import timeline
+from .spec import lines as film_lines, timeline
 
 
 def _bgr(c: str) -> tuple:
@@ -52,17 +52,13 @@ def camera(spec: dict, shot: dict, clock: Clock, size, change: dict | None = Non
     return cam
 
 
-def frame(spec: dict, shot: dict, t: float, size=None, talk: dict | None = None, change: dict | None = None) -> np.ndarray:
-    """The shot at t seconds, as a BGR picture. size: another frame than the film's (a comic panel); change: camera
-    settings that replace the shot's (a panel's own framing)."""
-    size = tuple(size or spec["size"])
-    seeds = {name: i * 7 + 3 for i, name in enumerate(spec["characters"])}
-    clock = Clock(t, shot.get("start", 0.0), talk, seeds)
+def _stage(spec: dict, shot: dict, clock: Clock, size, change: dict | None = None):
+    """The shot's camera and cards at one moment, and which layer each drawn card came from."""
     cam = camera(spec, shot, clock, size, change)
-    cards = []
+    cards, drawn = [], []
     for L in _layers(spec, shot):
         show = L.get("show")
-        if show and not show[0] <= t < show[1]:
+        if show and not show[0] <= clock.t < show[1]:
             continue
         if "fx" in L:
             args = resolve(L.get("args", {}), clock)
@@ -89,6 +85,17 @@ def frame(spec: dict, shot: dict, t: float, size=None, talk: dict | None = None,
             cards.append(stage.floor(img, *resolve(L["x"], clock), resolve(L.get("y", 0.0), clock), *resolve(L["z"], clock), **kw))
         else:
             cards.append(stage.wall(img, resolve(L["x"], clock), *resolve(L["y"], clock), *resolve(L["z"], clock), **kw))
+        drawn.append((L, cards[-1]))
+    return cam, cards, drawn
+
+
+def frame(spec: dict, shot: dict, t: float, size=None, talk: dict | None = None, change: dict | None = None, words: list | None = None) -> np.ndarray:
+    """The shot at t seconds, as a BGR picture. size: another frame than the film's (a comic panel); change: camera
+    settings that replace the shot's (a panel's own framing); words: the film's captions (see captions()), laid on last."""
+    size = tuple(size or spec["size"])
+    seeds = {name: i * 7 + 3 for i, name in enumerate(spec["characters"])}
+    clock = Clock(t, shot.get("start", 0.0), talk, seeds)
+    cam, cards, _ = _stage(spec, shot, clock, size, change)
     fog = resolve({**spec.get("fog", {}), **shot.get("fog", {})}, clock)
     if fog:                             # lightning lights the weather: "flash" moves its colour towards "flash_color"
         k, a, b = fog.get("flash", 0.0), _bgr(fog["color"]), _bgr(fog.get("flash_color", "#a9c6ea"))
@@ -96,6 +103,50 @@ def frame(spec: dict, shot: dict, t: float, size=None, talk: dict | None = None,
     out = stage.render(cards, cam, size, back=_bgr(shot.get("back", "#04060a")), fog=fog)
     for P in shot.get("post", []) + spec.get("post", []):
         out = fx.POST[P["fx"]](out, clock, **resolve({k: v for k, v in P.items() if k != "fx"}, clock))
+    for e in words or []:
+        if e["at"] <= clock.film + 1e-6 < e["to"]:
+            lettering.draw(out, lettering.caption(e["text"], e["loud"], e["color"], size[0]), e["y"], 0.55 if clock.film - e["at"] < 0.04 else 1.0)
+    return out
+
+
+def keep_clear(spec: dict, at: float, size=None, zones: dict | None = None) -> list[tuple]:
+    """The eyes and mouths on screen at a moment of the film, as boxes in frame pixels (cast.FACES says where they
+    are on each drawing; the camera says where that is on screen). zones: other marks than those, such as cast.HEADS."""
+    size = tuple(size or spec["size"])
+    shot = next((s for s in reversed(timeline(spec)) if at >= s["start"] - 1e-9), None)
+    if shot is None:
+        return []
+    cam, _, drawn = _stage(spec, shot, Clock(at - shot["start"], shot["start"]), size)
+    out = []
+    for L, card in drawn:
+        for x0, y0, x1, y1 in (cast.FACES if zones is None else zones).get(L.get("art"), []):
+            tl, tr, br, bl = card.corners
+            pts = [tl + (tr - tl) * u + (bl - tl) * v for u, v in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+            cp = cam.view(np.array(pts))
+            if (cp[:, 2] > stage.NEAR).all():
+                sp = cam.screen(cp, size)
+                b = (float(sp[:, 0].min()), float(sp[:, 1].min()), float(sp[:, 0].max()), float(sp[:, 1].max()))
+                if b[2] > 0 and b[3] > 0 and b[0] < size[0] and b[1] < size[1]:
+                    out.append(b)
+    return out
+
+
+def captions(spec: dict, work: str | None = None) -> list[dict]:
+    """Every line of the film as captions: [{"text", "at", "to", "loud", "color", "y", "line", "who"}]. Lengths come
+    from the voice step when it has run. A shout is a line marked "shout"; a small voice, a character marked "small"."""
+    lengths, path = {}, os.path.join(work or "", "voice", "lines.json")
+    if work and os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            lengths = json.load(f)["lines"]
+    cast_ = spec["characters"]
+    lines = [{**l, "loud": "shout" if l.get("shout") else "small" if cast_[l["who"]].get("small") else "say"} for l in film_lines(spec)]
+    by = {l["id"]: l for l in lines}
+    out = lettering.schedule(lines, lengths)
+    for e in out:
+        e["color"] = cast_[e["who"]].get("caption", "#ffffff")
+        pic = lettering.caption(e["text"], e["loud"], e["color"], spec["size"][0])
+        clear = [b for t in (e["at"], (e["at"] + e["to"]) / 2, e["to"] - 0.05) for b in keep_clear(spec, t)]
+        e["y"] = by[e["line"]].get("caption_y") or lettering.place(pic, clear, spec["size"][0])
     return out
 
 
@@ -104,6 +155,7 @@ def encoder(path: str, size, fps: int, crf: int = 16) -> subprocess.Popen:
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{size[0]}x{size[1]}", "-r", str(fps), "-i", "-",
                              "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
+                             "-g", str(2 * fps), "-keyint_min", str(2 * fps), "-sc_threshold", "0",
                              "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-movflags", "+faststart", path],
                             stdin=subprocess.PIPE)
 
@@ -112,11 +164,11 @@ def render_shot(spec: dict, shot_id: str, work: str) -> str:
     """One shot, encoded to work/shots/ID.mp4."""
     shot = next(s for s in timeline(spec) if s["id"] == shot_id)
     path, tmp = os.path.join(work, "shots", shot_id + ".mp4"), os.path.join(work, "shots", shot_id + ".part.mp4")
-    talk, fps = mouths(work), spec["fps"]
+    talk, fps, words = mouths(work), spec["fps"], captions(spec, work)
     enc = encoder(tmp, spec["size"], fps)
     try:
         for i in range(shot["frames"]):
-            enc.stdin.write(frame(spec, shot, i / fps, talk=talk).tobytes())
+            enc.stdin.write(frame(spec, shot, i / fps, talk=talk, words=words).tobytes())
     finally:
         enc.stdin.close()
         code = enc.wait()
@@ -139,7 +191,9 @@ def assemble(spec: dict, work: str, sound: str | None, out: str, crf: int = 20) 
     cmd = ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", listing]
     if sound:
         cmd += ["-i", sound, "-c:a", "aac", "-b:a", "256k", "-shortest"]
-    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709",
+    fps = spec["fps"]                 # a keyframe every two seconds at most: a player can start anywhere near
+    cmd += ["-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", str(crf), "-g", str(2 * fps), "-keyint_min", str(fps), "-pix_fmt", "yuv420p",
+            "-color_primaries", "bt709", "-color_trc", "bt709",
             "-colorspace", "bt709", "-color_range", "tv", "-movflags", "+faststart", out]
     subprocess.run(cmd, check=True)
     return out

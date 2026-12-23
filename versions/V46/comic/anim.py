@@ -2,7 +2,7 @@
 
   {"keys": [[t, v], [t, v], ...], "ease": "smooth"}   keyframes in the shot's seconds (ease: smooth, linear, in, out, snap)
   {"wave": amp, "hz": f, "phase": p, "base": b}    a restless sway: two sines that never quite repeat
-  {"ramp": rate, "base": b}                         b + rate x the film's seconds: something that runs on
+  {"ramp": rate, "base": b, "hold": s}              b + rate x the film's seconds: something that runs on (held s seconds at a time)
   {"lip": "who"} / {"lip": "who", "part": "wide"}  that character's mouth, from the voice track
   {"blink": "who"}                                  that character's eyelids
 
@@ -59,8 +59,9 @@ def resolve(v, clock: Clock):
             return key(v["keys"], clock.t, v.get("ease", "smooth"))
         if isinstance(v.get("wave"), (int, float)):
             return wave(clock.film, v["wave"], v.get("hz", 0.5), v.get("phase", 0.0), v.get("base", 0.0))
-        if isinstance(v.get("ramp"), (int, float)):
-            return v.get("base", 0.0) + v["ramp"] * clock.film
+        if isinstance(v.get("ramp"), (int, float)):                    # "hold": the value stands still for that long at a time (a run on twos)
+            t = math.floor(clock.film / v["hold"] + 1e-6) * v["hold"] if v.get("hold") else clock.film
+            return v.get("base", 0.0) + v["ramp"] * t
         if isinstance(v.get("lip"), str):
             return clock.lip(v["lip"], v.get("part", "open")) * v.get("gain", 1.0)
         if isinstance(v.get("blink"), str):

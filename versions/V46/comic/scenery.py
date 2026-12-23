@@ -316,3 +316,26 @@ def tusk(w: int = 520, h: int = 2000, seed: int = 17, bend: float = 0.5, dark: s
     c.poly(left + right[::-1]).linear(0, 0, 0, h, [(0, light), (0.6, dark), (1, dark, 0.0)])
     c.poly(right, False).stroke("#5a7088", 0.018 * w, 0.5)
     return c.array()
+
+
+@painter
+def shadow(w: int = 256, h: int = 256, power: float = 0.75) -> np.ndarray:
+    """What stands on the ground darkens it: a soft dark patch to lay on the deck under the feet."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    r = np.sqrt(((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2)
+    return premultiply(np.zeros((h, w, 3), np.float32) + _bgr("#020306"), np.clip(1 - r, 0, 1) ** 1.4 * power)
+
+
+@painter
+def reflection(w: int = 256, h: int = 640, color: str = "#ffa040", power: float = 1.0, seed: int = 4, shiver: float = 0.0) -> np.ndarray:
+    """Lamp light on wet stone, to be added on the deck: a streak drawn out towards us and broken up by the water.
+    The picture's top is the far end, where the lamp is. shiver: 0..1, the water shaken (a heartbeat under it)."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    u = yy / h
+    wide = 0.14 + 0.24 * u
+    side = (xx - w / 2) / (w / 2)
+    across = np.exp(-(side / wide) ** 2) * np.clip(1 - side ** 4, 0, 1)
+    along = np.clip(1 - u, 0, 1) ** 1.2 * np.clip(u / 0.05, 0, 1)
+    water = noise(h, w, seed, 5, (3.0, 0.2))
+    rip = 0.55 + 0.9 * np.clip(water - 0.35, 0, 1) + shiver * 0.5 * np.sin(yy * 0.35 + xx * 0.02)
+    return premultiply((across * along * rip * power)[..., None] * _bgr(color), np.ones((h, w), np.float32))

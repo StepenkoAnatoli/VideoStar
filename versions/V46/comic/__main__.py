@@ -31,7 +31,7 @@ def main(argv: list[str]) -> int:
     cmd, story, rest = argv[0], load(argv[1]), argv[2:]
     if cmd == "still":
         shot = next(s for s in specs.timeline(story) if s["id"] == rest[0])
-        cv2.imwrite(rest[2], film.frame(story, shot, float(rest[1]), talk=film.mouths(OUT)))
+        cv2.imwrite(rest[2], film.frame(story, shot, float(rest[1]), talk=film.mouths(OUT), words=film.captions(story, OUT)))
     elif cmd == "shot":
         for name in rest or [s["id"] for s in story["shots"]]:
             print(film.render_shot(story, name, OUT), flush=True)

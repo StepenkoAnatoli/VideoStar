@@ -12,6 +12,7 @@ import math
 import cv2
 import numpy as np
 from .draw import Canvas, blur, over
+from .lettering import sound_word
 
 LAYERS: dict = {}
 POST: dict = {}
@@ -97,6 +98,44 @@ def splashes(img, cam, clock, count: int = 70, x=(-3, 3), z=(-6, 30), y: float =
 
 
 @layer
+def rings(img, cam, clock, beats=(), count: int = 46, x=(-3, 3), z=(-4, 14), y: float = 0.0, alpha: float = 0.9, seed: int = 5, color: str = "#cfe0f5",
+          spread: float = 0.55, life: float = 0.8, still: float = 0.0, **_):
+    """Every puddle ringing at once: the picture of a heartbeat under the stone. beats: the shot's seconds at which
+    it comes; from each, rings open on the ground (in the world, through the camera) and die away. still: how
+    bright each puddle's own edge is drawn, lying quiet until then."""
+    h, w = img.shape[:2]
+    g = np.random.default_rng(seed)
+    px, pz, big = g.uniform(x[0], x[1], count), g.uniform(z[0], z[1], count), g.uniform(0.6, 1.3, count)
+    cp = cam.view(np.stack([px, np.full(count, y), pz], 1))
+    sp = cam.screen(cp, (w, h))
+    f = cam.lens * w
+    mask = np.zeros((h, w), np.uint8)
+    thick = lambda d: max(1, int(round(5 * w / 1080 / max(1.0, d / 2.5))))
+    if still:
+        for i in np.flatnonzero(cp[:, 2] > 0.4):
+            r = f * 0.22 * big[i] / cp[i, 2]
+            if r >= 2 and -r <= sp[i, 0] < w + r and -r <= sp[i, 1] < h + r:
+                flat = float(np.clip(abs(cp[i, 1]) / cp[i, 2], 0.05, 0.8))
+                cv2.ellipse(mask, (int(sp[i, 0]), int(sp[i, 1])), (int(r) + 1, int(r * flat) + 1), 0, 200, 340, int(255 * still), thick(cp[i, 2]), cv2.LINE_AA)
+    for t0 in beats:
+        u = (clock.t - t0) / life
+        if not 0 <= u < 1:
+            continue
+        for i in np.flatnonzero(cp[:, 2] > 0.4):
+            for k, lag in enumerate((0.0, 0.18)):                       # two rings, one after the other
+                v = u - lag
+                if v <= 0:
+                    continue
+                r = f * spread * big[i] * v ** 0.6 / cp[i, 2]
+                if r < 1 or not (-r <= sp[i, 0] < w + r and -r <= sp[i, 1] < h + r):
+                    continue
+                flat = float(np.clip(abs(cp[i, 1]) / cp[i, 2], 0.05, 0.8))
+                cv2.ellipse(mask, (int(sp[i, 0]), int(sp[i, 1])), (int(r) + 1, int(r * flat) + 1), 0, 0, 360, int(255 * (1 - v) ** 1.2), thick(cp[i, 2]), cv2.LINE_AA)
+    if mask.any():
+        _add(img, mask, _bgr(color), alpha, screen=True)
+
+
+@layer
 def embers(img, cam, clock, at=(0, 1, 0), count: int = 40, life: float = 2.2, rise: float = 1.6, spread: float = 0.5, strength: float = 1.0,
            size: float = 0.035, seed: int = 7, color: str = "#ff9a3c", wind: float = 0.4, **_):
     """Sparks rising from a place in the world and blown off by the wind."""
@@ -172,7 +211,7 @@ def speedlines(img, clock, k: float = 0.0, center=(0.5, 0.45), count: int = 90, 
     cx, cy, far = center[0] * w, center[1] * h, math.hypot(w, h)
     for _ in range(count):
         a, r0, wd, ph, tone = g.uniform(0, 6.283), g.uniform(inner, inner + 0.35) * w, g.uniform(0.004, 0.016), g.uniform(0, 6.283), g.uniform(120, 255)
-        r0 *= 1 + 0.3 * math.sin(clock.film * 9 + ph)
+        r0 *= 1 + 0.12 * math.sin(clock.film * 5 + ph)
         p0 = (cx + math.cos(a) * r0, cy + math.sin(a) * r0)
         p1, p2 = (cx + math.cos(a - wd) * far, cy + math.sin(a - wd) * far), (cx + math.cos(a + wd) * far, cy + math.sin(a + wd) * far)
         cv2.fillConvexPoly(mask, np.round(np.array([p0, p1, p2]) * 16).astype(np.int32), int(tone), cv2.LINE_AA, 4)
@@ -182,9 +221,11 @@ def speedlines(img, clock, k: float = 0.0, center=(0.5, 0.45), count: int = 90, 
 
 
 @post
-def impact(img, clock, at: float = 0.0, fps: int = 24, center=(0.5, 0.5), angle: float = -28, **_):
+def impact(img, clock, at: float = 0.0, fps: int = 24, center=(0.5, 0.5), angle: float = -28, lines: bool = False, **_):
     """An impact frame: for three frames the picture is ink and paper, split by the blow, then it is itself again.
-    One swing of light and back: it is counted as a single flash by the checks."""
+    One swing of light and back: it is counted as a single flash by the checks. lines: only the blow and its burst,
+    drawn over the picture in the lantern's colour, with no paper and ink: for a blow that comes within a second
+    of lightning or of a cut, where the whole swing would take the film over the flash limit."""
     j = int(math.floor((clock.t - at) * fps + 1e-6))
     if j < 0 or j > 2:
         return img
@@ -202,6 +243,10 @@ def impact(img, clock, at: float = 0.0, fps: int = 24, center=(0.5, 0.5), angle:
     n = np.array([-math.sin(a), math.cos(a)]) * 0.035 * w
     bar = np.zeros((h, w), np.uint8)
     cv2.fillConvexPoly(bar, np.round(np.array([(cx, cy) - d - n, (cx, cy) + d - n, (cx, cy) + d + n, (cx, cy) - d + n]) * 16).astype(np.int32), 255, cv2.LINE_AA, 4)
+    if lines:
+        out = img.copy()
+        _add(out, cv2.max(burst, bar), (120, 190, 255), (0.5, 0.36, 0.2)[j], screen=True)
+        return out
     if j == 0:                      # paper: the scene's lights as white, the blow and its burst in ink
         m = cv2.max(cv2.bitwise_not(cv2.max(burst, bar)), 0)
         m = cv2.min(m, cv2.max(ink, 150))
@@ -250,18 +295,45 @@ _text: dict = {}
 
 
 @post
-def text(img, clock, text: str = "", at=(0.5, 0.5), size: float = 0.07, font: str = "Anton", color: str = "#f4ead8", alpha: float = 1.0, spacing: float = 0.0, **_):
-    """Lettering on the frame, centred on at (shares of width and height). size: letter height as a share of the width."""
+def text(img, clock, text: str = "", at=(0.5, 0.5), size: float = 0.07, font: str = "Anton", color: str = "#f4ead8", alpha: float = 1.0, spacing: float = 0.0,
+         edge: str | None = None, **_):
+    """Lettering on the frame, centred on at (shares of width and height). size: letter height as a share of the width.
+    edge: a dark line round the letters, so that they hold over a bright picture."""
     if alpha <= 0.003 or not text:
         return img
     h, w = img.shape[:2]
-    key = (text, w, size, font, color, spacing)
+    key = (text, w, size, font, color, spacing, edge)
     if key not in _text:
         c = Canvas(w, int(size * w * 2.2))
         s = " ".join(text) if spacing else text
-        c.text(s, w / 2, size * w * 1.55, size * w, font, color)
+        c.text(s, w / 2, size * w * 1.55, size * w, font, color, outline=edge, outline_w=size * w * 0.18 if edge else 0.0)
         _text[key] = c.array()
     t = _text[key]
     out = img.copy()
-    over(out, t, 0, int(at[1] * h - t.shape[0] / 2), alpha)
+    over(out, t, int((at[0] - 0.5) * w), int(at[1] * h - t.shape[0] / 2), alpha)
+    return out
+
+
+_word: dict = {}
+
+
+@post
+def word(img, clock, text: str = "", at=(0.2, 0.4), size: float = 0.15, show=(0.0, 1.0), angle: float = -8, color: str = "#ffe14a", edge: str = "#0b0d14",
+         grow: float = 0.3, skew: float = 0.15, **_):
+    """A sound word from the comic, lettered on the film for as long as show says (seconds of the shot): it lands
+    big and settles, so that a viewer with the sound off still gets the blow. at: where its first letter stands."""
+    if not show[0] <= clock.t < show[1] or not text:
+        return img
+    h, w = img.shape[:2]
+    age = int((clock.t - show[0]) * 24 + 1e-6)
+    swell = (1.35, 1.12, 1.0)[min(age, 2)]
+    key = (text, w, size, swell, angle, color, edge, grow, skew, tuple(at))
+    if key not in _word:
+        c = Canvas(w, h)
+        sound_word(c, {"text": text, "at": at, "size": size * swell, "angle": angle, "color": color, "edge": edge, "grow": grow, "skew": skew}, 0, 0, w, h)
+        if len(_word) > 12:
+            _word.clear()
+        _word[key] = c.array()
+    out = img.copy()
+    over(out, _word[key], 0, 0, min(1.0, (show[1] - clock.t) * 8))
     return out

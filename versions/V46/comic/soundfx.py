@@ -90,13 +90,16 @@ def whoosh(seed: int = 5) -> np.ndarray:
 
 @word
 def thoom(seed: int = 6) -> np.ndarray:
-    """THOOM: one beat of something very large, a long way down."""
+    """THOOM: one beat of something very large, a long way down. Most of it lies under 100 Hz, which a phone
+    cannot play, so the stone above knocks with it: a short blow at 400-1,200 Hz that carries the beat alone."""
     t = _t(2.6)
     sub = np.sin(2 * np.pi * np.cumsum(34 + 16 * np.exp(-t * 9)) / SR) * np.clip(t / 0.022, 0, 1) * np.exp(-t * 2.0)
     body = np.sin(2 * np.pi * np.cumsum(68 + 30 * np.exp(-t * 12)) / SR) * np.clip(t / 0.012, 0, 1) * np.exp(-t * 5.5)
     air = _noise(2.6, 60, 420, seed) * np.clip(t / 0.02, 0, 1) * np.exp(-t * 6)
-    knock = _noise(2.6, 300, 1800, seed + 1) * np.exp(-t * 55)
-    return _norm(np.tanh((1.2 * sub + 0.7 * body + 0.45 * air + 0.3 * knock) * 1.4))
+    knock = _noise(2.6, 400, 1200, seed + 1) * np.clip(t / 0.004, 0, 1) * np.exp(-t * 16)
+    knock += 0.8 * (np.sin(2 * np.pi * 470 * t) * np.exp(-t * 11) + 0.6 * np.sin(2 * np.pi * 760 * t + 1) * np.exp(-t * 15)) * np.clip(t / 0.003, 0, 1)
+    settle = _noise(2.6, 500, 2400, seed + 2) * np.clip((t - 0.12) / 0.05, 0, 1) * np.exp(-(t - 0.12).clip(0) * 7) * 0.35      # grit shaken loose
+    return _norm(np.tanh((1.2 * sub + 0.7 * body + 0.45 * air) * 1.4) + 1.5 * _norm(knock) + 0.5 * settle)
 
 
 @word

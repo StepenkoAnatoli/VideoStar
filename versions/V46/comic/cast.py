@@ -11,9 +11,15 @@ import cv2
 import numpy as np
 from .art import painter
 from .draw import Canvas, mix
+from .rig import ik, limb, stride as stride_of
 
 INK = "#0b0d14"
 NIGHT = {"ambient": (0.42, 0.48, 0.62)}
+# What must stay readable on each drawing: eyes and mouth, as left, top, right, bottom shares of the picture. Captions keep off them.
+HEADS = {"courier_bust": [(0.29, 0.19, 0.71, 0.65)], "warden_bust": [(0.31, 0.32, 0.69, 0.68)], "lantern": [(0.35, 0.42, 0.65, 0.75)]}       # whole faces, to measure
+FACES = {"courier_bust": [(0.30, 0.375, 0.70, 0.505), (0.42, 0.555, 0.62, 0.655)],
+         "warden_bust": [(0.32, 0.44, 0.68, 0.53), (0.40, 0.60, 0.60, 0.70)],
+         "lantern": [(0.33, 0.58, 0.67, 0.74)]}
 
 
 class Lit:
@@ -22,6 +28,17 @@ class Lit:
 
     def __init__(self, w: float, h: float, scale: float):
         self.c, self.g, self.e = Canvas(w, h, scale), Canvas(w, h, scale), Canvas(w, h, scale)
+
+    def push(self, x: float, y: float, k: float, flip: bool = False):
+        """Draw what follows moved to (x, y), k times the size, mirrored if flip: on all three canvases."""
+        for cv in (self.c, self.g, self.e):
+            cv.c.save()
+            cv.c.translate(x, y)
+            cv.c.scale(-k if flip else k, k)
+
+    def pop(self):
+        for cv in (self.c, self.g, self.e):
+            cv.c.restore()
 
     def lit(self, pts, k: float = 1.0, smooth: bool = True):
         (self.g.curve(pts) if smooth else self.g.poly(pts)).fill("#ffffff", k)
@@ -113,32 +130,19 @@ def _mouth(c: Canvas, x, y, open_, wide, mood, line, size=1.0):
     c.curve(shape).stroke(line, 3.6 * size)
 
 
-@painter
-def courier_bust(look: dict, scale: float = 1.0, mouth: float = 0.0, wide: float = 0.0, blink: float = 0.0, mood: float = 1.0,
-                 gaze=(0.0, 0.0), turn: float = 0.3, sway: float = 0.0, light: dict | None = None) -> np.ndarray:
-    """Head and shoulders, facing us. mood: 1 set and stubborn, -1 afraid. sway: wind in hair and scarf, about -1..1."""
-    p, L, fear = Lit(1000, 1250, scale), look, max(0.0, -mood)
-    c, sw, t = p.c, sway, turn
-    hair, skin, shade = L["hair"], L["skin"], L["skin_shade"]
-    # scarf tail in the wind, hood, back hair
-    tail = [(380, 905), (270, 880 + 14 * sw), (170, 905 + 34 * sw), (70, 868 + 60 * sw), (8, 800 + 80 * sw, 1), (40, 905 + 76 * sw, 1), (120, 958 + 52 * sw), (230, 950 + 22 * sw), (370, 962)]
-    c.curve(tail).ink(L["scarf_shade"], INK, 5)
-    c.curve([(262, 985), (292, 862), (380, 795), (620, 795), (708, 862), (738, 985)]).ink(L["cloak_shade"], INK, 5)
+def _courier_hair_back(p: "Lit", L: dict, sw: float) -> None:
+    """The hair behind her head, in the bust's own measures (head about 500, 520)."""
+    c, hair = p.c, L["hair"]
     tips = lambda pts: [(x + sw * 22 * max(0, (y - 480) / 320), y, *r) for x, y, *r in pts]
     back = tips([(500, 186), (642, 204), (748, 292), (792, 430), (806, 580), (812, 700), (838, 792, 1), (790, 770, 1), (772, 838, 1), (728, 790, 1), (700, 842, 1), (668, 800, 1),
                  (332, 800, 1), (300, 842, 1), (272, 790, 1), (228, 838, 1), (210, 770, 1), (162, 792, 1), (188, 700), (194, 580), (208, 430), (252, 292), (358, 204)])
     c.curve(back).ink(hair, INK, 5)
-    # neck, cloak, strap, scarf
-    c.poly([(450, 740), (446, 900), (554, 900), (550, 740)]).fill(shade)
-    cloak = [(96, 1260, 1), (140, 1090), (235, 990), (380, 930), (620, 930), (765, 990), (860, 1090), (904, 1260, 1)]
-    c.curve(cloak).ink(L["cloak"], INK, 5)
-    c.curve([(140, 1090), (235, 990), (380, 930), (420, 1010), (300, 1075), (215, 1260, 1), (96, 1260, 1)]).fill(L["cloak_shade"], 0.9)
-    c.curve([(620, 1010), (700, 1060), (760, 1150), (790, 1260)], False).stroke(L["cloak_shade"], 6)
-    c.poly([(640, 948), (712, 975), (430, 1260), (345, 1260)]).ink(L["strap"], INK, 4)
-    wrap = [(318, 938), (338, 852), (425, 822), (500, 838), (575, 822), (662, 852), (682, 938), (648, 996), (500, 1022), (352, 996)]
-    c.curve(wrap).ink(L["scarf"], INK, 5)
-    c.curve([(340, 900), (430, 932), (500, 940), (575, 930), (660, 896)], False).stroke(L["scarf_shade"], 7)
-    c.curve([(415, 994), (452, 962), (468, 940)], False).stroke(L["scarf_shade"], 5)
+
+
+def _courier_face(p: "Lit", L: dict, mouth: float, wide: float, blink: float, mood: float, gaze, turn: float, sw: float) -> None:
+    """Her head from the front, hair over it, and where a lamp below reaches it; in the bust's own measures."""
+    c, t, fear = p.c, turn, max(0.0, -mood)
+    hair, skin, shade = L["hair"], L["skin"], L["skin_shade"]
     # head
     head = [(500, 232), (392, 256), (316, 330), (288, 440), (294, 548), (318, 632), (356 + 5 * t, 708), (424 + 10 * t, 776), (500 + 14 * t, 808),
             (576 + 10 * t, 776), (644 + 5 * t, 708), (682, 632), (706, 548), (712, 440), (684, 330), (608, 256)]
@@ -169,64 +173,144 @@ def courier_bust(look: dict, scale: float = 1.0, mouth: float = 0.0, wide: float
     c.curve(fringe).fill(hair)
     c.curve(fringe[1:14], False).stroke(INK, 4.5)
     c.curve([(492, 458, 1), (530, 540, 1), (575, 462, 1), (566, 330), (540, 236), (506, 228), (512, 340)]).ink(L["streak"], INK, 3.5)
-    # where the lantern at her chest reaches: up under chin, cheeks and brows; the front of scarf and cloak
     p.lit(head, 0.5)
     p.lit([(300, 640), (392, 628), (452, 660), (500, 648), (552, 660), (612, 628), (700, 640), (640, 726), (570, 786), (500, 810), (430, 786), (362, 726)], 0.5)
     for s in (-1, 1):
         p.lit([(ex + s * 40, ey - 52), (ex + s * 100, ey - 66), (ex + s * 150, ey - 50), (ex + s * 100, ey - 46)], 0.4)
     p.lit([(nx - 20, 660), (nx + 8, 650), (nx + 20, 672), (nx, 684)], 0.9)
-    p.lit(wrap, 0.5)
-    p.lit([(330, 950), (500, 985), (670, 950), (648, 996), (500, 1022), (352, 996)], 1.0)
-    p.lit([(250, 1040), (500, 1000), (750, 1040), (840, 1260), (160, 1260)], 0.75)
-    p.lit(tail, 0.3)
     for s in (-1, 1):
         m = lambda x: 500 + s * (x - 500)
         p.lit([(m(708), 640), (m(744), 640), (m(716), 742)], 0.6)
         p.lit([(m(668), 800), (m(700), 842), (m(728), 790), (m(772), 838), (m(790), 770), (m(838), 792), (m(800), 740), (m(690), 760)], 0.5, False)
+
+
+@painter
+def courier_bust(look: dict, scale: float = 1.0, mouth: float = 0.0, wide: float = 0.0, blink: float = 0.0, mood: float = 1.0,
+                 gaze=(0.0, 0.0), turn: float = 0.3, sway: float = 0.0, light: dict | None = None) -> np.ndarray:
+    """Head and shoulders, facing us. mood: 1 set and stubborn, -1 afraid. sway: wind in hair and scarf, about -1..1."""
+    p, L, fear = Lit(1000, 1250, scale), look, max(0.0, -mood)
+    c, sw, t = p.c, sway, turn
+    hair, skin, shade = L["hair"], L["skin"], L["skin_shade"]
+    # scarf tail in the wind, hood, back hair
+    tail = [(380, 905), (270, 880 + 14 * sw), (170, 905 + 34 * sw), (70, 868 + 60 * sw), (8, 800 + 80 * sw, 1), (40, 905 + 76 * sw, 1), (120, 958 + 52 * sw), (230, 950 + 22 * sw), (370, 962)]
+    c.curve(tail).ink(L["scarf_shade"], INK, 5)
+    c.curve([(262, 985), (292, 862), (380, 795), (620, 795), (708, 862), (738, 985)]).ink(L["cloak_shade"], INK, 5)
+    _courier_hair_back(p, L, sw)
+    # neck, cloak, strap, scarf
+    c.poly([(450, 740), (446, 900), (554, 900), (550, 740)]).fill(shade)
+    cloak = [(96, 1260, 1), (140, 1090), (235, 990), (380, 930), (620, 930), (765, 990), (860, 1090), (904, 1260, 1)]
+    c.curve(cloak).ink(L["cloak"], INK, 5)
+    c.curve([(140, 1090), (235, 990), (380, 930), (420, 1010), (300, 1075), (215, 1260, 1), (96, 1260, 1)]).fill(L["cloak_shade"], 0.9)
+    c.curve([(620, 1010), (700, 1060), (760, 1150), (790, 1260)], False).stroke(L["cloak_shade"], 6)
+    c.poly([(640, 948), (712, 975), (430, 1260), (345, 1260)]).ink(L["strap"], INK, 4)
+    wrap = [(318, 938), (338, 852), (425, 822), (500, 838), (575, 822), (662, 852), (682, 938), (648, 996), (500, 1022), (352, 996)]
+    c.curve(wrap).ink(L["scarf"], INK, 5)
+    c.curve([(340, 900), (430, 932), (500, 940), (575, 930), (660, 896)], False).stroke(L["scarf_shade"], 7)
+    c.curve([(415, 994), (452, 962), (468, 940)], False).stroke(L["scarf_shade"], 5)
+    _courier_face(p, L, mouth, wide, blink, mood, gaze, turn, sw)
+    # where the lantern at her chest reaches: up under chin, cheeks and brows; the front of scarf and cloak
+    p.lit(wrap, 0.5)
+    p.lit([(330, 950), (500, 985), (670, 950), (648, 996), (500, 1022), (352, 996)], 1.0)
+    p.lit([(250, 1040), (500, 1000), (750, 1040), (840, 1260), (160, 1260)], 0.75)
+    p.lit(tail, 0.3)
+
     return p.done(light)
 
 
 @painter
-def courier_back(look: dict, scale: float = 1.0, sway: float = 0.0, run: float = 0.0, stride: float = 0.0, lantern: bool = True,
-                 light: dict | None = None) -> np.ndarray:
-    """The whole girl from behind, lantern held out at her right. run: 0 standing, 1 running; stride: the legs' swing, -1..1."""
+def courier_back(look: dict, scale: float = 1.0, sway: float = 0.0, run: float = 0.0, phase: float = 0.0, lantern: bool = True, arm: float = 0.0,
+                 head: str = "back", turn: float = 1.0, brace: float = 0.0, drag: float = 0.0, mood: float = 1.0, light: dict | None = None) -> np.ndarray:
+    """The whole girl from behind, jointed, lantern in her right hand.
+
+    run: 0 standing, 1 running; phase: where she is in the stride (0..1 is two steps: step it on twos). Her weight
+    comes down on each landing, the heel of the free leg comes up behind, and cloak, lantern and head follow late.
+    arm: the lantern lifted (0 at her side, 1 high); brace: knees bent and feet apart, as when stopped short;
+    drag: the cloak thrown to one side (-1..1) by a stop or the wind; head: "back", or "three" for her face turned
+    over her shoulder (turn: 1 to the right, -1 to the left)."""
     p, L = Lit(600, 1100, scale), look
-    c, sw = p.c, sway
-    # legs and boots
-    for s, ph in ((-1, stride), (1, -stride)):
-        x, lift = 300 + s * 42, 34 * run * max(ph, 0)
-        kick = 26 * run * ph
-        c.poly([(x - 30, 700), (x + 30, 700), (x + 24 + kick * 0.3, 960 - lift), (x - 24 + kick * 0.3, 960 - lift)]).ink(L["trousers"], INK, 4)
-        c.curve([(x - 30 + kick * 0.3, 940 - lift), (x + 30 + kick * 0.3, 940 - lift), (x + 34 + kick * 0.4, 1040 - lift), (x - 34 + kick * 0.4, 1040 - lift)]).ink(L["boots"], INK, 4)
-    # arm and lantern
-    c.curve([(392, 372), (470, 410), (530, 540), (522, 640), (486, 640), (466, 560), (372, 470)]).ink(L["cloak_shade"], INK, 4)
-    c.ellipse(506, 652, 20, 18).ink(L["skin"], INK, 3.5)
-    if lantern:
-        c.poly([(506, 668), (506, 700)], False).stroke("#2a2018", 5)
-        c.poly([(479, 700), (533, 700), (525, 716), (487, 716)]).ink("#3a2a18", INK, 3)
-        c.poly([(487, 716), (525, 716), (529, 790), (483, 790)]).ink("#ffcf70", INK, 3)
-        c.ellipse(506, 756, 11, 22).fill("#fff3c8")
-        c.poly([(479, 790), (533, 790), (527, 806), (485, 806)]).ink("#3a2a18", INK, 3)
-    # scarf tails, cloak, hood, hair
-    c.curve([(250, 300), (170, 300 + 16 * sw), (90, 330 + 40 * sw), (30, 300 + 64 * sw, 1), (60, 380 + 60 * sw, 1), (130, 388 + 36 * sw), (240, 360)]).ink(L["scarf_shade"], INK, 4)
-    hem = 26 * sw + 40 * run
-    cloak = [(228, 300), (176, 420), (150 - hem * 0.6, 600), (118 - hem, 772, 1), (200 - hem * 0.5, 748, 1), (262, 792, 1), (330, 752, 1), (398 + hem * 0.3, 790, 1), (470 + hem * 0.6, 748, 1), (440, 600), (420, 420), (372, 300)]
+    c, sw, r, tau = p.c, sway, run, 2 * math.pi
+    bob = 11 * r * math.cos(2 * tau * (phase - 0.04))                     # down as each foot lands
+    late = lambda d: math.cos(2 * tau * (phase - d))
+    hx, hy = 300 + 9 * r * math.sin(tau * phase), 700 + bob + 30 * brace
+    sx, sy = 300 - 6 * r * math.sin(tau * phase) - 8 * brace * turn, 330 + bob * 0.9 + 22 * r + 34 * brace
+    # legs: thigh, shin, boot; the one in the air is nearer us and drawn last
+    legs = []
+    for s, side in ((-1, 0.0), (1, 0.5)):
+        fore, lift = stride_of(phase, side)
+        hip = (hx + s * 40, hy)
+        foot = (hip[0] + s * (2 + 40 * brace + 6 * lift * r), 992 - r * (128 * lift + 40 * max(fore, 0)))
+        knee = (hip[0] + (foot[0] - hip[0]) * 0.52 + s * (26 * brace + 8 * lift * r), hip[1] + (foot[1] - hip[1]) * 0.52)
+        legs.append((lift * r, s, hip, knee, foot, 1 - 0.08 * r * max(fore, 0)))
+    for up, s, hip, knee, foot, far in sorted(legs):
+        limb(c, hip, knee, 54 * far, 46 * far, L["trousers"])
+        limb(c, knee, foot, 44 * far, 36 * far, L["trousers"])
+        if up > 0.3:                                                      # the sole, coming up behind her
+            c.ellipse(foot[0], foot[1] + 6, 30 * (1 + 0.25 * up), 16 + 22 * up).ink(mix(L["boots"], "#000000", 0.45), INK, 4)
+            c.ellipse(foot[0], foot[1] + 2, 20, 8 + 10 * up).stroke(mix(L["boots"], "#ffffff", 0.2), 3)
+        else:
+            c.curve([(foot[0] - 30 * far, foot[1] - 14), (foot[0] + 30 * far, foot[1] - 14), (foot[0] + 34 * far, foot[1] + 48 * far), (foot[0] - 34 * far, foot[1] + 48 * far)]).ink(L["boots"], INK, 4)
+    # scarf tail, late behind the shoulders
+    tx = 44 * drag + 10 * r * math.sin(tau * (phase - 0.2))
+    c.curve([(sx - 50, sy - 30), (sx - 130 + tx * 0.4, sy - 30 + 16 * sw), (sx - 210 + tx, sy + 40 * sw - 30 * r), (sx - 270 + tx * 1.3, sy - 30 + 64 * sw - 50 * r, 1),
+             (sx - 240 + tx * 1.3, sy + 50 + 60 * sw - 50 * r, 1), (sx - 170 + tx, sy + 58 + 36 * sw - 30 * r), (sx - 60, sy + 30)]).ink(L["scarf_shade"], INK, 4)
+    # the lantern arm: shoulder, elbow, hand, and the lantern swinging a little after it
+    sh = (sx + 76, sy - 4)
+    rest, high = (hx + 206, hy - 50), (sx + 215, sy + 20)
+    hand = (rest[0] + (high[0] - rest[0]) * arm + 14 * r, rest[1] + (high[1] - rest[1]) * arm + 12 * r * late(0.14))
+    elbow, hand = ik(sh, hand, 150, 150, -1.0)
+    # cloak: shoulders to a hem that flies out and up in a run, and swings on after a stop
+    fl = 0.28 * r + 0.08 * abs(drag)
+    hem = [(-182, 72), (-100, 48), (-38, 92), (30, 52), (98, 90), (170, 48)]
+    tips = [(hx + bx * (1 + fl) + drag * 46 * (0.4 + 0.12 * j) + 8 * r * math.sin(tau * (2 * phase - 0.24 - 0.09 * j)) + 26 * sw * (0.5 + 0.1 * j),
+             hy + by - r * (48 + 14 * math.sin(tau * (2 * phase - 0.24 - 0.11 * j))) - 10 * abs(drag), 1) for j, (bx, by) in enumerate(hem)]
+    cloak = [(sx - 72, sy - 30), (sx - 124 * (1 + fl * 0.5), sy + 90), (hx - 150 * (1 + fl) + drag * 20, hy - 100)] + tips + \
+            [(hx + 140 * (1 + fl) + drag * 20, hy - 100), (sx + 120 * (1 + fl * 0.5), sy + 90), (sx + 72, sy - 30)]
     c.curve(cloak).ink(L["cloak"], INK, 5)
-    c.curve([(228, 300), (176, 420), (150 - hem * 0.6, 600), (118 - hem, 772, 1), (200 - hem * 0.5, 748, 1), (240, 600), (262, 420), (290, 300)]).fill(L["cloak_shade"], 0.9)
-    c.curve([(330, 752), (338, 600), (330, 440)], False).stroke(L["cloak_shade"], 5)
-    c.curve([(205, 318), (230, 262), (300, 246), (370, 262), (395, 318), (350, 352), (300, 360), (250, 352)]).ink(L["cloak_shade"], INK, 4.5)
-    c.curve([(212, 300), (240, 268), (300, 256), (360, 268), (388, 300), (340, 322), (300, 326), (260, 322)]).ink(L["scarf"], INK, 4)
-    tips = lambda pts: [(x + sw * 12 * max(0, (y - 150) / 120), y, *r) for x, y, *r in pts]
-    c.curve(tips([(300, 60), (372, 78), (410, 140), (416, 216), (430, 270, 1), (396, 256, 1), (378, 290, 1), (346, 262, 1), (318, 296, 1), (292, 262, 1), (262, 292, 1), (238, 258, 1),
-                  (206, 276, 1), (184, 216), (190, 140), (228, 78)])).ink(L["hair"], INK, 5)
-    c.curve([(296, 66), (318, 70), (330, 150), (318, 230), (300, 150)]).fill(L["streak"], 0.9)
-    # the lantern is ahead of her and to the right: it catches that edge of everything
-    p.lit([(420, 420), (440, 600), (470 + hem * 0.6, 748), (398 + hem * 0.3, 790), (372, 600), (372, 300)], 0.9)
-    p.lit([(420, 400), (470, 410), (530, 540), (522, 640), (500, 560), (440, 470)], 1.0)
-    p.lit([(330, 700), (372, 700), (366, 1040), (340, 1040)], 0.8, False)
-    p.lit([(372, 78), (410, 140), (416, 216), (430, 270), (396, 256), (386, 140)], 0.6)
+    c.curve(cloak[:5] + [(tips[2][0], tips[2][1], 1), (sx - 20, hy - 100), (sx - 10, sy + 90), (sx - 8, sy - 30)]).fill(L["cloak_shade"], 0.9)
+    c.curve([(tips[3][0], tips[3][1]), (sx + 38, hy - 100), (sx + 30, sy + 110)], False).stroke(L["cloak_shade"], 5)
+    if r > 0.15 or brace > 0.2:                                           # the free arm shows when it pumps or is thrown out
+        fa = math.cos(tau * (phase + 0.5))
+        e2 = (sx - 112 - 14 * brace, sy + 104 - 26 * r * fa - 20 * brace)
+        h2 = (e2[0] - 6 - 44 * brace, e2[1] + 64 - 118 * r * max(-fa, 0) - 70 * brace)
+        limb(c, (sx - 78, sy - 4), e2, 56, 46, L["cloak_shade"])
+        limb(c, e2, h2, 44, 34, L["cloak_shade"])
+        c.ellipse(h2[0], h2[1], 19, 18).ink(L["skin"], INK, 3.5)
+    limb(c, sh, elbow, 58, 46, L["cloak_shade"])
+    limb(c, elbow, hand, 44, 34, L["cloak_shade"])
+    c.ellipse(hand[0], hand[1] + 6, 20, 18).ink(L["skin"], INK, 3.5)
     if lantern:
-        p.lit([(476, 690), (536, 690), (536, 810), (476, 810)], 3.0, False)
+        swing = math.radians(9 * sw + 16 * r * math.sin(tau * (phase - 0.22)) + 22 * drag)
+        for cv in (c, p.e):
+            cv.c.save()
+            cv.c.translate(hand[0], hand[1] + 14)
+            cv.c.rotate(swing)
+        c.poly([(0, 6), (0, 36)], False).stroke("#2a2018", 5)
+        c.poly([(-27, 36), (27, 36), (19, 52), (-19, 52)]).ink("#3a2a18", INK, 3)
+        c.poly([(-19, 52), (19, 52), (23, 126), (-23, 126)]).ink("#ffcf70", INK, 3)
+        c.ellipse(0, 92, 11, 22).fill("#fff3c8")
+        c.poly([(-27, 126), (27, 126), (21, 142), (-21, 142)]).ink("#3a2a18", INK, 3)
+        p.e.poly([(-18, 54), (18, 54), (22, 124), (-22, 124)]).fill("#ffb648", 0.9)          # the glass shines whatever the night does
+        p.e.ellipse(0, 92, 11, 22).fill("#fff3c8")
+        for cv in (c, p.e):
+            cv.c.restore()
+    # hood, scarf, head
+    c.curve([(sx - 95, sy - 12), (sx - 70, sy - 68), (sx, sy - 84), (sx + 70, sy - 68), (sx + 95, sy - 12), (sx + 50, sy + 22), (sx, sy + 30), (sx - 50, sy + 22)]).ink(L["cloak_shade"], INK, 4.5)
+    c.curve([(sx - 88, sy - 30), (sx - 60, sy - 62), (sx, sy - 74), (sx + 60, sy - 62), (sx + 88, sy - 30), (sx + 40, sy - 8), (sx, sy - 4), (sx - 40, sy - 8)]).ink(L["scarf"], INK, 4)
+    kx, ky = sx + 3 * r * math.sin(tau * (phase - 0.1)), sy - 160 + 5 * r * late(0.1)
+    if head == "three":
+        p.push(kx - turn * 6 - (500 * 0.39 if turn > 0 else -500 * 0.39), ky - 520 * 0.39 + 8, 0.39, flip=turn < 0)
+        _courier_hair_back(p, L, sw)
+        _courier_face(p, L, 0.0, 0.0, 0.0, mood, (0.7, -0.3), 0.9, sw)
+        p.pop()
+    else:
+        tip = lambda pts: [(kx + x + sw * 12 * max(0, (y + 20) / 120), ky + y, *q) for x, y, *q in pts]
+        c.curve(tip([(0, -110), (72, -92), (110, -30), (116, 46), (130, 100, 1), (96, 86, 1), (78, 120, 1), (46, 92, 1), (18, 126, 1), (-8, 92, 1), (-38, 122, 1), (-62, 88, 1),
+                     (-94, 106, 1), (-116, 46), (-110, -30), (-72, -92)])).ink(L["hair"], INK, 5)
+        c.curve([(kx - 4, ky - 104), (kx + 18, ky - 100), (kx + 30, ky - 20), (kx + 18, ky + 60), (kx, ky - 20)]).fill(L["streak"], 0.9)
+    # the lantern is ahead of her and to the right: it catches that edge of everything
+    p.lit([(sx + 72, sy - 30), (sx + 120 * (1 + fl * 0.5), sy + 90), (hx + 140 * (1 + fl) + drag * 20, hy - 100), tips[5][:2], tips[4][:2], (sx + 60, hy - 100), (sx + 44, sy + 60)], 0.9)
+    p.lit([sh, elbow, hand, (hand[0] - 30, hand[1]), (elbow[0] - 34, elbow[1])], 1.0, False)
+    p.lit([(kx + 72, ky - 92), (kx + 110, ky - 30), (kx + 116, ky + 46), (kx + 130, ky + 100), (kx + 96, ky + 86), (kx + 86, ky - 30)], 0.6)
     return p.done(light)
 
 
@@ -306,16 +390,24 @@ def warden_bust(look: dict, scale: float = 1.0, mouth: float = 0.0, blink: float
 
 @painter
 def warden_full(look: dict, scale: float = 1.0, sway: float = 0.0, lift: float = 0.0, lean: float = 0.0, shield: float = 0.0, back: bool = False,
-                pole: bool = True, mouth: float = 0.0, light: dict | None = None) -> np.ndarray:
-    """The warden standing, pole in his left hand. lift: the pole raised off the ground (0..1); lean: the pole swung
-    across him, in degrees; shield: his free arm thrown up before his face (0..1)."""
-    p, L = Lit(900, 1800, scale), look
+                pole: bool = True, mouth: float = 0.0, grip: float = 0.0, halt: float = 0.0, step: float = 0.0, nod: float = 0.0, drag: float = 0.0,
+                slide: float = 0.0, wide: bool = False, light: dict | None = None) -> np.ndarray:
+    """The warden standing, jointed, pole in his left hand. lift: the pole raised off the ground (0..1); lean: the
+    pole swung across him, in degrees, his hand going with it; grip: his other hand on the pole too (0..1); halt:
+    that hand held up, palm out; shield: thrown up before his face; step: one boot set forward towards us; nod: his
+    head lowered, the brim over his eyes; drag: the coat's hem swinging on after he stops (-1..1); slide: the pole run
+    through his hand towards its foot, for a swing (0..1); wide: a picture three times as wide, with him in the
+    middle third, so that a levelled pole is not cut off (give the layer three times the width)."""
+    p, L = Lit(2700 if wide else 900, 1800, scale), look
+    if wide:
+        p.push(900, 0, 1.0)
     c, sw = p.c, sway
     coat, grey = L["coat"], L["beard"]
     dark = mix(coat, "#000000", 0.3)
-    hem = 30 * sw
-    c.curve([(340, 1660, 1), (300, 1722), (318, 1746, 1), (440, 1746, 1), (436, 1660, 1)]).ink(L["boots"], INK, 5)
+    hem = 30 * sw + 44 * drag
     c.curve([(464, 1660, 1), (460, 1746, 1), (582, 1746, 1), (600, 1722), (560, 1660, 1)]).ink(L["boots"], INK, 5)
+    k, dy = 1 + 0.22 * step, 44 * step                                     # the boot set forward is nearer: lower and larger
+    c.curve([(388 - 52 * k, 1660, 1), (388 - 92 * k, 1722 + dy), (388 - 74 * k, 1746 + dy, 1), (388 + 52 * k, 1746 + dy, 1), (388 + 48 * k, 1660, 1)]).ink(L["boots"], INK, 5)
     body = [(300, 470), (232, 600), (196, 1000), (150 - hem, 1690, 1), (300 - hem * 0.5, 1654, 1), (420, 1712, 1), (500 + hem * 0.3, 1660, 1), (640 + hem * 0.6, 1706, 1), (760 + hem, 1662, 1),
             (700, 1000), (668, 600), (600, 470)]
     c.curve(body).ink(coat, INK, 6)
@@ -323,16 +415,28 @@ def warden_full(look: dict, scale: float = 1.0, sway: float = 0.0, lift: float =
     c.curve([(300, 470), (232, 600), (196, 1000), (150 - hem, 1690, 1), (300 - hem * 0.5, 1654, 1), (330, 1000), (350, 600)]).fill(dark, 0.8)
     c.poly([(240, 900), (668, 900), (672, 950), (236, 950)]).ink(L["band"], INK, 4)
     c.poly([(420, 890), (490, 890), (490, 960), (420, 960)]).ink(L["brass"], INK, 4)
-    # his right arm (our left) hangs, or is thrown up; pauldron over it
-    if shield > 0.05:
-        c.curve([(250, 500), (150, 440 - 120 * shield), (250, 300 - 60 * shield), (430, 330 - 40 * shield), (440, 420 - 40 * shield), (300, 430), (330, 560)]).ink(dark, INK, 5)
-        c.ellipse(440, 372 - 40 * shield, 36, 32).ink(L["band"], INK, 4)
+    # where the pole is: it turns about its foot, and both hands must find it
+    th, held = math.radians(lean), 790 + 600 * slide                         # it turns in his left hand, which stays at his chest
+    gx, gy = 690, 790 - 130 * lift
+    on_pole = lambda y: (gx - (y - held) * math.sin(th), gy + (y - held) * math.cos(th))
+    # his right arm (our left): it hangs, takes the pole lower down, is held up palm out, or thrown before his face
+    rest, low, palm, face = (206, 965), on_pole(held - 430), (150, 470), (440, 340 - 40 * shield)
+    free = max(0.0, 1 - grip - halt - shield)
+    aim = tuple(rest[i] * free + low[i] * grip + palm[i] * halt + face[i] * shield for i in (0, 1))
+    e2, h2 = ik((262, 500), aim, 240, 240, -1.0 if aim[1] > 500 else 1.0)
+    limb(c, (262, 500), e2, 96, 76, dark, INK, 5)
+    limb(c, e2, h2, 74, 60, dark, INK, 5)
+    if halt > 0.5:
+        c.curve([(h2[0] - 40, h2[1] + 30), (h2[0] - 46, h2[1] - 30), (h2[0] - 26, h2[1] - 64), (h2[0], h2[1] - 72), (h2[0] + 28, h2[1] - 62), (h2[0] + 44, h2[1] - 20), (h2[0] + 36, h2[1] + 34)]).ink(L["band"], INK, 4)
+        for k in (-22, -2, 18):
+            c.poly([(h2[0] + k, h2[1] - 60), (h2[0] + k + 2, h2[1] - 14)], False).stroke(INK, 3)
     else:
-        c.curve([(250, 500), (190, 640), (176, 930), (236, 950), (270, 930), (290, 640), (330, 520)]).ink(dark, INK, 5)
-        c.curve([(176, 930), (170, 990), (200, 1010), (238, 992), (240, 940)]).ink(L["band"], INK, 4)
+        c.ellipse(h2[0], h2[1], 36, 36).ink(L["band"], INK, 4)
     c.curve([(196, 520), (224, 420), (330, 396), (396, 450), (372, 560), (262, 590)]).ink(L["iron"], INK, 5)
     c.curve([(214, 500), (300, 462), (386, 500)], False).stroke(mix(L["iron"], "#000000", 0.45), 5)
-    # beard, head in the brim's shadow, hat (from behind: his collar and grey hair instead)
+    # beard, head in the brim's shadow, hat (from behind: his collar and grey hair instead); a nod brings it all down
+    c.c.save()
+    c.c.translate(0, 16 * nod)
     if back:
         c.curve([(372, 300), (366, 430), (400, 500), (500, 500), (534, 430), (528, 300)]).ink(grey, INK, 4)
         c.curve([(340, 520), (360, 440), (450, 470), (540, 440), (560, 520), (450, 560)]).ink(dark, INK, 5)
@@ -353,12 +457,15 @@ def warden_full(look: dict, scale: float = 1.0, sway: float = 0.0, lift: float =
     c.curve([(232, 322 + 8 * sw), (330, 286), (450, 276), (570, 286), (668, 322 - 8 * sw), (590, 366), (450, 378), (310, 366)]).ink(L["hat"], INK, 5)
     c.curve([(366, 300, 1), (378, 176), (420, 140), (480, 140), (522, 176), (534, 300, 1), (450, 286)]).ink(L["hat"], INK, 5)
     c.curve([(368, 272, 1), (450, 256), (532, 272, 1), (534, 298, 1), (450, 282), (366, 298, 1)]).ink(L["band"], INK, 3)
+    if nod > 0.05 and not back:                                              # the brim comes over his eyes
+        c.curve([(300, 366), (450, 380), (600, 366), (560, 366 + 44 * nod), (450, 378 + 40 * nod), (340, 366 + 44 * nod)]).ink(L["hat"], INK, 4)
+    c.c.restore()
     # the pole, its hook and bell, and the arm that holds it
     if pole:
         c.c.save()
-        c.c.translate(690, 1700)
-        c.c.rotate(math.radians(lean))
-        c.c.translate(-690, -1700 - 130 * lift)
+        c.c.translate(gx, gy)
+        c.c.rotate(th)
+        c.c.translate(-690, -held)
         c.poly([(690, 1730), (690, 70)], False).stroke(INK, 26)
         c.poly([(690, 1726), (690, 74)], False).stroke(L["wood"], 16)
         c.curve([(690, 80), (690, 20), (760, 10), (790, 60), (770, 100)], False).stroke(INK, 22)
@@ -368,15 +475,21 @@ def warden_full(look: dict, scale: float = 1.0, sway: float = 0.0, lift: float =
         c.ellipse(770, 206, 7, 7).fill(INK)
         c.poly([(690, 1730), (690, 1640)], False).stroke(L["iron"], 20)
         c.c.restore()
-    hy = 760 - 130 * lift
-    c.curve([(600, 480), (680, 560), (720, hy - 40), (700, hy + 20), (650, hy + 20), (630, 640), (560, 560)]).ink(coat, INK, 5)
-    c.curve([(654, hy + 4), (650, hy + 50), (690, hy + 64), (730, hy + 50), (728, hy + 4)]).ink(L["band"], INK, 4)
+    e1, h1 = ik((600, 490), (gx, gy), 200, 200, 1.0)                         # his left hand (our right), the pole in it
+    limb(c, (600, 490), e1, 92, 72, coat, INK, 5)
+    limb(c, e1, h1, 70, 58, coat, INK, 5)
+    if pole:
+        c.ellipse(h1[0], h1[1], 38, 34).ink(L["band"], INK, 4)
+        if grip > 0.5:
+            c.ellipse(h2[0], h2[1], 36, 34).ink(L["band"], INK, 4)
     # what a lantern down the bridge reaches: the front folds, the beard, under the brim
     p.lit([(486, 1000), (500 + hem * 0.3, 1610), (640 + hem * 0.6, 1660), (640, 1000), (600, 600), (470, 560)], 0.7)
     p.lit([(330, 1000), (300 - hem * 0.5, 1600), (420, 1668), (440, 1000), (450, 600), (350, 600)], 0.5)
     p.lit([(390, 480), (410, 620), (450, 720), (490, 620), (510, 480)], 0.9)
     p.lit([(310, 366), (450, 378), (590, 366), (540, 350), (450, 358), (360, 350)], 1.0)
     p.lit([(330, 1690), (300, 1746), (600, 1746), (570, 1690)], 0.6, False)
+    if wide:
+        p.pop()
     return p.done(light)
 
 

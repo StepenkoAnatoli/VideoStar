@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 from . import film
 from .draw import Canvas, over
+from .lettering import sound_word
 from .spec import timeline
 
 LETTER, LOUD = "Comic Relief", "Anton"
@@ -77,27 +78,6 @@ def balloon(c: Canvas, b: dict, x0: float, y0: float, w: float, h: float, cast: 
     shape().fill(paper)
     for i, l in enumerate(lines):
         c.text(l, cx, cy - th / 2 + size * (0.9 + 1.16 * i), size, LETTER, letters, weight=True)
-
-
-def sound_word(c: Canvas, s: dict, x0: float, y0: float, w: float, h: float) -> None:
-    """A sound word, letter by letter. s: {"text", "at": [x, y], "size": letter height as a share of the panel's width,
-    "angle": degrees, "color", "edge", "grow": how much the letters swell along the word}."""
-    import cairo
-    size, ang, grow = s.get("size", 0.14) * w, math.radians(s.get("angle", -8)), s.get("grow", 0.25)
-    x, y = x0 + s["at"][0] * w, y0 + s["at"][1] * h
-    c.c.select_font_face(LOUD, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-    n = max(1, len(s["text"]) - 1)
-    for edge, width, fill in ((s.get("shadow", "#000000"), 26, None), (s.get("edge", "#0b0d14"), 14, None), (None, 0, s.get("color", "#ffe14a"))):
-        px, py = x, y
-        for i, ch in enumerate(s["text"]):
-            z = size * (1 + grow * i / n)
-            c.c.set_font_size(z)
-            adv = c.c.text_extents(ch).x_advance if ch != " " else z * 0.3
-            dx, dy = (6, 8) if width == 26 else (0, 0)
-            if ch != " ":
-                c.text(ch, px + dx, py + dy, z, LOUD, fill or edge, outline=None if fill else edge, outline_w=width * size / 150, center=False, rot=ang, skew=s.get("skew", 0.15))
-            px += math.cos(ang) * adv * 1.04
-            py += math.sin(ang) * adv * 1.04
 
 
 def panel(spec: dict, p: dict, talk: dict) -> np.ndarray:

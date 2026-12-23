@@ -55,6 +55,19 @@ def place(x: np.ndarray, where: str) -> np.ndarray:
     return _room(y, 0.9, 0.06)
 
 
+SHOUT = {"speed": 1.1, "semitones": 1.7}      # a raised voice is faster and higher
+
+
+def shout(x: np.ndarray) -> np.ndarray:
+    """A spoken line pushed towards a shout: the chest taken out, the bite of the voice (1-4 kHz) brought forward,
+    and the whole driven until its peaks flatten, as a throat does. The model still only speaks; this is the rest."""
+    x = sound.band(x, 190, 9000)
+    x = np.tanh(2.0 * x / (np.abs(x).max() + 1e-9))
+    x = x + 3.0 * sound.band(x, 1100, 4200)
+    x = np.tanh(3.0 * x / (np.abs(x).max() + 1e-9))               # on the warden's first line: twice the share at 1-4 kHz, 7 dB denser
+    return x / (np.abs(x).max() + 1e-9)
+
+
 def mouth(x: np.ndarray) -> dict:
     """What a mouth does while a dry voice sounds, RATE times a second: how open (from loudness) and how wide
     (from how much of the sound is high: s and ee pull the lips wide, oo and oh do not)."""
@@ -79,14 +92,18 @@ def make(spec: dict, out: str, speak=None) -> dict:
     got, mouths, problems, ends = {}, {}, [], []
     for l in film_lines(spec):
         v = spec["characters"][l["who"]]["voice"]
-        x, rate = speak(l.get("say") or l["text"], {**v, **{k: l[k] for k in ("speed", "blend") if k in l}})
+        loud = bool(l.get("shout"))
+        opts = {**v, **{k: l[k] for k in ("speed", "blend") if k in l}}
+        if loud:
+            opts["speed"] = opts.get("speed", 1.0) * SHOUT["speed"]
+        x, rate = speak(l.get("say") or l["text"], opts)
         x = voice.trim(np.asarray(x, float).reshape(-1))
         if not len(x) or np.abs(x).max() < 1e-4:
             problems.append(f"{l['id']}: the voice made no sound")
             continue
-        x = sound.resample(x, rate * 2 ** (v.get("semitones", 0) / 12), SR)
+        x = sound.resample(x, rate * 2 ** ((v.get("semitones", 0) + (SHOUT["semitones"] if loud else 0)) / 12), SR)
         x = x / np.abs(x).max()
-        y = place(x, l.get("place", "close"))
+        y = place(shout(x) if loud else x, l.get("place", "close"))
         sound.write(os.path.join(folder, l["id"] + ".wav"), y / max(1.0, np.abs(y).max()) * voice.PEAK)
         got[l["id"]] = round(len(x) / SR, 3)
         mouths.setdefault(l["who"], []).append({"at": l["at"], "rate": RATE, **mouth(x)})

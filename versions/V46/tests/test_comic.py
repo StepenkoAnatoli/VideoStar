@@ -5,7 +5,7 @@ import json
 import os
 import unittest
 import numpy as np
-from comic import anim, art, cast, film, fx, page, scenery, soundfx, spec, stage, voices  # noqa: F401
+from comic import anim, art, cast, film, fx, lettering, page, rig, scenery, soundfx, spec, stage, voices  # noqa: F401
 from comic.voices import V45  # noqa: F401
 from director import checks
 
@@ -27,9 +27,9 @@ class Story(unittest.TestCase):
         self.assertEqual(s["fps"], 24)
         self.assertEqual(sum(x["frames"] for x in spec.timeline(s)), round(spec.duration(s) * 24))
 
-    def test_every_panel_shows_a_shot_and_every_shot_has_a_panel(self):
+    def test_every_panel_shows_a_shot(self):
         s = story()
-        self.assertEqual({p["shot"] for p in s["panels"]}, {x["id"] for x in s["shots"]})
+        self.assertLessEqual({p["shot"] for p in s["panels"]}, {x["id"] for x in s["shots"]})
 
     def test_every_sound_word_on_the_page_is_a_sound_in_the_film(self):
         s = story()
@@ -38,20 +38,38 @@ class Story(unittest.TestCase):
             for w in p.get("words", []):
                 self.assertIn(w["text"], heard, f"{w['text']} is lettered on the {p['shot']} panel but makes no sound in that shot")
 
-    def test_every_balloon_is_a_spoken_line(self):
+    def test_the_page_says_every_line_of_the_film_and_no_other(self):
         s = story()
         words = lambda t: "".join(ch for ch in t.lower() if ch.isalpha() or ch == " ").split()
+        on_page = sorted(w for p in s["panels"] for b in p.get("balloons", []) for w in words(b["text"]))
+        self.assertEqual(on_page, sorted(w for l in spec.lines(s) for w in words(l["text"])))
+
+    def test_every_word_lettered_on_the_film_is_a_sound_at_that_moment(self):
+        s = story()
         for shot in s["shots"]:
-            on_page = sorted(w for p in s["panels"] if p["shot"] == shot["id"] for b in p.get("balloons", []) for w in words(b["text"]))
-            self.assertEqual(on_page, sorted(w for l in shot.get("lines", []) for w in words(l["text"])), shot["id"])
+            for P in shot.get("post", []):
+                if P["fx"] == "word":
+                    hits = [x["at"] for x in shot.get("sounds", []) if x.get("word") == P["text"]]
+                    self.assertTrue(any(abs(t - P["show"][0]) <= 2 / 24 for t in hits), f"{shot['id']}: {P['text']} is lettered with no such sound within two frames")
+
+    def test_whole_figures_stand_on_the_deck(self):
+        """Version 1's courier hovered: her drawing leaves a margin under the boots, and the layer has to sink by it."""
+        s = story()
+        for shot in s["shots"]:
+            for L in shot.get("layers", []):
+                if L.get("art") in ("courier_back", "warden_full") and L.get("kind", "upright") == "upright":
+                    width = L["width"] / (3 if L.get("args", {}).get("wide") else 1)
+                    gap = width * (60 / 600 if L["art"] == "courier_back" else 54 / 900)
+                    self.assertAlmostEqual(L["at"][1], -gap, delta=0.03, msg=f"{shot['id']}: {L['art']}")
 
     def test_what_is_wrong_with_a_story_is_said(self):
         s = story()
         bad = copy.deepcopy(s)
-        bad["shots"][0]["layers"][0]["art"] = "no_such_painter"
-        bad["shots"][1]["lines"][0]["who"] = "nobody"
+        shot = {x["id"]: x for x in bad["shots"]}
+        shot["open"]["layers"][0]["art"] = "no_such_painter"
+        shot["tamsin"]["lines"][0]["who"] = "nobody"
         bad["panels"][0]["shot"] = "nowhere"
-        bad["shots"][2]["sounds"][0]["at"] = 99
+        shot["strike"]["sounds"][0]["at"] = 99
         errs = " ".join(spec.validate(bad, **KNOWN))
         for part in ("no_such_painter", "nobody", "nowhere", "inside the shot"):
             self.assertIn(part, errs)
@@ -79,6 +97,12 @@ class Moving(unittest.TestCase):
         self.assertEqual(got["mood"], 0.5)
         self.assertEqual(got["post"], {"k": 3.0})
         self.assertEqual(anim.resolve({"blink": 0, "scale": 1.5}, c), {"blink": 0, "scale": 1.5})
+
+    def test_a_run_is_stepped_on_twos(self):
+        at = lambda t: anim.resolve({"ramp": 1.5, "hold": 1 / 12, "base": 2.0}, anim.Clock(t))
+        self.assertEqual(at(0.0), at(1 / 24))
+        self.assertAlmostEqual(at(2 / 24) - at(0.0), 1.5 / 12)
+        self.assertAlmostEqual(anim.resolve({"ramp": 1.5}, anim.Clock(0.5)), 0.75)
 
     def test_eyes_blink_briefly_and_at_the_same_moments_every_time(self):
         shut = [anim.blink(i / 24, 3) for i in range(24 * 12)]
@@ -177,8 +201,11 @@ class Light(unittest.TestCase):
         frames = [film.frame(s, shot, i / 24, size=(54, 96)).astype(np.float32) / 255 for i in range(int(a * 24), int(b * 24))]
         return checks.flashes(frames, 24)
 
-    def test_the_lightning_at_the_start_stays_under_three_flashes_a_second(self):
-        self.assertEqual(self.flashes("hook", 0, 2.6), [])
+    def test_lightning_then_an_impact_frame_in_the_first_two_seconds_stay_under_three_flashes_a_second(self):
+        s = story()
+        tl = {x["id"]: x for x in spec.timeline(s)}
+        frames = [film.frame(s, tl[name], i / 24, size=(54, 96)).astype(np.float32) / 255 for name in ("open", "strike") for i in range(tl[name]["frames"])]
+        self.assertEqual(checks.flashes(frames, 24), [])
 
     def test_the_impact_frame_is_one_flash(self):
         self.assertEqual(self.flashes("dash", 0.8, 2.0), [])
@@ -203,6 +230,22 @@ class Sound(unittest.TestCase):
             self.assertTrue(np.isfinite(x).all() and 0.5 < np.abs(x).max() <= 1.0 + 1e-9, name)
             self.assertTrue((x == make()).all(), name)
 
+    def test_the_heartbeat_can_be_heard_on_a_phone(self):
+        """Rule 11 of the owner's rulebook: a plot sound may lose 12 dB at most through a 300 Hz high-pass. Version 1 lost 25."""
+        x = soundfx.thoom()
+        db = lambda v: 10 * np.log10((v ** 2).mean())
+        self.assertLess(db(x) - db(soundfx.sound.band(x, 300, 20000)), 12.0)
+
+    def test_a_shout_is_brighter_and_denser_than_the_same_voice_speaking(self):
+        t = np.arange(voices.SR) / voices.SR
+        said = sum(np.cos(2 * np.pi * 110 * k * t) / k ** 1.2 for k in range(1, 40)) * np.clip(np.sin(2 * np.pi * 3 * t), 0, 1) ** 2     # pulses of a voice, in syllables
+        said /= np.abs(said).max()
+        loud = voices.shout(said)
+        top = lambda x: np.abs(np.fft.rfft(x))[1200:4200].sum() / np.abs(np.fft.rfft(x)).sum()
+        self.assertGreater(top(loud), 1.3 * top(said))
+        self.assertGreater(np.sqrt((loud ** 2).mean()), 1.2 * np.sqrt((said ** 2).mean()))
+        self.assertLessEqual(np.abs(loud).max(), 1.0 + 1e-9)
+
     def test_the_rain_follows_its_level(self):
         level = np.concatenate([np.ones(40), np.full(40, 0.1)])
         x = soundfx.weather(4.0, level)
@@ -226,9 +269,10 @@ class Sound(unittest.TestCase):
 
     def test_a_line_that_runs_past_its_shot_or_into_the_next_is_reported(self):
         s = copy.deepcopy(story())
-        s["shots"] = s["shots"][:2]
+        s["shots"] = s["shots"][:3]
         s["panels"] = []
-        s["shots"][1]["lines"].append({"who": "warden", "text": "Too soon.", "at": 0.5})
+        s["shots"][0]["lines"][0]["over"] = 0.0
+        s["shots"][2]["lines"].append({"who": "warden", "text": "Too soon.", "at": 0.5})
         import tempfile
         long = lambda text, o: (np.ones(int(24000 * 4.0)) * 0.5, 24000)
         with tempfile.TemporaryDirectory() as d:
@@ -237,6 +281,122 @@ class Sound(unittest.TestCase):
             self.assertTrue(any("on top of" in p for p in rep["problems"]))
             with open(os.path.join(d, "voice", "mouths.json")) as f:
                 self.assertEqual(set(json.load(f)), {"warden", "tamsin"})
+
+
+class Captions(unittest.TestCase):
+    def test_a_line_is_cut_into_phrases_of_at_most_seven_words_at_its_stops(self):
+        self.assertEqual(lettering.phrases("I can't. It dies at dawn unless I cross."), ["I can't.", "It dies at dawn unless I cross."])
+        self.assertEqual(lettering.phrases("Nothing lit crosses. Not tonight."), ["Nothing lit crosses. Not tonight."])
+        long = "He told me that the river, which no one had crossed in a hundred years, was only sleeping under the ice."
+        got = lettering.phrases(long)
+        self.assertEqual(" ".join(got), long)
+        self.assertTrue(all(len(p.split()) <= 7 for p in got))
+
+    def test_each_phrase_stays_long_enough_to_read_and_none_overlap(self):
+        ev = lettering.schedule([{"id": "a", "who": "t", "text": "I can't. It dies at dawn unless I cross.", "at": 2.0}, {"id": "b", "who": "w", "text": "No.", "at": 4.5}], {"a": 2.3, "b": 0.3})
+        self.assertEqual([e["text"] for e in ev], ["I CAN'T.", "IT DIES AT DAWN UNLESS I CROSS.", "NO."])
+        for e in ev[:2] + ev[2:]:
+            self.assertGreaterEqual(e["to"] - e["at"], lettering.SHORTEST - 1e-6, e)
+        for a, b in zip(ev, ev[1:]):
+            self.assertLessEqual(a["to"], b["at"] + 1e-9)
+        self.assertEqual(ev[0]["at"], 2.0)
+
+    def test_a_caption_is_inside_the_safe_area_wherever_it_is_put_and_has_two_lines_at_most(self):
+        x0, y0, x1, y1 = lettering.SAFE
+        for text, loud in (("PUT OUT THAT LIGHT!", "shout"), ("IT DIES AT DAWN UNLESS I CROSS.", "say"), ("WHICH NO ONE HAD CROSSED IN A HUNDRED", "shout"), ("LISTEN.", "small")):
+            pic = lettering.caption(text, loud)
+            self.assertLessEqual(pic.shape[0], 2 * lettering.SIZE[loud] * 1.18 + 31, text)
+            for y in lettering.TRIES:
+                frame = np.zeros((1920, 1080, 3), np.uint8)
+                lettering.draw(frame, pic, y)
+                ys, xs = np.nonzero(frame.any(2))
+                b = lettering.box(pic, y)
+                self.assertEqual((int(xs.min()) >= b[0], int(ys.min()) >= b[1], int(xs.max()) < b[2], int(ys.max()) < b[3]), (True,) * 4)
+                if b[1] >= y0 and b[3] <= y1:
+                    self.assertTrue(xs.min() >= x0 and xs.max() <= x1, (text, y, xs.min(), xs.max()))
+
+    def test_a_shout_is_bigger_than_speech_and_speech_than_a_small_voice(self):
+        tall = lambda loud: lettering.caption("COVER IT!", loud).shape[0]
+        self.assertGreater(tall("shout"), tall("say"))
+        self.assertGreater(tall("say"), tall("small"))
+
+    def test_letters_stand_out_from_a_white_frame_and_a_black_one(self):
+        """Outlined on a plate: 4.5 to 1 at least between the letters and what is round them, whatever is behind."""
+        import cv2
+        pic = lettering.caption("NO, DON'T!", "say")
+        for ground in (255, 0):
+            frame = np.full((1920, 1080, 3), ground, np.uint8)
+            lettering.draw(frame, pic, 700)
+            x0, y0, x1, y1 = lettering.box(pic, 700)
+            lum = (frame[y0:y1, x0:x1].astype(np.float32) / 255).mean(2) ** 2.2
+            letters = (lum > 0.7).astype(np.uint8)
+            round_them = cv2.dilate(letters, np.ones((9, 9), np.uint8)) - cv2.dilate(letters, np.ones((3, 3), np.uint8))
+            self.assertGreater((lum[letters > 0].mean() + 0.05) / (lum[round_them > 0].mean() + 0.05), 4.5, ground)
+
+    def test_a_caption_goes_where_no_eye_or_mouth_is(self):
+        pic = lettering.caption("I KNOW THAT HEARTBEAT.", "small")
+        self.assertEqual(lettering.place(pic, []), lettering.TRIES[0])
+        low = lettering.box(pic, lettering.TRIES[0])
+        y = lettering.place(pic, [(low[0] + 50, low[1] + 10, low[0] + 200, low[1] + 60)])
+        self.assertNotEqual(y, lettering.TRIES[0])
+        b = lettering.box(pic, y)
+        self.assertTrue(b[1] >= lettering.SAFE[1] and b[3] <= lettering.SAFE[3])
+
+    def test_every_line_of_the_film_is_captioned_readably_clear_of_faces_and_inside_the_safe_area(self):
+        s = story()
+        words = film.captions(s)
+        self.assertEqual({e["line"] for e in words}, {l["id"] for l in spec.lines(s)})
+        x0, y0, x1, y1 = lettering.SAFE
+        for e in words:
+            self.assertLessEqual(len(e["text"].split()), lettering.MOST_WORDS, e["text"])
+            self.assertGreaterEqual(e["to"] - e["at"], lettering.SHORTEST - 1e-6, e["text"])
+            b = lettering.box(lettering.caption(e["text"], e["loud"], e["color"]), e["y"])
+            self.assertTrue(b[0] >= x0 and b[1] >= y0 and b[2] <= x1 and b[3] <= y1, (e["text"], b))
+            for t in (e["at"], (e["at"] + e["to"]) / 2):
+                for f in film.keep_clear(s, t):
+                    self.assertFalse(b[0] < f[2] and f[0] < b[2] and b[1] < f[3] and f[1] < b[3], f"{e['text']} at {t:.2f} s lies over an eye or mouth")
+        loud = {e["line"]: e["loud"] for e in words}
+        self.assertEqual(loud["open-1"], "shout")
+        self.assertEqual(loud["mother-1"], "small")
+
+
+class Joints(unittest.TestCase):
+    def setUp(self):
+        self.s = story()
+        self.look = self.s["characters"]["tamsin"]["look"]
+
+    def test_a_joint_keeps_its_bones_and_reaches_what_is_in_reach(self):
+        knee, end = rig.ik((0, 0), (30, 40), 30, 30)
+        self.assertAlmostEqual(np.hypot(*knee), 30, places=5)
+        self.assertAlmostEqual(np.hypot(knee[0] - end[0], knee[1] - end[1]), 30, places=5)
+        self.assertEqual(end, (30.0, 40.0))
+        _, short = rig.ik((0, 0), (300, 0), 30, 30)
+        self.assertLess(short[0], 60.001)
+
+    def test_in_a_run_one_heel_is_up_while_the_other_foot_is_down_and_the_stride_comes_round(self):
+        self.assertEqual(rig.stride(0.0, 0.0), (1.0, 0.0))
+        for ph in np.linspace(0, 1, 13)[:-1]:
+            (_, a), (_, b) = rig.stride(ph, 0.0), rig.stride(ph, 0.5)
+            self.assertTrue(min(a, b) < 0.35, ph)
+        a = cast.courier_back(self.look, scale=0.3, run=1.0, phase=0.25)
+        self.assertTrue((a == cast.courier_back(self.look, scale=0.3, run=1.0, phase=1.25)).all())
+        self.assertFalse((a == cast.courier_back(self.look, scale=0.3, run=1.0, phase=0.75)).all())
+
+    def test_her_weight_comes_down_as_a_foot_lands(self):
+        top = lambda ph: int(np.nonzero(cast.courier_back(self.look, scale=0.3, run=1.0, phase=ph)[..., 3].any(1))[0][0])
+        self.assertGreater(top(0.04), top(0.29))            # lower in the picture (a larger row) on landing than in mid-air
+
+    def test_her_boots_reach_the_line_the_story_stands_her_on(self):
+        a = cast.courier_back(self.look, scale=0.5)
+        rows = np.nonzero(a[..., 3].any(1))[0]
+        self.assertTrue(0.94 <= rows[-1] / a.shape[0] <= 0.965, rows[-1] / a.shape[0])
+
+    def test_the_wardens_hands_go_with_the_pole(self):
+        look = self.s["characters"]["warden"]["look"]
+        up, across = cast.warden_full(look, scale=0.25, wide=True), cast.warden_full(look, scale=0.25, wide=True, lean=-80, grip=1.0, slide=0.85)
+        self.assertEqual(up.shape[1], 3 * cast.warden_full(look, scale=0.25).shape[1])
+        cols = lambda img: np.nonzero(img[..., 3].any(0))[0]
+        self.assertGreater(cols(up)[0] - cols(across)[0], 0.15 * up.shape[1])           # the levelled pole reaches far to one side, uncut
 
 
 class Page(unittest.TestCase):
