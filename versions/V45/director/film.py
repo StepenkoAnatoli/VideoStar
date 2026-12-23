@@ -29,21 +29,21 @@ def at(path: str, root: str = ROOT) -> str:
     return os.path.normpath(os.path.join(root, path))
 
 
-def message(text: str) -> list[str]:
-    """What a text says, for comparing it with the brief. Case, quotation marks and pauses (full stops,
-    commas, colons, dashes with spaces) may differ. Every other sign counts: +, -, %, $, <, @, _ or a
-    question mark can change the message."""
-    t = unicodedata.normalize("NFC", text).casefold()
-    t = re.sub("[‘’ʼ]", "'", re.sub("[‐‑‒–—―−]", "-", t.replace("…", " ")))
-    t = re.sub(r"(?<=\d)([.,:])(?=\d)|[.,;:!()\"“”„«»]", lambda m: m.group(1) or " ", t)
-    t = re.sub(r"(?<!\w)'|'(?!\w)|(?<!\S)-+(?!\S)", " ", t)
-    return t.split() or text.split()
+def message(text: str) -> str:
+    """A text as it is compared with the brief: as written. Only the shape of quotation marks and dots
+    and the width of spaces may differ. Guessing what else does not matter let "- 20%" pass for "20%"
+    and "$10M" for "$10m"."""
+    t = unicodedata.normalize("NFC", text)
+    t = re.sub("[“”„]", '"', re.sub("[‘’ʼ]", "'", t.replace("…", "...")))
+    return " ".join(t.split())
 
 
-def _lines(text: str) -> list[list[str]]:
-    """What each line says. Lines, not sentences: no rule about full stops is safe ("Never trust
-    Dr. Smith."), so whoever writes the brief says which pieces may stand alone."""
-    return [w for w in map(message, text.splitlines()) if w]
+def _seen(text: str) -> set[str]:
+    """What the lines of a text say, each alone or with those that follow it. Lines, not sentences: no
+    rule about full stops is safe ("Never trust Dr. Smith."), so whoever writes the brief says which
+    pieces may stand alone."""
+    lines = [x for x in text.splitlines() if x.strip()]
+    return {message(" ".join(lines[i:j])) for i in range(len(lines)) for j in range(i + 1, len(lines) + 1)}
 
 
 def size(film: dict, tier: str) -> tuple[int, int]:
@@ -164,12 +164,13 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
             for l in (load(at(film["sound"], root)).get("script") or {}).get("lines") or []:
                 shown += words(str(l.get("text", "")))
                 said.append(str(l.get("text", "")))
-                if l.get("say") and not l.get("phonemes"):
-                    said.append(str(l["say"]))
-        seen = [_lines(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])]
+                if l.get("say") and not l.get("phonemes") and message(str(l["say"])) != message(said[-1]):
+                    errs.append(f"line {l.get('id')!r}: its text is {said[-1]!r}, but the voice is told to say {str(l['say'])!r}. "
+                                "They must say the same; to change only how a word sounds, write \"say\" in phonemes")
+        seen = set().union(*(_seen(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])))
         for x in said:
-            if not any(message(x) == sum(s[i:j], []) for s in seen for i in range(len(s)) for j in range(i + 1, len(s) + 1)):
-                errs.append(f"{x!r} is not in the brief the owner saw: only whole lines of it may be shown or said. "
+            if message(x) not in seen:
+                errs.append(f"{x!r} is not in the brief the owner saw: only whole lines of it may be shown or said, as they are written, capitals too. "
                             "Put it on a line of its own in a beat's words, or in the brief's \"also\"")
         for b in story["beats"]:
             lost = [w for w in words(b.get("words", "")) if w not in shown]
