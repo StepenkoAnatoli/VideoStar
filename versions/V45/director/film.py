@@ -30,20 +30,22 @@ def at(path: str, root: str = ROOT) -> str:
 
 
 def message(text: str) -> str:
-    """A text as it is compared with the brief. Only capitals, the shape of quotation marks and dots,
-    the width of spaces and one full stop at the end may differ. Every other sign counts: guessing
-    which ones are only a pause let "- 20%" pass for "20%", in one way after another."""
-    t = unicodedata.normalize("NFC", text).casefold()
+    """A text as it is compared with the brief: as written. Only the shape of quotation marks and dots
+    and the width of spaces may differ. Guessing what else does not matter let "- 20%" pass for "20%"
+    and "$10M" for "$10m"."""
+    t = unicodedata.normalize("NFC", text)
     t = re.sub("[“”„]", '"', re.sub("[‘’ʼ]", "'", t.replace("…", "...")))
-    return re.sub(r"(?<=[^\s.])\.$", "", " ".join(t.split()))
+    return " ".join(t.split())
 
 
 def _seen(text: str) -> set[str]:
     """What the lines of a text say, each alone or with those that follow it. Lines, not sentences: no
     rule about full stops is safe ("Never trust Dr. Smith."), so whoever writes the brief says which
-    pieces may stand alone."""
+    pieces may stand alone. Each may also be set all in capitals, as titles are, unless it has a digit:
+    there a capital can be another unit."""
     lines = [x for x in text.splitlines() if x.strip()]
-    return {message(" ".join(lines[i:j])) for i in range(len(lines)) for j in range(i + 1, len(lines) + 1)}
+    said = {message(" ".join(lines[i:j])) for i in range(len(lines)) for j in range(i + 1, len(lines) + 1)}
+    return said | {x.upper() for x in said if not any(c.isnumeric() for c in x)}
 
 
 def size(film: dict, tier: str) -> tuple[int, int]:
@@ -170,8 +172,8 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
         seen = set().union(*(_seen(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])))
         for x in said:
             if message(x) not in seen:
-                errs.append(f"{x!r} is not in the brief the owner saw: only whole lines of it may be shown or said. "
-                            "Every sign counts. Put it on a line of its own in a beat's words, or in the brief's \"also\"")
+                errs.append(f"{x!r} is not in the brief the owner saw: only whole lines of it may be shown or said, as they are written. "
+                            "Put it on a line of its own in a beat's words, or in the brief's \"also\"")
         for b in story["beats"]:
             lost = [w for w in words(b.get("words", "")) if w not in shown]
             if lost:

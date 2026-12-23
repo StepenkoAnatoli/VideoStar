@@ -404,7 +404,7 @@ class Films(unittest.TestCase):
         add = lambda t: {**self.film, "titles": self.film["titles"] + [{"text": t, "at": 4.2, "to": 5.8, "y": .3}]}
         for t in ("BUY GROK NOW.", "FOR EVERYONE NOW.", "EVERYONE FOR"):
             self.assertTrue(any("not in the brief" in e for e in film.validate(add(t))), t)
-        self.assertEqual(film.validate(add("FOR EVERYONE")), [])
+        self.assertEqual(film.validate(add("FOR EVERYONE.")), [])
         self.dump("sound.json", {"duration": 6, "script": {"lines": [{"id": "a", "text": "Trust me.", "at": 1, "by": 2}]}})
         self.assertTrue(any("'Trust me.' is not in the brief" in e for e in film.validate({**self.film, "sound": f"{self.rel}/sound.json"})))
         self.dump("brief.json", {**self.story, "also": ["Trust me."]})
@@ -421,8 +421,8 @@ class Films(unittest.TestCase):
                             ("Nobody says: own Grok", "Own Grok"), ("Never trust Dr. Smith.", "Smith."), ("It is false. Grok is best.", "Grok is best."),
                             ("Not at 3 p.m. Never!", "Never"), ("One line\nTwo lines", "line two"), ("One line\nTwo\nThree", "One line three")):
             self.assertTrue(refused(text, title), (text, title))
-        for text, title in (("Never trust Dr. Smith.", "NEVER TRUST DR. SMITH"), ("Not promised.\nProven.", "Proven."), ("Not promised.\nProven.", "Not promised. Proven."),
-                            ("One\n\n Two \nThree", "Two three")):
+        for text, title in (("Never trust Dr. Smith.", "NEVER TRUST DR. SMITH."), ("Not promised.\nProven.", "Proven."), ("Not promised.\nProven.", "Not promised. Proven."),
+                            ("One\n\n Two \nThree", "Two Three")):
             self.assertFalse(refused(text, title), (text, title))
 
     def test_signs_that_change_the_message_must_match(self):
@@ -439,9 +439,11 @@ class Films(unittest.TestCase):
                      # review of f96ff31: three more ways round. No sign is guessed to be only a pause any more
                      ("A − B", "A B"), ("A - B", "A B"), ("Profit ( 20%)", "Profit 20%"), ("Profit (20% )", "Profit 20%"), ("Balance - twenty dollars", "Balance twenty dollars"),
                      ("Balance – twenty", "Balance twenty"), ("No. Grok wins", "No Grok wins"), ("Let's eat, Grok", "Let's eat Grok"), ("One – two", "One, two"), ("Ready!", "Ready"), ("5\"", "5"),
-                     ("1:2", "1 2"), ("a;b", "a b"), ("«A»", "A"), ("...", "."), ("x\u2212y", "x-y")):
+                     ("1:2", "1 2"), ("a;b", "a b"), ("«A»", "A"), ("...", "."), ("x\u2212y", "x-y"),
+                     # review of 12371a7: a capital can be a unit, and a last point can be part of a number
+                     ("Revenue: $10m", "Revenue: $10M"), ("Revenue: $10m", "REVENUE: $10M"), ("10 mm", "10 Mm"), ("It weighs 1.", "It weighs 1"), ("Proven.", "Proven"), ("Call us", "Call US")):
             self.assertFalse(ok(a, b), (a, b)); self.assertTrue(ok(a, a), a)
-        for a, b in (("It’s here.", "IT'S HERE"), ("Wait... now", "Wait…  now."), ("Caf\u00e9", "Cafe\u0301"), ("“Yes,” she said", '"Yes," she said'), ("One – two", "ONE – TWO"), ("...", "…")):
+        for a, b in (("It’s here.", "IT'S HERE."), ("Wait... now", "Wait…  now"), ("Caf\u00e9", "Cafe\u0301"), ("“Yes,” she said", '"Yes," she said'), ("One – two", "ONE – TWO"), ("...", "…")):
             self.assertTrue(ok(a, b), (a, b))
 
     def test_what_the_voice_is_told_to_say_is_approved_too(self):
@@ -453,9 +455,9 @@ class Films(unittest.TestCase):
         # review of b302a64: "say" was another approved line, so the voice said one thing and the record another
         self.dump("brief.json", {**self.story, "also": ["The system is safe.", "The system is unsafe."]})
         self.assertTrue(errs(text="The system is safe.", say="The system is unsafe."))
-        self.assertEqual(errs(text="The system is safe.", say="the system is safe"), [])
+        self.assertEqual(errs(text="The system is safe.", say="The system  is safe."), [])
         self.assertTrue(errs(text="The system is safe.", say="The system is safe?"))
-        self.assertEqual(errs(say="for everyone") + errs(say="fɔːɹ ˈɛvɹɪwˌʌn", phonemes=True), [])
+        self.assertEqual(errs(say="For everyone.") + errs(say="fɔːɹ ˈɛvɹɪwˌʌn", phonemes=True), [])
 
     def test_the_time_to_read_leaves_out_the_fades(self):
         # review of c29f8ee: six words for 2 s passed with a fade of 1 s
