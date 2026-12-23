@@ -1,0 +1,81 @@
+{
+ "tool": "GEMINI_GENERATE_VIDEOS through Composio",
+ "day": "2026-12-22",
+ "settings": {
+  "aspect_ratio": "16:9",
+  "resolution": "720p"
+ },
+ "cost": "USD 3.61 for all 14 clips",
+ "takes": [
+  {
+   "id": "plain",
+   "duration_seconds": 4,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Night. An anonymous person in a long dark coat stands with their back to the camera, small in the left third of frame, on an endless flat plain covered by a thin sheet of black water. Far away in the centre rises one colossal unlit black skyscraper monolith, split down the middle, wider and taller than any real building, its top in the storm clouds. Heavy rain. Two seconds in, a huge lightning bolt strikes behind the tower and lights the whole sky and the wet ground blue-white, then fades. Slow push-in toward the person. Coat moves in the wind. Cold blue palette, deep blacks, volumetric haze, realistic film grain, epic scale, Denis-like restraint. The face is never seen. No text, no logos, no captions. Sound: rain, wind, deep thunder, no music, no speech."
+  },
+  {
+   "id": "gpt",
+   "duration_seconds": 3,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Night storm. Extreme low angle from the ground looking up at one colossal tapering skyscraper of wet black steel and concrete. From the very first moment, a vertical seam of intense emerald green light races up its full height floor by floor, turning the rain and the storm clouds above green. The camera cranes up fast alongside it. Tiny people in raincoats at its base show the gigantic scale. Puddles reflect the green light. Heavy rain falling toward the lens, volumetric haze, deep blacks, film grain, epic scale. No text, no letters, no logos, no signs. Sound: rain, rising electric hum, no music, no speech."
+  },
+  {
+   "id": "claude",
+   "duration_seconds": 3,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Night storm. Aerial helicopter shot sweeping quickly around one colossal stepped ziggurat skyscraper of wet dark stone, standing alone on an endless flat plain covered by shallow black water. A vertical seam and all its terraces glow with intense warm amber orange light from within, lighting the rain and low storm clouds around it orange. Its glow is mirrored in the water. Heavy rain, drifting cloud wisps pass close to the lens, volumetric haze, deep blacks, film grain, epic scale. No text, no letters, no logos, no signs. Sound: rain, wind, deep hum, no music, no speech."
+  },
+  {
+   "id": "river",
+   "duration_seconds": 4,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Night storm. The camera flies forward at tremendous speed, one metre above an endless plain of shallow black water, toward a distant colossal unlit monolith made of two tall parallel black rectangular slabs with a thin vertical gap between them. Two rivers of living light rush along the water beside the camera toward the monolith, an emerald green one on the left and an amber orange one on the right, converging at its base. Spray, heavy rain streaking past the lens, rows of dark steel pylons whip by on both sides, motion blur, reflections, volumetric haze, deep blacks, film grain, exhilarating speed. No text, no logos. Sound: roaring wind, water spray, electric surge, no music, no speech."
+  },
+  {
+   "id": "ignite",
+   "duration_seconds": 3,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Night storm. Low angle behind a small anonymous figure in a hooded long black raincoat, back to camera, standing in shallow black water before a colossal dark monolith made of two tall parallel black rectangular slabs with a thin vertical gap between them. After one second the gap erupts with blinding pure white light from bottom to top, a shockwave blows the rain and water outward toward the camera, the coat whips back, the storm clouds above flare white, anamorphic lens flare, camera shakes. Deep blacks, volumetric light rays, film grain, epic scale. The face is never seen. No text, no logos. Sound: silence, then a massive boom, no music, no speech."
+  },
+  {
+   "id": "chip",
+   "duration_seconds": 3,
+   "prompt": "Photorealistic extreme macro movie shot, 100mm macro lens, very shallow depth of field, single continuous take, no cuts. A single unlit computer processor chip on a black circuit board in darkness, bare silicon die with tiny iridescent circuit patterns, polished metal edges, gold contacts, fine dust. Cold blue rim light. Half a second in, the die wakes: warm golden light spreads through its microscopic circuits like a city switching on, spilling over the gold contacts and neighbouring chips. Very slow camera glide across it. Deep blacks, soft bokeh, film grain. No text, no letters, no numbers, no logos anywhere on the chip or board. Sound: a tiny relay click, a warm electrical hum, no music, no speech."
+  },
+  {
+   "id": "row",
+   "duration_seconds": 3,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Inside a gigantic dark data center hall as big as a cathedral. The camera flies forward fast down a long central aisle between towering server racks many storeys high. From the first moment the racks ignite in sequence, row after row lighting up with warm golden light, the wave of light racing ahead of the camera into the distance. Wet-looking polished floor mirrors the lights, thin haze, cables overhead, deep blacks, motion blur, film grain, immense scale. No people. No text, no letters, no logos, no screens with writing. Sound: heavy switches slamming on one after another, rising hum, no music, no speech."
+  },
+  {
+   "id": "city",
+   "duration_seconds": 5,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Night aerial shot pulling back and rising quickly. In the centre stands a colossal monolith made of two tall parallel black rectangular slabs with blinding white light burning in the thin vertical gap between them. Around it, to the horizon in every direction, spreads a perfect grid of millions of glowing golden computer chips and flat data center buildings, like an endless city at night, lighting up outward from the monolith in an expanding wave. Streams of light run along the straight avenues toward it. Thin clouds drift past the lens as the camera climbs. Dark storm sky, haze, deep blacks, film grain, staggering scale. No text, no letters, no logos. Sound: deep wind, vast electrical hum, no music, no speech."
+  },
+  {
+   "id": "review",
+   "duration_seconds": 5,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Quiet dark observation room at night. Three anonymous scientists seen from behind in silhouette, an older man, a woman with tied-back hair and a tall young man, in plain long coats, stand apart from each other before a huge floor-to-ceiling window streaked with rain. Outside, far away across black water, a colossal monolith of two tall parallel black slabs glows with a vertical line of white light between them. Each scientist holds a softly glowing tablet and studies the monolith, one tilts his head, one makes a note. Polished floor reflects them. Very slow push-in. Tense, thoughtful, still. Faces are never seen. Deep blacks, cool blue tones, film grain. No text, no logos. Sound: muffled rain on glass, quiet room tone, no music, no speech."
+  },
+  {
+   "id": "hero",
+   "duration_seconds": 5,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Night, the storm is breaking. An anonymous person in a hooded long black raincoat stands with their back to the camera in the left third of frame on an endless plain of shallow black water. In the distant centre a colossal monolith of two tall parallel black slabs blazes with blinding white light in the gap between them, sending a beam up that opens a circle in the clouds. Far to its left stands a smaller tapering tower glowing emerald green, far to its right a smaller stepped tower glowing amber orange. All three are mirrored in the water. Camera slowly rises and pulls back. Last raindrops sparkle, light rays, haze, film grain, triumphant awe. The face is never seen. No text, no logos. Sound: wind, soft rain, deep resonant hum, no music, no speech."
+  },
+  {
+   "id": "heals",
+   "duration_seconds": 3,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, shallow depth of field, single continuous take, no cuts. Pre-dawn in a small, simple village clinic. A tired female doctor in her fifties in a white coat sits beside an elderly man's bed, lit by the soft warm glow of a tablet in her hand whose screen we cannot see. She reads, breathes out in relief, and looks up at him with a quiet smile as he squeezes her hand. First blue light of morning through the window, warm golden light on their faces. Gentle slow push-in, natural acting, intimate and hopeful, film grain. Fictional ordinary people. No text, no letters, no logos. Sound: quiet room, soft breath, no music, no speech."
+  },
+  {
+   "id": "grows",
+   "duration_seconds": 3,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Golden first light of sunrise after a night storm. An older farmer with weathered hands kneels in a vast green field of young wheat, lifts a handful of dark wet soil and living shoots, and looks up toward the breaking light with quiet wonder. Raindrops sparkle on every leaf, mist drifts over the rows, storm clouds retreat on the horizon. Low camera glides sideways through the wheat toward him, shallow depth of field, warm sun flare, natural acting, film grain, hopeful and epic. Fictional ordinary person. No machines, no text, no logos. Sound: wind in wheat, distant birds, no music, no speech."
+  },
+  {
+   "id": "dreams",
+   "duration_seconds": 3,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Dawn. A young woman engineer in a worn work jacket stands on a grassy hill, seen from behind and slightly to the side, wind in her hair. From the first moment, across the wide water in the distance, a plain unmarked silver rocket is climbing into the pink and gold sky on a brilliant column of fire, its light washing over her and the grass. She slowly raises her face to follow it. Camera rises gently with the rocket. Reflections on the water, long shadows, film grain, awe. Fictional ordinary person. No text, no letters, no flags, no logos. Sound: distant deep rocket rumble, wind, no music, no speech."
+  },
+  {
+   "id": "dawn",
+   "duration_seconds": 5,
+   "prompt": "Photorealistic live-action movie shot, 35mm anamorphic film, single continuous take, no cuts. Sunrise after the storm. A person in a long black raincoat, seen from behind in the left third of frame, lowers their hood and stands in shallow mirror-still water. In the distant centre, a colossal monolith of two tall parallel black slabs glows with calm warm white light in the thin gap between them, the rising sun beside it. Across the endless plain, thousands of ordinary people of every age walk peacefully toward the light together, their long reflections in the golden water. Clouds open, sun rays, soft mist. The camera slowly rises and pulls back to reveal more and more people. Gold and soft blue palette, film grain, peaceful, immense hope. Faces are not seen. No text, no logos, no flags. Sound: gentle wind, soft footsteps in water, no music, no speech."
+  }
+ ]
+}

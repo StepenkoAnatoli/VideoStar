@@ -1,0 +1,93 @@
+{
+ "about": "The film's shots in V45's form: what appears twice is described once. prompts_as_sent.json has the exact words that made the clips.",
+ "style": "Photorealistic live-action movie shot, 35mm anamorphic film, deep blacks, volumetric haze, film grain, epic scale.",
+ "world": {
+  "tower": "one colossal unlit black monolith made of two tall parallel rectangular slabs with a thin vertical gap between them, larger than any real building",
+  "lit_tower": "a colossal black monolith made of two tall parallel rectangular slabs, with white light burning in the thin vertical gap between them",
+  "figure": "an anonymous person in a hooded long black raincoat, back to camera, face never seen",
+  "plain": "an endless flat plain under a thin sheet of black water"
+ },
+ "max_chars": 1000,
+ "seconds": [
+  3,
+  15
+ ],
+ "price": {
+  "currency": "USD",
+  "unit_price": "0.0695",
+  "price_source": "billed on 2026-12-22 for 720p; check today's price before you quote",
+  "priced_on": "2026-12-22"
+ },
+ "takes": [
+  {
+   "id": "plain",
+   "seconds": 4,
+   "shot": "Night, heavy rain. {figure} stands small in the left third of frame on {plain}. Far away in the centre rises {tower}. Two seconds in, a huge lightning bolt strikes behind it and lights the sky and wet ground blue-white, then fades. Slow push-in. Sound: rain, wind, deep thunder."
+  },
+  {
+   "id": "gpt",
+   "seconds": 3,
+   "shot": "Night storm. Extreme low angle up one colossal tapering skyscraper of wet black steel. From the first moment a vertical seam of intense emerald green light races up its full height, turning rain and clouds green. The camera cranes up fast beside it. Tiny people at its base show the scale. Sound: rain, rising electric hum."
+  },
+  {
+   "id": "claude",
+   "seconds": 3,
+   "shot": "Night storm. Aerial shot sweeping quickly around one colossal stepped ziggurat skyscraper of wet dark stone, alone on {plain}. A vertical seam and all its terraces glow amber orange from within. Cloud wisps pass close to the lens. Sound: rain, wind, deep hum."
+  },
+  {
+   "id": "river",
+   "seconds": 4,
+   "shot": "Night storm. The camera flies forward at tremendous speed, one metre above {plain}, toward {tower}. Two rivers of light rush along the water beside the camera toward it, emerald green on the left, amber orange on the right, meeting at its base. Spray, rain past the lens, motion blur. Sound: roaring wind, electric surge."
+  },
+  {
+   "id": "ignite",
+   "seconds": 3,
+   "shot": "Night storm. Low angle behind {figure}, standing in shallow black water before {tower}. After one second the gap erupts with pure white light from bottom to top, a shockwave blows rain and water toward the camera, the coat whips back. Sound: silence, then a massive boom."
+  },
+  {
+   "id": "chip",
+   "seconds": 3,
+   "shot": "Extreme macro, very shallow depth of field. A single unlit processor chip on a black circuit board in darkness, bare silicon with tiny iridescent circuits. Half a second in, warm golden light spreads through its circuits like a city switching on. Very slow glide. Sound: a tiny relay click, a warm hum."
+  },
+  {
+   "id": "row",
+   "seconds": 3,
+   "shot": "Inside a dark data center hall as big as a cathedral. The camera flies fast down the central aisle between racks many storeys high. From the first moment they ignite row after row in golden light, racing ahead of the camera. Polished floor mirrors the lights. No people. Sound: heavy switches slamming on, rising hum."
+  },
+  {
+   "id": "city",
+   "seconds": 5,
+   "shot": "Night aerial, pulling back and rising quickly. In the centre stands {lit_tower}. Around it to every horizon spreads a perfect grid of millions of glowing golden chips and flat data center buildings, lighting up outward in a wave. Sound: deep wind, vast electrical hum."
+  },
+  {
+   "id": "review",
+   "seconds": 5,
+   "shot": "A quiet dark observation room at night. Three anonymous scientists seen from behind, an older man, a woman with tied-back hair and a tall young man, stand apart before a huge window streaked with rain. Far away across black water stands {lit_tower}. Each holds a softly glowing tablet and studies it. Very slow push-in. Sound: muffled rain on glass."
+  },
+  {
+   "id": "hero",
+   "seconds": 5,
+   "shot": "Night, the storm is breaking. {figure} stands in the left third of frame on {plain}. In the distant centre stands {lit_tower}, its beam opening a circle in the clouds. Far left a smaller tapering tower glows emerald green, far right a smaller stepped tower glows amber orange. The camera slowly rises. Sound: wind, soft rain."
+  },
+  {
+   "id": "heals",
+   "seconds": 3,
+   "shot": "Pre-dawn in a small village clinic, shallow depth of field. A tired doctor in her fifties sits beside an elderly man's bed, lit by a tablet whose screen we cannot see. She reads, breathes out in relief and smiles at him as he squeezes her hand. First blue light in the window. Gentle push-in. Sound: quiet room."
+  },
+  {
+   "id": "grows",
+   "seconds": 3,
+   "shot": "Golden first light after a night storm. An older farmer with weathered hands kneels in a vast field of young wheat, lifts dark wet soil and living shoots, and looks up at the light with quiet wonder. Low camera glides through the wheat. Sound: wind in wheat, distant birds."
+  },
+  {
+   "id": "dreams",
+   "seconds": 3,
+   "shot": "Dawn. A young engineer in a worn work jacket stands on a grassy hill, seen from behind, wind in her hair. Across the water a plain unmarked silver rocket is already climbing on a column of fire. She raises her face to follow it. Sound: distant deep rumble, wind."
+  },
+  {
+   "id": "dawn",
+   "seconds": 5,
+   "shot": "Sunrise after the storm. {figure}, hood lowered, stands in the left third of frame in mirror-still water. In the distant centre stands {lit_tower}, the rising sun beside it. Thousands of ordinary people of every age walk peacefully toward it. The camera slowly rises to reveal more of them. Sound: gentle wind, soft footsteps in water."
+  }
+ ]
+}

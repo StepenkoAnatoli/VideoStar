@@ -36,6 +36,7 @@ Each folder holds everything for one version: its code, its START or README guid
 | [V39](V39) | 2026-12-13 | Repository shorts and continuity checks for FetchProof and Holdshort | [README](V39/README.md) |
 | [V40](V40) | 2026-12-14 | Code-first studio: films as Three.js code rendered on a virtual clock, checked from telemetry and the picture, judged blind; the Holdshort short | [README](V40/README.md) |
 | [V44](V44) | – | Clip cutter for long recordings, keyframed particle effects and a posting calendar with platform checks | [README](V44/README.md) |
+| [V45](V45) | With pull request #38 | Director: an approved story brief, a spending guard, narrator and score, generated footage and code scenes in one film, and a blind keep-watching test | [README](V45/README.md) |
 
 V34, V35 and V36 were merged into each other's release branches (`release/v33` ← `release/v34` ← `release/v35` ← `release/v36`) and never into main, so they have no folder here. Their files are on those branches.
 
@@ -48,5 +49,6 @@ V34, V35 and V36 were merged into each other's release branches (`release/v33` �
 - **V39** runs on V38's `videostar` package: `cd V38`, then `python ../V39/benchmark.py`.
 - **V40** runs from its own folder (`cd V40`) and reaches V38's `videostar` package and V18's fonts by path.
 - **V44** runs from its own folder (`cd V44`) and needs only NumPy and FFmpeg; it does not use another version's code.
+- **V45** runs from its own folder (`cd V45`) and reaches V40's `studio` and renderer, V38's `videostar` package and V18's fonts by path.
 
 Since V12, rendered video, audio, model weights and work folders stay outside Git.
