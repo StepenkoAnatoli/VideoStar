@@ -15,6 +15,7 @@ from studio import perception
 MARKABLE = {"pop", "loudness", "words"}
 LUFS, LUFS_OFF = -14.0, 1.0
 FLASH_STEP, FLASH_DARK, FLASH_AREA, FLASHES = 0.10, 0.80, 0.25, 3
+FINE, COARSE = 480, 48                # the longer side of the frames looked at, and of the grid areas are counted on
 RED_STEP, RED_SHARE = 20 / 320, 0.80
 
 
@@ -51,24 +52,34 @@ def flashes(frames, fps: float) -> list[dict]:
     least 10% in relative luminance, the darker side below 0.80; a red flash is a pair to and from a
     saturated red (WCAG 2.1's measure: R at least 80% of R+G+B, and R-G-B changing by over 1/16).
     Either counts over at least a quarter of an area a third of the screen wide and high, each such
-    area on its own. This is a careful reading of those rules on small frames, not a certified test
-    (Harding FPA)."""
-    general, red = _Turns(fps, FLASH_STEP, FLASH_DARK), _Turns(fps, RED_STEP, np.inf)
+    area on its own. Each picture is looked at as it is, so that stripes that swap light and dark are
+    seen, and again made smaller, so that thin bright lines add up. What brightens or darkens
+    together counts; points that flicker each in their own time, as in fast moving light, do not.
+    This is a careful reading of those rules on small frames, not a certified test (Harding FPA)."""
+    kinds = {}
     for i, g in enumerate(frames):
         v = np.asarray(g, np.float32)
-        v = np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)      # sRGB to linear light
-        if v.ndim == 3:
-            b, g_, r = v[..., 0], v[..., 1], v[..., 2]
-            red.add(i, np.clip(r - g_ - b, 0, 1), (r >= RED_SHARE * (r + g_ + b)) & (r > 0))
-            v = 0.0722 * b + 0.7152 * g_ + 0.2126 * r                            # relative luminance
-        general.add(i, v)
+        light = np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)  # sRGB to linear light
+        for n, v in enumerate([light, _fit(light, COARSE)] if max(light.shape[:2]) > COARSE else [light]):
+            general, red = kinds.setdefault(n, (_Turns(fps, FLASH_STEP, FLASH_DARK), _Turns(fps, RED_STEP, np.inf)))
+            if v.ndim == 3:
+                b, g_, r = v[..., 0], v[..., 1], v[..., 2]
+                red.add(i, np.clip(r - g_ - b, 0, 1), (r >= RED_SHARE * (r + g_ + b)) & (r > 0))
+                v = 0.0722 * b + 0.7152 * g_ + 0.2126 * r                        # relative luminance
+            general.add(i, v)
     out: list[list[int]] = []
-    for a, b in sorted(general.found + red.found):
+    for a, b in sorted(x for pair in kinds.values() for t in pair for x in t.found):
         if out and a <= out[-1][1]:
             out[-1][1] = max(out[-1][1], b)
         else:
             out.append([a, b])
     return [{"t": round(a / fps, 3), "to": round(b / fps, 3)} for a, b in out]
+
+
+def _fit(v: np.ndarray, longest: int) -> np.ndarray:
+    """Averaged down until its longer side is that long. A smaller picture stays as it is."""
+    k = longest / max(v.shape[:2])
+    return v if k >= 1 else cv2.resize(v, (max(3, round(v.shape[1] * k)), max(3, round(v.shape[0] * k))), interpolation=cv2.INTER_AREA)
 
 
 class _Turns:
@@ -81,11 +92,13 @@ class _Turns:
         """counts: where this frame is of the kind looked for. A turn needs it on one of its two sides."""
         counts = np.broadcast_to(np.asarray(counts), v.shape)
         if self.lo is None:
-            self.lo, self.hi, self.way, self.last = v.copy(), v.copy(), np.zeros(v.shape, np.int8), np.zeros(v.shape, np.int8)
-            self.turns = np.full((2 * FLASHES + 2, *v.shape), -np.inf)      # each area's latest turns, newest first: one flash more than is allowed
+            self.lo, self.hi, self.way = v.copy(), v.copy(), np.zeros(v.shape, np.int8)
+            grid = _fit(v, COARSE).shape                                    # cells are followed one by one, areas on this grid
+            self.last, self.since = np.zeros(grid, np.int8), np.full(grid, -1)      # each area's latest turn, and its frame
+            self.turns = np.full((2 * FLASHES + 2, *grid), -np.inf)         # each area's latest turns, newest first: one flash more than is allowed
             self.sign, self.age = np.zeros(v.shape, np.int8), np.zeros(v.shape, np.int32)      # each cell's latest turn, and how long ago
             self.at_lo, self.at_hi = counts.copy(), counts.copy()
-            self.box = (max(1, v.shape[1] // 3), max(1, v.shape[0] // 3))
+            self.box = (max(1, grid[1] // 3), max(1, grid[0] // 3))
             return
         lo, hi = np.minimum(self.lo, v), np.maximum(self.hi, v)
         at_lo, at_hi = np.where(v < self.lo, counts, self.at_lo), np.where(v > self.hi, counts, self.at_hi)
@@ -99,31 +112,42 @@ class _Turns:
         # counts: adding up its turns made a light that flashes every third frame cancel itself out.
         self.age = np.where(turned, 0, self.age + 1)
         self.sign = np.where(turned, self.way, np.where(self.age <= 2, self.sign, 0)).astype(np.int8)
-        part = {k: cv2.boxFilter((self.sign == k).astype(np.float32), -1, self.box, borderType=cv2.BORDER_CONSTANT) for k in (1, -1)}
+        # A turn is used once: where stripes swap, as much goes up as down, and the half that was not
+        # counted must not count as the way back one frame later.
+        part = {k: 0 for k in (1, -1)}
+        for k in part:
+            for age in range(3):
+                cells = _fit(((self.sign == k) & (self.age == age)).astype(np.float32), COARSE)
+                part[k] = part[k] + np.where(i - age > self.since, cv2.boxFilter(cells, -1, self.box, borderType=cv2.BORDER_CONSTANT), 0)
         new = np.where((part[1] >= FLASH_AREA) & (self.last != 1) & (part[1] >= part[-1]), 1,
                        np.where((part[-1] >= FLASH_AREA) & (self.last != -1), -1, 0)).astype(np.int8)
         hit = new != 0
-        self.last = np.where(hit, new, self.last)
-        self.turns = np.where(hit, np.concatenate([np.full((1, *v.shape), float(i)), self.turns[:-1]]), self.turns)
+        self.last, self.since = np.where(hit, new, self.last), np.where(hit, i, self.since)
+        self.turns = np.where(hit, np.concatenate([np.full((1, *new.shape), float(i)), self.turns[:-1]]), self.turns)
         bad = hit & (i - self.turns[-1] < self.fps)
         if bad.any():
             self.found.append((int(self.turns[-1][bad].min()), i))
 
 
-def small(path: str, width: int = 48):
-    """A video's frames, small, in color. They are made small in linear light, as an eye far away
-    would: averaged as stored, fine bright stripes would come out too dark."""
-    x = np.arange(256, dtype=np.float32) / 255
-    linear = np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4).astype(np.float32)
+_LIGHT = np.where(np.arange(256) <= 0.04045 * 255, np.arange(256) / 255 / 12.92, ((np.arange(256) / 255 + 0.055) / 1.055) ** 2.4).astype(np.float32)
+
+
+def shrink(img: np.ndarray) -> np.ndarray:
+    """A frame, small, in color. It is made small in linear light, as an eye far away would: averaged
+    as stored, fine bright stripes would come out too dark."""
+    v = _fit(cv2.LUT(img, _LIGHT), FINE)
+    return np.where(v <= 0.0031308, v * 12.92, 1.055 * np.maximum(v, 0.0031308) ** (1 / 2.4) - 0.055)
+
+
+def small(path: str):
+    """A video's frames, small enough to look at one after another."""
     cap = cv2.VideoCapture(path)
     try:
         while True:
             ok, img = cap.read()
             if not ok:
                 return
-            h = max(3, round(img.shape[0] * width / img.shape[1]))
-            v = cv2.resize(cv2.LUT(img, linear), (width, h), interpolation=cv2.INTER_AREA)
-            yield np.where(v <= 0.0031308, v * 12.92, 1.055 * np.maximum(v, 0.0031308) ** (1 / 2.4) - 0.055)
+            yield shrink(img)
     finally:
         cap.release()
 

@@ -266,6 +266,21 @@ class Marks(unittest.TestCase):
                             "-pix_fmt", "yuv420p", p], input=b"".join((img if i % 3 == 0 else img * 0).tobytes() for i in range(48)), check=True)
             self.assertTrue(checks.flashes(checks.small(p), 24))
 
+    def test_stripes_that_swap_light_and_dark(self):
+        # review of b302a64: made small, every cell held as much white as black before and after the swap.
+        # WCAG leaves out balanced patterns finer than 0.1 degree, a hundredth of the area it looks at: 1/300 of the width.
+        w, h = 1920, 1080
+        def seen(wide, frames, color=(255, 255, 255), check=False, rows=False):
+            y, x = np.mgrid[:h, :w]
+            on = ((y if rows else x) // wide + (y // wide if check else 0)) % 2 == 0
+            a, b = np.zeros((h, w, 3), np.uint8), np.zeros((h, w, 3), np.uint8); a[on] = color; b[~on] = color
+            return bool(checks.flashes((checks.shrink(a if i // frames % 2 else b) for i in range(36)), 24))
+        for wide in (7, 8, 10, 13, 20, 33, 40, 64):
+            self.assertTrue(seen(wide, 3), wide)
+        self.assertTrue(seen(10, 3, rows=True) and seen(10, 3, check=True) and seen(10, 3, color=(0, 0, 255)))
+        for wide in (10, 64, 200):
+            self.assertFalse(seen(wide, 9), f"{wide}: less than three flashes a second")
+
     def test_two_places_taking_turns_are_not_one_flash(self):
         def turns(hz):
             for i in range(72):
@@ -417,7 +432,10 @@ class Films(unittest.TestCase):
             self.dump("sound.json", {"duration": 6, "script": {"lines": [{"id": "a", "text": title, "at": 1, "by": 2}]}})
             return not any("not in the brief" in e for e in film.validate({**self.film, "sound": f"{self.rel}/sound.json"}))
         for a, b in (("Costs down 20%", "Costs down $20"), ("Sales +20%", "Sales -20%"), ("Grok > GPT", "Grok < GPT"), ("$5", "5%"), ("Is it safe?", "Is it safe!"),
-                     ("@someone", "@someone_"), ("@someone", "someone"), ("It is 3.5", "It is 35"), ("दिन", "दान"), ("?", "!")):
+                     ("@someone", "@someone_"), ("@someone", "someone"), ("It is 3.5", "It is 35"), ("दिन", "दान"), ("?", "!"),
+                     # review of b302a64: a minus set apart from its number was taken for a pause; the rest is the same mistake with other signs
+                     ("Change: - 20%", "Change: 20%"), ("Change: − 20%", "Change: 20%"), ("Change – $20", "Change $20"), ("Change: - twenty", "Change: twenty"), ("- 20%", "20%"),
+                     ("5 - three", "5 three"), ("Only .5% fees", "Only 5% fees"), ("Profit (20%)", "Profit 20%"), ("Profit ($20)", "Profit $20"), ("a != b", "a = b")):
             self.assertFalse(ok(a, b), (a, b)); self.assertTrue(ok(a, a), a)
         for a, b in (("It’s here.", "IT'S HERE"), ("Wait... now", "Wait… now!"), ("Caf\u00e9", "Cafe\u0301"), ("“Yes,” she said", "Yes she said"), ("One – two", "One, two"), ("...", "...")):
             self.assertTrue(ok(a, b), (a, b))
@@ -426,8 +444,12 @@ class Films(unittest.TestCase):
         line = {"id": "a", "text": "For everyone.", "at": 1, "by": 2}
         def errs(**k):
             self.dump("sound.json", {"duration": 6, "script": {"lines": [{**line, **k}]}})
-            return [e for e in film.validate({**self.film, "sound": f"{self.rel}/sound.json"}) if "not in the brief" in e]
+            return [e for e in film.validate({**self.film, "sound": f"{self.rel}/sound.json"}) if "not in the brief" in e or "the voice is told" in e]
         self.assertTrue(errs(say="Buy it now"))
+        # review of b302a64: "say" was another approved line, so the voice said one thing and the record another
+        self.dump("brief.json", {**self.story, "also": ["The system is safe.", "The system is unsafe."]})
+        self.assertTrue(errs(text="The system is safe.", say="The system is unsafe."))
+        self.assertEqual(errs(text="The system is safe.", say="the system... is safe"), [])
         self.assertEqual(errs(say="For everyone!") + errs(say="fɔːɹ ˈɛvɹɪwˌʌn", phonemes=True), [])
 
     def test_the_time_to_read_leaves_out_the_fades(self):

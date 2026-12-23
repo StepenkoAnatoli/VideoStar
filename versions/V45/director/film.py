@@ -31,12 +31,14 @@ def at(path: str, root: str = ROOT) -> str:
 
 def message(text: str) -> list[str]:
     """What a text says, for comparing it with the brief. Case, quotation marks and pauses (full stops,
-    commas, colons, dashes with spaces) may differ. Every other sign counts: +, -, %, $, <, @, _ or a
-    question mark can change the message."""
+    commas, colons, a dash with a word on both sides) may differ. Every other sign counts: +, -, %, $,
+    <, @, _ or a question mark can change the message, and so can a minus set apart from its number,
+    the point of ".5" or the bracket of "(20)"."""
     t = unicodedata.normalize("NFC", text).casefold()
     t = re.sub("[‘’ʼ]", "'", re.sub("[‐‑‒–—―−]", "-", t.replace("…", " ")))
-    t = re.sub(r"(?<=\d)([.,:])(?=\d)|[.,;:!()\"“”„«»]", lambda m: m.group(1) or " ", t)
-    t = re.sub(r"(?<!\w)'|'(?!\w)|(?<!\S)-+(?!\S)", " ", t)
+    t = re.sub(r"(?<=[^\W\d_])([.,!\"”']*\s)-+(?=\s[\"“']?[^\W\d_])", r"\1", t)          # word - word: a pause
+    t = re.sub(r"[.,:](?=\d)|\((?=[^\w\s]*\d)|!(?==)|([.,;:!()\"“”„«»])", lambda m: " " if m.group(1) else m.group(), t)
+    t = re.sub(r"(?<!\w)'|'(?!\w)", " ", t)
     return t.split() or text.split()
 
 
@@ -164,8 +166,9 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
             for l in (load(at(film["sound"], root)).get("script") or {}).get("lines") or []:
                 shown += words(str(l.get("text", "")))
                 said.append(str(l.get("text", "")))
-                if l.get("say") and not l.get("phonemes"):
-                    said.append(str(l["say"]))
+                if l.get("say") and not l.get("phonemes") and message(str(l["say"])) != message(said[-1]):
+                    errs.append(f"line {l.get('id')!r}: its text is {said[-1]!r}, but the voice is told to say {str(l['say'])!r}. "
+                                "They must say the same; to change only how a word sounds, write \"say\" in phonemes")
         seen = [_lines(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])]
         for x in said:
             if not any(message(x) == sum(s[i:j], []) for s in seen for i in range(len(s)) for j in range(i + 1, len(s) + 1)):
