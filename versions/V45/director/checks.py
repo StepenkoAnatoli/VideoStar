@@ -59,7 +59,7 @@ def flashes(frames, fps: float) -> list[dict]:
         v = np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)      # sRGB to linear light
         if v.ndim == 3:
             b, g_, r = v[..., 0], v[..., 1], v[..., 2]
-            red.add(i, np.where(r >= RED_SHARE * (r + g_ + b), np.clip(r - g_ - b, 0, 1), 0))
+            red.add(i, np.clip(r - g_ - b, 0, 1), (r >= RED_SHARE * (r + g_ + b)) & (r > 0))
             v = 0.0722 * b + 0.7152 * g_ + 0.2126 * r                            # relative luminance
         general.add(i, v)
     out: list[list[int]] = []
@@ -77,19 +77,24 @@ class _Turns:
     def __init__(self, fps: float, step: float, dark: float):
         self.fps, self.step, self.dark, self.lo, self.found = fps, step, dark, None, []
 
-    def add(self, i: int, v: np.ndarray) -> None:
+    def add(self, i: int, v: np.ndarray, counts: np.ndarray | bool = True) -> None:
+        """counts: where this frame is of the kind looked for. A turn needs it on one of its two sides."""
+        counts = np.broadcast_to(np.asarray(counts), v.shape)
         if self.lo is None:
             self.lo, self.hi, self.way, self.last = v.copy(), v.copy(), np.zeros(v.shape, np.int8), np.zeros(v.shape, np.int8)
             self.turns = np.full((2 * FLASHES + 2, *v.shape), -np.inf)      # each area's latest turns, newest first: one flash more than is allowed
             self.sign, self.age = np.zeros(v.shape, np.int8), np.zeros(v.shape, np.int32)      # each cell's latest turn, and how long ago
+            self.at_lo, self.at_hi = counts.copy(), counts.copy()
             self.box = (max(1, v.shape[1] // 3), max(1, v.shape[0] // 3))
             return
         lo, hi = np.minimum(self.lo, v), np.maximum(self.hi, v)
-        up = (v - lo >= self.step) & (lo < self.dark) & (self.way <= 0)
-        down = (hi - v >= self.step) & (v < self.dark) & (self.way >= 0)
+        at_lo, at_hi = np.where(v < self.lo, counts, self.at_lo), np.where(v > self.hi, counts, self.at_hi)
+        up = (v - lo >= self.step) & (lo < self.dark) & (self.way <= 0) & (counts | at_lo)
+        down = (hi - v >= self.step) & (v < self.dark) & (self.way >= 0) & (counts | at_hi)
         self.way = np.where(up, 1, np.where(down, -1, self.way)).astype(np.int8)
         turned = up | down
         self.lo, self.hi = np.where(turned, v, lo), np.where(turned, v, hi)
+        self.at_lo, self.at_hi = np.where(turned, counts, at_lo), np.where(turned, counts, at_hi)
         # Cells that turn within two frames of each other turn together. Only a cell's latest turn
         # counts: adding up its turns made a light that flashes every third frame cancel itself out.
         self.age = np.where(turned, 0, self.age + 1)
@@ -106,7 +111,10 @@ class _Turns:
 
 
 def small(path: str, width: int = 48):
-    """A video's frames, small, in color."""
+    """A video's frames, small, in color. They are made small in linear light, as an eye far away
+    would: averaged as stored, fine bright stripes would come out too dark."""
+    x = np.arange(256, dtype=np.float32) / 255
+    linear = np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4).astype(np.float32)
     cap = cv2.VideoCapture(path)
     try:
         while True:
@@ -114,7 +122,8 @@ def small(path: str, width: int = 48):
             if not ok:
                 return
             h = max(3, round(img.shape[0] * width / img.shape[1]))
-            yield cv2.resize(img, (width, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+            v = cv2.resize(cv2.LUT(img, linear), (width, h), interpolation=cv2.INTER_AREA)
+            yield np.where(v <= 0.0031308, v * 12.92, 1.055 * np.maximum(v, 0.0031308) ** (1 / 2.4) - 0.055)
     finally:
         cap.release()
 

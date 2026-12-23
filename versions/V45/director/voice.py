@@ -13,7 +13,7 @@ The voice and the recogniser are handed in, so tests need neither. The ones used
 line are Kokoro (kokoro-onnx) and faster-whisper; both run on the CPU and are optional installs.
 """
 from __future__ import annotations
-import difflib, os, re
+import difflib, os, re, unicodedata
 from collections import Counter
 from typing import Callable
 import numpy as np
@@ -56,7 +56,7 @@ def validate(script: dict) -> list[str]:
 
 
 def words(text: str) -> list[str]:
-    return [w.replace("’", "'") for w in re.findall(r"[^\W_]+(?:['’][^\W_]+)?", text.lower())]
+    return [w.replace("’", "'") for w in re.findall(r"[^\W_]+(?:['’][^\W_]+)?", unicodedata.normalize("NFC", text).lower())]
 
 
 def trim(x: np.ndarray, floor: float = 0.004) -> np.ndarray:

@@ -248,6 +248,24 @@ class Marks(unittest.TestCase):
                                 "-c:v", "libx264", "-crf", "4", "-pix_fmt", "yuv420p", p], input=raw, check=True)
                 self.assertEqual(bool(checks.flashes(checks.small(p), 30)), bad, (a, b, hz))
 
+    def test_a_steady_red_on_the_edge_of_saturated_is_not_a_flash(self):
+        # break test of cf4fc69: one step of green, invisible, was called a danger
+        red = lambda g, b=40, r=200: np.full((27, 48, 3), (b, g, r), np.float32) / 255
+        for a, b in ((98, 99), (96, 102), (90, 110)):
+            self.assertEqual(checks.flashes([red(a if i // 2 % 2 else b) for i in range(48)], 24), [], (a, b))
+        self.assertTrue(checks.flashes([red(20) if i // 2 % 2 else red(150) for i in range(48)], 24))       # to and from a saturated red
+        self.assertTrue(checks.flashes([red(0, 0, 150) if i // 2 % 2 else red(0, 0, 0) for i in range(48)], 24))
+
+    @unittest.skipUnless(MEDIA, "needs ffmpeg and ffprobe")
+    def test_fine_stripes_that_strobe(self):
+        # their light adds up in linear light; averaged as stored, a third of the picture in white was missed
+        img = np.zeros((540, 960, 3), np.uint8); img[:, np.arange(960) % 10 < 3] = 255
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "960x540", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "4",
+                            "-pix_fmt", "yuv420p", p], input=b"".join((img if i % 3 == 0 else img * 0).tobytes() for i in range(48)), check=True)
+            self.assertTrue(checks.flashes(checks.small(p), 24))
+
     def test_two_places_taking_turns_are_not_one_flash(self):
         def turns(hz):
             for i in range(72):
@@ -391,6 +409,26 @@ class Films(unittest.TestCase):
         for text, title in (("Never trust Dr. Smith.", "NEVER TRUST DR. SMITH"), ("Not promised.\nProven.", "Proven."), ("Not promised.\nProven.", "Not promised. Proven."),
                             ("One\n\n Two \nThree", "Two three")):
             self.assertFalse(refused(text, title), (text, title))
+
+    def test_signs_that_change_the_message_must_match(self):
+        # break test of cf4fc69: only letters and digits were compared
+        def ok(line, title):
+            self.dump("brief.json", {**self.story, "also": [line]})
+            self.dump("sound.json", {"duration": 6, "script": {"lines": [{"id": "a", "text": title, "at": 1, "by": 2}]}})
+            return not any("not in the brief" in e for e in film.validate({**self.film, "sound": f"{self.rel}/sound.json"}))
+        for a, b in (("Costs down 20%", "Costs down $20"), ("Sales +20%", "Sales -20%"), ("Grok > GPT", "Grok < GPT"), ("$5", "5%"), ("Is it safe?", "Is it safe!"),
+                     ("@someone", "@someone_"), ("@someone", "someone"), ("It is 3.5", "It is 35"), ("दिन", "दान"), ("?", "!")):
+            self.assertFalse(ok(a, b), (a, b)); self.assertTrue(ok(a, a), a)
+        for a, b in (("It’s here.", "IT'S HERE"), ("Wait... now", "Wait… now!"), ("Caf\u00e9", "Cafe\u0301"), ("“Yes,” she said", "Yes she said"), ("One – two", "One, two"), ("...", "...")):
+            self.assertTrue(ok(a, b), (a, b))
+
+    def test_what_the_voice_is_told_to_say_is_approved_too(self):
+        line = {"id": "a", "text": "For everyone.", "at": 1, "by": 2}
+        def errs(**k):
+            self.dump("sound.json", {"duration": 6, "script": {"lines": [{**line, **k}]}})
+            return [e for e in film.validate({**self.film, "sound": f"{self.rel}/sound.json"}) if "not in the brief" in e]
+        self.assertTrue(errs(say="Buy it now"))
+        self.assertEqual(errs(say="For everyone!") + errs(say="fɔːɹ ˈɛvɹɪwˌʌn", phonemes=True), [])
 
     def test_the_time_to_read_leaves_out_the_fades(self):
         # review of c29f8ee: six words for 2 s passed with a fade of 1 s

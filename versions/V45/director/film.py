@@ -9,7 +9,7 @@ with optional "dissolve" (from the shot before), "fade_in" and "fade_out" (black
 Every shot names the brief's beat it tells, and the beats must come in the brief's order.
 """
 from __future__ import annotations
-import os, re
+import os, re, unicodedata
 from . import ROOT, brief as briefs
 from .files import load, seconds
 from .voice import words
@@ -29,10 +29,21 @@ def at(path: str, root: str = ROOT) -> str:
     return os.path.normpath(os.path.join(root, path))
 
 
+def message(text: str) -> list[str]:
+    """What a text says, for comparing it with the brief. Case, quotation marks and pauses (full stops,
+    commas, colons, dashes with spaces) may differ. Every other sign counts: +, -, %, $, <, @, _ or a
+    question mark can change the message."""
+    t = unicodedata.normalize("NFC", text).casefold()
+    t = re.sub("[‘’ʼ]", "'", re.sub("[‐‑‒–—―−]", "-", t.replace("…", " ")))
+    t = re.sub(r"(?<=\d)([.,:])(?=\d)|[.,;:!()\"“”„«»]", lambda m: m.group(1) or " ", t)
+    t = re.sub(r"(?<!\w)'|'(?!\w)|(?<!\S)-+(?!\S)", " ", t)
+    return t.split() or text.split()
+
+
 def _lines(text: str) -> list[list[str]]:
-    """The words of each line. Lines, not sentences: no rule about full stops is safe ("Never trust
+    """What each line says. Lines, not sentences: no rule about full stops is safe ("Never trust
     Dr. Smith."), so whoever writes the brief says which pieces may stand alone."""
-    return [w for w in map(words, text.splitlines()) if w]
+    return [w for w in map(message, text.splitlines()) if w]
 
 
 def size(film: dict, tier: str) -> tuple[int, int]:
@@ -153,9 +164,11 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
             for l in (load(at(film["sound"], root)).get("script") or {}).get("lines") or []:
                 shown += words(str(l.get("text", "")))
                 said.append(str(l.get("text", "")))
+                if l.get("say") and not l.get("phonemes"):
+                    said.append(str(l["say"]))
         seen = [_lines(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])]
         for x in said:
-            if not any(words(x) == sum(s[i:j], []) for s in seen for i in range(len(s)) for j in range(i + 1, len(s) + 1)):
+            if not any(message(x) == sum(s[i:j], []) for s in seen for i in range(len(s)) for j in range(i + 1, len(s) + 1)):
                 errs.append(f"{x!r} is not in the brief the owner saw: only whole lines of it may be shown or said. "
                             "Put it on a line of its own in a beat's words, or in the brief's \"also\"")
         for b in story["beats"]:
