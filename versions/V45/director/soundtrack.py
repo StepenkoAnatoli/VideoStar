@@ -47,6 +47,9 @@ def make(spec: dict, out: str, speak: voice.Speak | None = None, hear: voice.Hea
         fx = sfx.render(spec["sfx"], spec["duration"])
         n = min(len(mixed), len(fx))
         mixed[:n] = mixed[:n] + fx[:n]
+        peak = float(np.abs(mixed).max())
+        if peak > 0.95:
+            mixed = mixed * (0.95 / peak)
     sound.write(raw, mixed)
     mastering.master(raw, master, lufs=lufs)
     lost = voice.listen(sound.read(master), script, lines, hear) if script and hear else None
