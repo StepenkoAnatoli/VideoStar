@@ -29,23 +29,21 @@ def at(path: str, root: str = ROOT) -> str:
     return os.path.normpath(os.path.join(root, path))
 
 
-def message(text: str) -> list[str]:
-    """What a text says, for comparing it with the brief. Case, quotation marks and pauses (full stops,
-    commas, colons, a dash with a word on both sides) may differ. Every other sign counts: +, -, %, $,
-    <, @, _ or a question mark can change the message, and so can a minus set apart from its number,
-    the point of ".5" or the bracket of "(20)"."""
+def message(text: str) -> str:
+    """A text as it is compared with the brief. Only capitals, the shape of quotation marks and dots,
+    the width of spaces and one full stop at the end may differ. Every other sign counts: guessing
+    which ones are only a pause let "- 20%" pass for "20%", in one way after another."""
     t = unicodedata.normalize("NFC", text).casefold()
-    t = re.sub("[‘’ʼ]", "'", re.sub("[‐‑‒–—―−]", "-", t.replace("…", " ")))
-    t = re.sub(r"(?<=[^\W\d_])([.,!\"”']*\s)-+(?=\s[\"“']?[^\W\d_])", r"\1", t)          # word - word: a pause
-    t = re.sub(r"[.,:](?=\d)|\((?=[^\w\s]*\d)|!(?==)|([.,;:!()\"“”„«»])", lambda m: " " if m.group(1) else m.group(), t)
-    t = re.sub(r"(?<!\w)'|'(?!\w)", " ", t)
-    return t.split() or text.split()
+    t = re.sub("[“”„]", '"', re.sub("[‘’ʼ]", "'", t.replace("…", "...")))
+    return re.sub(r"(?<=[^\s.])\.$", "", " ".join(t.split()))
 
 
-def _lines(text: str) -> list[list[str]]:
-    """What each line says. Lines, not sentences: no rule about full stops is safe ("Never trust
-    Dr. Smith."), so whoever writes the brief says which pieces may stand alone."""
-    return [w for w in map(message, text.splitlines()) if w]
+def _seen(text: str) -> set[str]:
+    """What the lines of a text say, each alone or with those that follow it. Lines, not sentences: no
+    rule about full stops is safe ("Never trust Dr. Smith."), so whoever writes the brief says which
+    pieces may stand alone."""
+    lines = [x for x in text.splitlines() if x.strip()]
+    return {message(" ".join(lines[i:j])) for i in range(len(lines)) for j in range(i + 1, len(lines) + 1)}
 
 
 def size(film: dict, tier: str) -> tuple[int, int]:
@@ -169,11 +167,11 @@ def validate(film: dict, root: str = ROOT) -> list[str]:
                 if l.get("say") and not l.get("phonemes") and message(str(l["say"])) != message(said[-1]):
                     errs.append(f"line {l.get('id')!r}: its text is {said[-1]!r}, but the voice is told to say {str(l['say'])!r}. "
                                 "They must say the same; to change only how a word sounds, write \"say\" in phonemes")
-        seen = [_lines(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])]
+        seen = set().union(*(_seen(x) for x in [b.get("words", "") for b in story["beats"]] + (story.get("also") or [])))
         for x in said:
-            if not any(message(x) == sum(s[i:j], []) for s in seen for i in range(len(s)) for j in range(i + 1, len(s) + 1)):
+            if message(x) not in seen:
                 errs.append(f"{x!r} is not in the brief the owner saw: only whole lines of it may be shown or said. "
-                            "Put it on a line of its own in a beat's words, or in the brief's \"also\"")
+                            "Every sign counts. Put it on a line of its own in a beat's words, or in the brief's \"also\"")
         for b in story["beats"]:
             lost = [w for w in words(b.get("words", "")) if w not in shown]
             if lost:
