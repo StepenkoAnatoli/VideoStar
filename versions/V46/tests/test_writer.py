@@ -1,0 +1,326 @@
+"""Tests of the script writer. No model is asked: the answers are scripted. Run in versions/V46:
+python -m unittest tests.test_writer -v"""
+import contextlib
+import copy
+import io
+import json
+import os
+import tempfile
+import unittest
+from writer import __main__ as command, bench, checks, llm, prompts, room       # writer puts V45 on the path
+from director import brief as v45
+
+SUBJECT = {"name": "Lumo", "one_line": "A lamp that wakes you gently.", "for_whom": "people who hate mornings", "kind_words": ["lamp"], "not_yet": ["it is not on sale"],
+           "owner_said": [{"words": "It help waking up in the morning"}], "avoid_words": ["lumen"], "rejected": [{"line": "Still small.", "why": "it sounds weak"}]}
+WRITER = os.path.dirname(checks.__file__)
+
+
+def said(x, by="narrator"):
+    return {"say": x, "by": by}
+
+
+def shown(x, how="title"):
+    return {"show": x, "as": how}
+
+
+def script(**over):
+    s = {"title": "Dawn", "intent": "vision", "audience": "people who hate mornings", "feeling": "relief", "takeaway": "mornings can be kind", "length_s": 13,
+         "beats": [{"id": "dark", "seconds": 4, "hook_s": 0.5, "who": "Ada", "picture": "A hand slaps a table in the dark", "lines": [said("Ada has lost this fight 9,000 times.")], "change": "she is up", "feeling": "tired"},
+                   {"id": "light", "seconds": 4, "who": "Ada", "picture": "A field of gold spreads over the ceiling", "lines": [said("We're building a lamp that lets her win.")], "change": "the fight is off", "feeling": "wonder", "turn": True},
+                   {"id": "end", "seconds": 5, "who": "Ada", "picture": "She opens one eye and smiles", "lines": [said("Good morning, Ada."), shown("Lumo"), shown("In the making.")], "change": "she wants to be up", "feeling": "joy"}]}
+    s.update(over)
+    return s
+
+
+def with_lines(i, *ls):
+    s = script()
+    s["beats"][i]["lines"] = list(ls)
+    return s
+
+
+class Script(unittest.TestCase):
+    def faults(self, s, subject=SUBJECT):
+        return checks.script(s, subject)[0]
+
+    def notes(self, s):
+        return checks.script(s, SUBJECT)[1]
+
+    def test_a_good_script_has_no_faults_and_no_notes(self):
+        self.assertEqual(checks.script(script(), SUBJECT), ([], []))
+
+    def test_its_brief_is_one_v45_takes_and_holds_every_word_once(self):
+        b = checks.to_brief(with_lines(0, said("Every day."), shown("Every day."), shown("6:00", "in picture")))
+        self.assertEqual(v45.validate(b), [])
+        self.assertEqual(b["beats"][0]["words"], "Every day.\n6:00")
+
+    def test_the_name_has_to_be_there(self):
+        self.assertIn("Lumo is never named", self.faults(with_lines(2, said("Good morning."), shown("In the making."))))
+
+    def test_a_refused_line_does_not_come_back(self):
+        self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("STILL SMALL!")))))
+        self.assertFalse(any("refused" in f for f in self.faults(with_lines(0, said("A small cup, still warm.")))))
+        s = {**SUBJECT, "rejected": [{"line": "For the people who open the door.", "why": "unclear"}]}
+        self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("People who open doors.")), s)))
+
+    def test_a_claim_needs_its_frame_in_its_own_sentence(self):
+        found = lambda x: [f for f in self.faults(with_lines(1, said(x))) if "today" in f]
+        for bad in ("Imagine help. Lumo helps you up.", "Soon. Lumo helps you up.", "Helps you wake up."):
+            self.assertTrue(found(bad), bad)
+        for good in ("We're building Lumo so it doesn't hurt.", "Soon Lumo helps you up.", "Lumo is a lamp.", "A lamp to help you wake."):
+            self.assertEqual(found(good), [], good)
+
+    def test_something_must_say_that_it_is_still_to_come(self):
+        s = script()
+        s["beats"][1]["lines"], s["beats"][2]["lines"] = [said("One lamp lets her win.")], [shown("Lumo")]
+        self.assertTrue(any("still to come" in f for f in self.faults(s)))
+        self.assertFalse(any("still to come" in f for f in self.faults(s, {**SUBJECT, "not_yet": []})))
+
+    def test_too_much_is_promised(self):
+        self.assertTrue(any("too much" in f for f in self.faults(with_lines(1, said("Lumo and never a bad day.")))))
+
+    def test_the_owners_sentence_is_shown_once_and_never_spoken(self):
+        x = "We're building help with waking up in the morning."
+        self.assertTrue(any("own sentence" in f for f in self.faults(with_lines(1, said(x)))))
+        self.assertFalse(any("own sentence" in f for f in self.faults(with_lines(1, shown(x)))))
+
+    def test_words_of_the_workshop_are_refused(self):
+        self.assertTrue(any("means nothing" in f for f in self.faults(with_lines(0, said("800 lumen every morning.")))))
+
+    def test_one_turn_and_not_at_the_edge(self):
+        s = script()
+        s["beats"][1]["turn"] = False
+        self.assertTrue(any("turn" in f for f in self.faults(s)))
+        s["beats"][2]["turn"] = True
+        self.assertTrue(any("turn" in f for f in self.faults(s)))
+
+    def test_a_customer_may_give_an_order_and_the_narrator_may_not(self):
+        self.assertFalse(any("an order" in f for f in self.faults(with_lines(0, said("Make it 40.", "a customer")))))
+        self.assertTrue(any("an order" in f for f in self.faults(with_lines(0, said("Make it 40.")))))
+
+    def test_taste_is_a_note_and_never_a_fault(self):
+        faults, notes = checks.script(with_lines(0, said("Imagine all in one."), shown("Imagine all in one."), said("A hand slaps the table.")), SUBJECT)
+        self.assertEqual(faults, [])
+        for x in ("stock phrase", "only repeats the voice", "only names what the picture shows"):
+            self.assertTrue(any(x in n for n in notes), x)
+
+    def test_nothing_specific_and_nobody_says_what_it_is(self):
+        s = script()
+        for b, ls in zip(s["beats"], ([said("Mornings are hard.")], [said("We're building something.")], [shown("Lumo")])):
+            b["lines"] = ls
+        notes = " ".join(self.notes(s))
+        self.assertIn("nothing specific", notes)
+        self.assertIn("nobody says what it is", notes)
+
+    def test_a_broken_answer_is_a_fault_and_no_crash(self):
+        for s in ({}, [], {"beats": None}, {"beats": []}, {"beats": ["x"]}, with_lines(0, "x"), with_lines(0, {"say": 3, "by": "x"}), with_lines(0, {"show": "x", "as": "poster"})):
+            self.assertTrue(self.faults(s))
+
+
+TRUTHS = {"truths": [{"moment": m, "feels": "cross"} for m in (
+    "At six Ada hunts for a left shoe under the sofa", "Ben burns toast while the baby pulls his tie", "On the train Cleo sleeps against a stranger's wet umbrella",
+    "Dan sets four alarms and turns them all off dreaming", "Eva drinks cold coffee standing at the school gate", "Finn scrapes ice off the car with a bank card",
+    "Gus lies awake at five counting what he owes", "Hal watches the sun come up and is glad for once")]}
+KINDS = list(checks.KINDS)[:4]
+IDEAS = [{"name": f"Idea {i}", "idea": f"Idea number {i}.", "device": d, "first_picture": p, "turn": "it turns", "product_does": "wakes her", "without_it": False}
+         for i, (d, p) in enumerate(zip(("a slap", "a cat", "indoor snow", "clocks"), ("a hand slaps a table", "a cat stares into a lamp", "snow falls inside a bedroom", "forty clocks on one wall")), 1)]
+
+
+class Ideas(unittest.TestCase):
+    def test_an_idea_that_leans_on_another_is_sent_back(self):
+        self.assertEqual(checks.idea(IDEAS[1], IDEAS[:1]), [])
+        self.assertIn("same picture", " ".join(checks.idea({**IDEAS[1], "first_picture": "A hand slaps the table"}, IDEAS[:1])))
+        self.assertIn("same thing", " ".join(checks.idea({**IDEAS[1], "device": "the slap"}, IDEAS[:1])))
+
+    def test_an_idea_that_needs_no_product_is_sent_back(self):
+        self.assertIn("logo", " ".join(checks.idea({**IDEAS[0], "without_it": True}, [])))
+
+    def test_a_moment_is_not_a_topic_and_not_said_twice(self):
+        self.assertEqual(checks.truths(TRUTHS), [])
+        t = copy.deepcopy(TRUTHS)
+        t["truths"][0]["moment"] = "Mornings are stressful"
+        t["truths"][2]["moment"] = t["truths"][1]["moment"]
+        self.assertEqual(len(checks.truths(t)), 2)
+
+
+UNDERSTOOD = {"said_back": "Lumo makes waking up kind.", "what": "a lamp", "who": "Ada", "better": "no fight", "why_care": "every day", "feel": "relief",
+              "must_get": ["It is a lamp.", "It wakes you kindly."], "not_about": ["watts"], "question": None}
+CLEAR = {"about": "A lamp that wakes you kindly.", "sells": "a lamp, to tired people", "today": "nothing yet", "best": "Good morning, Ada.", "flat": [], "unclear": [], "insulting": [], "swap": [], "send": "yes"}
+GOT, MISSED = {"agree": [True, True]}, {"agree": [False, True]}
+
+
+def picks(*ns):
+    return {"picks": [{"number": n, "why": "funny", "weak": f"weak {n}"} for n in ns]}
+
+
+def answers(**over):
+    a = {"1-understand": [UNDERSTOOD], "2-truths": [TRUTHS], "4-piles": [{"piles": [[1], [2], [3], [4]]}],
+         "5-pick-judge": [picks(2, 1, 3)], "5-pick-shop": [picks(2, 1, 3)], "5-pick-thumb": [picks(4, 2, 1)]}
+    for k, x in zip(KINDS, IDEAS):
+        a["3-idea-" + room.slug(k)] = [x]
+    for n in range(1, 5):
+        t = f"script-idea-{n}"
+        a.update({t: [script(title=f"Script {n}")], t + "-read": [CLEAR], t + "-got": [GOT], t + "-turn-ten": [{"lines": ["Lumo helps."] * 6}], t + "-last-ten": [{"lines": ["Lumo helps."] * 6}]})
+    return {**a, **over}
+
+
+class Room(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def room(self, a, **kw):
+        self.brain, self.reader = llm.Scripted(a), llm.Scripted(a, "stranger")
+        return room.Room(self.dir, "a film for my lamp", {**SUBJECT, **kw}, self.brain, self.reader, 13, kinds=KINDS)
+
+    def titles(self, a):
+        return [o["script"]["title"] for o in self.room(a).run()]
+
+    def test_three_scripts_and_a_page_come_out(self):
+        self.assertEqual(self.titles(answers()), ["Script 2", "Script 1", "Script 4"])
+        with open(os.path.join(self.dir, "page.html"), encoding="utf-8") as f:
+            page = f.read()
+        with open(os.path.join(self.dir, "brief-1.json"), encoding="utf-8") as f:
+            b = json.load(f)
+        self.assertEqual(v45.validate(b), [])
+        for x in (v45.code(b), "Ada has lost this fight", "Idea number 3."):
+            self.assertIn(x, page)
+
+    def test_the_third_place_is_the_wild_card(self):
+        """Every chair names 2; 3 has more votes than 1; 4 was put first by one chair and left out by two."""
+        self.assertEqual(self.titles(answers(**{"5-pick-judge": [picks(2, 3, 1)], "5-pick-shop": [picks(2, 3, 1)], "5-pick-thumb": [picks(4, 2, 1)]})), ["Script 2", "Script 3", "Script 4"])
+        self.assertEqual(self.brain.requests[-1].tag.split("-")[2], "4")
+
+    def test_two_ideas_of_one_pile_do_not_both_win(self):
+        self.assertEqual(self.titles(answers(**{"4-piles": [{"piles": [[1, 2], [3], [4]]}]})), ["Script 2", "Script 4", "Script 3"])
+
+    def test_ideas_that_are_all_one_film_stop_the_run(self):
+        with self.assertRaises(ValueError):
+            self.room(answers(**{"4-piles": [{"piles": [[1, 2, 3], [4]]}]})).run()
+
+    def test_no_idea_sees_another(self):
+        self.room(answers()).run()
+        asked = [r.text() for r in self.brain.requests if r.tag.startswith("3-idea")]
+        self.assertEqual(len(asked), 4)
+        self.assertFalse([x for x in asked if "Idea number" in x])
+
+    def test_the_stranger_sees_the_film_and_nothing_of_the_plan(self):
+        self.room(answers()).run()
+        reads = [r.text() for r in self.reader.requests if r.tag.endswith("-read")]
+        self.assertEqual(len(reads), 3)
+        for r in reads:
+            for seen in ("A hand slaps a table in the dark", "Ada has lost this fight 9,000 times.", "In the making."):
+                self.assertIn(seen, r)
+            for secret in ("Idea number", "waking up kind", "gently", "the fight is off", "mornings can be kind"):
+                self.assertNotIn(secret, r)
+
+    def test_what_the_stranger_says_goes_back_once(self):
+        a = answers()
+        a.update({"script-idea-2-read": [{**CLEAR, "best": None, "swap": ["Ikea", "Philips"], "send": "no", "flat": ["Good morning, Ada."]}], "script-idea-2-got": [MISSED],
+                  "script-idea-2-2": [script(title="Better")], "script-idea-2-2-read": [CLEAR], "script-idea-2-2-got": [GOT]})
+        self.assertEqual(self.titles(a)[0], "Better")
+        sent = [r.text() for r in self.brain.requests if r.tag == "script-idea-2-2"]
+        self.assertEqual(len(sent), 1)
+        for x in ("could not say: It is a lamp.", "remembers no line", "Ikea, Philips", "would not send it", "would not miss: 'Good morning, Ada.'"):
+            self.assertIn(x, sent[0])
+
+    def test_mending_that_does_not_win_or_is_less_clear_is_dropped(self):
+        flat = {"script-idea-2-read": [{**CLEAR, "flat": ["Good morning, Ada."]}], "script-idea-2-2": [script(title="Duller")], "script-idea-2-2-read": [CLEAR]}
+        self.assertEqual(self.titles(answers(**copy.deepcopy(flat), **{"script-idea-2-2-got": [GOT], "script-idea-2-better": [{"better": "same", "because": "-"}]}))[0], "Script 2")
+        for f in os.listdir(self.dir):
+            os.unlink(os.path.join(self.dir, f))
+        self.assertEqual(self.titles(answers(**flat, **{"script-idea-2-2-got": [MISSED]}))[0], "Script 2")
+
+    def test_the_last_line_is_chosen_blind_from_ten(self):
+        ten = ["Morning.", "Up at 7.", "Is it day already?", "Lumo helps.", "Ada is up first.", "Look who is up."]
+        a = answers(**{"script-idea-2-last-ten": [{"lines": ten}], "script-idea-2-last": [lambda r: {"best": int(r.text().split(". Up at 7.")[0].split("\n")[-1]), "any_company": []}],
+                       "script-idea-2-final-read": [CLEAR], "script-idea-2-final-got": [GOT]})
+        out = self.room(a).run()[0]
+        self.assertIn("Up at 7.", [checks.text(x) for _, x in checks.each(out["script"])])
+        asked = next(r.text() for r in self.reader.requests if r.tag == "script-idea-2-last")
+        self.assertIn("[ ... ]", asked)
+        self.assertIn("Good morning, Ada.", asked)                       # the first version is one of the choices
+        self.assertNotIn("Lumo helps.", asked)                           # a version with a fault is not
+
+    def test_a_line_any_company_could_say_does_not_win(self):
+        a = answers(**{"script-idea-2-last-ten": [{"lines": ["Up at 7."] * 6}], "script-idea-2-last": [{"best": 1, "any_company": [1, 2]}]})
+        self.assertEqual(self.room(a).run()[0]["lines"], [])
+
+    def test_a_faulty_script_is_sent_back_with_the_exact_fault(self):
+        self.assertEqual(self.titles(answers(**{"script-idea-2": [with_lines(0, said("Still small.")), script(title="Fixed")]}))[0], "Fixed")
+        self.assertTrue(any("a line the owner refused" in r.text() for r in self.brain.requests))
+
+    def test_a_stopped_run_goes_on_and_asks_nothing_twice(self):
+        with self.assertRaises(KeyboardInterrupt):
+            self.room(answers(**{"5-pick-shop": [KeyboardInterrupt()]})).run()
+        done = {r.tag for r in self.brain.requests}
+        self.assertEqual(len(self.room(answers()).run()), 3)
+        self.assertFalse(done & {r.tag for r in self.brain.requests})
+
+    def test_a_new_request_is_not_answered_with_old_work(self):
+        self.room(answers()).run()
+        r = self.room(answers())
+        r.request = "a film for my other lamp"
+        r.run()
+        self.assertIn("1-understand", [q.tag for q in self.brain.requests])
+
+    def test_the_owner_is_asked_when_the_film_would_be_wrong_without_it(self):
+        a = lambda: answers(**{"1-understand": [{**UNDERSTOOD, "question": "What does it do first?"}]})
+        with self.assertRaises(room.Waiting) as w:
+            self.room(a()).run()
+        self.assertIn("What does it do first?", str(w.exception))
+        self.assertEqual(len(self.room(a(), answers=["It glows."]).run()), 3)
+
+
+class Command(unittest.TestCase):
+    def test_a_chat_can_be_the_brain_through_files(self):
+        a = answers(**{"3-idea-" + room.slug(k): [{**IDEAS[0], "name": f"More {i}", "device": f"thing{i}", "first_picture": f"sight{i}"}] for i, k in enumerate(list(checks.KINDS)[4:])},
+                    **{"4-piles": [{"piles": [[i + 1] for i in range(len(checks.KINDS))]}]})
+        with tempfile.TemporaryDirectory() as d:
+            s = os.path.join(d, "s.json")
+            with open(s, "w", encoding="utf-8") as f:
+                json.dump(SUBJECT, f)
+            for _ in range(80):
+                with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                    code = command.main([s, "a film for my lamp", os.path.join(d, "work"), "--seconds", "13"])
+                if code != 3:
+                    break
+                ask = out.getvalue().split(" has a question")[0]
+                with open(ask[:-3] + ".json", "w", encoding="utf-8") as f:
+                    json.dump(a[os.path.basename(ask)[:-10]].pop(0), f)
+            self.assertEqual((code, err.getvalue()), (0, ""))
+            self.assertIn("a stranger got it", out.getvalue())
+
+    def test_a_server_that_is_not_here_needs_a_key_and_a_price(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            command.main(["s", "r", "f", "--brain", "x@https://api.example.com/v1"])
+
+    def test_the_owners_answer_reaches_the_writer(self):
+        self.assertIn("It glows.", prompts.understand("x", {**SUBJECT, "answers": ["It glows."]}))
+
+
+class Aidal(unittest.TestCase):
+    """The film the owner refused and the one he found too weak, as the checks see them."""
+    def of(self, name):
+        with open(os.path.join(WRITER, "bench", name + ".json"), encoding="utf-8") as f:
+            return checks.script(json.load(f), room.subject(os.path.join(WRITER, "subjects", "aidal.json")))
+
+    def test_the_refused_film_is_stopped(self):
+        self.assertGreaterEqual(sum("refused" in f for f in self.of("one_number")[0]), 3)
+
+    def test_the_brief_read_back_is_stopped(self):
+        faults, notes = self.of("manage")
+        self.assertTrue(any("'Aidal helps you manage it all.' says Aidal does this today" in f for f in faults))
+        self.assertTrue(any("own sentence" in f for f in faults))
+        self.assertTrue(any("nobody says what it is" in n for n in notes))
+
+    def test_the_bench_prints_what_a_stranger_said(self):
+        keep, command.model = command.model, lambda spec, role, a, p: llm.Scripted({"one_number-read": [CLEAR], "one_number-got": [{"agree": [False, True, True]}]}, role)
+        self.addCleanup(setattr, command, "model", keep)
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
+            bench.main([os.path.join(WRITER, "subjects", "aidal.json"), os.path.join(WRITER, "bench", "one_number.json"), "--reader", "x", "--folder", d])
+        self.assertIn("a stranger could not say: It is an AI.", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

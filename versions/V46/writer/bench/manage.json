@@ -1,0 +1,139 @@
+{
+ "title": "Manage",
+ "intent": "vision",
+ "audience": "someone who runs a business",
+ "feeling": "relief",
+ "takeaway": "Aidal helps me manage",
+ "length_s": 25.2,
+ "beats": [
+  {
+   "id": "open",
+   "seconds": 3,
+   "who": "the potter",
+   "picture": "A man opens the door of his small pottery shop in morning light",
+   "lines": [
+    {
+     "say": "You run a business.",
+     "by": "narrator"
+    },
+    {
+     "show": "You run a business.",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "the day starts",
+   "feeling": "calm",
+   "turn": false,
+   "hook_s": 1
+  },
+  {
+   "id": "storm",
+   "seconds": 6,
+   "who": "the potter",
+   "picture": "Orders, bills, staff plans and customer messages fly around him, faster and faster, he holds his head",
+   "lines": [
+    {
+     "say": "Orders. Bills. Staff. Customers. All on you.",
+     "by": "narrator"
+    },
+    {
+     "show": "Orders. Bills. Staff. Customers. All on you.",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "it is too much",
+   "feeling": "overwhelmed",
+   "turn": false
+  },
+  {
+   "id": "freeze",
+   "seconds": 3.6,
+   "who": "the potter",
+   "picture": "Every paper stops in the air. He breathes out",
+   "lines": [
+    {
+     "say": "Imagine having help.",
+     "by": "narrator"
+    },
+    {
+     "show": "Imagine having help.",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "it stops",
+   "feeling": "quiet",
+   "turn": true
+  },
+  {
+   "id": "order",
+   "seconds": 4,
+   "who": "the potter",
+   "picture": "A warm light comes down and every paper glides into its place around him",
+   "lines": [
+    {
+     "say": "Aidal helps you manage it all.",
+     "by": "narrator"
+    },
+    {
+     "show": "Aidal helps you manage it all.",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "order",
+   "feeling": "hope",
+   "turn": false
+  },
+  {
+   "id": "yes",
+   "seconds": 4,
+   "who": "the potter",
+   "picture": "A card floats before him: Daniel, 40 cups for Friday, take the order? He presses Yes",
+   "lines": [
+    {
+     "say": "You see what matters. You make the call.",
+     "by": "narrator"
+    },
+    {
+     "show": "You see what matters. You make the call.",
+     "as": "title"
+    },
+    {
+     "show": "40 cups for Friday. Take the order?",
+     "as": "in picture"
+    }
+   ],
+   "sound": "",
+   "change": "he decides",
+   "feeling": "sure",
+   "turn": false
+  },
+  {
+   "id": "end",
+   "seconds": 4.6,
+   "who": "the potter",
+   "picture": "He stands with crossed arms, smiling, in his shop full of customers",
+   "lines": [
+    {
+     "say": "Aidal. Helps you manage your business.",
+     "by": "narrator"
+    },
+    {
+     "show": "Aidal",
+     "as": "title"
+    },
+    {
+     "show": "Helps you manage your business.",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "it runs",
+   "feeling": "proud",
+   "turn": false
+  }
+ ]
+}

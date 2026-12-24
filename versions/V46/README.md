@@ -17,6 +17,14 @@ flame instead of two backs, every line is captioned, and each heartbeat has a pi
 phone can play. The rulebook itself is now the `attention` package beside `comic`: checks on any film,
 checks on a shot list, and notes for the director ([its README](attention/README.md)).
 
+## What is in this folder
+
+| Folder | State |
+|---|---|
+| `comic/`, `attention/` | Packages with tests: the comic film described here, and the attention rules |
+| `writer/` | Package with tests: from one sentence of the owner to three scripts to choose from ([its README](writer/README.md)) |
+| `aidal_ideas/`, `aidal_manage/`, `aidal_one_number/`, `painted/`, `motion_shot/`, `walk_painted_once/` | Working files of single films and trials. No tests; many paths point at the machine they were made on, so they do not run from a fresh copy |
+
 ## Run
 
 Needs Python 3.11+, FFmpeg, `numpy`, `opencv-python`, `pycairo`; for the voices `kokoro-onnx` with
