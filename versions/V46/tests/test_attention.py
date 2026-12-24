@@ -299,6 +299,26 @@ class Plan(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, part):
                 rules.load({**good_sheet(), **change})
 
+    def test_a_question_says_when_it_closes_or_that_it_does_not(self):
+        q = {"q": "Will it cross?", "open": 1.0}
+        for bad in ({}, {"close": "unknown"}, {"close": -1}, {"close": True}, {"close": float("nan")}, {"close": 0.5}):
+            with self.subTest(bad), self.assertRaisesRegex(ValueError, "questions 1: close"):
+                plan.check({**good_sheet(), "questions": [{**q, **bad}]})
+        for close in (11, 11.0, None):
+            rep = plan.check({**good_sheet(), "questions": [{**q, "close": close}]})
+            self.assertEqual({f["status"] for f in rep.found if f["rule"] == "R03"}, {"pass"}, close)
+
+    def test_a_time_that_is_no_time_is_refused_wherever_it_stands(self):
+        sound = good_sheet()["sounds"][0]
+        for change, part in (({"payoff": -5}, "payoff"), ({"peak": -1}, "peak"), ({"sounds": [{**sound, "picture_at": "late"}]}, "picture_at"),
+                             ({"shots": [{**good_sheet()["shots"][0], "new": [{"what": "a door"}]}]}, "new")):
+            with self.subTest(part), self.assertRaisesRegex(ValueError, part):
+                plan.check({**good_sheet(), **change})
+
+    def test_a_payoff_before_the_first_question_is_no_pass(self):
+        rep = plan.check({**good_sheet(), "questions": [{"q": "Will it cross?", "open": 1.0, "close": None}], "payoff": 0.5})
+        self.assertTrue(any(f["rule"] == "R03" and f["status"] != "pass" for f in rep.found))
+
 
 class Notes(unittest.TestCase):
     def test_each_rule_has_a_step_and_each_step_a_few_short_notes(self):

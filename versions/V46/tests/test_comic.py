@@ -1,12 +1,19 @@
 """Tests of the comic-to-film prototype. None of them needs the voice models or renders the film;
 the ones that draw use small frames. Run in versions/V46: python -m unittest -v"""
+import contextlib
 import copy
+import io
 import json
 import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from unittest import mock
 import numpy as np
 from attention import rules
 from comic import anim, art, cast, cues, film, fx, lettering, mixdown, page, rig, scenery, soundfx, spec, stage, voices  # noqa: F401
+from comic import __main__ as command
 from comic.voices import V45  # noqa: F401
 from director import checks, score
 
@@ -427,6 +434,34 @@ class Cues(unittest.TestCase):
         seen = {x["id"]: x.get("picture_at") for x in sheet["sounds"]}
         self.assertAlmostEqual(seen["THOOM (deck)"], 20.65)
         self.assertIsNone(seen["THOOM (below)"])            # nothing in the story says when that one is seen
+
+
+class Check(unittest.TestCase):
+    """python -m comic check, as another program sees it: a real film in a real folder, and the exit code."""
+
+    def run_check(self, size: list) -> tuple[int, dict]:
+        with tempfile.TemporaryDirectory() as d:
+            s = json.load(open(STORY, encoding="utf-8"))
+            seconds = spec.duration(story())
+            os.makedirs(os.path.join(d, "sound"))
+            with open(os.path.join(d, "sound", "sound.json"), "w", encoding="utf-8") as f:
+                json.dump({"lost": []}, f)
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c=0x404040:s={size[0]}x{size[1]}:r={s['fps']}:d={seconds}", "-f", "lavfi", "-i", f"sine=f=997:r=48000:d={seconds}",
+                            "-af", "loudnorm=I=-15:TP=-2:LRA=7,aresample=48000", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-shortest", os.path.join(d, "film.mp4")], check=True)
+            r = subprocess.run([sys.executable, "-m", "comic", "check", STORY], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))), env={**os.environ, "COMIC_OUT": d}, capture_output=True, text=True)
+            self.assertTrue(os.path.exists(os.path.join(d, "checks.json")), r.stderr)
+            with open(os.path.join(d, "checks.json"), encoding="utf-8") as f:
+                return r.returncode, json.load(f)
+
+    def test_a_film_of_the_wrong_size_fails_the_command(self):
+        code, rep = self.run_check([540, 960])
+        self.assertTrue(any("540x960" in f for f in rep["faults"]), rep["faults"])
+        self.assertEqual(code, 1)
+
+    def test_the_exit_code_follows_the_faults_of_both_lists(self):
+        for faults, broken, code in (([], [], 0), (["it flashes"], [], 1), ([], ["R03: no question is open"], 1)):
+            with mock.patch("comic.review.check", return_value={"faults": faults, "rules": {"faults": broken}}), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(command.main(["check", STORY]), code, (faults, broken))
 
 
 class Mixdown(unittest.TestCase):

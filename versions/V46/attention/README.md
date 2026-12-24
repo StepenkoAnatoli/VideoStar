@@ -35,7 +35,7 @@ One JSON file: the shot list before the film, the cue sheet after it. Times are 
 | Field | Holds |
 |---|---|
 | `premise` | `{"text", "by"}`: who is there and what is wrong, and when that is clear |
-| `questions`, `payoff`, `peak` | `[{"q", "open", "close"}]`; the seconds of the answer and of the strongest beat |
+| `questions`, `payoff`, `peak` | `[{"q", "open", "close"}]`; the seconds of the answer and of the strongest beat. `close` comes after `open`, or is null: it stays open to the end |
 | `shots` | `id`, `from` and `to` (or `seconds`), `job` (attention, information, emotion), `viewer_now`, `look_at` (words, a box, or `{"what", "box"}`), `joins_by` (therefore, but, meanwhile), `new` (words, or `[{"at", "what"}]`), `cut` (continue, new), `face` (box, or null) |
 | `lines` | `id`, `text`, `from`, `to`, `key` (true for the line that matters most), `face` |
 | `texts` | `text`, `from`, `to`, `kind` (caption, title), `line`, `lines`, `box`, `color`, `large` |

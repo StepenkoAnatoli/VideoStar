@@ -6,7 +6,7 @@
   voice STORY                        speak the lines: out/voice/
   sound STORY                        effects, music, mix and master: out/sound/master.wav, and listen to it
   film  STORY                        join shots and sound: out/film.mp4
-  check STORY                        flashes, loudness, length: out/checks.json
+  check STORY                        flashes, loudness, length, the attention rules: out/checks.json; exit code 1 if anything is at fault
   sheet STORY                        the frame sheet: out/sheet.jpg
 """
 from __future__ import annotations
@@ -49,7 +49,9 @@ def main(argv: list[str]) -> int:
         print(film.assemble(story, OUT, wav if os.path.exists(wav) else None, os.path.join(OUT, "film.mp4")))
     elif cmd == "check":
         from . import review
-        print(review.check(story, OUT))
+        rep = review.check(story, OUT)
+        print(rep)
+        return 1 if rep["faults"] or rep["rules"]["faults"] else 0
     elif cmd == "sheet":
         from . import review
         print(review.sheet(story, OUT))

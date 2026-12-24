@@ -68,6 +68,12 @@ def load(sheet: str | dict) -> dict:
             name = f"{kind} {x.get('id', i)}"
             errs += [f"{name}: unknown field {k!r}" for k in x if k not in FIELDS[kind]]
             errs += [f"{name}: {k} must be seconds, 0 or more" for k in TIMES.get(kind, ()) if not number(x.get(k)) or x[k] < 0]
+            if kind == "questions" and not ("close" in x and (x["close"] is None or number(x["close"]) and x["close"] > (x["open"] if number(x.get("open")) else 0))):
+                errs.append(f"{name}: close must be seconds, later than open, or null if it stays open")
+            if x.get("picture_at") is not None and not (number(x["picture_at"]) and x["picture_at"] >= 0):
+                errs.append(f"{name}: picture_at must be seconds, 0 or more, or null if nothing is seen")
+            if isinstance(x.get("new"), list) and not all(isinstance(n, dict) and number(n.get("at")) and n["at"] >= 0 for n in x["new"]):
+                errs.append(f'{name}: new is words, or a list of {{"at": seconds, "what": words}}')
             if number(x.get("from")) and number(x.get("to")) and x["to"] <= x["from"]:
                 errs.append(f"{name}: to must come after from")
             for k in ("look_at", "face", "box"):
@@ -77,8 +83,8 @@ def load(sheet: str | dict) -> dict:
             if x.get("cut") not in (None, "continue", "new"):
                 errs.append(f"{name}: cut is continue or new")
     for k in ("payoff", "peak", "loud_at"):
-        if k in sheet and not number(sheet[k]):
-            errs.append(f"{k} must be seconds")
+        if k in sheet and not (number(sheet[k]) and sheet[k] >= 0):
+            errs.append(f"{k} must be seconds, 0 or more")
     for i, x in enumerate(sheet.get("exceptions", []), 1):
         if x.get("rule") not in RULES:
             errs.append(f"exception {i}: name the rule it breaks, R01 to R{len(RULES)}")

@@ -30,6 +30,9 @@ def questions(sheet: dict, rep: Report) -> None:
     rep.test(qs[0]["open"] <= L["open_by_s"], "R03", f"the first question opens at {qs[0]['open']:g} s: {qs[0].get('q')}", qs[0]["open"])
     closes = [q["close"] for q in qs if number(q.get("close"))]
     until = sheet.get("payoff", max(closes) if len(closes) == len(qs) else total)
+    if until <= qs[0]["open"]:
+        rep.test(False, "R03", f"the payoff, at {until:g} s, comes before any question is open", until)
+        return
     t, gap = qs[0]["open"], False
     for q in qs:
         if q["open"] > t + 1e-6 and t < until - 1e-6:
