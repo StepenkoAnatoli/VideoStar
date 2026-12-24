@@ -105,5 +105,32 @@ class ManhwaUpgrades(unittest.TestCase):
         self.assertIn("tail jump near end of s1", md)
 
 
+
+    def test_jagged_bubble_differs_from_normal_and_props_locking(self):
+        a = np.zeros((960, 540, 3), np.uint8)
+        b = np.zeros((960, 540, 3), np.uint8)
+        picture.titles(a, 0.5, [{"style": "speech", "variant": "normal", "text": "SILENCE!", "at": 0.0, "to": 2.0, "y": 0.5}])
+        picture.titles(b, 0.5, [{"style": "speech", "variant": "jagged", "text": "SILENCE!", "at": 0.0, "to": 2.0, "y": 0.5}])
+        self.assertFalse(np.array_equal(a, b))
+        self.assertGreater(int(b.sum()), 50_000)
+
+        shots = {
+            "style": "Korean xianxia manhwa",
+            "characters": {"han_jue": {"prompt": "black-haired Daoist master", "sheet_ref": "/refs/han_jue.png"}},
+            "locations": {"temple": {"prompt": "jade Daoist temple", "sheet_ref": "/refs/temple.png"}},
+            "props": {"jade_slip": {"prompt": "glowing jade message slip", "sheet_ref": "/refs/jade_slip.png"}},
+            "seconds": [6, 12],
+            "takes": [{"id": "s1", "shot": "{han_jue} inspects {jade_slip} inside {temple}", "seconds": 10}],
+        }
+        compiled = takes.compile_(shots)
+        self.assertEqual(compiled[0]["reference_images"], ["/refs/han_jue.png", "/refs/jade_slip.png", "/refs/temple.png"])
+
+    def test_social_long_preset_and_kokoro_voice_resolution(self):
+        self.assertEqual(picture.DELIVERY_PRESETS["social_long"], (23, "2.5M", "5M"))
+        self.assertEqual(voice._kokoro_blend({"voice": "am_michael"}), {"am_michael": 1.0})
+        self.assertEqual(voice._kokoro_blend({"blend": {"am_onyx": 0.7, "am_fenrir": 0.3}}), {"am_onyx": 0.7, "am_fenrir": 0.3})
+        self.assertEqual(voice._kokoro_blend({}), {"am_onyx": 1.0})
+
+
 if __name__ == "__main__":
     unittest.main()

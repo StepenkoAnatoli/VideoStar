@@ -188,14 +188,23 @@ def listen(mix: np.ndarray, script: dict, lengths: dict[str, float], hear: Hear,
     return sorted(out, key=lambda p: (-p["severity"], p["t"]))
 
 
+def _kokoro_blend(o: dict) -> dict[str, float]:
+    """Resolve a Kokoro voice blend from either 'blend' ({name: weight}) or string 'voice'."""
+    if o.get("blend"):
+        return dict(o["blend"])
+    if isinstance(o.get("voice"), str) and o["voice"].strip():
+        return {o["voice"].strip(): 1.0}
+    return {"am_onyx": 1.0}
+
+
 def kokoro(models: str) -> Speak:
     """The Kokoro voice. models: the folder with kokoro-v1.0.onnx and voices-v1.0.bin. A line's
-    settings: "blend" ({voice: weight}), "speed", and "phonemes": true when "say" is in IPA."""
+    settings: "voice" (name) or "blend" ({voice: weight}), "speed", and "phonemes": true when "say" is in IPA."""
     from kokoro_onnx import Kokoro
     k = Kokoro(os.path.join(models, "kokoro-v1.0.onnx"), os.path.join(models, "voices-v1.0.bin"))
 
     def speak(text: str, o: dict) -> tuple[np.ndarray, int]:
-        blend = o.get("blend") or {"am_onyx": 1.0}
+        blend = _kokoro_blend(o)
         total = sum(blend.values())
         v = sum(k.get_voice_style(n) * (w / total) for n, w in blend.items())
         return k.create(text, voice=v, speed=o.get("speed", 1.0), lang=o.get("lang", "en-us"),

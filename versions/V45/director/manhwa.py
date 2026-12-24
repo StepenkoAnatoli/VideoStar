@@ -107,7 +107,8 @@ def _render_speech(w: int, h: int, item: dict) -> tuple[np.ndarray, int, int]:
 
     tail = item.get("tail", "bottom_left")
     tail_h = int(px * 0.9) if tail != "none" else 0
-    margin = int(px * 1.1)
+    spike_amp = max(12, int(px * 0.58)) if variant == "jagged" else 0
+    margin = int(px * 1.1) + spike_amp
     sp_h = int(px * 0.95) if speaker else 0
     cw, ch = bw + 2 * margin, bh + 2 * margin + tail_h + sp_h
     canvas = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
@@ -115,11 +116,40 @@ def _render_speech(w: int, h: int, item: dict) -> tuple[np.ndarray, int, int]:
     by0 = margin + sp_h + (tail_h if tail.startswith("top") else 0)
     bx1, by1 = bx0 + bw, by0 + bh
 
+    def _jagged_polygon(ox: float = 0.0, oy: float = 0.0) -> list[tuple[float, float]]:
+        # Dynamic spiky comic-burst polygon radiating around the bubble perimeter
+        cx_b = (bx0 + bx1) / 2.0 + ox
+        cy_b = (by0 + by1) / 2.0 + oy
+        rx = bw / 2.0 + max(6, int(px * 0.22))
+        ry = bh / 2.0 + max(6, int(px * 0.24))
+        n_spikes = max(14, min(26, int((bw + bh) / max(18, px * 1.35)) * 2))
+        pts_out: list[tuple[float, float]] = []
+        for i in range(n_spikes * 2):
+            ang = (2.0 * math.pi * i) / (n_spikes * 2)
+            ca, sa = math.cos(ang), math.sin(ang)
+            # Superellipse base keeps text comfortably inside while corners flare sharply
+            norm = (abs(ca) ** 2.6 + abs(sa) ** 2.6) ** (-1.0 / 2.6)
+            base_x = rx * ca * norm
+            base_y = ry * sa * norm
+            if i % 2 == 1:
+                # Outward jagged spike with deterministic organic length variation
+                jitter = 0.82 + 0.36 * (((i * 7) % 5) / 4.0)
+                dist = math.hypot(base_x, base_y) or 1.0
+                sx = base_x + (base_x / dist) * spike_amp * jitter
+                sy = base_y + (base_y / dist) * spike_amp * jitter
+                pts_out.append((cx_b + sx, cy_b + sy))
+            else:
+                pts_out.append((cx_b + base_x * 0.94, cy_b + base_y * 0.94))
+        return pts_out
+
     # Soft drop shadow
     sh = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
     sd = ImageDraw.Draw(sh)
     rad = int(min(bh * 0.42, px * 1.15))
-    sd.rounded_rectangle([bx0 + 4, by0 + 8, bx1 + 4, by1 + 8], radius=rad, fill=(0, 0, 0, 145))
+    if variant == "jagged":
+        sd.polygon(_jagged_polygon(4, 8), fill=(0, 0, 0, 165))
+    else:
+        sd.rounded_rectangle([bx0 + 4, by0 + 8, bx1 + 4, by1 + 8], radius=rad, fill=(0, 0, 0, 145))
     sh = sh.filter(ImageFilter.GaussianBlur(max(3, px // 5)))
     canvas.alpha_composite(sh)
 
@@ -140,23 +170,8 @@ def _render_speech(w: int, h: int, item: dict) -> tuple[np.ndarray, int, int]:
         d.line([pts[0], pts[2], pts[1]], fill=border, width=stroke)
 
     if variant == "jagged":
-        # Stylized spiky dark speech bubble for boss/menacing dialogue
-        pts = []
-        steps_x, steps_y = 10, 4
-        amp = max(5, int(px * 0.18))
-        for i in range(steps_x):
-            u = i / steps_x
-            pts.append((bx0 + u * bw, by0 - (amp if i % 2 else 0)))
-        for i in range(steps_y):
-            u = i / steps_y
-            pts.append((bx1 + (amp if i % 2 else 0), by0 + u * bh))
-        for i in range(steps_x):
-            u = 1 - i / steps_x
-            pts.append((bx0 + u * bw, by1 + (amp if i % 2 else 0)))
-        for i in range(steps_y):
-            u = 1 - i / steps_y
-            pts.append((bx0 - (amp if i % 2 else 0), by0 + u * bh))
-        d.polygon(pts, fill=bg, outline=border, width=stroke)
+        jpts = _jagged_polygon()
+        d.polygon(jpts, fill=bg, outline=border, width=stroke)
     else:
         d.rounded_rectangle([bx0, by0, bx1, by1], radius=rad, fill=bg, outline=border, width=stroke)
         if tail != "none":

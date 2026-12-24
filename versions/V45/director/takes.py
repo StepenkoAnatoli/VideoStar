@@ -27,9 +27,10 @@ def compile_(shots: dict) -> list[dict]:
     world_raw = shots.get("world") or {}
     characters = shots.get("characters") or {}
     locations = shots.get("locations") or {}
+    props = shots.get("props") or {}
     world = {**world_raw}
     refs_map: dict[str, str] = {}
-    for group in (characters, locations):
+    for group in (characters, locations, props):
         for k, v in group.items():
             if isinstance(v, dict):
                 if v.get("prompt"):

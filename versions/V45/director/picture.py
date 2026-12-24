@@ -15,6 +15,7 @@ FONT = os.path.join(ROOT, "..", "V18", "fonts", "SpaceGrotesk_700Bold.ttf")
 BORN, GROWN = 0.972, 1.026        # a title's scale as it appears, and after 4.5 s
 DELIVERY_PRESETS: dict[str, tuple[int, str, str]] = {
     "mobile_9x16": (21, "8M", "16M"),
+    "social_long": (23, "2.5M", "5M"),
     "youtube_4k": (18, "35M", "70M"),
     "cinema": (18, "16M", "32M"),
     "archive": (17, "25M", "50M"),

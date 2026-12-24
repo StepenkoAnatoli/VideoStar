@@ -52,7 +52,7 @@ def parser() -> argparse.ArgumentParser:
     g.add_argument("--book", help="the spending book the job is in"); g.add_argument("--source", help="where a clip nobody paid for is from")
     p = sub.add_parser("stills"); p.add_argument("film"); p.add_argument("--out", default="work/stills")
     p = sub.add_parser("cut"); p.add_argument("film"); p.add_argument("--tier", choices=["preview", "draft", "final"], default="preview")
-    p.add_argument("--deliver", choices=["mobile_9x16", "youtube_4k", "cinema", "archive"], default=None, help="delivery bitrate preset")
+    p.add_argument("--deliver", choices=["mobile_9x16", "social_long", "youtube_4k", "cinema", "archive"], default=None, help="delivery bitrate preset")
     p.add_argument("--work", default="work"); _voice(p)
     w = sub.add_parser("watch").add_subparsers(dest="do", required=True)
     p = w.add_parser("pack"); p.add_argument("video"); p.add_argument("dir")
