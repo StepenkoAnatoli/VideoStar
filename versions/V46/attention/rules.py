@@ -1,13 +1,14 @@
 """The rules (rules.json), the sheet that describes a film, and the report every check writes to.
 
 A sheet is one JSON file. The same file is the shot list before the film is drawn and the cue sheet
-after it: the README lists its fields. An unknown field is an error, so a misspelt one cannot turn a
-check off in silence.
+after it: the README lists its fields. An unknown field, or a value a field cannot hold, is an error, so
+a slip cannot turn a check off in silence.
 """
 from __future__ import annotations
 import json
 import math
 import os
+import re
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules.json"), encoding="utf-8") as _f:
     RULES: dict[str, dict] = {r["id"]: r for r in json.load(_f)}
@@ -46,12 +47,83 @@ def box(v) -> list | None:
     return v if isinstance(v, list) else None
 
 
+def _words(v) -> bool:
+    return isinstance(v, str)
+
+
+def _name(v) -> bool:
+    return isinstance(v, str) or number(v)
+
+
+def _yes_no(v) -> bool:
+    return isinstance(v, bool)
+
+
+def _box(v) -> bool:
+    return isinstance(v, list) and len(v) == 4 and all(number(x) and -1 <= x <= 2 for x in v) and v[2] > 0 and v[3] > 0
+
+
+def _place(v) -> bool:
+    return isinstance(v, str) or _box(v) or isinstance(v, dict) and bool(v) and not v.keys() - {"what", "box"} and \
+        (v.get("what") is None or isinstance(v["what"], str)) and (v.get("box") is None or _box(v["box"]))
+
+
+def _record(v) -> bool:
+    return isinstance(v, dict) and not v.keys() - {"ai_label", "recordings"} and (not isinstance(v.get("recordings"), list) or all(isinstance(r, dict) for r in v["recordings"]))
+
+
+SHARES = "[x, y, width, height], as shares of the frame"
+HOLDS = {               # what a field may hold, wherever it stands; null says the same as leaving it out
+    "id": (_name, "words or a number"), "line": (_name, "the id of a line"), "text": (_words, "words"), "viewer_now": (_words, "words"),
+    "job": (_words, "one of the words " + ", ".join(sorted(JOBS))), "joins_by": (_words, "one of the words " + ", ".join(sorted(JOINS))),
+    "look_at": (_place, f'words, a box or {{"what", "box"}}; a box is {SHARES}'), "face": (_box, SHARES), "box": (_box, SHARES),
+    "cut": (lambda v: v in ("continue", "new"), "continue or new"), "kind": (lambda v: v in ("caption", "title"), "caption or title"),
+    "lines": (lambda v: number(v) and v >= 1, "how many lines, 1 or more"), "color": (lambda v: _words(v) and re.fullmatch("#[0-9a-fA-F]{6}", v), "a colour as #rrggbb"),
+    "large": (_yes_no, "true or false"), "key": (_yes_no, "true or false"), "hit": (_yes_no, "true or false"),
+    "seconds": (lambda v: number(v) and v > 0, "seconds, more than 0"), "picture_at": (lambda v: number(v) and v >= 0, "seconds, 0 or more, or null if nothing is seen"),
+}
+HOLDS_SHEET = {
+    "title": (_words, "words"), "size": (lambda v: isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in v), "[width, height] in pixels"),
+    "premise": (lambda v: _words(v) or isinstance(v, dict) and not v.keys() - {"text", "by"}, '{"text", "by"}'),
+    "posting": (_record, '{"ai_label": {...}, "recordings": [{...}]}'),
+}
+
+
+def _wrong(x: dict, holds: dict) -> list[str]:
+    return [f"{k} must be {says}" for k, (ok, says) in holds.items() if x.get(k) is not None and not ok(x[k])]
+
+
+def _events(shot: dict) -> str | None:
+    """What is wrong with a shot's "new": words, or a list of events, each inside the shot itself."""
+    new = shot.get("new")
+    if new is None or isinstance(new, str):
+        return None
+    if not isinstance(new, list) or not all(isinstance(n, dict) and n.keys() == {"at", "what"} and number(n["at"]) and filled(n["what"]) for n in new):
+        return 'new must be words, or a list of {"at": film seconds, "what": words}'
+    if number(shot.get("from")) and number(shot.get("to")):
+        out = [f"{n['at']:g} s" for n in new if not shot["from"] - 1e-6 <= n["at"] <= shot["to"] + 1e-6]
+        if out:
+            return f"new names {', '.join(out)}, and the shot runs from {shot['from']:g} to {shot['to']:g} s of the film"
+    return None
+
+
+def late(sheet: dict, end: float) -> list[str]:
+    """The times in a sheet that come after the film's end. Where a line or a text stops is left out: the comic's cue
+    sheet has to guess how long an unspoken line lasts."""
+    at = [(k, sheet.get(k)) for k in ("payoff", "peak", "loud_at")]
+    for kind, keys in (("questions", ("open", "close")), ("lines", ("from",)), ("texts", ("from",)), ("sounds", ("at", "picture_at"))):
+        at += [(f"{kind} {x.get('id', i)}: {k}", x.get(k)) for i, x in enumerate(sheet.get(kind, []), 1) for k in keys]
+    return [f"{name} {v:g} s is after the film's end, {end:g} s" for name, v in at if number(v) and v > end + 1e-6]
+
+
 def load(sheet: str | dict) -> dict:
     """Read a sheet and check its form. Shots given as "seconds" get their "from" and "to"."""
     if isinstance(sheet, str):
         with open(sheet, encoding="utf-8") as f:
             sheet = json.load(f)
-    errs = [f"unknown field {k!r}" for k in sheet if k not in FIELDS["sheet"]]
+    if not isinstance(sheet, dict):
+        raise ValueError("sheet: one JSON object is expected")
+    errs = [f"unknown field {k!r}" for k in sheet if k not in FIELDS["sheet"]] + _wrong(sheet, HOLDS_SHEET)
     sheet = {**sheet}
     for kind in (k for k in FIELDS if k in sheet):
         if not isinstance(sheet[kind], list) or not all(isinstance(x, dict) for x in sheet[kind]):
@@ -68,25 +140,23 @@ def load(sheet: str | dict) -> dict:
             name = f"{kind} {x.get('id', i)}"
             errs += [f"{name}: unknown field {k!r}" for k in x if k not in FIELDS[kind]]
             errs += [f"{name}: {k} must be seconds, 0 or more" for k in TIMES.get(kind, ()) if not number(x.get(k)) or x[k] < 0]
+            errs += [f"{name}: {e}" for e in _wrong(x, HOLDS)]
+            if kind == "questions" and not filled(x.get("q")):
+                errs.append(f"{name}: q must be the question, in words")
             if kind == "questions" and not ("close" in x and (x["close"] is None or number(x["close"]) and x["close"] > (x["open"] if number(x.get("open")) else 0))):
                 errs.append(f"{name}: close must be seconds, later than open, or null if it stays open")
-            if x.get("picture_at") is not None and not (number(x["picture_at"]) and x["picture_at"] >= 0):
-                errs.append(f"{name}: picture_at must be seconds, 0 or more, or null if nothing is seen")
-            if isinstance(x.get("new"), list) and not all(isinstance(n, dict) and number(n.get("at")) and n["at"] >= 0 for n in x["new"]):
-                errs.append(f'{name}: new is words, or a list of {{"at": seconds, "what": words}}')
+            if _events(x):
+                errs.append(f"{name}: {_events(x)}")
             if number(x.get("from")) and number(x.get("to")) and x["to"] <= x["from"]:
                 errs.append(f"{name}: to must come after from")
-            for k in ("look_at", "face", "box"):
-                b = box(x.get(k))
-                if b is not None and not (len(b) == 4 and all(number(v) and -1 <= v <= 2 for v in b) and b[2] > 0 and b[3] > 0):
-                    errs.append(f"{name}: {k} is [x, y, width, height], as shares of the frame")
-            if x.get("cut") not in (None, "continue", "new"):
-                errs.append(f"{name}: cut is continue or new")
     for k in ("payoff", "peak", "loud_at"):
         if k in sheet and not (number(sheet[k]) and sheet[k] >= 0):
             errs.append(f"{k} must be seconds, 0 or more")
+    ends = [s["to"] for s in sheet.get("shots", []) if number(s.get("to"))]
+    if ends:
+        errs += late(sheet, max(ends))
     for i, x in enumerate(sheet.get("exceptions", []), 1):
-        if x.get("rule") not in RULES:
+        if not isinstance(x.get("rule"), str) or x["rule"] not in RULES:
             errs.append(f"exception {i}: name the rule it breaks, R01 to R{len(RULES)}")
         elif RULES[x["rule"]].get("no_exceptions"):
             errs.append(f"exception {i}: {x['rule']} has no exceptions")

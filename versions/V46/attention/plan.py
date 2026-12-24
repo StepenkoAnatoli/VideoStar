@@ -12,7 +12,7 @@ def premise(sheet: dict, rep: Report) -> None:
     p, by = sheet.get("premise"), rep.limits("R01")["by_s"]
     if not filled(p.get("text") if isinstance(p, dict) else p):
         rep.test(False, "R01", "no premise: write who is there and what is wrong, in one sentence")
-    elif not isinstance(p, dict) or not number(p.get("by")):
+    elif not isinstance(p, dict) or not number(p.get("by")) or p["by"] < 0:
         rep.test(False, "R01", 'the premise does not say when it is clear: {"text": ..., "by": seconds}')
     else:
         rep.test(p["by"] <= by, "R01", f"the premise is clear by {p['by']:g} s")

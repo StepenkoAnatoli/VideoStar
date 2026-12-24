@@ -229,6 +229,8 @@ class Films(unittest.TestCase):
             measure.film(self.bad, good_sheet())
         with self.assertRaisesRegex(ValueError, "not this film's stem"):
             measure.film(self.bad, None, self.good_stems)
+        with self.assertRaisesRegex(ValueError, "loud_at .*after the film's end"):
+            measure.film(self.good, {"loud_at": 1000})
 
     def test_the_command_says_faults_by_its_exit_code(self):
         d, out = self.tmp.name, io.StringIO()
@@ -288,8 +290,10 @@ class Plan(unittest.TestCase):
         for x in s["shots"][1:]:
             x["new"] = ""
         self.assertIn("R09", self.rules_with("warning", shots=s["shots"]))
-        s["shots"][0]["new"] = [{"at": 0, "what": "a patch"}, {"at": 5.5, "what": "a turn"}, {"at": 10, "what": "the end"}]
-        self.assertNotIn("R09", self.rules_with("warning", shots=s["shots"]))
+        long = {**s["shots"][0], "to": 12}                  # one shot as long as the film may list more
+        self.assertIn("R09", self.rules_with("warning", shots=[long]))
+        long["new"] = [{"at": 0, "what": "a patch"}, {"at": 5.5, "what": "a turn"}, {"at": 10, "what": "the end"}]
+        self.assertNotIn("R09", self.rules_with("warning", shots=[long]))
 
     def test_a_sheet_with_a_mistake_in_its_form_is_refused(self):
         for change, part in (({"exceptions": [{"rule": "R05"}]}, "say why"), ({"exceptions": [{"why": "x"}]}, "name the rule"),
@@ -298,6 +302,14 @@ class Plan(unittest.TestCase):
                              ({"texts": [{"text": "A", "from": 0, "to": 1, "box": [200, 300, 400, 50]}]}, "shares")):
             with self.assertRaisesRegex(ValueError, part):
                 rules.load({**good_sheet(), **change})
+
+    def test_a_posting_record_without_its_facts_is_a_fault(self):
+        whole = good_sheet()["posting"]
+        for bad in ({**whole, "recordings": [{"x": 1}]}, {**whole, "recordings": [{"url": 5}]}, {**whole, "recordings": None}, {**whole, "ai_label": 5}, {**whole, "ai_label": {}}):
+            with self.subTest(bad):
+                rep = rules.Report()
+                measure.posting(rules.load({**good_sheet(), "posting": bad}), rep)
+                self.assertEqual([f["rule"] for f in rep.faults], ["R22"])
 
     def test_a_question_says_when_it_closes_or_that_it_does_not(self):
         q = {"q": "Will it cross?", "open": 1.0}
@@ -311,9 +323,66 @@ class Plan(unittest.TestCase):
     def test_a_time_that_is_no_time_is_refused_wherever_it_stands(self):
         sound = good_sheet()["sounds"][0]
         for change, part in (({"payoff": -5}, "payoff"), ({"peak": -1}, "peak"), ({"sounds": [{**sound, "picture_at": "late"}]}, "picture_at"),
-                             ({"shots": [{**good_sheet()["shots"][0], "new": [{"what": "a door"}]}]}, "new")):
-            with self.subTest(part), self.assertRaisesRegex(ValueError, part):
-                plan.check({**good_sheet(), **change})
+                             ({"premise": {"text": "A patch.", "by": -5}}, None)):
+            with self.subTest(part or "premise"):
+                if part is None:
+                    self.assertIn("R01", self.rules_with("fault", **change))
+                    continue
+                with self.assertRaisesRegex(ValueError, part):
+                    plan.check({**good_sheet(), **change})
+
+    def test_what_is_new_is_words_or_events_inside_their_own_shot(self):
+        def of(k, new):
+            s = good_sheet()
+            s["shots"][k]["new"] = new
+            return s
+        for k, new in ((0, 123), (0, True), (0, {"at": 1, "what": "a door"}), (0, ["a door"]), (0, [{"what": "a door"}]), (0, [{"at": 1}]), (0, [{"at": 1, "what": " "}]), (0, [{"at": 1, "what": 5}]),
+                       (0, [{"at": "1", "what": "a door"}]), (0, [{"at": 1, "what": "a door", "wat": 1}]), (0, [{"at": 0, "what": "a door"}, {"at": 5.5, "what": "a turn"}]), (1, [{"at": 2.9, "what": "a door"}])):
+            with self.subTest(new), self.assertRaisesRegex(ValueError, f"shots s{k + 1}: new"):
+                plan.check(of(k, new))
+        for k, new in ((0, "a door"), (0, ""), (0, []), (0, [{"at": 0, "what": "a door"}, {"at": 3, "what": "a turn"}]), (1, [{"at": 3, "what": "a door"}])):
+            with self.subTest(new):
+                plan.check(of(k, new))
+
+    def test_nothing_happens_after_the_film_has_ended(self):
+        s = good_sheet()
+        first = lambda kind, **k: {kind: [{**s[kind][0], **k}, *s[kind][1:]]}
+        for change, part in (({"payoff": 1000}, "payoff"), ({"peak": 12.1}, "peak"), ({"loud_at": 1000}, "loud_at"), (first("questions", close=1000), "close"), (first("questions", open=13, close=14), "open"),
+                             (first("sounds", at=13), "at"), (first("sounds", picture_at=13), "picture_at"), (first("lines", **{"from": 13, "to": 14}), "from"), (first("texts", **{"from": 13, "to": 14}), "from")):
+            with self.subTest(part), self.assertRaisesRegex(ValueError, f"{part} .*after the film's end"):
+                plan.check({**s, **change})
+        plan.check({**s, "payoff": 12, "peak": 12, "loud_at": 12, **first("questions", close=12)})
+
+    def test_no_field_takes_nonsense_in_silence(self):
+        """Every field of the sheet in turn gets a value it cannot hold: the sheet is refused, or a rule finds fault."""
+        def seen(rep):
+            return sorted((f["rule"], f["status"]) for f in rep.found)
+
+        def places(o, at=()):
+            for k, v in (o.items() if isinstance(o, dict) else enumerate(o[:1]) if isinstance(o, list) else ()):
+                yield at + (k,)
+                yield from places(v, at + (k,))
+        whole = good_sheet()
+        whole.update(title="Good", loud_at=10.5)
+        whole["texts"][0].update(kind="caption", large=True)
+        whole["shots"][0].update(seconds=3)
+        right = seen(plan.check(copy.deepcopy(whole)))
+        for at in dict.fromkeys(places(whole)):
+            if at[0] == "posting" and len(at) > 1 and at[1:] != ("recordings", 0):
+                continue                                    # R22 judges what a posting record says, in the finished film
+            for bad in (["x"], {"x": 1}, -5, float("nan"), True):
+                s = copy.deepcopy(whole)
+                o = s
+                for k in at[:-1]:
+                    o = o[k]
+                if o[at[-1]] is bad or at[-1] in ("id", "line") and bad == -5 or at[0] == "posting" and len(at) > 1 and isinstance(bad, dict):
+                    continue                                # these are right, or R22's to judge
+                o[at[-1]] = bad
+                with self.subTest(at=at, bad=bad):
+                    try:
+                        self.assertNotEqual(seen(plan.check(s)), right)
+                    except ValueError as e:
+                        self.assertIn("sheet: ", str(e))
 
     def test_a_payoff_before_the_first_question_is_no_pass(self):
         rep = plan.check({**good_sheet(), "questions": [{"q": "Will it cross?", "open": 1.0, "close": None}], "payoff": 0.5})
