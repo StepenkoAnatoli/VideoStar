@@ -72,8 +72,8 @@ for i,p in enumerate(P):
     p.i=i; n=i//4; p.w0,p.h0=p.w,p.h; p.born=WORD[p.k]-.32+(0 if n<4 else .10*(n-3)+.02*(i%7)); p.side=rng.choice([-1,1])
 def turn(t):
     """The wind: rises, blows, and stops dead"""
-    if t<CUT['s3']: u=max(0,t-3); return 1.2+.70*u+.065*u*u
-    T=t-CUT['s3']; D=.62; v=1.7; return 9.4-v*D/3*(1-min(T/D,1))**3+.012*max(0,T-D)
+    if t<CUT['s3']: u=max(0,t-3); return 1.2+.50*u+.030*u*u
+    T=t-CUT['s3']; D=.62; v=.9; return 9.4-v*D/3*(1-min(T/D,1))**3+.012*max(0,T-D)
 FACE=None
 def frozen(p):
     q=p.storm(9.4)[0]; X,Y=380+2160*q[0]/q[2],560+2160*q[1]/q[2]; r=2160*max(p.w0,p.h0)/q[2]; return not(q[2]<=2 and 245-r<X<515+r and 330-r<Y<640+r)
@@ -96,7 +96,7 @@ def pose(p,t):
         return q,a*(1+(1-e)*1.5),b
     if p.i==BIG: q=np.array([(655-380)/2160*1.34,(770-560)/2160*1.34,1.34])+(q-p.storm(9.4)[0])*.6; a=np.array([.12,-.28,.10])+(a-p.storm(9.4)[1])*.6; b=.5
     elif p.i not in OK: q=np.array([p.side*1.6,q[1],2.1])
-    n=p.i//4; s0=13.15+.13*(p.k*1.0)+.03*n; u=cl((t-s0)/1.5)
+    n=p.i//4; s0=13.15+.13*(p.k*1.0)+.03*n; u=cl((t-s0)/1.9)
     if u>0:
         e=u*u*u*(u*(6*u-15)+10); q1,a1=look.slot(p,p.i); q1=np.asarray(q1,float); a1=np.asarray(a1,float); k=1+(look.SC[p.k]-1)*e; p.w=p.w0*k; p.h=p.h0*k
         bob=.0022*math.sin(t*1.3+p.k*1.7+(n%5))*e; q=q*(1-e)+q1*e+np.array([0,-.10*math.sin(math.pi*e)+bob,-.10*math.sin(math.pi*e)]); a=a*(1-e)+a1*e+np.array([.35*math.sin(math.pi*e)*p.side,0,0]); b=b*(1-e)+.08*e
@@ -105,7 +105,7 @@ def pose(p,t):
             if d<1: g=1+(1/max(d,.05)-1)*cl((2.4-q[2])/.3); q=np.array([X*g/2160*q[2],(Y*g-80)/2160*q[2],q[2]])
     return q,a,b
 def show(p,t):
-    if p.i//4>=(16 if t<CUT['s3'] else 13): return False
+    if p.i//4>=(11 if t<CUT['s3'] else 8): return False
     if t<CUT['s3']: return t>=p.born
     if t<13.1: return p.i in OK
     if t>15.9: return p.i//4<(3,2,2,5)[p.k] or p.k==1 and p.i//4<1
@@ -156,7 +156,7 @@ def wipe(o,t,at):
     """One sheet right past the lens hides the cut"""
     if abs(t-at)>.17: return o
     def ps(p,u): x=(u-at)/.13; return np.array([-.36*x,.05*x-.02,.80]),np.array([.2,.35*x,.5+.4*x]),.8
-    l=storm.layer([whip],ps,np.linspace(t,t+.6/FPS,14),W,H,(F0,CX,CY,(-.45,-.3,.84),.55))
+    l=storm.layer([whip],ps,np.linspace(t,t+.6/FPS,14),W,H,(F0,CX,CY,(-.45,-.3,.84),.34))
     return storm.comp(o,np.zeros((H,W),np.float32),l,(1.0,.95,.88))
 CARD={}
 def card(on):
@@ -168,14 +168,14 @@ def frame(t):
     if t<3:
         p=pic('s1'); o,m=shoot(p,p.face(blink(t,1.55)),*c,breathe(t,1.8,1.4)); o=gr(o,MORN)*(1+.03*math.sin(t*1.7)); o=dust(o,t,1.1); o=look.glow(o,165,.55,34,(.7,.9,1.1)); o*=1.10*(.5+.5*ss(t,-.1,.8))
     elif t<5.55:
-        p=pic('own1'); o,m=shoot(p,p.face(blink(t,3.75,4.95)),*c,breathe(t,1.9,1.2)); k=ss(t,3.5,5.6); o=gr(o,mix(MORN,COLD,k*.85)); o=storm.comp(o,m,lay(t,c),mix((.93,.98,1),(.96,.92,.84),k)); o=look.glow(o,172,.45-.15*k,30,(.9,.95,1))
+        p=pic('own1'); o,m=shoot(p,p.face(blink(t,3.75,4.95)),*c,breathe(t,1.9,1.2)); k=ss(t,3.5,5.6); o=gr(o,mix(MORN,COLD,k*.85)); o=storm.comp(o,m,lay(t,c),mix((.80,.84,.86),(.60,.57,.52),k)); o=look.glow(o,172,.45-.15*k,30,(.9,.95,1))
     elif t<9:
-        p=pic('s2'); o,m=shoot(p,p.im,*c,shaken(t)); o=gr(o,COLD)*(1-.12*ss(t,7.6,8.9)); o=storm.comp(o,m,lay(t,c,10,.5),(.96,.92,.84)); o=look.glow(o,175,.3)
+        p=pic('s2'); o,m=shoot(p,p.im,*c,shaken(t)); o=gr(o,COLD)*(1-.12*ss(t,7.6,8.9)); o=storm.comp(o,m,lay(t,c,10,.5),(.60,.57,.52)); o=look.glow(o,175,.3)
     elif t<16.6:
         k=ss(t,12.72,13.35); p=pic('s3'); q=pic('s4'); im=morph(k); o,m=shoot(p if k<.5 else q,im,*c,breathe(t,1.3+1.2*ss(t,9.4,10),.6)); mv=9<=t<9.75 or 13<t<15.9; L=lay(t,c,8 if mv else 5)
-        if t<12.5: o=storm.comp(gr(o,STILL),m,L,(.95,.96,.93)); o=look.glow(o,180,.3)
+        if t<12.5: o=storm.comp(gr(o,STILL),m,L,(.74,.75,.72)); o=look.glow(o,180,.3)
         else:
-            on,band=sweep(t); a=storm.comp(gr(o,STILL),m,L,(.95,.96,.93)); b=storm.comp(gr(o,WARM),m,L,(.86,.96,1.02)); o=a*(1-on)+b*on; o=o*(1+.22*band)+band*np.float32([10,30,50]); o=dust(o,t,1.6*ss(t,12.7,13.4),2); o=look.glow(o,172,.35+.25*float(ss(t,12.7,14)),34,(.6,.85,1.1))
+            on,band=sweep(t); a=storm.comp(gr(o,STILL),m,L,(.74,.75,.72)); b=storm.comp(gr(o,WARM),m,L,(.78,.87,.93)); o=a*(1-on)+b*on; o=o*(1+.22*band)+band*np.float32([10,30,50]); o=dust(o,t,1.6*ss(t,12.7,13.4),2); o=look.glow(o,172,.35+.25*float(ss(t,12.7,14)),34,(.6,.85,1.1))
     elif t<20.6:
         p=pic('s5'); o,m=shoot(p,p.im,*c,push(t)); o=gr(o,WARM); sl={0:(110,190),1:(110,470),2:(330,130)}; Q=[x for x in P if x.k<3 and x.i<4]
         def ps(x,u): x.w=x.w0*look.SC[x.k]; x.h=x.h0*look.SC[x.k]; return np.array([(sl[x.k][0]-380)/2160*2.5,(sl[x.k][1]-560)/2160*2.5+.002*math.sin(u*1.3+x.k),2.5]),np.array([0,.2 if x.k<2 else 0,0.]),.1
