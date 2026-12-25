@@ -27,9 +27,14 @@ def places() -> dict:
         return json.load(f)
 
 
+def _there(p: dict, key: str) -> bool:
+    """The painter makes the folder for its small copy itself."""
+    return bool(p.get(key)) and (not os.path.isfile(p[key]) if key == "painter_int8" else os.path.exists(p[key]))
+
+
 def missing() -> list[str]:
     p = places()
-    out = [f"{k}: {what}" for k, what in NEED.items() if not p.get(k) or not os.path.exists(p[k])]
+    out = [f"{k}: {what}" for k, what in NEED.items() if not _there(p, k)]
     out += [f"{x}: a program, for making the film" for x in ("ffmpeg", "ffprobe") if not shutil.which(x)]
     out += [f"{x}: a file in the voice folder" for x in ("kokoro-v1.0.onnx", "voices-v1.0.bin") if p.get("voice") and os.path.isdir(p["voice"]) and not os.path.isfile(os.path.join(p["voice"], x))]
     out += [f"{mod}: a Python package, for {why}" for mod, why in (("onnxruntime", "cut-outs and distances"), ("kokoro_onnx", "the voices"), ("faster_whisper", "listening to the mix")) if not importlib.util.find_spec(mod)]
@@ -45,7 +50,7 @@ class Tools:
         self.p = places()
 
     def where(self, key: str) -> str:
-        if not self.p.get(key) or not os.path.exists(self.p[key]):
+        if not _there(self.p, key):
             raise folder.Trouble(f"{NEED[key]} is not on this machine, or {PLACES} does not say where. See: python -m maker doctor")
         return self.p[key]
 

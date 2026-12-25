@@ -82,7 +82,7 @@ class Maker:
             raise
 
     def _ask(self, who, tag: str, text: str, check, pictures=()) -> dict:
-        path, key = f"asked/{tag}.json", digest([text.replace(self.f.path, ""), [folder.file_hash(p) for p in pictures]])      # the folder may be moved
+        path, key = f"asked/{tag}.json", digest([text.replace(self.f.path, ""), [folder.file_hash(p) for p in pictures], who.name, getattr(who, "base_url", "")])      # the folder may be moved
         if self.f.has(path) and self.f.read(path)["asked"] == key:
             return self.f.read(path)["answer"]
         with self._afresh():

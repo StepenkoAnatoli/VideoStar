@@ -652,6 +652,19 @@ class Film(unittest.TestCase):
             s["who"] = ["a/b" for _ in s["who"]]
         self.assertTrue(any("a/b" in e and "file" in e for e in board.faults(b, lines)))
 
+    def test_another_pair_of_eyes_looks_for_itself(self):
+        self.ready()
+        self.maker().yes("yes")
+        with self.assertRaisesRegex(folder.Trouble, "six fingers"):
+            self.maker(look={"about": "x", "faults": [{"shot": "face", "what": "six fingers"}]}).go()
+        for name, url in (("another", ""), ("scripted", "http://localhost:2")):         # another model, or the same name at another address
+            m = self.maker()
+            m.eyes = llm.Scripted({"look": [json.dumps({"about": "x", "faults": [{"shot": "face", "what": "seen by " + name}]})]}, name=name)
+            if url:
+                m.eyes.base_url = url
+            with self.assertRaisesRegex(folder.Trouble, "seen by " + name):
+                m.go()
+
     def test_a_film_of_his_own_pictures_paints_nobody(self):
         self.maker().new(script=SCRIPT)
         os.makedirs(os.path.join(self.dir, "pictures"))
@@ -1289,6 +1302,23 @@ class Command(unittest.TestCase):
                 g.write("MIRA: Hello there.")
             command.main(["new", os.path.join(d, "f"), "--script", os.path.join(d, "s.txt")])
         self.assertIn("L1 MIRA says: Hello there.", out.getvalue())
+
+    def test_the_painter_makes_the_folder_for_its_small_copy(self):
+        with tempfile.TemporaryDirectory() as d:
+            there, new, taken = os.path.join(d, "model"), os.path.join(d, "not", "yet"), os.path.join(d, "file")
+            os.makedirs(there)
+            open(taken, "w").close()
+            for int8, ok in ((new, True), (there, True), (taken, False), (None, False)):
+                p = {"painter": there, **({"painter_int8": int8} if int8 else {})}
+                with mock.patch.object(tools, "places", lambda: p):
+                    self.assertEqual("painter_int8" not in " ".join(tools.missing()), ok, int8)
+                    if ok:
+                        self.assertEqual(tools.Tools().paint.env["KLEIN_INT8"], int8)
+                    else:
+                        with self.assertRaises(folder.Trouble):
+                            tools.Tools().paint
+            with mock.patch.object(tools, "places", lambda: {"painter": new, "painter_int8": there}), self.assertRaises(folder.Trouble):
+                tools.Tools().paint                                     # the model itself must be there
 
     def test_the_doctor_misses_ffmpeg_and_the_voice_files(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(tools, "places", return_value={"voice": d}), mock.patch.object(tools.shutil, "which", return_value=None):
