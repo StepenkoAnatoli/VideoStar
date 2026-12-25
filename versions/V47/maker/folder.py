@@ -99,13 +99,15 @@ class Folder:
             self._keep()
         if not self.has(FILM):
             return
-        old = {n: int(m[1] or 1) for n in os.listdir(self.path) if (m := re.fullmatch(r"film \(older version(?: (\d+))?\)\.mp4", n))}
-        h = file_hash(self.at(FILM))
-        if any(self.has(n) and file_hash(self.at(n)) == h for n in old):
-            os.unlink(self.at(FILM))                # exactly this film is kept already
-            return
-        k = max(old.values(), default=0) + 1
-        os.rename(self.at(FILM), self.at(f"film (older version{f' {k}' if k > 1 else ''}).mp4"))
+        k = max((int(m[1] or 1) for n in os.listdir(self.path) if (m := re.fullmatch(r"film \(older version(?: (\d+))?\)\.mp4", n))), default=0) + 1
+        while True:
+            name = self.at(f"film (older version{f' {k}' if k > 1 else ''}).mp4")
+            try:
+                os.close(os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY))       # take the name, only if nothing at all has it
+                break
+            except FileExistsError:
+                k += 1
+        os.replace(self.at(FILM), name)
 
     def _keep(self) -> None:
         publish(self.at("state.json"), json.dumps(self.state, ensure_ascii=False, indent=1) + "\n")

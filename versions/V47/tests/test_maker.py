@@ -391,15 +391,39 @@ class Steps(unittest.TestCase):
                 finish(text)
                 f.retire()
             self.assertEqual(films(), {"film (older version).mp4": "A", "film (older version 2).mp4": "B", "film (older version 3).mp4": "C"})
-            finish("B")                                                 # the same film again needs no second copy
-            f.retire()
-            self.assertEqual(sorted(films().values()), ["A", "B", "C"])
             os.unlink(f.at("film (older version).mp4"))                 # he threw one away: the others stay, and the newest still has the highest number
             finish("D")
             f.retire()
             self.assertEqual(films(), {"film (older version 2).mp4": "B", "film (older version 3).mp4": "C", "film (older version 4).mp4": "D"})
             f.retire()                                                  # nothing to put away
             self.assertEqual(sorted(films().values()), ["B", "C", "D"])
+            finish("D")                                                 # the same film again: a copy too many is better than one too few
+            f.retire()
+            self.assertEqual(sorted(films().values()), ["B", "C", "D", "D"])
+
+    def test_a_link_to_the_film_is_not_a_copy_of_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = folder.Folder(d)
+            with open(f.at("film.mp4"), "w", encoding="utf-8") as g:
+                g.write("A")
+            os.symlink(f.at("film.mp4"), f.at("film (older version).mp4"))
+            f.retire()
+            with open(f.at("film (older version 2).mp4"), encoding="utf-8") as g:
+                self.assertEqual(g.read(), "A")
+
+    def test_a_film_that_appears_at_the_last_moment_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = folder.Folder(d)
+            for name, text in (("film (older version).mp4", "his"), ("film.mp4", "A")):
+                with open(f.at(name), "w", encoding="utf-8") as g:
+                    g.write(text)
+            with mock.patch.object(folder.os, "listdir", return_value=[]):         # it was not there yet when the names were read
+                f.retire()
+            got = []
+            for name in ("film (older version).mp4", "film (older version 2).mp4"):
+                with open(f.at(name), encoding="utf-8") as g:
+                    got.append(g.read())
+            self.assertEqual(got, ["his", "A"])
 
 
 class Script(unittest.TestCase):
