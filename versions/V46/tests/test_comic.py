@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 import numpy as np
 from attention import rules
-from comic import anim, art, cast, cues, film, fx, lettering, mixdown, page, rig, scenery, soundfx, spec, stage, voices  # noqa: F401
+from comic import anim, art, cast, cues, film, fx, lettering, mixdown, page, review, rig, scenery, soundfx, spec, stage, voices  # noqa: F401
 from comic import __main__ as command
 from comic.voices import V45  # noqa: F401
 from director import checks, score
@@ -292,6 +292,11 @@ class Sound(unittest.TestCase):
 
 
 class Captions(unittest.TestCase):
+    def test_a_number_or_an_address_is_not_cut_at_its_point(self):
+        for text in ("It costs 3.50 a day.", "The time is 3:07, and version 2.0 is out.", "Go to example.com today."):
+            self.assertEqual(" ".join(lettering.phrases(text)), text)
+            self.assertTrue(all(w in " ".join(lettering.phrases(text)).split() for w in text.split()))
+
     def test_a_line_is_cut_into_phrases_of_at_most_seven_words_at_its_stops(self):
         self.assertEqual(lettering.phrases("I can't. It dies at dawn unless I cross."), ["I can't.", "It dies at dawn unless I cross."])
         self.assertEqual(lettering.phrases("Nothing lit crosses. Not tonight."), ["Nothing lit crosses. Not tonight."])
@@ -473,6 +478,36 @@ class Mixdown(unittest.TestCase):
         db = lambda x: 10 * np.log10((x ** 2).mean() + 1e-12)
         drop = lambda m: db(m[int(3.4 * sr):int(3.88 * sr)]) - db(m[int(3.935 * sr):int(3.995 * sr)])
         self.assertGreater(drop(mixdown.compose(self.CUES, 7.0)), 20)
+
+    def test_a_sound_report_never_stands_beside_another_mix(self):
+        """The recogniser fails after the new mix is written: the old report, which lost nothing, must not speak for it."""
+        s = spec.load(STORY)
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "voice"))
+            timed = spec.lines(s)
+            for l in timed:
+                mixdown.sound.write(os.path.join(d, "voice", l["id"] + ".wav"), np.sin(np.arange(9600) / 20) * .3)
+            with open(os.path.join(d, "voice", "lines.json"), "w", encoding="utf-8") as f:
+                json.dump({"problems": [], "lines": timed}, f)
+            with mock.patch.object(mixdown.voice, "listen", return_value=[]):
+                mixdown.make(s, d, hear=lambda x: "")
+            self.assertEqual(review.lost(s, d), ([], None))
+            with mock.patch.object(mixdown.voice, "listen", side_effect=RuntimeError("the recogniser is not here")), self.assertRaises(RuntimeError):
+                mixdown.make(s, d, hear=lambda x: "")
+            self.assertIn("nobody listened", review.lost(s, d)[1])
+            with mock.patch.object(mixdown.voice, "listen", return_value=[]):
+                mixdown.make(s, d, hear=lambda x: "")
+            other = copy.deepcopy(s)
+            next(x for x in other["shots"] if x.get("lines"))["lines"][0]["say"] = "Something else entirely."
+            self.assertIn("another version of the story", review.lost(other, d)[1])
+
+    def test_a_film_in_a_folder_with_an_apostrophe_is_joined(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = os.path.join(d, "Anna's film")
+            os.makedirs(os.path.join(work, "shots"))
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1:r=24", "-pix_fmt", "yuv420p", os.path.join(work, "shots", "a.mp4")], check=True)
+            film.assemble({"shots": [{"id": "a"}], "fps": 24}, work, None, os.path.join(work, "out.mp4"))
+            self.assertGreater(os.path.getsize(os.path.join(work, "out.mp4")), 500)
 
     def test_the_parts_of_the_mix_add_up_to_v45s_mix(self):
         n, g = 3 * mixdown.SR, np.random.default_rng(1)

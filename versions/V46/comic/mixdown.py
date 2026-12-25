@@ -10,6 +10,7 @@ from .anim import Clock, resolve
 from .spec import duration, lines as film_lines, timeline
 from .voices import V45  # noqa: F401  (puts V45's director on the path)
 from director import score, sound, voice
+from director.files import digest
 from videostar import audio, mix as mastering
 from studio.cut import loudness
 
@@ -75,6 +76,11 @@ def script(spec: dict) -> dict:
                        **({"accept": l["accept"]} if "accept" in l else {})} for l in film_lines(spec)]}
 
 
+def made_for(spec: dict) -> str:
+    """The digest of what the story gives the sound: its words, their moments, the music and the length."""
+    return digest([script(spec), film_lines(spec), spec.get("music"), duration(spec)])
+
+
 def make(spec: dict, out: str, hear=None, lufs: float = -14.0) -> dict:
     """Writes out/sound/master.wav, the mix's parts in out/sound/stems/ and out/sound/sound.json. Needs out/voice/ from the voice step."""
     folder, vdir = os.path.join(out, "sound"), os.path.join(out, "voice")
@@ -85,7 +91,9 @@ def make(spec: dict, out: str, hear=None, lufs: float = -14.0) -> dict:
     total = duration(spec)
     music = compose(spec["music"], total) if spec.get("music") else np.zeros((int(round(total * SR)), 2))
     spoken = [(sound.read(os.path.join(vdir, l["id"] + ".wav")), l["at"]) for l in film_lines(spec)]
-    raw, master = os.path.join(folder, "mix.wav"), os.path.join(folder, "master.wav")
+    raw, master, report = (os.path.join(folder, n) for n in ("mix.wav", "master.wav", "sound.json"))
+    if os.path.exists(report):                      # it speaks for the mix before this one
+        os.unlink(report)
     parts = mix(music * spec.get("music_gain", 1.0), spoken, *effects(spec), duck=0.55)
     loudest = max(1.0, *(np.abs(x).max() for x in parts.values()))      # a part alone may pass full scale; all are lowered alike
     for name, x in parts.items():
@@ -94,7 +102,7 @@ def make(spec: dict, out: str, hear=None, lufs: float = -14.0) -> dict:
     mastering.master(raw, master, lufs=lufs)
     hear = hear or voice.whisper()
     lost = voice.listen(sound.read(master), script(spec), said["lines"], hear)
-    rep = {"master": master, "duration": total, "loudness": loudness(master), "lines": said["lines"], "lost": lost}
-    with open(os.path.join(folder, "sound.json"), "w", encoding="utf-8") as f:
+    rep = {"made_for": made_for(spec), "master": master, "duration": total, "loudness": loudness(master), "lines": said["lines"], "lost": lost}
+    with open(report, "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1)
     return rep

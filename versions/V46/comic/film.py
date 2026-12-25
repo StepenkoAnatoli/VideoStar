@@ -187,7 +187,7 @@ def assemble(spec: dict, work: str, sound: str | None, out: str, crf: int = 20) 
             p = os.path.abspath(os.path.join(work, "shots", s["id"] + ".mp4"))
             if not os.path.exists(p):
                 raise FileNotFoundError(f"shot {s['id']} is not rendered")
-            f.write(f"file '{p}'\n")
+            f.write("file '" + p.replace("'", "'\\''") + "'\n")
     cmd = ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", listing]
     if sound:
         cmd += ["-i", sound, "-c:a", "aac", "-b:a", "256k", "-shortest"]

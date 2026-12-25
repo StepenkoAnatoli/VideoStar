@@ -11,7 +11,7 @@ import subprocess
 import cv2
 import numpy as np
 from attention import measure
-from . import cues
+from . import cues, mixdown
 from .page import layout
 from .spec import duration, timeline
 from .voices import V45  # noqa: F401
@@ -37,6 +37,18 @@ def rules(spec: dict, out: str, path: str) -> dict:
     return {"report": report, "faults": [f"{f['rule']}: {f['text']}" for f in rep.faults], "warnings": len(rep.of("warning"))}
 
 
+def lost(spec: dict, out: str) -> tuple[list | None, str | None]:
+    """The lines the recogniser lost in the mix of this very story, or why nobody can say."""
+    path = os.path.join(out, "sound", "sound.json")
+    if not os.path.exists(path):
+        return None, "nobody listened to the mix"
+    with open(path, encoding="utf-8") as f:
+        rep = json.load(f)
+    if rep.get("made_for") != mixdown.made_for(spec):
+        return None, "the sound was made for another version of the story: run sound again"
+    return rep["lost"], None
+
+
 def check(spec: dict, out: str) -> dict:
     """Writes out/checks.json: size, rate and length against the comic file, flashes (V45's reading of WCAG's limit),
     loudness and true peak, and the lines the recogniser lost in the mix."""
@@ -60,15 +72,10 @@ def check(spec: dict, out: str) -> dict:
             faults.append(f"{loud['integrated_lufs']} LUFS; {checks.LUFS:g} is expected")
         if loud["true_peak_dbtp"] > -1.0 + 0.05:
             faults.append(f"true peak {loud['true_peak_dbtp']} dBTP; it should stay under -1")
-    lost, sound = None, os.path.join(out, "sound", "sound.json")
-    if os.path.exists(sound):
-        with open(sound, encoding="utf-8") as f:
-            lost = json.load(f)["lost"]
-        faults += [f"{p['line']}: said {p['said']!r}, heard {p['heard']!r}" for p in lost]
-    else:
-        faults.append("nobody listened to the mix")
+    missed, why = lost(spec, out)
+    faults += [why] if why else [f"{p['line']}: said {p['said']!r}, heard {p['heard']!r}" for p in missed]
     rep = {"film": path, "seconds": float(info["format"]["duration"]), "megabytes": round(int(info["format"]["size"]) / 1e6, 1), "size": [video["width"], video["height"]],
-           "fps": fps, "flashes": flashes, "loudness": loud, "lines_lost": lost, "faults": faults, "rules": rules(spec, out, path),
+           "fps": fps, "flashes": flashes, "loudness": loud, "lines_lost": missed, "faults": faults, "rules": rules(spec, out, path),
            "not_checked": ["whether anyone would keep watching", "how the voices and music feel", "lip movement against the words, by eye"]}
     with open(os.path.join(out, "checks.json"), "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1)
