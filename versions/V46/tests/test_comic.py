@@ -479,6 +479,22 @@ class Mixdown(unittest.TestCase):
         drop = lambda m: db(m[int(3.4 * sr):int(3.88 * sr)]) - db(m[int(3.935 * sr):int(3.995 * sr)])
         self.assertGreater(drop(mixdown.compose(self.CUES, 7.0)), 20)
 
+    def test_the_sound_belongs_to_everything_the_story_puts_into_it(self):
+        """What effects() and make() read from the story: a change of it asks for the sound again, and a change of the picture alone does not."""
+        spec = {"fps": 10, "music_gain": 1.0, "shots": [{"id": "a", "seconds": 1.0, "rain": 0.5, "sounds": [{"sound": sorted(soundfx.SOUNDS)[0], "at": 0.1, "gain": 1.0, "pan": 0.0}], "layers": []}, {"id": "b", "seconds": 1.0, "layers": []}]}
+        first = mixdown.made_for(spec)
+
+        def other(change):
+            s = json.loads(json.dumps(spec))
+            change(s)
+            return mixdown.made_for(s)
+        a = lambda s: s["shots"][0]
+        for change in (lambda s: s.update(music_gain=0.4), lambda s: a(s).update(rain=0.9), lambda s: a(s).pop("rain"), lambda s: a(s)["sounds"][0].update(at=0.5), lambda s: a(s)["sounds"][0].update(gain=3.0),
+                       lambda s: a(s)["sounds"][0].update(pan=1.0), lambda s: a(s)["sounds"][0].update(sound=sorted(soundfx.SOUNDS)[1]), lambda s: a(s).pop("sounds"), lambda s: (a(s).update(seconds=0.5), s["shots"][1].update(seconds=1.5))):
+            self.assertNotEqual(other(change), first)
+        self.assertEqual(other(lambda s: a(s).update(layers=[{"image": "x.png"}])), first)
+        self.assertEqual(other(lambda s: s.pop("music_gain")), first)
+
     def test_a_sound_report_never_stands_beside_another_mix(self):
         """The recogniser fails after the new mix is written: the old report, which lost nothing, must not speak for it."""
         s = spec.load(STORY)

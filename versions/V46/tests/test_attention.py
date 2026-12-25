@@ -168,7 +168,7 @@ class Films(unittest.TestCase):
             "R01": ["clear by 5 s"],
             "R02": ["light spreads", "the subject is 8%"],
             "R03": ["opens at 6 s", "no question is open"],
-            "R04": ["line b has text for 56%", "thud is seen at 4.30 s", "nothing is seen with it"],
+            "R04": ["line b has text for 0%", "thud is seen at 4.30 s", "nothing is seen with it"],
             "R05": ["of the picture changes"],
             "R06": ["for 0% of the shot"],
             "R07": ["line a: the face is 8%", "shot s2: the face is 8%"],
@@ -470,6 +470,21 @@ class Levels(unittest.TestCase):
 
 
 class Pictures(unittest.TestCase):
+    def test_a_title_over_a_line_is_not_its_caption(self):
+        from attention import measure
+        line = {"id": "b", "text": "It has to go tonight.", "from": 1.0, "to": 3.0}
+        span = {"from": 0.0, "to": 4.0}
+
+        def share(line, *texts):
+            rep = measure.Report()
+            measure.muted({"grids": [], "fps": 30}, {"lines": [line], "texts": [{**span, **t} for t in texts]}, rep)
+            return [f["status"] for f in rep.found if f["rule"] == "R04" and f["text"].startswith("line")]
+        bare = {k: v for k, v in line.items() if k != "id"}
+        for l, t, status in ((line, {"text": "THE LAST OVEN"}, "fault"), (line, {"text": "THE LAST OVEN", "kind": "title"}, "fault"), (bare, {"text": "THE LAST OVEN"}, "fault"),
+                             (line, {"text": "Somebody else says this", "kind": "caption"}, "fault"), (line, {"text": "It has to go", "line": "a"}, "fault"),
+                             (line, {"text": "It has to go", "line": "b"}, "pass"), (line, {"text": "IT HAS TO GO", "kind": "caption"}, "pass"), (bare, {"text": "it has to go", "kind": "caption"}, "pass")):
+            self.assertEqual(share(l, t), [status], (l, t))
+
     def test_contrast_is_that_of_the_letters_against_what_is_round_them(self):
         for ground, low, high in ((0, 15, 21.1), (120, 3.5, 5), (235, 1, 1.4)):
             img = np.full((60, 300, 3), ground, np.uint8)
