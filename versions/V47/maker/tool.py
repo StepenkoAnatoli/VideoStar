@@ -76,6 +76,7 @@ class Maker:
         try:
             out = room.Room(self.f.at("room"), self.film["request"], self.film["subject"], self.brain, self.eyes, self.film["seconds"]).run()
         except room.Question as e:
+            self.f.write("question.json", {"question": e.question, "before": len(self._answers())})      # how many he answered before this one: that says which it is
             raise folder.Stop(f"The writer needs to know something only he can say: {e.question}\nWrite down what he says with: python -m maker answer FOLDER \"his words\"") from None
         scripts = [o["script"] for o in out]
         self.f.do("words", scripts, ["room/page.html", *(f"room/script-{i}.json" for i in range(1, len(scripts) + 1))], lambda: None)       # the page he is shown
@@ -86,15 +87,20 @@ class Maker:
         self.f.write("lines.json", lines)
         return lines
 
+    def _answers(self) -> list:
+        old = self.film["subject"].get("answers") or []
+        return old if isinstance(old, list) else [old]
+
     def answer(self, said: str) -> None:
-        """What he said to the writer's question."""
+        """What he said to the writer's last question, kept with the question. Given again, it is the answer to that
+        same question: it takes the place of the first. The same words to another question are another answer."""
         if not said.strip():
             raise ValueError("his own words are needed")
         with self.f.alone():
-            film = self.f.read("film.json")
-            old = film["subject"].get("answers") or []
-            old = old if isinstance(old, list) else [old]
-            film["subject"]["answers"] = old if old[-1:] == [said.strip()] else [*old, said.strip()]       # once, also when it is given again
+            if self.f.has("lines.json") or not self.f.has("question.json"):
+                raise ValueError("the writer has not asked anything")
+            q, film = self.f.read("question.json"), self.film
+            film["subject"]["answers"] = [*self._answers()[:q["before"]], {"question": q["question"], "he said": said.strip()}]
             self.f.write("film.json", film)
             self.__dict__.pop("film", None)
 
@@ -164,9 +170,10 @@ class Maker:
         seed = int(s.get("seed", 1))
         old = next((w for w in wishes if w["shot"] == s["id"] and w["seed"] > seed), None)
         if old:
-            old["said"] += "" if ("\n" + old["said"]).endswith("\n" + said) else "\n" + said          # once, also when it is given again
+            if old.get("last") != said:                             # the same again, before it was painted, is the same wish
+                old["said"], old["last"] = old["said"] + "\n" + said, said
         else:
-            wishes[:] = [w for w in wishes if w["shot"] != s["id"]] + [{"shot": s["id"], "said": said, "seed": seed + 1}]
+            wishes[:] = [w for w in wishes if w["shot"] != s["id"]] + [{"shot": s["id"], "said": said, "last": said, "seed": seed + 1}]
 
     def wish(self, shot: str, n: int | None, said: str) -> None:
         """A wish for a picture the shot list no longer has: he says which picture it is for now, or (n None) that it is not needed."""
@@ -361,7 +368,7 @@ class Maker:
         seen = self._ask(self.eyes, "look", text, lambda a: [] if isinstance(a.get("about"), str) and isinstance(a.get("faults"), list) and all(isinstance(x, dict) and x.get("shot") in ids and x.get("what") for x in a["faults"])
                          else [f'"about" is a sentence and "faults" a list of {{"shot", "what"}}, shot one of {", ".join(ids)}'], [self.f.at("frames.jpg")])
         if seen["faults"]:
-            self.f.write("found.json", {"film": h, "faults": seen["faults"]})
+            self.f.write("found.json", {"film": h, "faults": seen["faults"], "before": len(self._looks(h))})      # how many were answered before this one
             raise folder.Trouble("Somebody looked at the film and found:\n- " + "\n- ".join(f"{x['shot']}: {x['what']}" for x in seen["faults"]) + "\nIf that is not so: python -m maker look FOLDER \"why\", and it is looked at again")
         if self.f.has("found.json"):
             os.unlink(self.f.at("found.json"))          # looked at, and nothing is wrong: there is no fault left to answer
@@ -392,9 +399,9 @@ class Maker:
             if not film or last.get("film") != film:        # what was found in another film says nothing about this one
                 raise ValueError("nobody found a fault in this film")
             found = last["faults"]
-            looks, new = self.f.read("looks.json") if self.f.has("looks.json") else [], {"film": film, "found": "; ".join(f"{x['shot']}: {x['what']}" for x in found), "why": why.strip()}
-            if new not in looks:                                    # once, also when it is given again
-                self.f.write("looks.json", [*looks, new])
+            others = [x for x in (self.f.read("looks.json") if self.f.has("looks.json") else []) if x["film"] != film]
+            new = {"film": film, "found": "; ".join(f"{x['shot']}: {x['what']}" for x in found), "why": why.strip()}
+            self.f.write("looks.json", [*others, *self._looks(film)[:last["before"]], new])       # given again, it takes the place of the first
 
     def go(self) -> str:
         """Go on from wherever it stopped. Returns the film's path, or raises Stop, Trouble or the writer's Waiting."""

@@ -5,7 +5,9 @@ import copy
 import io
 import json
 import os
+import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import unittest
@@ -418,7 +420,7 @@ class Film(unittest.TestCase):
                     self.assertFalse(m.f.has("asks.json"))
 
     def twice(self, do):
-        """Give a command that is killed at each file it writes, before or after, and then the same command again.
+        """Give a command in a process that is really killed at each file it writes, before or after, and then the same command again.
         Returns what he said, as it is written down, for each of these."""
         first, real, k, died, out = self.dir + "-first", os.replace, 0, True, []
         shutil.rmtree(first, ignore_errors=True)
@@ -427,20 +429,27 @@ class Film(unittest.TestCase):
             for after in (False, True):
                 shutil.rmtree(self.dir)
                 shutil.copytree(first, self.dir)
-                n, died = [0], False
+                n = [0]
 
                 def replace(a, b, **kw):
                     n[0] += 1
                     if n[0] - 1 == k:
                         if after:
                             real(a, b, **kw)
-                        raise KeyboardInterrupt
+                        os.kill(os.getpid(), signal.SIGKILL)
                     return real(a, b, **kw)
-                try:
-                    with mock.patch.object(os, "replace", replace):
-                        do()
-                except KeyboardInterrupt:
-                    died = True
+                child = os.fork()
+                if not child:
+                    code = 1
+                    try:
+                        with mock.patch.object(os, "replace", replace):
+                            do()
+                        code = 0
+                    finally:
+                        os._exit(code)
+                code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+                self.assertIn(code, (0, -signal.SIGKILL))
+                died = code != 0
                 with contextlib.suppress(ValueError) if died else contextlib.nullcontext():      # it may say that this is done already
                     do()
                 out.append({x: folder.Folder(self.dir).read(x) if folder.Folder(self.dir).has(x) else [] for x in ("answers.json", "wishes.json", "looks.json", "film.json", "board.json")})
@@ -463,8 +472,6 @@ class Film(unittest.TestCase):
         self.maker().f.write("wishes.json", [])
         for got in self.twice(lambda: self.maker().yes("yes")):
             self.assertEqual([a["words"] for a in got["answers.json"]], ["yes"])
-        for got in self.twice(lambda: self.maker().answer("for shops")):
-            self.assertEqual(got["film.json"]["subject"]["answers"], ["for shops"])
 
         def change():
             m = self.maker()
@@ -581,6 +588,59 @@ class Film(unittest.TestCase):
             with self.assertRaisesRegex(room.Waiting, "the next question"):
                 self.maker().go()
         self.assertIn("No, for bedrooms.", str(asked[-1]))
+
+    def test_the_same_words_to_two_questions_are_two_answers(self):
+        """Is it for shops? No. Is it for homes? No. The writer gets each answer with its question, and each one once."""
+        self.maker().new("a film about my lamp", subject={"name": "Lumo", "one_line": "A lamp.", "for_whom": "sleepers"})
+        with self.assertRaisesRegex(ValueError, "has not asked"):
+            self.maker().answer("No.")
+        ask, got = ["Is it for shops?", "Is it for homes?", "Is it for homes?"], []
+
+        def run(r):
+            got.append(r.s.get("answers") or [])
+            raise room.Question(ask[len(got[-1])]) if len(got[-1]) < len(ask) else room.Waiting("no more")
+        with mock.patch.object(room.Room, "run", run):
+            for k in range(len(ask)):
+                with self.assertRaisesRegex(folder.Stop, re.escape(ask[k])):
+                    self.maker().go()
+                want = [{"question": q, "he said": "No."} for q in ask[:k + 1]]
+                for out in self.twice(lambda: self.maker().answer("No.")):
+                    self.assertEqual(out["film.json"]["subject"]["answers"], want)
+                shutil.rmtree(self.dir)
+                shutil.copytree(self.dir + "-first", self.dir)
+                self.maker().answer("Hm, yes.")
+                self.maker().answer("No.")                              # until the next question he may still say it another way
+            with self.assertRaisesRegex(room.Waiting, "no more"):
+                self.maker().go()
+        self.assertEqual(got[-1], want)
+        self.maker().f.write("lines.json", [{"id": "L1", "say": "Light.", "by": "narrator"}])
+        with self.assertRaisesRegex(ValueError, "has not asked"):       # the words are written: no question is open
+            self.maker().answer("No.")
+
+    def test_the_same_fault_found_again_can_be_answered_in_the_same_words(self):
+        self.ready()
+        self.maker().yes("yes")
+        found = {"about": "x", "faults": [{"shot": "face", "what": "six fingers"}]}
+        for k in (1, 2, 3):
+            m = self.maker(look=found)
+            with self.assertRaisesRegex(folder.Trouble, "six fingers"):
+                m.go()
+            self.assertEqual(len([r for r in m.eyes.requests if r.tag == "look"]), 1, "nobody looked again")
+            for got in self.twice(lambda: self.maker().look("there are five")):
+                self.assertEqual([x["why"] for x in got["looks.json"]], ["there are five"] * k)
+            shutil.rmtree(self.dir)
+            shutil.copytree(self.dir + "-first", self.dir)
+            self.maker().look("there are five")
+        self.assertTrue(self.maker().go().endswith("film.mp4"))
+
+    def test_a_wish_that_ends_like_the_one_before_is_not_dropped(self):
+        self.ready()
+        for said in ("not blue\nred", "red", "red", "the hat off", "red"):
+            m = self.maker()
+            m.brain = tool.ByHand(os.path.join(self.dir, "ask"))
+            with self.assertRaises(room.Waiting):
+                m.change(2, said)
+        self.assertEqual(m.f.read("wishes.json")[0]["said"], "not blue\nred\nred\nthe hat off\nred")
 
     def test_the_best_try_of_a_painting_is_kept_even_after_a_ruined_one(self):
         looks = iter([[], ["the picture is noise"], ["the face is 12%"], ["the face is 12%"]] + [[]] * 5)
