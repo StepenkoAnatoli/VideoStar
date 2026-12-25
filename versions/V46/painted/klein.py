@@ -79,7 +79,7 @@ def fill(model, name, skip=lambda k: False):
                         out[k], out[m[0] + ".scale"] = (t / c[:, None]).round().clamp(-127, 127).to(torch.int8), c
                     else:
                         out[k] = t.to(BF).clone()
-        save_file(out, path); del out; gc.collect()
+        save_file(out, path + ".part"); os.replace(path + ".part", path); del out; gc.collect()       # a half file is never taken for a whole one
     with safe_open(path, "pt") as sd:                                        # one tensor at a time: the file never sits in memory whole
         keys, done = set(sd.keys()), set()
         for n in sorted(lin):
