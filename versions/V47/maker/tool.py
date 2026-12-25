@@ -1,7 +1,9 @@
 """The run: every step in order, the two stops, and what the owner reads."""
 from __future__ import annotations
+import contextlib
 import functools
 import os
+import re
 import cv2
 import numpy as np
 from director.files import digest
@@ -29,6 +31,13 @@ class ByHand(room.ByHand):
     def send(self, req: llm.Request) -> llm.Reply:
         turns = [{**t, "parts": [p if "text" in p else {"text": f"(Open this picture: {p['image']}, version {folder.file_hash(p['image'])[:10]})"} for p in t["parts"]]} for t in req.turns]
         return super().send(llm.Request(req.system, turns, req.want, req.tool, req.max_tokens, req.tag))
+
+    def forget(self, tag: str) -> None:
+        """The answers to this question were of no use: put them aside, so that it is asked afresh."""
+        name = re.sub(r"[^a-z0-9]+", "-", tag.lower()).strip("-")
+        for n in os.listdir(self.folder) if os.path.isdir(self.folder) else []:
+            if re.fullmatch(re.escape(name) + r"-[0-9a-f]{6}\.(json|txt)", n):
+                os.replace(os.path.join(self.folder, n), os.path.join(self.folder, n + ".no-use"))
 
 
 class Maker:
@@ -60,12 +69,25 @@ class Maker:
             raise folder.Trouble("There is no film in this folder yet.")
         return self.f.read("film.json")
 
+    @contextlib.contextmanager
+    def _afresh(self):
+        """Answers of no use, given by hand, would be read again at every go."""
+        try:
+            yield
+        except llm.GaveUp as e:
+            for who in (self.brain, self.eyes):
+                if isinstance(who, ByHand):
+                    who.forget(e.tag)
+            e.args = (f"{e}\nRun go again: it is asked afresh.",)
+            raise
+
     def _ask(self, who, tag: str, text: str, check, pictures=()) -> dict:
         path, key = f"asked/{tag}.json", digest([text.replace(self.f.path, ""), [folder.file_hash(p) for p in pictures]])      # the folder may be moved
         if self.f.has(path) and self.f.read(path)["asked"] == key:
             return self.f.read(path)["answer"]
-        a = llm.ask_json(who, self.meter, llm.Request("You are careful and concrete. You answer with one JSON object and nothing else.", [{"role": "user", "parts": [{"text": text}, *({"image": p} for p in pictures)]}],
-                                                      "json", None, 6000, tag), check)
+        with self._afresh():
+            a = llm.ask_json(who, self.meter, llm.Request("You are careful and concrete. You answer with one JSON object and nothing else.", [{"role": "user", "parts": [{"text": text}, *({"image": p} for p in pictures)]}],
+                                                          "json", None, 6000, tag), check)
         self.f.write(path, {"asked": key, "answer": a})
         return a
 
@@ -73,8 +95,11 @@ class Maker:
     def words(self) -> list[dict]:
         if self.f.has("lines.json"):
             return self.f.read("lines.json")
+        if self.f.has("question.json") and len(self._answers()) > self.f.read("question.json")["before"]:
+            os.unlink(self.f.at("question.json"))       # he answered, and the writer goes on with it
         try:
-            out = room.Room(self.f.at("room"), self.film["request"], self.film["subject"], self.brain, self.eyes, self.film["seconds"]).run()
+            with self._afresh():
+                out = room.Room(self.f.at("room"), self.film["request"], self.film["subject"], self.brain, self.eyes, self.film["seconds"]).run()
         except room.Question as e:
             self.f.write("question.json", {"question": e.question, "before": len(self._answers())})      # how many he answered before this one: that says which it is
             raise folder.Stop(f"The writer needs to know something only he can say: {e.question}\nWrite down what he says with: python -m maker answer FOLDER \"his words\"") from None
@@ -82,7 +107,7 @@ class Maker:
         self.f.do("words", scripts, ["room/page.html", *(f"room/script-{i}.json" for i in range(1, len(scripts) + 1))], lambda: None)       # the page he is shown
         said = next((a for a in reversed(self.f.answers()) if a["what"] == "words" and a["shown"] == digest(scripts)), None)
         if not said:
-            raise folder.Stop("Three scripts are ready: " + "; ".join(f"{i}. {s['title']}" for i, s in enumerate(scripts, 1)) + f".\nPage to show him: {self.f.at('room', 'page.html')}\nHe answers with a number, or says what is wrong.")
+            raise folder.Stop("Three scripts are ready: " + "; ".join(f"{i}. {s['title']}" for i, s in enumerate(scripts, 1)) + f".\nPage to show him: {self.f.at('room', 'page.html')}\nHe answers with a number. If none is right: start a new film, with what he said under \"rejected\" in the subject file.")
         lines = board.lines_from(scripts[said["choice"] - 1])
         self.f.write("lines.json", lines)
         return lines
@@ -93,7 +118,8 @@ class Maker:
 
     def answer(self, said: str) -> None:
         """What he said to the writer's last question, kept with the question. Given again, it is the answer to that
-        same question: it takes the place of the first. The same words to another question are another answer."""
+        same question, until the writer goes on: it takes the place of the first. The same words to another question
+        are another answer."""
         if not said.strip():
             raise ValueError("his own words are needed")
         with self.f.alone():
@@ -121,6 +147,8 @@ class Maker:
                 raise ValueError("which script does he want: 1, 2 or 3?")
             self.f.answer("words", scripts, said, choice=choice)
             return "words"
+        if choice is not None:
+            raise ValueError("the script is chosen already: a number is no yes to the pictures")
         if not self.f.state.get("sheet"):
             raise ValueError("he has not been shown the pictures yet")
         lines, b = self.f.read("lines.json"), self.f.read("board.json")["board"]
@@ -140,6 +168,8 @@ class Maker:
     def board(self, lines: list[dict]) -> dict:
         if not self.f.has("board.json") or self.f.read("board.json")["lines"] != digest(lines):
             b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines))
+            if self.f.state.pop("sheet", None):
+                self.f.keep()                           # he has not seen the pictures of this list
             self.f.write("board.json", {"lines": digest(lines), "board": b})
         b = self.f.read("board.json")["board"]
         bad = board.faults(b, lines) + [f"the font has no letter {c!r}" for c in words.missing("".join(board.words(x) for x in lines if "see" not in x))]
@@ -158,37 +188,55 @@ class Maker:
         painted = [s for s in b["shots"] if s.get("same_as") is None]
         if not 1 <= n <= len(painted) or not said.strip():
             raise ValueError(f"give a number from 1 to {len(painted)} and what is wrong")
+        if not self.f.state.get("sheet"):
+            raise ValueError("he has not been shown these pictures yet: run go again, and show him")
         s, wishes = painted[n - 1], self._wishes()
-        self._wish(wishes, s, said.strip())
+        self._his_own(n, s)
+        self._wish(wishes, s, said.strip(), digest(lines))
         self.f.write("wishes.json", wishes)             # first of all, and kept until it is done, whatever happens now
         self.f.retire()
         self._grant(b, lines)
         return s["id"]
 
-    def _wish(self, wishes: list[dict], s: dict, said: str) -> None:
-        """Add what he wants to the wishes for this shot, unless the one there was just done and not yet crossed off."""
-        seed = int(s.get("seed", 1))
-        old = next((w for w in wishes if w["shot"] == s["id"] and w["seed"] > seed), None)
+    def _his_own(self, n: int, s: dict) -> None:
+        if self.f.has("pictures", f"given-{s['id']}.png"):
+            raise ValueError(f"picture {n} is his own, and is not painted: put another one in the place of {self.f.at('pictures', 'given-' + s['id'] + '.png')}, or take it away and it will be")
+
+    @staticmethod
+    def _shot(w: dict, b: dict, of: str) -> dict | None:
+        """The shot a wish is for. A new shot list may use the same name for another picture."""
+        return next((x for x in b["shots"] if x["id"] == w["shot"] and x.get("same_as") is None and w.get("of", of) == of), None)
+
+    def _wish(self, wishes: list[dict], s: dict, said: str, of: str) -> None:
+        """Add what he wants to the wishes for this shot. One that was just done and not yet crossed off is not added to:
+        the same words again are that one, and other words are a new wish. of: the digest of the lines the list is for."""
+        seed, there = int(s.get("seed", 1)), [w for w in wishes if w["shot"] == s["id"] and w.get("of", of) == of]
+        if any(w["seed"] <= seed and w.get("last") == said for w in there):
+            return
+        old = next((w for w in there if w["seed"] > seed), None)
         if old:
             if old.get("last") != said:                             # the same again, before it was painted, is the same wish
                 old["said"], old["last"] = old["said"] + "\n" + said, said
         else:
-            wishes[:] = [w for w in wishes if w["shot"] != s["id"]] + [{"shot": s["id"], "said": said, "last": said, "seed": seed + 1}]
+            wishes[:] = [w for w in wishes if w not in there] + [{"shot": s["id"], "said": said, "last": said, "seed": seed + 1, "of": of}]
 
     def wish(self, shot: str, n: int | None, said: str) -> None:
         """A wish for a picture the shot list no longer has: he says which picture it is for now, or (n None) that it is not needed."""
         with self.f.alone():
-            b, wishes = self.board(self.words()), self._wishes()
+            lines = self.words()
+            b, wishes, of = self.board(lines), self._wishes(), digest(lines)
             painted = [s for s in b["shots"] if s.get("same_as") is None]
-            w = next((w for w in wishes if w["shot"] == shot and shot not in [s["id"] for s in painted]), None)
+            w = next((w for w in wishes if w["shot"] == shot and self._shot(w, b, of) is None), None)
             if w is None:
                 raise ValueError(f"no wish is waiting for a picture called {shot}")
             if n is not None and not 1 <= n <= len(painted):
                 raise ValueError(f"give a number from 1 to {len(painted)}, or none")
+            if n is not None:
+                self._his_own(n, painted[n - 1])
             self.f.answer("wish " + shot, [w, n], said)
             wishes.remove(w)
             if n is not None:
-                self._wish(wishes, painted[n - 1], w["said"] + "\n" + said.strip())
+                self._wish(wishes, painted[n - 1], w["said"] + "\n" + said.strip(), of)
             self.f.write("wishes.json", wishes)
             self.f.retire()
 
@@ -199,7 +247,7 @@ class Maker:
         """Every change he asked for and has not got yet: a new description, and with it a new painting."""
         gone = []
         for w in self._wishes():
-            s = next((x for x in b["shots"] if x["id"] == w["shot"] and x.get("same_as") is None), None)
+            s = self._shot(w, b, digest(lines))
             if s is None:
                 gone.append(w)
                 continue
@@ -247,18 +295,27 @@ class Maker:
             return "; ".join(best[1])
         return self.f.do(step, made_from, [name], work)
 
+    def _given(self, name: str) -> bool:
+        """Whether he gave this picture himself."""
+        path = self.f.at("pictures", f"given-{name}.png")
+        if not os.path.isfile(path):
+            return False
+        if cv2.imread(path) is None:
+            raise folder.Trouble(f"I cannot open his picture {path}. Save it as a real PNG or JPEG picture under the same name, and run go again.")
+        return True
+
     def pictures(self, b: dict) -> list[dict]:
         used = list(dict.fromkeys(s["who"][0] for s in b["shots"] if s["who"] and s.get("same_as") is None))
         first = [{"id": p, "out": self.f.at("pictures", f"person-{p}.png"), "prompt": board.portrait(b, p), "w": paint.W, "h": paint.H, "seed": 1, "steps": 4, "refs": []} for p in used]
         for j in first:
-            if self.f.has("pictures", f"given-{j['id']}.png"):
+            if self._given(j["id"]):
                 self.f.copy(self.f.at("pictures", f"given-{j['id']}.png"), f"pictures/person-{j['id']}.png")            # his own picture of the person
             else:
                 self._paint("person:" + j["id"], j, None)
         js = paint.jobs(b, lambda s: self.f.at("pictures", f"{s}.png"), lambda p: self.f.at("pictures", f"person-{p}.png"), {})
         for i, j in enumerate(js, 1):
             given = self.f.at("pictures", f"given-{j['id']}.png")
-            if os.path.isfile(given):
+            if self._given(j["id"]):
                 self.f.do("picture:" + j["id"], {"given": folder.file_hash(given)}, [f"pictures/{j['id']}.png"], lambda: self.f.copy(given, f"pictures/{j['id']}.png"))
             elif self._paint("picture:" + j["id"], j, board.shot_of(b, j["id"])):
                 left = (len(js) - i) * self._took("picture", 60) / 60
@@ -354,7 +411,7 @@ class Maker:
             lost = sound.listen(t, voice, self.f.at("sound", "master.wav"), self.tools.hear, names, fine)
             self.f.write("checks.json", cut.measure(self.f.at(rough), t, lost))
             cut.contact(self.f.at(rough), self.f.at("frames.jpg"))
-        self.f.do("checks", [h, t["spoken"], fine], ["checks.json", "frames.jpg"], check)
+        self.f.do("checks", [h, t["spoken"], fine, EARS], ["checks.json", "frames.jpg"], check)
         got = self.f.read("checks.json")
         if got["faults"]:
             more = "\nListen to it. If a line is clear to you: python -m maker heard FOLDER LINE \"who listened\"" if any("I hear" in x for x in got["faults"]) else ""
@@ -362,6 +419,8 @@ class Maker:
         by_id = {x["id"]: x for x in lines}
         text = SEE.format(sheet=self.f.at("frames.jpg"), lines="\n".join(f"- {board.words(x)}" for x in lines if "see" not in x),
                           shots="\n".join(f"- {s['id']}, {s['start']:.1f} to {s['start'] + s['seconds']:.1f} s: {board.painting(b, board.shot_of(b, s['id']))['picture']}" for s in t["shots"]))
+        if got["notes"]:
+            text += "\n\nMEASURED, and worth a look: " + "; ".join(got["notes"]) + "."
         for again in self._looks(h):
             text += f"\n\nSomebody looked before you and found: {again['found']}. That was checked, and it is not so: {again['why']}. Look for yourself."
         ids = [s["id"] for s in t["shots"]]
@@ -430,3 +489,4 @@ def _code() -> str:
 
 
 CAMERA = _code()
+EARS = digest([folder.file_hash(m.__file__) for m in (sound, sound.voice, cut)])          # better checks check every film again

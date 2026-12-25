@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import stat
 from director.files import digest, load, publish
 
 FILM = "film.mp4"
@@ -86,7 +87,7 @@ class Folder:
             raise Trouble(f"I had to stop: the machine has only {free:.0f} MB of free space left. Everything made so far is safe.")
         self.retire()                               # new work: a finished film from before is an older version now
         if self.state.pop(step, None):
-            self._keep()                            # from here until the end the step is not done
+            self.keep()                            # from here until the end the step is not done
         for n in files:
             os.makedirs(os.path.dirname(self.at(n)), exist_ok=True)
         start = datetime.datetime.now()
@@ -96,17 +97,22 @@ class Folder:
                 raise Trouble(f"{n} was not written. Is the disk full? Everything made before is safe; run go again.")
         self.state[step] = {"made_from": digest(made_from), "files": {n: file_hash(self.at(n)) for n in files},
                             "took_s": round((datetime.datetime.now() - start).total_seconds(), 1), **({"note": note} if note else {})}
-        self._keep()
+        self.keep()
         return True
 
     def retire(self) -> None:
         """The finished film no longer belongs to what is in this folder: it keeps existing, under a name that says so.
         Every older film stays, the newest with the highest number, until the owner throws it away."""
         if self.state.pop("film", None):
-            self._keep()
+            self.keep()
         if not self.has(FILM):
             return
         k = max((int(m[1] or 1) for n in os.listdir(self.path) if (m := re.fullmatch(r"film \(older version(?: (\d+))?\)\.mp4", n))), default=0) + 1
+        if k > 1:
+            last = os.lstat(self.at(f"film (older version{f' {k - 1}' if k > 2 else ''}).mp4"))
+            if stat.S_ISREG(last.st_mode) and not last.st_size:             # a name that was taken by a run that died before the film got it
+                k -= 1
+                return os.replace(self.at(FILM), self.at(f"film (older version{f' {k}' if k > 1 else ''}).mp4"))
         while True:
             name = self.at(f"film (older version{f' {k}' if k > 1 else ''}).mp4")
             try:
@@ -116,7 +122,7 @@ class Folder:
                 k += 1
         os.replace(self.at(FILM), name)
 
-    def _keep(self) -> None:
+    def keep(self) -> None:
         publish(self.at("state.json"), json.dumps(self.state, ensure_ascii=False, indent=1) + "\n")
 
     def copy(self, src: str, name: str) -> None:

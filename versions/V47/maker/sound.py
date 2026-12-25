@@ -63,6 +63,7 @@ def alone(x: np.ndarray) -> np.ndarray:
 
 SMALL = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 SMALL |= {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+DECADES = {w[:-1] + "ies": w for w in SMALL if w.endswith("ty")}
 SMALL |= {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(), 1)} | {"twentieth": 20, "thirtieth": 30}
 BIG = {"thousand": 10 ** 3, "million": 10 ** 6, "billion": 10 ** 9}
 WHOLE, PART = {"dollar", "dollars", "euro", "euros", "pound", "pounds"}, {"cent", "cents"}
@@ -73,7 +74,7 @@ def _split(text: str) -> list[str]:
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
     t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
     t = re.sub(r"(?<=\d)[.:](?=\d)", " point ", re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
-    return [x for w in voice.words(t) for x in (re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]
+    return [x for w in voice.words(t) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
 
 
 def _amount(ws: list[str], i: int, big: bool = True) -> tuple[str, int]:
@@ -103,7 +104,8 @@ def _amount(ws: list[str], i: int, big: bool = True) -> tuple[str, int]:
 def counted(text: str) -> list:
     """The words of a line, with each number (or numbers said in one breath) as the set of ways it can be written, so that
     three fifty, $3.50 and 3:50 are the same and $3 is not. A sign or a word for money or percent beside it is not
-    compared. "~350" is written without a gap: three fifty may come back as 350, and three hundred fifty is only 350."""
+    compared. "<350" is said in parts, and "~350" written in one piece: three fifty may come back as 350, and three
+    hundred fifty is only 350."""
     ws, out, i = _split(text), [], 0
     at = lambda k: ws[k] if k < len(ws) else ""
     while i < len(ws):
@@ -138,24 +140,33 @@ def counted(text: str) -> list:
             n = "0" + n if zero else n
         if len(said) > 1 and said[-1] == "00":                          # 7:00 is seven, and $3.00 is three
             said.pop()
-        out.append(frozenset({" ".join(said)} | ({"~" + "".join(said)} if (digits if len(said) == 1 else not exact) else set())))
+        out.append(frozenset({" ".join(said)} | ({"~" + said[0]} if digits and len(said) == 1 else {"<" + "".join(said)} if len(said) > 1 and not exact else set())))
     return out
 
 
+def _same(a: frozenset, b: frozenset) -> bool:
+    return any(x[0] != "<" for x in a & b) or any(x[0] == "<" and "~" + x[1:] in q for p, q in ((a, b), (b, a)) for x in p)
+
+
 def heard_wrong(text: str, heard: str, names) -> bool:
-    """Whether a line alone was not understood. Every number in it must have been heard, and as that number. What was
-    heard in the place of a name does not count: a recogniser has never met it."""
+    """Whether a line alone was not understood. Every number in it must have been heard, and as that number, and no
+    "not" may be lost or added. What was heard in the place of a name does not count: a recogniser has never met it."""
     want, got = counted(text), counted(heard)
     own = {w for n in names for w in counted(n)}
     if all(w in own for w in want):
         return not got
+    word = [isinstance(w, str) and w in own for w in want]
+    named = [x or w in own and (i > 0 and word[i - 1] or i + 1 < len(want) and word[i + 1]) for i, (w, x) in enumerate(zip(want, word))]      # a number is a part of the name only beside its words
     left = iter([w for w in got if isinstance(w, frozenset)])
-    if not all(any(w & g for g in left) for w in want if isinstance(w, frozenset) and w not in own):
+    if not all(any(_same(w, g) for g in left) for i, w in enumerate(want) if isinstance(w, frozenset) and not named[i]):
         return True
-    a_, b_ = (["#" if isinstance(w, frozenset) and w not in own else w for w in x] for x in (want, got))
+    nots = lambda ws: sum(isinstance(w, str) and w not in own and (w in voice.NOT or w.endswith("n't")) for w in ws)
+    if nots(want) != nots(got):
+        return True
+    a_, b_ = (["#" if isinstance(w, frozenset) else w for w in x] for x in (want, got))
     wrong = 0
     for tag, a, b, c, d in difflib.SequenceMatcher(None, a_, b_, autojunk=False).get_opcodes():
-        if tag != "equal" and not any(w in own for w in want[a:b]) and not (tag == "insert" and (a and want[a - 1] in own or a < len(want) and want[a] in own)):
+        if tag != "equal" and not any(named[a:b]) and not (tag == "insert" and (a and named[a - 1] or a < len(want) and named[a])):
             wrong += max(b - a, d - c)
     return wrong > len(want) // voice.ONE_IN
 

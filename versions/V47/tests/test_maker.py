@@ -609,13 +609,126 @@ class Film(unittest.TestCase):
                 shutil.rmtree(self.dir)
                 shutil.copytree(self.dir + "-first", self.dir)
                 self.maker().answer("Hm, yes.")
-                self.maker().answer("No.")                              # until the next question he may still say it another way
+                self.maker().answer("No.")                              # until the writer goes on he may still say it another way
             with self.assertRaisesRegex(room.Waiting, "no more"):
                 self.maker().go()
         self.assertEqual(got[-1], want)
-        self.maker().f.write("lines.json", [{"id": "L1", "say": "Light.", "by": "narrator"}])
-        with self.assertRaisesRegex(ValueError, "has not asked"):       # the words are written: no question is open
-            self.maker().answer("No.")
+        with self.assertRaisesRegex(ValueError, "has not asked"):       # the writer went on: what he says now is no answer to that question
+            self.maker().answer("The second is too long.")
+        self.assertEqual(self.maker().film["subject"]["answers"], want)
+
+    def test_a_script_chosen_twice_is_not_a_yes_to_the_pictures(self):
+        self.ready()
+        with self.assertRaisesRegex(ValueError, "chosen already"):
+            self.maker().yes("the second one", 2)
+        self.assertEqual(self.maker().f.answers(), [])
+
+    def test_a_change_of_a_picture_he_gave_is_refused_and_not_forgotten(self):
+        self.maker().new(script=SCRIPT)
+        os.makedirs(os.path.join(self.dir, "pictures"))
+        cv2.imwrite(os.path.join(self.dir, "pictures", "given-face.png"), np.random.default_rng(1).integers(0, 255, (512, 288, 3), np.uint8))
+        with self.assertRaises(folder.Stop):
+            self.maker().go()
+        with self.assertRaisesRegex(ValueError, "given-face.png"):
+            self.maker().change(2, "she looks too sad")
+        self.maker().f.write("wishes.json", [{"shot": "gone", "said": "take the hat off", "seed": 2}])
+        with self.assertRaisesRegex(ValueError, "given-face.png"):
+            self.maker().wish("gone", 2, "that one")
+        self.assertEqual(len(self.maker().f.read("wishes.json")), 1)
+
+    def test_a_given_picture_that_cannot_be_read_is_named(self):
+        for name in ("given-face.png", "given-mira.png"):
+            shutil.rmtree(self.dir, ignore_errors=True)
+            self.maker().new(script=SCRIPT)
+            os.makedirs(os.path.join(self.dir, "pictures"))
+            with open(os.path.join(self.dir, "pictures", name), "w", encoding="utf-8") as f:
+                f.write("a photo in another format")
+            for _ in range(2):
+                with self.assertRaisesRegex(folder.Trouble, name):
+                    self.maker().go()
+
+    def test_three_answers_of_no_use_do_not_stop_the_film_for_good(self):
+        self.maker().new(script=SCRIPT)
+        for turn in range(2):
+            for _ in range(3):
+                m = self.maker()
+                m.brain = tool.ByHand(os.path.join(self.dir, "ask"))
+                with self.assertRaises(room.Waiting) as e:
+                    m.go()
+                with open(str(e.exception).split(" has a question")[0][:-3] + ".json", "w", encoding="utf-8") as f:
+                    f.write('{"shots": []}')
+            m = self.maker()
+            m.brain = tool.ByHand(os.path.join(self.dir, "ask"))
+            with self.assertRaisesRegex(llm.GaveUp, "asked afresh"):
+                m.go()
+
+    def test_a_change_that_was_just_done_is_not_done_again(self):
+        """Killed when the new picture was described and the wish not yet crossed off; then the same command again."""
+        self.ready()
+
+        def change():
+            m = self.maker()
+            m.brain = llm.Scripted({"change-face-2": [json.dumps(CHANGE)], "change-face-3": [json.dumps(CHANGE)]})
+            m.change(2, "a little darker")
+        got = self.twice(change)
+        self.assertEqual([x["wishes.json"] for x in got], [[]] * len(got))
+        seeds = [next(s for s in x["board.json"]["board"]["shots"] if s["id"] == "face")["seed"] for x in got]
+        self.assertEqual(seeds, [2] * (len(got) - 3) + [3] * 3)         # after its very last file the change is over, and the same words are another one
+
+    def test_a_wish_belongs_to_the_shot_list_it_was_made_for(self):
+        self.ready()
+        m = self.maker()
+        m.brain = tool.ByHand(os.path.join(self.dir, "ask"))
+        with self.assertRaises(room.Waiting):
+            m.change(2, "take her hat off")
+        lines = m.f.read("lines.json")
+        next(x for x in lines if "say" in x)["say"] += " Again."
+        m.f.write("lines.json", lines)
+        with self.assertRaisesRegex(folder.Stop, "(?s)take her hat off.*maker wish"):
+            self.maker().go()                                           # there is a new "face", and it is not the one he meant
+        with self.assertRaisesRegex(ValueError, "not been shown"):
+            self.maker().change(2, "warmer")                            # nor has he seen the new list
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-2": [json.dumps(CHANGE)]})
+        m.wish("face", 2, "this one")
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            m.go()
+        self.assertIn("take her hat off", m.brain.requests[0].text())
+
+    def test_the_verdict_of_an_older_ear_is_not_kept(self):
+        self.ready()
+        self.maker().yes("yes")
+        self.maker().go()
+        with mock.patch.object(tool, "EARS", "another"), mock.patch.object(sound, "listen", lambda *a: ["L2 is lost"]):
+            with self.assertRaisesRegex(folder.Trouble, "L2 is lost"):
+                self.maker().go()
+
+    def test_what_was_measured_reaches_the_eyes(self):
+        self.ready()
+        self.maker().yes("yes")
+        real = cut.measure
+        m = self.maker()
+        with mock.patch.object(cut, "measure", lambda *a: {**real(*a), "notes": ["almost nothing moves from 1 to 4 s"]}):
+            m.go()
+        self.assertIn("almost nothing moves from 1 to 4 s", m.eyes.requests[-1].text())
+
+    def test_a_kill_while_an_old_film_is_renamed_leaves_no_empty_one(self):
+        self.ready()
+        self.maker().yes("yes")
+        self.maker().go()
+        for after in (False, True):
+            real = os.replace
+
+            def replace(a, b, **kw):
+                if "older" in str(b):
+                    raise KeyboardInterrupt
+                return real(a, b, **kw)
+            with mock.patch.object(os, "replace", replace), self.assertRaises(KeyboardInterrupt):
+                self.maker().f.retire()
+        self.maker().f.retire()
+        older = [n for n in os.listdir(self.dir) if "older" in n]
+        self.assertEqual(older, ["film (older version).mp4"])
+        self.assertGreater(os.path.getsize(os.path.join(self.dir, older[0])), 0)
 
     def test_the_same_fault_found_again_can_be_answered_in_the_same_words(self):
         self.ready()
@@ -1044,13 +1157,18 @@ class Sound(unittest.TestCase):
                             ("Nine thousand times.", "9,000 times."), ("One hundred and five orders came.", "105 orders came."), ("The third time.", "The 3rd time."), ("We save 20% of it.", "We save twenty percent of it."), ("It costs three dollars and five cents.", "It costs $3.05."), ("It costs three fifty.", "It costs $3.50."),
                             ("It costs $3.50.", "It costs three dollars and fifty cents."), ("Three point five metres.", "3.5 metres."), ("At seven oh five.", "At 7:05."), ("We open at seven.", "We open at 7:00."), ("In twenty twenty six.", "In 2026."),
                             ("One, two, three, go.", "1, 2, 3, go."), ("Three and four make seven.", "3 and 4 make 7."), ("A hundred orders.", "100 orders."), ("One point five million cups.", "1.5 million cups."), ("It made $2 million.", "It made two million dollars."),
-                            ("The twenty first order.", "The 21st order."), ("Five cents.", "$0.05."), ("Open till 7 p.m. today.", "Open till seven PM today."), ("Two thousand and five was cold.", "2005 was cold."), ("Three hundred and fifty two cups.", "352 cups."), ("It costs three fifty.", "It costs 350."), ("It costs three fifty.", "It costs $350."), ("We open at seven thirty every day.", "We open at 730 every day."), ("It costs $3.00.", "It costs three dollars."), ("Two million five hundred thousand cups.", "2.5 million cups."),
+                            ("The twenty first order.", "The 21st order."), ("Five cents.", "$0.05."), ("Back in the nineties.", "Back in the 90s"), ("Back in the nineteen nineties.", "Back in the 1990s"), ("In the 1980s it was new.", "In the nineteen eighties it was new."), ("You can't lose an order again today.", "You cannot lose an order again today."), ("Open till 7 p.m. today.", "Open till seven PM today."), ("Two thousand and five was cold.", "2005 was cold."), ("Three hundred and fifty two cups.", "352 cups."), ("It costs three fifty.", "It costs 350."), ("It costs three fifty.", "It costs $350."), ("We open at seven thirty every day.", "We open at 730 every day."), ("It costs $3.00.", "It costs three dollars."), ("Two million five hundred thousand cups.", "2.5 million cups."),
                             ("One in ten of us.", "1 in 10 of us."), ("It costs five dollars and five cents.", "It costs $5 and 5 cents."), ("It made 1.5 million dollars.", "It made $1.5 million."), ("It costs 3.50 euros.", "It costs €3.50."), ("Studio 54 is open.", "Studio fifty four is open."), ("Three point two five metres.", "3.25 metres."), ("At seven oh five.", "At 7 05."), ("A second look.", "A second look.")):
             self.assertFalse(sound.heard_wrong(said, heard, []), (said, heard))
         for said, heard in (("It costs three dollars.", "It costs."), ("Forty cups by Friday.", "Cups by Friday."), ("We open at seven thirty.", "We are open."), ("It costs three dollars and five cents.", "It costs three dollars."), ("It costs three dollars and five cents.", "It costs $5."), ("Three and four make seven.", "Four make seven."),
-                            ("Three and four make seven.", "Three make seven."), ("Nine thousand times.", "Nine times."), ("We open at seven thirty.", "We open at seven."), ("It takes 15 minutes.", "It takes 50 minutes."), ("It costs $3.50.", "It costs $350."), ("It costs three hundred fifty.", "It costs $3.50."), ("It costs three hundred fifty.", "It costs three fifty."), ("At seven oh five.", "At 7:50."), ("1.5 million cups.", "1.5 cups."), ("3.05 metres.", "3.5 metres."),
+                            ("Three and four make seven.", "Three make seven."), ("Nine thousand times.", "Nine times."), ("We open at seven thirty.", "We open at seven."), ("It takes 15 minutes.", "It takes 50 minutes."), ("It costs $3.50.", "It costs $350."), ("It costs three hundred fifty.", "It costs $3.50."), ("It costs three hundred fifty.", "It costs three fifty."), ("At seven oh five.", "At 7:50."), ("1.5 million cups.", "1.5 cups."), ("One, two, three, go.", "12, 3, go."), ("Twelve three.", "One twenty three."), ("Back in the nineties.", "Back in the 80s."), ("We are not open on Sunday morning.", "We are now open on Sunday morning."),
+                            ("You will never lose an order again.", "You will lose an order again."), ("You will lose an order again today.", "You will not lose an order again today."), ("3.05 metres.", "3.5 metres."),
                             ("When you come to us we open the doors at seven thirty every day.", "When you come to us we open the doors at seven every day.")):
             self.assertTrue(sound.heard_wrong(said, heard, []), (said, heard))
+
+    def test_only_a_number_inside_a_name_is_excused(self):
+        for said, heard, wrong in (("Lumo 2 is here.", "Lou Moe too is here.", False), ("We have 2 shops.", "We have 10 shops.", True), ("We have 2 shops.", "We have 2 old shops.", True), ("Lumo 2 has 3 lights.", "Loomo has 3 lights.", False), ("Lumo 2 has 3 lights.", "Loomo has 4 lights.", True)):
+            self.assertEqual(sound.heard_wrong(said, heard, ["Lumo 2"]), wrong, (said, heard))
 
     def test_an_unclear_line_is_said_another_way(self):
         t = Tools()
