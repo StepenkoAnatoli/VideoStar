@@ -8,6 +8,7 @@ import functools
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import cv2
@@ -29,6 +30,8 @@ def places() -> dict:
 def missing() -> list[str]:
     p = places()
     out = [f"{k}: {what}" for k, what in NEED.items() if not p.get(k) or not os.path.exists(p[k])]
+    out += [f"{x}: a program, for making the film" for x in ("ffmpeg", "ffprobe") if not shutil.which(x)]
+    out += [f"{x}: a file in the voice folder" for x in ("kokoro-v1.0.onnx", "voices-v1.0.bin") if p.get("voice") and os.path.isdir(p["voice"]) and not os.path.isfile(os.path.join(p["voice"], x))]
     out += [f"{mod}: a Python package, for {why}" for mod, why in (("onnxruntime", "cut-outs and distances"), ("kokoro_onnx", "the voices"), ("faster_whisper", "listening to the mix")) if not importlib.util.find_spec(mod)]
     code = "import importlib.util as u, sys; sys.exit(not all(u.find_spec(m) for m in ('torch', 'diffusers', 'transformers', 'accelerate')))"
     if subprocess.run([p.get("painter_python", sys.executable), "-c", code]).returncode:

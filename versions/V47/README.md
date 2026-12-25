@@ -25,11 +25,20 @@ python -m maker change ~/films/shop 2 "she looks too sad"          # picture 2 i
 python -m unittest -v                                              # the tests: no model needed
 ```
 
+Three more, for when something stands in the way:
+
+```bash
+python -m maker answer ~/films/shop "his words"                    # the writer asked something only he can say
+python -m maker heard ~/films/shop L3 "I listened, it is clear"     # the recogniser did not understand a line that is fine
+python -m maker look ~/films/shop "there are five fingers"          # the last look named a fault that is none
+```
+
 Run `go` again after every stop, answer or failure: it goes on where it stopped. Exit codes: 0 done, 1 trouble, 2 wrong
 command, 3 waiting for the owner or for an answer.
 
 A script is plain text. `NAME: words` is spoken by NAME (names begin with capitals), `SHOW: words` is written on the
-screen, `(words in brackets)` say what is seen, and any other line is the narrator's. `new` prints how it read each line.
+screen, `(words in brackets)` on a line of their own, or before or after the words of a line, say what is seen, and any other line is
+the narrator's. A line of signs only, such as `---`, parts the script and is not spoken. `new` prints how it read each line.
 
 A subject file is the writer's ([V46/writer](../V46/writer/README.md)). `"say_as": {"Aidal": "ˈeɪdˌɑːl"}` gives the sounds of
 a name the voice would say wrong.
@@ -39,15 +48,15 @@ a name the voice would say wrong.
 
 **The brain and the eyes.** The writing, the shot list and the last look need a language model. `--brain` and `--eyes` take
 `hand` (questions appear as files in the film folder, for any chat to answer) or `NAME@URL` of a model on this machine.
-Addresses elsewhere are refused, so the tool cannot spend money. The eyes should be somebody who did not make the film.
+Addresses elsewhere are refused, so the tool cannot spend money. What `new` was started with is used until another one is named. The eyes should be somebody who did not make the film.
 
 ## What it holds itself to
 
 - **A yes counts for exactly what he saw.** It is kept in his own words with the digest of the words or pictures; when they change, he is asked again. A yes is refused when the page or the sheet in the folder is no longer the one made for him to see.
-- **A step is done only while its inputs and its files are unchanged** (`state.json`). A changed picture films its own shots again and no others.
+- **A step is done only while its inputs and its files are unchanged** (`state.json`). A changed picture films its own shots again and no others. A change he asks for is written down first and kept until it is done.
 - **The person stays the same:** every painting is made from one first picture of the person, and the descriptions of person, place and style are the same words in every prompt.
 - **The shot list is checked before anything is painted:** every line in one shot and in order, no two shots in a row with the same size and angle, a face seen close, no long shot without something new.
-- **The voices come first,** and the shots are made as long as their words need. A line a recogniser does not understand is said another way, up to five takes.
+- **The voices come first,** and the shots are made as long as their words need. A line a recogniser does not understand is said another way, up to five takes. It checks that a number was said, not which one.
 - **Titles** are drawn from font files in this folder, inside the area apps leave free, and clear of the faces that are found.
 - **`film.mp4` exists only after the checks and the look.** Until then the file is called `film (not checked).mp4`. As soon as anything has to be made again, a finished film from before is renamed `film (older version).mp4`, the next one `film (older version 2).mp4`, and so on: none is ever overwritten or thrown away by the tool. The checks: length, flashing light (V45's reading of WCAG, not a certified test), loudness, every spoken line still understood in the mix, file size, black shots.
 

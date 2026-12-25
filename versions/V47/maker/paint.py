@@ -34,6 +34,26 @@ class Klein:
             raise RuntimeError(f"the painter stopped (code {p.returncode}); its last words are in {path[:-10]}.log")
 
 
+RUINED = ("there is no picture", "the picture is empty", "the picture is noise")
+
+
+def bad(faults: list[str]) -> int:
+    """0: nothing seen, 1: it can be shown, 2: it is no picture."""
+    return 2 if any(f in RUINED for f in faults) else 1 if faults else 0
+
+
+def keep(path: str, img: np.ndarray) -> None:
+    """Write a picture, and make sure that it is there: a full disk does not raise an error in OpenCV."""
+    part = path[:-4] + ".part" + path[-4:]
+    ok = cv2.imwrite(part, img)
+    back = cv2.imread(part) if ok else None
+    if back is None or back.shape != img.shape:
+        if os.path.exists(part):
+            os.unlink(part)
+        raise OSError(f"{os.path.basename(path)} could not be written: is the disk full?")
+    os.replace(part, path)
+
+
 def look(img: np.ndarray | None, shot: dict | None) -> list[str]:
     """What code can see: whether it is a picture at all, and whether the face is as near as the shot asks.
     Hands, eyes and the story in the picture need somebody's eyes."""

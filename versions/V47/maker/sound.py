@@ -61,9 +61,29 @@ def alone(x: np.ndarray) -> np.ndarray:
     return sound.resample(np.pad(x, (SR // 4, SR // 4)), SR, 16000)
 
 
+NUMBER = set("""zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty
+ninety hundred thousand million billion first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth twentieth thirtieth""".split())
+UNITS = {"dollar", "dollars", "euro", "euros", "pound", "pounds", "cent", "cents", "percent"}
+
+
+def counted(ws: list[str]) -> list[str]:
+    """Words with each number as one sign: a recogniser writes $3 for three dollars, and 7.30 for seven thirty. That a
+    number was said is checked, and not which one."""
+    is_n = [w in NUMBER or w[0].isdigit() for w in ws]
+    out = []
+    for i, w in enumerate(ws):
+        near = i > 0 and out and out[-1] == "#"
+        if is_n[i] or near and (w in UNITS or w in ("and", "point") and i + 1 < len(ws) and is_n[i + 1]):
+            if not near:
+                out.append("#")
+        else:
+            out.append(w)
+    return out
+
+
 def heard_wrong(text: str, heard: str, names) -> bool:
     """Whether a line alone was not understood. What was heard in the place of a name does not count: a recogniser has never met it."""
-    want, got = voice.words(text), voice.words(heard)
+    want, got = counted(voice.words(text)), counted(voice.words(heard))
     own = {w for n in names for w in voice.words(n)}
     if all(w in own for w in want):
         return not got
@@ -98,16 +118,19 @@ def make(times: dict, cues: list[dict], voice_file, out: str, stems: str) -> dic
     return got
 
 
-def listen(times: dict, voice_file, master: str, hear, names) -> list[str]:
-    """Lines the mix covers: what a recogniser hears in the finished mix against what it hears in the voice alone."""
+def listen(times: dict, voice_file, master: str, hear, names, fine=()) -> list[str]:
+    """Lines the mix covers: what a recogniser hears in the finished mix against what it hears in the voice alone.
+    fine: the lines somebody listened to and understood."""
     mix, out = sound.read(master), []
     for x in times["spoken"]:
+        if x["id"] in fine:
+            continue
         dry = hear(alone(sound.read(voice_file(x["id"])).mean(1)))
         if heard_wrong(x["text"], dry, names):
-            out.append(f"{x['text']!r} is not clear: I hear {dry.strip()!r}")
+            out.append(f"{x['id']} {x['text']!r} is not clear: I hear {dry.strip()!r}")
             continue
         a, z = max(0.0, x["at"] - .25), x["at"] + x["seconds"] + .35
         got = hear(sound.resample(mix[int(a * SR):int(z * SR)].mean(1), SR, 16000))
         if heard_wrong(x["text"], got, names):
-            out.append(f"{x['text']!r} gets lost in the music: I hear {got.strip()!r}")
+            out.append(f"{x['id']} {x['text']!r} gets lost in the music: I hear {got.strip()!r}")
     return out

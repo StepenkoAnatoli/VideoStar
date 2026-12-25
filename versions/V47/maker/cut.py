@@ -35,7 +35,7 @@ def encode(frames, size: tuple[int, int], fps: int, out: str) -> int:
 def join(shots: list[str], master: str, out: str) -> None:
     lst, tmp = out + ".txt", out[:-4] + ".tmp.mp4"
     with open(lst, "w", encoding="utf-8") as f:
-        f.writelines(f"file '{os.path.abspath(s)}'\n" for s in shots)
+        f.writelines("file '" + os.path.abspath(s).replace("'", "'\\''") + "'\n" for s in shots)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", lst, "-i", master, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                     "-shortest", "-movflags", "+faststart", tmp], check=True)
     os.unlink(lst)
@@ -102,4 +102,5 @@ def contact(path: str, out: str, every: float = .5, cols: int = 8) -> None:
         i += 1
     cap.release()
     cells += [np.zeros_like(cells[0])] * (-len(cells) % cols)
-    cv2.imwrite(out, np.vstack([np.hstack(cells[r:r + cols]) for r in range(0, len(cells), cols)]), [cv2.IMWRITE_JPEG_QUALITY, 85])
+    if not cv2.imwrite(out, np.vstack([np.hstack(cells[r:r + cols]) for r in range(0, len(cells), cols)]), [cv2.IMWRITE_JPEG_QUALITY, 85]):
+        raise OSError(f"{os.path.basename(out)} could not be written: is the disk full?")

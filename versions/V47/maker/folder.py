@@ -39,7 +39,10 @@ def file_hash(path: str) -> str:
 class Folder:
     def __init__(self, path: str):
         self.path = os.path.abspath(path)
-        self.state = load(self.at("state.json")) if os.path.isfile(self.at("state.json")) else {}
+        self.state = self._load()
+
+    def _load(self) -> dict:
+        return load(self.at("state.json")) if os.path.isfile(self.at("state.json")) else {}
 
     def at(self, *name: str) -> str:
         return os.path.join(self.path, *name)
@@ -63,6 +66,7 @@ class Folder:
                 fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 raise Trouble("This film is already being made by another run.") from None
+            self.state = self._load()               # another run may have worked here since this one looked
             yield
 
     def intact(self, step: str) -> bool:
@@ -87,6 +91,9 @@ class Folder:
             os.makedirs(os.path.dirname(self.at(n)), exist_ok=True)
         start = datetime.datetime.now()
         note = work()
+        for n in files:
+            if not self.has(n) or not os.path.getsize(self.at(n)):
+                raise Trouble(f"{n} was not written. Is the disk full? Everything made before is safe; run go again.")
         self.state[step] = {"made_from": digest(made_from), "files": {n: file_hash(self.at(n)) for n in files},
                             "took_s": round((datetime.datetime.now() - start).total_seconds(), 1), **({"note": note} if note else {})}
         self._keep()
@@ -111,6 +118,16 @@ class Folder:
 
     def _keep(self) -> None:
         publish(self.at("state.json"), json.dumps(self.state, ensure_ascii=False, indent=1) + "\n")
+
+    def copy(self, src: str, name: str) -> None:
+        """A copy that gets its name only when it is whole."""
+        part = self.at(name + ".part")
+        try:
+            shutil.copyfile(src, part)
+            os.replace(part, self.at(name))
+        finally:
+            if os.path.exists(part):
+                os.unlink(part)
 
     def hashes(self, step: str) -> dict:
         return self.state[step]["files"]

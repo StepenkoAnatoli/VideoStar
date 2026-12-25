@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 from . import FONTS
 
 SAFE = (.15, .65)                                   # rows an app leaves free, as shares of the height (V46's rule R08)
+WIDE = .64                                          # how wide a text may be: in the middle of the frame it then ends before the buttons at the side
 ROWS = (.60, .22, .50, .30)                         # where the middle of a caption may go, best first
 MOST = 7                                            # words of a caption at once
 COLOR = (232, 244, 252)                             # warm white, as BGR
@@ -29,9 +30,12 @@ def missing(text: str) -> str:
 
 def phrases(text: str) -> list[str]:
     """A spoken line in pieces of at most seven words, cut at its stops first."""
-    out = []
-    for part in re.findall(r"[^,.;:!?…—]+[,.;:!?…—]*[\"”’']*", text):
-        ws = part.split()
+    out, parts = [], [[]]
+    for w in text.split():                              # a stop ends a piece only at the end of a word: 3.50 and 3:07 stay whole
+        parts[-1].append(w)
+        if re.search(r"[,.;:!?…—][\"”’')\]]*$", w):
+            parts.append([])
+    for ws in parts:
         while len(ws) > MOST:
             k = (len(ws) + 1) // 2 if len(ws) < 2 * MOST else MOST
             out.append(" ".join(ws[:k]))
@@ -46,11 +50,16 @@ def phrases(text: str) -> list[str]:
 
 
 def rows(text: str, px: int, bold: bool, width: float) -> list[str]:
-    """One row, or two of nearly the same length."""
+    """One row, or two or three of nearly the same length: as few as fit."""
     f, ws = font(px, bold), text.split()
-    if f.getlength(text) <= width * .72 or len(ws) < 2:
-        return [text]
-    return min(([" ".join(ws[:i]), " ".join(ws[i:])] for i in range(1, len(ws))), key=lambda r: max(f.getlength(x) for x in r))
+    longest = lambda r: max(f.getlength(x) for x in r)
+    best = [text]
+    for n in (2, 3):
+        if longest(best) <= width or len(ws) < n:
+            break
+        cuts = [(0, i, len(ws)) for i in range(1, len(ws))] if n == 2 else [(0, i, k, len(ws)) for i in range(1, len(ws) - 1) for k in range(i + 1, len(ws))]
+        best = min(([" ".join(ws[a:b]) for a, b in zip(c, c[1:])] for c in cuts), key=longest)
+    return best
 
 
 @functools.lru_cache(maxsize=256)
@@ -58,8 +67,8 @@ def strip(text: str, w: int, h: int, size: float, bold: bool = True) -> tuple[np
     """The letters and the soft shade behind them, as two alpha strips the width of the picture."""
     px = max(4, round(size * h))
     while True:
-        rs = rows(text, px, bold, w)
-        if px <= 4 or max(font(px, bold).getlength(r) for r in rs) <= .86 * w:
+        rs = rows(text, px, bold, WIDE * w)
+        if px <= 4 or max(font(px, bold).getlength(r) for r in rs) <= WIDE * w:
             break
         px = max(4, int(px * .94))
     step, pad = round(px * 1.32), round(px * 1.3)

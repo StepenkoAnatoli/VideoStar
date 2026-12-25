@@ -30,25 +30,51 @@ def tokens(text: str) -> list[str]:
 
 
 # ---- the script as numbered lines
+def _whole(t: str) -> bool:
+    """One pair of brackets holds all of it."""
+    depth = 0
+    for i, c in enumerate(t):
+        depth += (c in "([") - (c in ")]")
+        if depth == 0:
+            return i == len(t) - 1 and i > 0
+    return False
+
+
+def _spoken(t: str, by: str) -> list[dict]:
+    """The words of a line, and the directions before or after them. Brackets inside a sentence are a part of it."""
+    before, after = [], []
+    while m := re.match(r"(\([^()]*\)|\[[^\[\]]*\])\s*(?=\S)", t):
+        before.append({"see": m[1][1:-1].strip()})
+        t = t[m.end():]
+    while m := re.search(r"(?<=[.!?…\"”])\s+(\([^()]*\)|\[[^\[\]]*\])$", t):
+        after.insert(0, {"see": m[1][1:-1].strip()})
+        t = t[:m.start()]
+    return [*before, {"say": t, "by": by}, *after]
+
+
 def lines_of(text: str) -> list[dict]:
     """The owner's own script, one line each, unchanged. "NAME: words" is spoken by NAME, "SHOW: words" is written on
-    the screen, (words in brackets) say what is seen, and anything else is the narrator's."""
+    the screen, (words in brackets) say what is seen, and anything else is the narrator's. A line of signs only, such
+    as ---, parts the script and is nobody's line."""
     out = []
     for raw in text.splitlines():
         t = raw.strip()
-        if not t:
+        if not tokens(t):
             continue
         m = re.match(r"^([^\W\d_][\w .'’-]{0,28}):\s+(\S.*)$", t)
-        if re.fullmatch(r"\(.*\)|\[.*\]", t):
-            x = {"see": t[1:-1].strip()}
+        if _whole(t):
+            xs = [{"see": t[1:-1].strip()}]
         elif m and m[1].strip().lower() in ("show", "title", "text", "on screen"):
-            x = {"show": m[2]}
+            xs = [{"show": m[2]}]
         elif m and len(m[1].split()) <= 3 and all(w[0].isupper() for w in m[1].split()):       # "It was late: too late" is a sentence
-            x = {"say": m[2], "by": m[1].strip()}
+            xs = _spoken(m[2], m[1].strip())
         else:
-            x = {"say": t, "by": "narrator"}
-        out.append({"id": f"L{len(out) + 1}", **x})
-    if not any("say" in x or "show" in x or x["see"] for x in out):
+            xs = _spoken(t, "narrator")
+        for x in xs:
+            if not tokens(words(x)):
+                raise ValueError(f"there are no words to say or show in this line: {t}. Put it in brackets if it is something we see")
+            out.append({"id": f"L{len(out) + 1}", **x})
+    if not out:
         raise ValueError("the script is empty")
     return out
 
@@ -115,7 +141,7 @@ def faults(b, lines: list[dict]) -> list[str]:
         for k, allowed in (("size", SIZES), ("angle", ANGLES), ("move", MOVES), ("light", LIGHTS), ("music", MUSIC)):
             if s.get(k) not in tuple(allowed):
                 errs.append(f"{n}: {k} must be one of {', '.join(allowed)}")
-        if not isinstance(s.get("who"), list) or any(p not in people for p in s["who"]):
+        if not isinstance(s.get("who"), list) or any(not isinstance(p, str) or p not in people for p in s["who"]):
             errs.append(f"{n}: who lists the people in the picture, each one from people, or []")
         if s.get("same_as") is not None:
             if s["same_as"] not in [x.get("id") for x in shots[:i - 1] if x.get("same_as") is None]:
@@ -126,6 +152,7 @@ def faults(b, lines: list[dict]) -> list[str]:
             errs.append(f"{n}: hold is 0 to 3 extra seconds")
         extra = set(s) - {"id", "lines", "picture", "size", "angle", "who", "move", "light", "music", "hold", "same_as", "new", "seed"}
         errs += [f"{n}: unknown field {k!r}" for k in sorted(extra)]
+    errs += [f"a person and a shot are both called {s['id']}: give one another id" for s in shots if isinstance(s.get("id"), str) and s["id"] in people]
     want = [x["id"] for x in lines]
     errs += [f"line {i} is in no shot: {words(by_id[i])!r}" for i in want if i not in seen]
     errs += [f"{i!r} is not a line of the script" for i in dict.fromkeys(seen) if i not in by_id]

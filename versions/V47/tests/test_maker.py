@@ -1,6 +1,8 @@
 """Tests of the maker. No model is needed: the painter, the voice, the recogniser and the brain are stand-ins, and the
 film is small. Run in versions/V47: python -m unittest -v"""
+import contextlib
 import copy
+import io
 import json
 import os
 import re
@@ -20,6 +22,7 @@ MIRA: Somebody has to be first, and today it is me.
 Lumo.
 SHOW: Lumo
 SHOW: The lamp that wakes you gently."""
+CHANGE = {"picture": "She laughs out loud with closed eyes and flour on her nose", "size": "close", "angle": "front", "light": "warm"}
 LOOK = "A woman of about fifty with a round face, grey hair under a blue scarf and a white jacket"
 
 
@@ -310,6 +313,141 @@ class Film(unittest.TestCase):
             self.maker().go()
         self.assertEqual(seen, [False])
 
+    def test_a_change_he_asked_for_is_kept_until_it_is_done(self):
+        """By hand the new description comes later: until then no film is his film, no yes counts, and "go" carries on with the change."""
+        self.ready()
+        self.maker().yes("yes")
+        self.maker().go()
+        m = self.maker()
+        m.brain = tool.ByHand(os.path.join(self.dir, "ask"))
+        with self.assertRaises(room.Waiting):
+            m.change(2, "she looks too sad")
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "film.mp4")))
+        with self.assertRaisesRegex(ValueError, "not what he was shown"):
+            self.maker().yes("yes")
+        n = len(self.tools.paint.jobs)
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-2": [json.dumps(CHANGE)]})
+        with self.assertRaises(folder.Stop):                            # "go", as the guide says: the picture is painted and shown
+            m.go()
+        self.assertEqual([os.path.basename(j["out"]) for j in self.tools.paint.jobs[n:]], ["face.png"])
+        self.assertIn("She laughs out loud", self.tools.paint.jobs[-1]["prompt"])
+        with self.assertRaises(folder.Stop):                            # and it is done once
+            self.maker().go()
+        self.assertEqual(len(self.tools.paint.jobs), n + 1)
+
+    def test_two_wishes_for_one_picture_are_both_heard(self):
+        self.ready()
+        for said in ("she looks too sad", "and take the hat off"):
+            m = self.maker()
+            m.brain = tool.ByHand(os.path.join(self.dir, "ask"))
+            with self.assertRaises(room.Waiting):
+                m.change(2, said)
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-2": [json.dumps(CHANGE)]})
+        with self.assertRaises(folder.Stop):
+            m.go()
+        asked = m.brain.requests[0].text()
+        self.assertIn("she looks too sad", asked)
+        self.assertIn("and take the hat off", asked)
+
+    def test_a_change_answered_in_the_wrong_shape_is_asked_again(self):
+        self.ready()
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-2": [json.dumps({**CHANGE, "size": ["close"]}), json.dumps({**CHANGE, "light": {"a": 1}}), json.dumps(CHANGE)]})
+        self.assertEqual(m.change(2, "x"), "face")
+
+    def test_the_writers_question_can_be_answered(self):
+        self.maker().new("a film about my lamp", subject={"name": "Lumo", "one_line": "A lamp.", "for_whom": "sleepers"})
+        asked = []
+
+        def run(r):
+            asked.append(r.s.get("answers"))
+            raise room.Question("Is it for shops?") if not r.s.get("answers") else room.Waiting("the next question")
+        with mock.patch.object(room.Room, "run", run):
+            with self.assertRaisesRegex(folder.Stop, "(?s)Is it for shops.*maker answer"):
+                self.maker().go()
+            self.maker().answer("No, for bedrooms.")
+            with self.assertRaisesRegex(room.Waiting, "the next question"):
+                self.maker().go()
+        self.assertIn("No, for bedrooms.", str(asked[-1]))
+
+    def test_the_best_try_of_a_painting_is_kept_even_after_a_ruined_one(self):
+        looks = iter([[], ["the picture is noise"], ["the face is 12%"], ["the face is 12%"]] + [[]] * 5)
+        with mock.patch.object(paint, "look", lambda *a: next(looks)):
+            said = self.ready()
+        self.assertIn("the face is 12%", said)
+        self.assertEqual(self.tools.paint.jobs[1]["seed"] + 100, self.tools.paint.jobs[2]["seed"])
+
+    def test_a_full_disk_leaves_no_half_painting_and_no_half_film(self):
+        real, wrote = cv2.imwrite, []
+
+        def full(path, img, *a):
+            if os.path.basename(path).startswith("oven") and len(wrote) < 2:
+                wrote.append(path)
+                if len(wrote) == 2:                                     # the first is the painter's own, the second the maker's
+                    open(path, "wb").close()
+                    return False
+            return real(path, img, *a)
+        self.maker().new(script=SCRIPT)
+        with mock.patch.object(cv2, "imwrite", full), self.assertRaises(OSError):
+            self.maker().go()
+        with self.assertRaises(folder.Stop):                            # with room again it goes on
+            self.maker().go()
+        self.maker().yes("yes")
+        copy_whole = folder.shutil.copyfile
+
+        def half(a, b, **k):
+            if os.path.basename(b).startswith("film"):
+                with open(b, "wb") as f:
+                    f.write(b"half")
+                raise OSError(28, "No space left on device")
+            return copy_whole(a, b, **k)
+        with mock.patch.object(folder.shutil, "copyfile", half), self.assertRaises(OSError):
+            self.maker().go()
+        self.assertEqual([n for n in os.listdir(self.dir) if n.startswith("film") and n not in ("film.json", "film (not checked).mp4")], [])
+        self.maker().go()
+
+    def test_a_line_that_a_person_understands_does_not_block_the_film(self):
+        self.ready()
+        self.maker().yes("yes")
+        with mock.patch.object(sound, "heard_wrong", lambda text, heard, names: text.startswith("Every")):
+            with self.assertRaisesRegex(folder.Trouble, "(?s)Every morning.*maker heard"):
+                self.maker().go()
+            with self.assertRaisesRegex(ValueError, "L9"):
+                self.maker().heard("L9", "fine")
+            self.maker().heard("L2", "I listened, it is clear")
+            self.maker().go()
+        self.assertEqual(self.maker().f.answers()[-1]["words"], "I listened, it is clear")
+
+    def test_a_wrong_answer_of_the_eyes_can_be_looked_at_again(self):
+        self.ready()
+        self.maker().yes("yes")
+        with self.assertRaisesRegex(folder.Trouble, "(?s)six fingers.*maker look"):
+            self.maker(look={"about": "x", "faults": [{"shot": "face", "what": "six fingers"}]}).go()
+        self.maker().look("I counted: there are five")
+        m = self.maker()
+        m.go()
+        self.assertIn("I counted: there are five", m.eyes.requests[-1].text())
+        with self.assertRaisesRegex(ValueError, "nobody found a fault"):
+            self.maker().look("again")
+
+    def test_a_bad_script_does_not_use_up_the_folder(self):
+        with self.assertRaises(ValueError):
+            self.maker().new(script="()")
+        self.maker().new(script=SCRIPT)
+
+    def test_a_run_that_starts_while_another_works_sees_its_work(self):
+        a, b = folder.Folder(self.dir), folder.Folder(self.dir)
+
+        def write():
+            with open(a.at("a.txt"), "w", encoding="utf-8") as f:
+                f.write("x")
+        with a.alone():
+            a.do("a", 1, ["a.txt"], write)
+        with b.alone():
+            self.assertFalse(b.do("a", 1, ["a.txt"], write))
+
     def test_two_runs_do_not_share_a_folder(self):
         self.maker().new(script=SCRIPT)
         with folder.Folder(self.dir).alone(), self.assertRaisesRegex(folder.Trouble, "another run"):
@@ -353,6 +491,14 @@ class Film(unittest.TestCase):
 
 
 class Steps(unittest.TestCase):
+    def test_a_step_that_left_no_file_or_an_empty_one_is_not_done(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = folder.Folder(d)
+            for work in (lambda: None, lambda: open(f.at("a.txt"), "w").close()):
+                with self.assertRaisesRegex(folder.Trouble, "a.txt"):
+                    f.do("a", 1, ["a.txt"], work)
+                self.assertFalse(folder.Folder(d).done("a", 1))
+
     def test_half_a_file_is_never_taken_for_a_whole_one(self):
         with tempfile.TemporaryDirectory() as d:
             f = folder.Folder(d)
@@ -435,6 +581,29 @@ class Script(unittest.TestCase):
         with self.assertRaises(ValueError):
             board.lines_of(" \n ")
 
+    def test_brackets_are_seen_only_where_they_are_a_direction(self):
+        got = lambda t: [{k: v for k, v in x.items() if k != "id"} for x in board.lines_of(t)]
+        n = lambda t: {"say": t, "by": "narrator"}
+        self.assertEqual(got("(whispering) Come here. (softly)"), [{"see": "whispering"}, n("Come here."), {"see": "softly"}])
+        self.assertEqual(got("MIRA: (whispering) Come here."), [{"see": "whispering"}, {"say": "Come here.", "by": "MIRA"}])
+        self.assertEqual(got("(He waits (a long time))"), [{"see": "He waits (a long time)"}])
+        for prose in ("The shop (closed on Sunday) is mine.", "We open at nine (ten in winter)."):
+            self.assertEqual(got(prose), [n(prose)])
+
+    def test_a_line_without_words_is_no_line_to_speak(self):
+        self.assertEqual([board.words(x) for x in board.lines_of("Hello there.\n---\n* * *\nGoodbye.")], ["Hello there.", "Goodbye."])
+        with self.assertRaisesRegex(ValueError, "MIRA: ..."):
+            board.lines_of("MIRA: ...")
+        with self.assertRaises(ValueError):
+            board.lines_of("---")
+
+    def test_a_person_and_a_shot_do_not_share_a_name(self):
+        def change(b):
+            b["people"] = {"oven": LOOK}
+            for s in b["shots"]:
+                s["who"] = ["oven"]
+        self.assertIn("both called oven", self.faults(change))
+
     def faults(self, change):
         b = shots()
         change(b)
@@ -462,7 +631,7 @@ class Script(unittest.TestCase):
         for bad in (None, [], {}, {"shots": []}, {"shots": [1]}, {"shots": [{}]}):
             self.assertTrue(board.faults(bad, board.lines_of(SCRIPT)))
         for k in ("id", "lines", "picture", "size", "angle", "who", "move", "light", "music", "hold", "same_as", "new"):
-            for v in (7, "zzz", ["x"], {"x": 1}, True, -1, float("nan")):
+            for v in (7, "zzz", ["x"], {"x": 1}, [{"id": "mira"}], [["L3"]], [None], True, -1, float("nan")):
                 b = shots()
                 b["shots"][1][k] = v
                 got = board.faults(b, board.lines_of(SCRIPT))
@@ -518,7 +687,7 @@ class Letters(unittest.TestCase):
         self.assertEqual(words.missing("日"), "日")
 
     def test_phrases_keep_every_word_and_are_short(self):
-        for text in ("Orders. Bills. Staff. Customers.", "If you ever wonder who opens the shop on Saturday, it is you, and it was always you.", "Hi"):
+        for text in ("It costs 3.50 a day.", "The time is 3:07.", "Ada has lost this fight 9,000 times, and more.", "Go to example.com today, please.", "Orders. Bills. Staff. Customers.", "If you ever wonder who opens the shop on Saturday, it is you, and it was always you.", "Hi"):
             ps = words.phrases(text)
             self.assertEqual(" ".join(ps), text)
             self.assertTrue(all(len(p.split()) <= words.MOST for p in ps), ps)
@@ -529,7 +698,14 @@ class Letters(unittest.TestCase):
             y = words.place(text, words.CAPTION, 1080, 1920, [face])
             b = words.box(text, y, 1080, 1920, words.CAPTION)
             self.assertEqual(words.overlap(b, face), 0)
-            self.assertTrue(b[1] >= words.SAFE[0] and b[1] + b[3] <= words.SAFE[1] and b[0] >= 0 and b[0] + b[2] <= 1, b)
+            self.assertTrue(b[1] >= words.SAFE[0] and b[1] + b[3] <= words.SAFE[1], b)
+
+    def test_no_text_reaches_the_buttons_at_the_side(self):
+        """V46's rule R08: 65 to 888 of 1080."""
+        for text, size, bold in (("When you run a business, you are its memory.", words.CAPTION, True), ("Helps you manage your whole business, every day of the week.", words.LINE, False),
+                                 ("Extraordinarily", words.HERO, True), ("Good morning", words.HERO, True), ("Incomprehensibilities everywhere", words.CAPTION, True)):
+            b = words.box(text, .5, 1080, 1920, size, bold)
+            self.assertTrue(b[0] >= 65 / 1080 and b[0] + b[2] <= 888 / 1080, (text, b))
 
     def test_letters_are_readable_on_white_and_on_black(self):
         for grey in (250, 5):
@@ -591,6 +767,13 @@ class Sound(unittest.TestCase):
         self.assertTrue(sound.heard_wrong("All on you.", "All on use.", ["Aidal"]))
         self.assertTrue(sound.heard_wrong("Aidal helps you manage it all.", "A doll helps you.", ["Aidal"]))
 
+    def test_a_number_may_be_written_either_way(self):
+        for said, heard in (("It costs three dollars.", "It costs $3."), ("We open at seven thirty.", "We open at 7.30."), ("Forty cups by Friday.", "40 cups by Friday."), ("It takes 15 minutes.", "It takes fifteen minutes."),
+                            ("Nine thousand times.", "9,000 times."), ("One hundred and five orders came.", "105 orders came."), ("The third time.", "The 3rd time."), ("We save 20% of it.", "We save twenty percent of it.")):
+            self.assertFalse(sound.heard_wrong(said, heard, []), (said, heard))
+        for said, heard in (("It costs three dollars.", "It costs."), ("Forty cups by Friday.", "Cups by Friday."), ("We open at seven thirty.", "We are open.")):
+            self.assertTrue(sound.heard_wrong(said, heard, []), (said, heard))
+
     def test_an_unclear_line_is_said_another_way(self):
         t = Tools()
         t.answer = lambda n: "All on use." if t.said[-1].endswith(".") else "All on you."
@@ -613,7 +796,57 @@ class Pictures(unittest.TestCase):
             self.assertEqual(paint.look(picture(), {"who": ["a"], "size": "medium", "angle": "front"}), [])
 
 
+class Cutting(unittest.TestCase):
+    def test_a_folder_may_have_an_apostrophe_in_its_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "Anna's film")
+            os.makedirs(f)
+            for src, out in (("color=c=red:s=64x64:d=1:r=24", "a.mp4"), ("sine=d=1", "m.wav")):
+                subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", src, *(["-pix_fmt", "yuv420p"] if out == "a.mp4" else []), os.path.join(f, out)], check=True)
+            cut.join([os.path.join(f, "a.mp4")], os.path.join(f, "m.wav"), os.path.join(f, "film.mp4"))
+            self.assertEqual(len(cut.small(os.path.join(f, "film.mp4"))), 24)
+
+
 class Command(unittest.TestCase):
+    def test_what_a_run_was_started_with_is_remembered(self):
+        """After his yes, "go" without --brain must not ask somebody else for everything again."""
+        with tempfile.TemporaryDirectory() as d, mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+            f, s = os.path.join(d, "f"), os.path.join(d, "s.txt")
+            with open(s, "w", encoding="utf-8") as g:
+                g.write(SCRIPT)
+            command.main(["new", f, "--script", s, "--brain", "small@http://localhost:8080/v1"])
+            seen = []
+            with mock.patch.object(tool.Maker, "go", lambda m: seen.append((m.brain.name, m.eyes.name)) or "x"):
+                command.main(["go", f])
+                command.main(["go", f, "--eyes", "other@http://localhost:8081/v1"])
+                command.main(["go", f, "--brain", "hand"])
+            self.assertEqual(seen, [("small", "somebody else, by hand"), ("small", "other"), ("by hand", "somebody else, by hand")])
+
+    def test_a_script_saved_with_a_mark_at_its_start_is_read_right(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
+            with open(os.path.join(d, "s.txt"), "w", encoding="utf-8-sig") as g:
+                g.write("MIRA: Hello there.")
+            command.main(["new", os.path.join(d, "f"), "--script", os.path.join(d, "s.txt")])
+        self.assertIn("L1 MIRA says: Hello there.", out.getvalue())
+
+    def test_the_doctor_misses_ffmpeg_and_the_voice_files(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(tools, "places", return_value={"voice": d}), mock.patch.object(tools.shutil, "which", return_value=None):
+            got = " ".join(tools.missing())
+        for x in ("ffmpeg", "ffprobe", "kokoro-v1.0.onnx", "voices-v1.0.bin"):
+            self.assertIn(x, got)
+
+    def test_a_broken_file_or_a_failed_program_is_told_in_words(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch("sys.stdout"), contextlib.redirect_stderr(io.StringIO()) as err:
+            f = os.path.join(d, "f")
+            os.makedirs(f)
+            with open(os.path.join(f, "state.json"), "w", encoding="utf-8") as g:
+                g.write("{broken")
+            self.assertEqual(command.main(["go", f]), 1)
+            os.unlink(os.path.join(f, "state.json"))
+            with mock.patch.object(tool.Maker, "go", side_effect=subprocess.CalledProcessError(1, "ffmpeg")):
+                self.assertEqual(command.main(["go", f]), 1)
+        self.assertEqual(err.getvalue().count("Stopped: "), 2)
+
     def test_a_model_that_is_not_there_is_named_in_plain_words(self):
         with mock.patch.object(tools, "PLACES", "/nowhere/models.json"):
             t = tools.Tools()
