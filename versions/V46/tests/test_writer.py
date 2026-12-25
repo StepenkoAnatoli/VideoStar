@@ -2,11 +2,14 @@
 python -m unittest tests.test_writer -v"""
 import contextlib
 import copy
+import http.client
 import io
 import json
 import os
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 from unittest import mock
 from writer import __main__ as command, bench, checks, llm, prompts, room       # writer puts V45 on the path
 from director import brief as v45
@@ -367,6 +370,47 @@ class Aidal(unittest.TestCase):
 
 
 class Money(unittest.TestCase):
+    def test_a_tool_is_a_part_of_what_is_sent(self):
+        tool = {"name": "beats", "description": "d" * 3000, "schema": {"type": "object", "properties": {"x" * 60000: {"type": "string"}}}}
+        req = llm.Request("s", [llm.user("q")], "tool", tool, 10, "t")
+        self.assertGreater(llm.estimate(req), 63000 // llm.CHARS_PER_TOKEN)
+        model = llm.Scripted({"t": [{"a": 1}]}, price=(1.0, 1.0))
+        with self.assertRaises(llm.OverBudget):
+            llm.ask(model, llm.Meter(limit_usd=0.001), req)
+        self.assertEqual(model.requests, [])
+
+    def test_an_answer_that_cannot_be_read_is_paid_for(self):
+        """What the provider counted is charged; when it is not known how much was written, the most it can be. A refusal wrote nothing."""
+        broken = {"choices": [{"message": {"tool_calls": [{"function": {"arguments": '{"a": '}}]}}]}
+        odd = {"content": [{"type": "tool_use"}]}
+
+        def late(*a):
+            raise TimeoutError("the read timed out")
+
+        def refused(*a):
+            raise llm.ModelError("HTTP 400: no")
+
+        def cut(*a):
+            raise llm.Unread("no usable answer")
+        chat, messages = llm.OpenAICompatible, llm.Anthropic
+        for kind, answer, tin, tout in ((chat, {**broken, "usage": {"prompt_tokens": 70, "completion_tokens": 1000}}, 70, 1000), (chat, broken, None, 5000), (messages, {**odd, "usage": {"input_tokens": 71, "output_tokens": 900}}, 71, 900),
+                                        (messages, odd, None, 5000), (chat, {"usage": "none"}, None, 5000), (chat, [], None, 5000), (chat, late, None, 5000), (chat, cut, None, 5000), (chat, refused, None, 0)):
+            model = kind("m", "https://x.y", None, price=(1.0, 10.0), transport=answer if callable(answer) else lambda *a: answer)
+            meter, req = llm.Meter(limit_usd=1.0), llm.Request("s", [llm.user("q")], "json", None, 5000, "t")
+            with self.subTest(answer=str(answer)[:60]), self.assertRaises((llm.ModelError, TimeoutError)):
+                try:
+                    llm.ask(model, meter, req)
+                finally:
+                    self.assertEqual((meter.tokens_in, meter.tokens_out), (tin or llm.estimate(req), tout))
+                    self.assertAlmostEqual(meter.held, 0)
+
+    def test_an_answer_that_never_came_whole_is_told_from_a_refusal(self):
+        refusal = urllib.error.HTTPError("https://x.y", 429, "busy", {}, io.BytesIO(b"slow down"))
+        for e, unread in ((refusal, False), (urllib.error.URLError("no route"), False), (TimeoutError("read"), True), (http.client.IncompleteRead(b"x"), True), (ConnectionResetError("gone"), True)):
+            with mock.patch.object(urllib.request, "urlopen", side_effect=e), self.assertRaises(llm.ModelError) as got:
+                llm.http_post("https://x.y/z", {}, {})
+            self.assertEqual(isinstance(got.exception, llm.Unread), unread, e)
+
     def test_an_answer_given_as_an_object_costs_its_length_too(self):
         """A provider that counts nothing and answers through a tool: the text is empty, and the object is what was paid for."""
         data = {"beats": ["a word " * 1700]}
