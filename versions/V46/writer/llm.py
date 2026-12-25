@@ -17,7 +17,7 @@ when the answer is empty, not JSON or wrong, sends the exact problems back and a
 limit. JSON mode makes an answer valid JSON; it does not make it fit, and it can come back empty.
 """
 from __future__ import annotations
-import base64, json, os, threading, time, urllib.error, urllib.request
+import base64, http.client, json, os, threading, time, urllib.error, urllib.request
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -27,6 +27,11 @@ CHARS_PER_TOKEN = 3        # low on purpose: the estimate should come out above 
 
 class ModelError(Exception):
     """The provider refused, or answered in a shape the adapter does not know."""
+
+
+class Unread(ModelError):
+    """An answer was written, or may have been, and could not be read. used: what the provider counted, if it said."""
+    used: Reply | None = None
 
 
 class NotSent(ModelError):
@@ -74,7 +79,7 @@ def user(*parts) -> dict:
 
 
 def estimate(req: Request) -> int:
-    return len(req.text()) // CHARS_PER_TOKEN + IMAGE_TOKENS * len(req.images()) + 50
+    return (len(req.text()) + (len(json.dumps(req.tool, ensure_ascii=False)) if req.tool else 0)) // CHARS_PER_TOKEN + IMAGE_TOKENS * len(req.images()) + 50
 
 
 def _scrub(text: str, *secrets: str | None) -> str:
@@ -91,8 +96,10 @@ def http_post(url: str, headers: dict, body: dict, timeout: float = 120.0) -> di
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         raise ModelError(f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:400]}") from None
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+    except urllib.error.URLError as e:                               # no connection: nobody has the question
         raise ModelError(f"no usable answer from {url.split('/')[2]}: {e}") from None
+    except (OSError, http.client.HTTPException, ValueError) as e:    # it broke off while the answer was awaited or read
+        raise Unread(f"no usable answer from {url.split('/')[2]}: {type(e).__name__}: {e}") from None
 
 
 def _picture(path: str) -> tuple[str, str]:
@@ -104,6 +111,8 @@ def _picture(path: str) -> tuple[str, str]:
 
 
 class _Adapter:
+    COUNTS = ("prompt_tokens", "completion_tokens")                  # what the provider calls the tokens in and out
+
     def __init__(self, model: str, base_url: str, key_env: str | None, price: tuple[float, float] = (0.0, 0.0),
                  extra: dict | None = None, transport: Callable = http_post):
         self.name, self.base_url, self.key_env, self.price = model, base_url.rstrip("/"), key_env, price
@@ -124,11 +133,17 @@ class _Adapter:
         key = self._key()
         url, headers, body = self._build(req, key)
         try:
-            return self._read(self.transport(url, headers, body))
+            r = self.transport(url, headers, body)
         except ModelError as e:
-            raise ModelError(_scrub(str(e), key)) from None
-        except (KeyError, IndexError, TypeError, ValueError) as e:
-            raise ModelError(_scrub(f"{self.name}: unexpected answer shape ({type(e).__name__}: {e})", key)) from None
+            raise type(e)(_scrub(str(e), key)) from None
+        try:
+            return self._read(r)
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
+            err = Unread(_scrub(f"{self.name}: unexpected answer shape ({type(e).__name__}: {e})", key))
+            u = r.get("usage") if isinstance(r, dict) else None
+            tin, tout = (u.get(k) if isinstance(u, dict) and isinstance(u.get(k), int) else None for k in self.COUNTS)
+            err.used = Reply("", None, tin, tout)
+            raise err from None
 
 
 class OpenAICompatible(_Adapter):
@@ -167,6 +182,7 @@ class OpenAICompatible(_Adapter):
 
 class Anthropic(_Adapter):
     """The Messages API. It has no JSON switch: the prompt asks for JSON, and ask_json reads it out of the text."""
+    COUNTS = ("input_tokens", "output_tokens")
 
     def __init__(self, model: str, base_url: str = "https://api.anthropic.com", key_env: str | None = "ANTHROPIC_API_KEY", **kw):
         super().__init__(model, base_url, key_env, **kw)
@@ -300,8 +316,14 @@ def ask(model, meter: Meter, req: Request) -> Reply:
     except NotSent:
         meter.release(worst)
         raise
-    except BaseException as e:                     # sent, or possibly sent: its input is counted as spent
-        meter.settle(model, req, worst, None, False, type(e).__name__)
+    except (ModelError, OverBudget) as e:          # sent: its input is counted as spent, and what was written, or the most that can have been
+        used = (getattr(e, "used", None) or Reply()) if isinstance(e, Unread) else None
+        if used and used.tokens_out is None:
+            used = Reply("", None, used.tokens_in, req.max_tokens)
+        meter.settle(model, req, worst, used, False, type(e).__name__)
+        raise
+    except BaseException as e:                     # it broke off, and nobody knows how much was written
+        meter.settle(model, req, worst, Reply("", None, None, req.max_tokens), False, type(e).__name__)
         raise
     meter.settle(model, req, worst, reply, True)
     return reply
