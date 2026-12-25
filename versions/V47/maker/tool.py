@@ -24,9 +24,10 @@ Answer with one JSON object: {{"about": "what the film says, in one sentence, fr
 
 
 class ByHand(room.ByHand):
-    """V46's questions as files, which hold text only: here a picture is named by its place on the disk."""
+    """V46's questions as files, which hold text only: here a picture is named by its place on the disk and by
+    its content, so that an answer about an older picture does not count for a new one."""
     def send(self, req: llm.Request) -> llm.Reply:
-        turns = [{**t, "parts": [p if "text" in p else {"text": f"(Open this picture: {p['image']})"} for p in t["parts"]]} for t in req.turns]
+        turns = [{**t, "parts": [p if "text" in p else {"text": f"(Open this picture: {p['image']}, version {folder.file_hash(p['image'])[:10]})"} for p in t["parts"]]} for t in req.turns]
         return super().send(llm.Request(req.system, turns, req.want, req.tool, req.max_tokens, req.tag))
 
 

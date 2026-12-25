@@ -453,11 +453,20 @@ class Command(unittest.TestCase):
 
     def test_a_question_with_a_picture_names_its_file(self):
         with tempfile.TemporaryDirectory() as d:
-            hand = tool.ByHand(d)
+            hand, pic = tool.ByHand(os.path.join(d, "ask")), os.path.join(d, "frames.jpg")
+            ask = lambda: hand.send(llm.Request("s", [{"role": "user", "parts": [{"text": "look"}, {"image": pic}]}], tag="look"))
+            cv2.imwrite(pic, picture(1))
             with self.assertRaises(room.Waiting):
-                hand.send(llm.Request("s", [{"role": "user", "parts": [{"text": "look"}, {"image": "/x/frames.jpg"}]}], tag="look"))
-            with open(os.path.join(d, os.listdir(d)[0]), encoding="utf-8") as f:
-                self.assertIn("/x/frames.jpg", f.read())
+                ask()
+            name = os.path.join(d, "ask", os.listdir(os.path.join(d, "ask"))[0])
+            with open(name, encoding="utf-8") as f:
+                self.assertIn(pic, f.read())
+            with open(name[:-3] + ".json", "w", encoding="utf-8") as f:
+                f.write("{}")
+            self.assertEqual(ask().text, "{}")
+            cv2.imwrite(pic, picture(2))                                    # another film in the same file: the old answer does not count
+            with self.assertRaises(room.Waiting):
+                ask()
 
 
 if __name__ == "__main__":
