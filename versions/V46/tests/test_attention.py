@@ -232,6 +232,22 @@ class Films(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "loud_at .*after the film's end"):
             measure.film(self.good, {"loud_at": 1000})
 
+    def test_a_sheet_a_little_longer_than_the_film_cannot_name_moments_after_it(self):
+        """The film is 12 s. Its sheet may say 12.2, but nothing in it may happen at 12.1."""
+        s = good_sheet()
+        s["shots"][-1]["to"] = 12.2
+        first = lambda kind, **k: {kind: [{**s[kind][0], **k}, *s[kind][1:]]}
+        last = s["shots"][-1]
+        for change, part in (({"payoff": 12.1}, "payoff"), ({"peak": 12.1}, "peak"), ({"loud_at": 12.1}, "loud_at"), (first("questions", close=12.1), "close"), (first("questions", open=12.1, close=12.2), "open"),
+                             (first("sounds", at=12.1), "at"), (first("sounds", picture_at=12.1), "picture_at"), (first("lines", **{"from": 12.1, "to": 12.2}), "from"), (first("texts", **{"from": 12.1, "to": 12.2}), "from"),
+                             ({"shots": [*s["shots"][:-1], {**last, "new": [{"at": 12.1, "what": "a door"}]}]}, "new"),
+                             ({"shots": [*s["shots"][:-1], {**last, "to": 12.1}, {**last, "id": "s5", "from": 12.1}]}, "shots s5: from")):
+            with self.subTest(part=part, change=str(change)[:60]), self.assertRaisesRegex(ValueError, f"{part} .*after the film's end, 12 s"):
+                measure.film(self.good, {**s, **change})
+        measure.film(self.good, s)
+        frame_over = 12 + 0.9 / FPS                         # a moment on the last picture, rounded up
+        measure.film(self.good, {**s, "payoff": frame_over, **first("questions", close=frame_over)})
+
     def test_the_command_says_faults_by_its_exit_code(self):
         d, out = self.tmp.name, io.StringIO()
         paths = {}

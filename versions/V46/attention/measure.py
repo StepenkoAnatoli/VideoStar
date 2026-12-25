@@ -434,8 +434,9 @@ def film(path: str, sheet: str | dict | None = None, stems: str | None = None, r
     total = len(v["grids"]) / v["fps"]
     if sheet.get("shots") and abs(plan.end(sheet) - total) > 0.25:
         raise ValueError(f"the sheet's shots end at {plan.end(sheet):.2f} s and the film at {total:.2f} s: it is not this film's sheet")
-    if not sheet.get("shots") and late(sheet, total):
-        raise ValueError("sheet: " + "; ".join(late(sheet, total)))
+    after = late(sheet, total, 1 / v["fps"])                # the sheet may run a little longer than the film; its moments may not
+    if after:
+        raise ValueError("sheet: " + "; ".join(after))
     found = find_cuts(v["grids"], v["fps"])
     cuts = [s["from"] for s in sheet["shots"][1:]] if sheet.get("shots") else found
     rep.facts.append(f"{total:.1f} s, {len(cuts)} cuts {'in the sheet' if sheet.get('shots') else 'found in the picture'}" + (f": {', '.join(f'{c:.1f}' for c in cuts)} s" if cuts else "") +

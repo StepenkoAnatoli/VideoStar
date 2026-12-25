@@ -107,13 +107,14 @@ def _events(shot: dict) -> str | None:
     return None
 
 
-def late(sheet: dict, end: float) -> list[str]:
-    """The times in a sheet that come after the film's end. Where a line or a text stops is left out: the comic's cue
+def late(sheet: dict, end: float, slack: float = 1e-6) -> list[str]:
+    """The times in a sheet that come after the film's end, by more than the slack. Where a line or a text stops is left out: the comic's cue
     sheet has to guess how long an unspoken line lasts."""
     at = [(k, sheet.get(k)) for k in ("payoff", "peak", "loud_at")]
-    for kind, keys in (("questions", ("open", "close")), ("lines", ("from",)), ("texts", ("from",)), ("sounds", ("at", "picture_at"))):
+    for kind, keys in (("shots", ("from",)), ("questions", ("open", "close")), ("lines", ("from",)), ("texts", ("from",)), ("sounds", ("at", "picture_at"))):
         at += [(f"{kind} {x.get('id', i)}: {k}", x.get(k)) for i, x in enumerate(sheet.get(kind, []), 1) for k in keys]
-    return [f"{name} {v:g} s is after the film's end, {end:g} s" for name, v in at if number(v) and v > end + 1e-6]
+    at += [(f"shots {s.get('id', i)}: new", n.get("at")) for i, s in enumerate(sheet.get("shots", []), 1) if isinstance(s.get("new"), list) for n in s["new"] if isinstance(n, dict)]
+    return [f"{name} {v:g} s is after the film's end, {end:g} s" for name, v in at if number(v) and v > end + slack]
 
 
 def load(sheet: str | dict) -> dict:
