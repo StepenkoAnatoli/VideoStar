@@ -213,6 +213,104 @@ class Film(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "his own words"):
             self.maker().yes("  ")
 
+    def test_a_yes_does_not_count_for_a_sheet_that_is_not_the_one_he_was_shown(self):
+        self.ready()
+        sheet = os.path.join(self.dir, "pictures.jpg")
+        with open(sheet, "rb") as f:
+            shown = f.read()
+        cv2.imwrite(sheet, picture(5))                                  # somebody put another picture in its place
+        with self.assertRaisesRegex(ValueError, "not what he was shown"):
+            self.maker().yes("yes")
+        os.unlink(sheet)
+        with self.assertRaisesRegex(ValueError, "not what he was shown"):
+            self.maker().yes("yes")
+        self.assertEqual(self.maker().f.answers(), [])
+        with open(sheet, "wb") as f:
+            f.write(shown)
+        cv2.imwrite(os.path.join(self.dir, "pictures", "face.png"), picture(6))      # a painting under the sheet is another one now
+        with self.assertRaisesRegex(ValueError, "not what he was shown"):
+            self.maker().yes("yes")
+        with self.assertRaises(folder.Stop):
+            self.maker().go()                                           # shown again, and now it counts
+        self.maker().yes("yes")
+
+    def test_a_yes_right_after_a_change_does_not_count(self):
+        self.ready()
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-2": [json.dumps({"picture": "She laughs out loud with closed eyes and flour on her nose", "size": "close", "angle": "front", "light": "warm"})]})
+        m.change(2, "she looks too sad")
+        with self.assertRaisesRegex(ValueError, "not what he was shown"):
+            self.maker().yes("yes")
+
+    def test_an_older_film_does_not_stay_as_the_finished_one(self):
+        self.ready()
+        self.maker().yes("yes")
+        film, old = os.path.join(self.dir, "film.mp4"), os.path.join(self.dir, "film (older version).mp4")
+
+        def finished():
+            self.maker().go()
+            self.assertTrue(os.path.isfile(film))
+        finished()
+        finished()                                                      # nothing changed: it stays
+        self.assertFalse(os.path.exists(old))
+
+        # another run is busy: that says nothing about the film
+        with folder.Folder(self.dir).alone(), self.assertRaises(folder.Trouble):
+            self.maker().go()
+        self.assertTrue(os.path.isfile(film))
+
+        # a change is asked for: from that moment the film is an older version, before anything is made again
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-2": [json.dumps({"picture": "She laughs out loud with closed eyes and flour on her nose", "size": "close", "angle": "front", "light": "warm"})]})
+        m.change(2, "she looks too sad")
+        self.assertFalse(os.path.exists(film))
+        self.assertTrue(os.path.isfile(old))
+        with self.assertRaises(folder.Stop):
+            self.maker().go()
+        self.maker().yes("ok")
+        finished()
+
+        # the new version fails its checks, and then the look
+        for why in ("checks", "look"):
+            b = self.maker().f.read("board.json")
+            b["board"]["shots"][0]["move"] = {"checks": "left", "look": "right"}[why]
+            self.maker().f.write("board.json", b)
+            if why == "checks":
+                with mock.patch.object(cut.checks, "flashes", return_value=[{"t": 1.0, "to": 2.0}]), self.assertRaisesRegex(folder.Trouble, "can hurt people"):
+                    self.maker().go()
+            else:
+                with self.assertRaisesRegex(folder.Trouble, "six fingers"):
+                    self.maker(look={"about": "x", "faults": [{"shot": "face", "what": "six fingers"}]}).go()
+            self.assertFalse(os.path.exists(film), why)
+            os.path.exists(old) and os.unlink(old)
+            b["board"]["shots"][0]["move"] = "push"
+            self.maker().f.write("board.json", b)
+            finished()
+
+        # the script changes and the run stops to ask for new shots: nothing was made, and still it is not this film any more
+        lines = self.maker().f.read("lines.json")
+        lines[1]["say"] = "Every morning starts in the cold."
+        self.maker().f.write("lines.json", lines)
+        m = self.maker()
+        m.brain = tool.ByHand(os.path.join(self.dir, "ask"))
+        with self.assertRaises(room.Waiting):
+            m.go()
+        self.assertFalse(os.path.exists(film))
+
+    def test_a_run_that_is_killed_while_it_remakes_leaves_no_finished_film(self):
+        """A killed process cleans nothing up, so the old film has to be gone before the first new work begins."""
+        self.ready()
+        self.maker().yes("yes")
+        self.maker().go()
+        b = self.maker().f.read("board.json")
+        b["board"]["shots"][0]["move"] = "left"
+        self.maker().f.write("board.json", b)
+        seen = []
+        real = cut.encode
+        with mock.patch.object(cut, "encode", lambda *a: seen.append(os.path.exists(os.path.join(self.dir, "film.mp4"))) or real(*a)):
+            self.maker().go()
+        self.assertEqual(seen, [False])
+
     def test_two_runs_do_not_share_a_folder(self):
         self.maker().new(script=SCRIPT)
         with folder.Folder(self.dir).alone(), self.assertRaisesRegex(folder.Trouble, "another run"):
@@ -231,15 +329,48 @@ class Film(unittest.TestCase):
         def run(r):
             for i in (1, 2, 3):
                 self.maker().f.write(f"room/script-{i}.json", {**script, "title": f"Dawn {i}"})
+            with open(os.path.join(self.dir, "room", "page.html"), "w", encoding="utf-8") as f:
+                f.write("Dawn 1, Dawn 2, Dawn 3")
             return [{"script": {**script, "title": f"Dawn {i}"}} for i in (1, 2, 3)]
         with mock.patch.object(room.Room, "run", run):
             with self.assertRaisesRegex(folder.Stop, "1. Dawn 1; 2. Dawn 2; 3. Dawn 3"):
                 self.maker().go()
             with self.assertRaisesRegex(ValueError, "1, 2 or 3"):
                 self.maker().yes("the second")
+            page = os.path.join(self.dir, "room", "page.html")
+            with open(page, encoding="utf-8") as f:
+                shown = f.read()
+            for name, text in (("page.html", "another page"), ("script-2.json", json.dumps({**script, "title": "Other"}))):
+                with open(os.path.join(self.dir, "room", name), "w", encoding="utf-8") as f:
+                    f.write(text)
+                with self.assertRaisesRegex(ValueError, "not what he was shown"):
+                    self.maker().yes("the second one", 2)
+                with self.assertRaises(folder.Stop):
+                    self.maker().go()
+            self.assertTrue(shown)
             self.maker().yes("the second one", 2)
             self.assertEqual([board.words(x) for x in self.maker().words()], ["A baker opens her oven before sunrise", "Every morning starts in the dark.", "The baker looks up", "Lumo.", "Lumo"])
         self.assertEqual(self.tools.paint.jobs, [])
+
+
+class Steps(unittest.TestCase):
+    def test_half_a_file_is_never_taken_for_a_whole_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = folder.Folder(d)
+
+            def write(text, die=False):
+                with open(f.at("a.txt"), "w", encoding="utf-8") as g:
+                    g.write(text)
+                if die:
+                    raise KeyboardInterrupt
+            with self.assertRaises(KeyboardInterrupt):
+                f.do("a", 1, ["a.txt"], lambda: write("ha", True))
+            self.assertFalse(folder.Folder(d).done("a", 1))
+            self.assertTrue(folder.Folder(d).do("a", 1, ["a.txt"], lambda: write("whole")))
+            self.assertFalse(folder.Folder(d).do("a", 1, ["a.txt"], lambda: write("again")))
+            with self.assertRaises(KeyboardInterrupt):
+                folder.Folder(d).do("a", 2, ["a.txt"], lambda: write("whole", True))       # dies after writing what looks like the old file
+            self.assertFalse(folder.Folder(d).done("a", 1))
 
 
 class Script(unittest.TestCase):

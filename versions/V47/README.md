@@ -43,13 +43,13 @@ Addresses elsewhere are refused, so the tool cannot spend money. The eyes should
 
 ## What it holds itself to
 
-- **A yes counts for exactly what he saw.** It is kept in his own words with the digest of the words or pictures; when they change, he is asked again.
+- **A yes counts for exactly what he saw.** It is kept in his own words with the digest of the words or pictures; when they change, he is asked again. A yes is refused when the page or the sheet in the folder is no longer the one made for him to see.
 - **A step is done only while its inputs and its files are unchanged** (`state.json`). A changed picture films its own shots again and no others.
 - **The person stays the same:** every painting is made from one first picture of the person, and the descriptions of person, place and style are the same words in every prompt.
 - **The shot list is checked before anything is painted:** every line in one shot and in order, no two shots in a row with the same size and angle, a face seen close, no long shot without something new.
 - **The voices come first,** and the shots are made as long as their words need. A line a recogniser does not understand is said another way, up to five takes.
 - **Titles** are drawn from font files in this folder, inside the area apps leave free, and clear of the faces that are found.
-- **`film.mp4` exists only after the checks and the look.** Until then the file is called `film (not checked).mp4`. The checks: length, flashing light (V45's reading of WCAG, not a certified test), loudness, every spoken line still understood in the mix, file size, black shots.
+- **`film.mp4` exists only after the checks and the look.** Until then the file is called `film (not checked).mp4`. As soon as anything has to be made again, a finished film from before is renamed `film (older version).mp4`. The checks: length, flashing light (V45's reading of WCAG, not a certified test), loudness, every spoken line still understood in the mix, file size, black shots.
 
 ## The models
 

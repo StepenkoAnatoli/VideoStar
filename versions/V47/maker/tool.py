@@ -11,6 +11,7 @@ from . import board, cut, folder, paint, shoot, sound, times, words
 
 FPS = 24
 TRIES = 3                                           # how often a picture is painted before the best one is shown as it is
+NOT_SHOWN = "what lies in the folder is not what he was shown: run go again, show him what it names, and ask him then"
 SEE = """You look at a finished short film before the owner does. The picture {sheet} shows it, two frames a second, with the seconds written on each frame.
 
 THE WORDS, in order
@@ -69,6 +70,7 @@ class Maker:
             return self.f.read("lines.json")
         out = room.Room(self.f.at("room"), self.film["request"], self.film["subject"], self.brain, self.eyes, self.film["seconds"]).run()
         scripts = [o["script"] for o in out]
+        self.f.do("words", scripts, ["room/page.html", *(f"room/script-{i}.json" for i in range(1, len(scripts) + 1))], lambda: None)       # the page he is shown
         said = next((a for a in reversed(self.f.answers()) if a["what"] == "words" and a["shown"] == digest(scripts)), None)
         if not said:
             raise folder.Stop("Three scripts are ready: " + "; ".join(f"{i}. {s['title']}" for i, s in enumerate(scripts, 1)) + f".\nPage to show him: {self.f.at('room', 'page.html')}\nHe answers with a number, or says what is wrong.")
@@ -77,17 +79,27 @@ class Maker:
         return lines
 
     def yes(self, said: str, choice: int | None = None) -> str:
-        """Write down his yes to what he was last shown. It counts for exactly that and nothing later."""
+        """Write down his yes to what he was last shown. It counts for exactly that and nothing later, and it is
+        refused when what lies in the folder is not what was made for him to see."""
+        with self.f.alone():
+            return self._yes(said, choice)
+
+    def _yes(self, said: str, choice: int | None) -> str:
         if not self.f.has("lines.json"):
             scripts = [self.f.read("room", f"script-{i}.json") for i in (1, 2, 3) if self.f.has("room", f"script-{i}.json")]
             if not scripts:
                 raise ValueError("he has not been shown any words yet")
+            if not self.f.intact("words"):
+                raise ValueError(NOT_SHOWN)
             if not choice or not 1 <= choice <= len(scripts):
                 raise ValueError("which script does he want: 1, 2 or 3?")
             self.f.answer("words", scripts, said, choice=choice)
             return "words"
         if not self.f.state.get("sheet"):
             raise ValueError("he has not been shown the pictures yet")
+        lines, b = self.f.read("lines.json"), self.f.read("board.json")["board"]
+        if not self.f.done("sheet", self._on_sheet(b, lines)):
+            raise ValueError(NOT_SHOWN)
         self.f.answer("pictures", self._shown(), said)
         return "pictures"
 
@@ -111,6 +123,10 @@ class Maker:
 
     def change(self, n: int, said: str) -> str:
         """He wants picture n changed: a new description, a new painting. Everything else stays."""
+        with self.f.alone():
+            return self._change(n, said)
+
+    def _change(self, n: int, said: str) -> str:
         lines = self.words()
         b = self.board(lines)
         painted = [s for s in b["shots"] if s.get("same_as") is None]
@@ -125,6 +141,7 @@ class Maker:
         seed = int(s.get("seed", 1)) + 1
         a = self._ask(self.brain, f"change-{s['id']}-{seed}", board.ask_change(s, said, b), check)
         s.update({k: a[k] for k in ("picture", "size", "angle", "light")}, seed=seed)
+        self.f.retire()
         self.f.write("board.json", {"lines": digest(lines), "board": b})
         return s["id"]
 
@@ -174,13 +191,21 @@ class Maker:
                 self.tell(f"{i} of {len(js)} pictures are done." + (f" About {left:.0f} minutes to go." if left >= 1 else ""))
         return js
 
+    def _items(self, b: dict, lines: list[dict]) -> list[tuple[str, str, list[str]]]:
+        """What is on the sheet: each painting with its number and its words."""
+        by_id, out = {x["id"]: x for x in lines}, []
+        for i, p in enumerate((s for s in b["shots"] if s.get("same_as") is None), 1):
+            shots = [s for s in b["shots"] if board.painting(b, s)["id"] == p["id"]]
+            out.append((str(i), self.f.at("pictures", f"{p['id']}.png"), [("“" + board.words(by_id[x]) + "”") if "say" in by_id[x] else board.words(by_id[x]) for s in shots for x in s["lines"] if "see" not in by_id[x]]))
+        return out
+
+    def _on_sheet(self, b: dict, lines: list[dict]) -> list:
+        """What the sheet is made from: the shot list too, because after a change the old paintings still lie there."""
+        return [b, [[t, os.path.isfile(p) and folder.file_hash(p), w] for t, p, w in self._items(b, lines)]]
+
     def show(self, b: dict, lines: list[dict], js: list[dict]) -> None:
-        by_id = {x["id"]: x for x in lines}
-        items = []
-        for i, j in enumerate(js, 1):
-            shots = [s for s in b["shots"] if board.painting(b, s)["id"] == j["id"]]
-            items.append((str(i), j["out"], [("“" + board.words(by_id[x]) + "”") if "say" in by_id[x] else board.words(by_id[x]) for s in shots for x in s["lines"] if "see" not in by_id[x]]))
-        self.f.do("sheet", [[t, folder.file_hash(p), w] for t, p, w in items], ["pictures.jpg"], lambda: paint.sheet([(t, cv2.imread(p), w) for t, p, w in items], self.f.at("pictures.jpg")))
+        items = self._items(b, lines)
+        self.f.do("sheet", self._on_sheet(b, lines), ["pictures.jpg"], lambda: paint.sheet([(t, cv2.imread(p), w) for t, p, w in items], self.f.at("pictures.jpg")))
         if not self.f.yes("pictures", self._shown()):
             notes = [f"{i}: {self.f.state['picture:' + j['id']].get('note')}" for i, j in enumerate(js, 1) if self.f.state["picture:" + j["id"]].get("note")]
             raise folder.Stop(f"{len(js)} pictures are ready.\nPicture to show him: {self.f.at('pictures.jpg')}\nHe answers yes, or a number and what is wrong." + ("\nLook at these yourself first: " + "; ".join(notes) if notes else ""))
@@ -265,20 +290,27 @@ class Maker:
                          else [f'"about" is a sentence and "faults" a list of {{"shot", "what"}}, shot one of {", ".join(ids)}'], [self.f.at("frames.jpg")])
         if seen["faults"]:
             raise folder.Trouble("Somebody looked at the film and found:\n- " + "\n- ".join(f"{x['shot']}: {x['what']}" for x in seen["faults"]))
-        self.f.do("film", [h, seen], ["film.mp4"], lambda: shutil.copyfile(self.f.at(rough), self.f.at("film.mp4")) and None)
-        return self.f.at("film.mp4")
+        self.f.do("film", [h, seen], [folder.FILM], lambda: shutil.copyfile(self.f.at(rough), self.f.at(folder.FILM)) and None)
+        return self.f.at(folder.FILM)
 
     def go(self) -> str:
         """Go on from wherever it stopped. Returns the film's path, or raises Stop, Trouble or the writer's Waiting."""
         with self.f.alone():
-            lines = self.words()
-            b = self.board(lines)
-            js = self.pictures(b)
-            self.show(b, lines, js)
-            path = self.make(b, lines)
-            c = self.f.read("checks.json")
-            self.tell(f"Your film is ready: {c['seconds']:.0f} seconds, {c['megabytes']:g} MB.")
-            return path
+            try:
+                return self._go()
+            except BaseException:                   # whatever stopped it: a film from before is not the film of what is here now
+                self.f.retire()
+                raise
+
+    def _go(self) -> str:
+        lines = self.words()
+        b = self.board(lines)
+        js = self.pictures(b)
+        self.show(b, lines, js)
+        path = self.make(b, lines)
+        c = self.f.read("checks.json")
+        self.tell(f"Your film is ready: {c['seconds']:.0f} seconds, {c['megabytes']:g} MB.")
+        return path
 
 
 def _code() -> str:

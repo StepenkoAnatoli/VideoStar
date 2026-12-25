@@ -15,6 +15,7 @@ import os
 import shutil
 from director.files import digest, load, publish
 
+FILM, OLD = "film.mp4", "film (older version).mp4"
 ROOM_MB = 400                                       # free space a step needs before it starts
 
 
@@ -63,9 +64,13 @@ class Folder:
                 raise Trouble("This film is already being made by another run.") from None
             yield
 
-    def done(self, step: str, made_from) -> bool:
+    def intact(self, step: str) -> bool:
+        """The step was finished, and its files are still the ones it made."""
         s = self.state.get(step)
-        return bool(s) and s["made_from"] == digest(made_from) and all(self.has(n) and file_hash(self.at(n)) == h for n, h in s["files"].items())
+        return bool(s) and all(self.has(n) and file_hash(self.at(n)) == h for n, h in s["files"].items())
+
+    def done(self, step: str, made_from) -> bool:
+        return self.intact(step) and self.state[step]["made_from"] == digest(made_from)
 
     def do(self, step: str, made_from, files: list[str], work) -> bool:
         """Run a step unless it is done. work() writes the files; only then is the step written down as done."""
@@ -74,6 +79,7 @@ class Folder:
         free = shutil.disk_usage(self.path).free / 1e6
         if free < ROOM_MB:
             raise Trouble(f"I had to stop: the machine has only {free:.0f} MB of free space left. Everything made so far is safe.")
+        self.retire()                               # new work: a finished film from before is an older version now
         if self.state.pop(step, None):
             self._keep()                            # from here until the end the step is not done
         for n in files:
@@ -84,6 +90,13 @@ class Folder:
                             "took_s": round((datetime.datetime.now() - start).total_seconds(), 1), **({"note": note} if note else {})}
         self._keep()
         return True
+
+    def retire(self) -> None:
+        """The finished film no longer belongs to what is in this folder: it keeps existing, under a name that says so."""
+        if self.state.pop("film", None):
+            self._keep()
+        if self.has(FILM):
+            os.replace(self.at(FILM), self.at(OLD))
 
     def _keep(self) -> None:
         publish(self.at("state.json"), json.dumps(self.state, ensure_ascii=False, indent=1) + "\n")
