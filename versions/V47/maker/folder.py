@@ -139,7 +139,10 @@ class Folder:
     def answer(self, what: str, shown, words: str, **more) -> None:
         if not words.strip():
             raise ValueError("his own words are needed: a yes is never filled in for him")
-        self.write("answers.json", self.answers() + [{"what": what, "shown": digest(shown), "words": words.strip(), "on": datetime.date.today().isoformat(), **more}])
+        new = {"what": what, "shown": digest(shown), "words": words.strip(), **more}
+        last = next((a for a in reversed(self.answers()) if a["what"] == what), {})
+        if {k: v for k, v in last.items() if k != "on"} != new:         # a command given again, after a run that died, is one answer
+            self.write("answers.json", self.answers() + [{**new, "on": datetime.date.today().isoformat()}])
 
     def yes(self, what: str, shown) -> dict | None:
         """His last yes to exactly this, or None."""

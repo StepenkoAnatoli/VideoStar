@@ -45,8 +45,9 @@ class Maker:
         if bool(request.strip()) == bool(script.strip()):
             raise ValueError("give a sentence or a script, one of the two")
         lines = board.lines_of(script) if script.strip() else None      # a script that cannot be read leaves the folder free
-        if self.f.has("lines.json"):
-            os.unlink(self.f.at("lines.json"))      # from a start that was killed before there was a film
+        for left in ("lines.json", "asks.json"):        # from a start that was killed before there was a film
+            if self.f.has(left):
+                os.unlink(self.f.at(left))
         if lines:
             self.f.write("lines.json", lines)
         if asks:
@@ -92,7 +93,8 @@ class Maker:
         with self.f.alone():
             film = self.f.read("film.json")
             old = film["subject"].get("answers") or []
-            film["subject"]["answers"] = [*(old if isinstance(old, list) else [old]), said.strip()]
+            old = old if isinstance(old, list) else [old]
+            film["subject"]["answers"] = old if old[-1:] == [said.strip()] else [*old, said.strip()]       # once, also when it is given again
             self.f.write("film.json", film)
             self.__dict__.pop("film", None)
 
@@ -162,7 +164,7 @@ class Maker:
         seed = int(s.get("seed", 1))
         old = next((w for w in wishes if w["shot"] == s["id"] and w["seed"] > seed), None)
         if old:
-            old["said"] += "\n" + said
+            old["said"] += "" if ("\n" + old["said"]).endswith("\n" + said) else "\n" + said          # once, also when it is given again
         else:
             wishes[:] = [w for w in wishes if w["shot"] != s["id"]] + [{"shot": s["id"], "said": said, "seed": seed + 1}]
 
@@ -390,7 +392,9 @@ class Maker:
             if not film or last.get("film") != film:        # what was found in another film says nothing about this one
                 raise ValueError("nobody found a fault in this film")
             found = last["faults"]
-            self.f.write("looks.json", [*(self.f.read("looks.json") if self.f.has("looks.json") else []), {"film": film, "found": "; ".join(f"{x['shot']}: {x['what']}" for x in found), "why": why.strip()}])
+            looks, new = self.f.read("looks.json") if self.f.has("looks.json") else [], {"film": film, "found": "; ".join(f"{x['shot']}: {x['what']}" for x in found), "why": why.strip()}
+            if new not in looks:                                    # once, also when it is given again
+                self.f.write("looks.json", [*looks, new])
 
     def go(self) -> str:
         """Go on from wherever it stopped. Returns the film's path, or raises Stop, Trouble or the writer's Waiting."""

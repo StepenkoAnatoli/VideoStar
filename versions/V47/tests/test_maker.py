@@ -414,7 +414,80 @@ class Film(unittest.TestCase):
                     self.assertEqual(m.f.read("asks.json")["brain"], "m@http://localhost:1")
                 else:
                     m.new("a film about a shop", subject={"name": "Shop"})
-                    self.assertFalse(m.f.has("lines.json"))             # nothing of the script is left in the other film
+                    self.assertFalse(m.f.has("lines.json"))             # nothing of the first start is left in the other film
+                    self.assertFalse(m.f.has("asks.json"))
+
+    def twice(self, do):
+        """Give a command that is killed at each file it writes, before or after, and then the same command again.
+        Returns what he said, as it is written down, for each of these."""
+        first, real, k, died, out = self.dir + "-first", os.replace, 0, True, []
+        shutil.rmtree(first, ignore_errors=True)
+        shutil.copytree(self.dir, first)
+        while died:
+            for after in (False, True):
+                shutil.rmtree(self.dir)
+                shutil.copytree(first, self.dir)
+                n, died = [0], False
+
+                def replace(a, b, **kw):
+                    n[0] += 1
+                    if n[0] - 1 == k:
+                        if after:
+                            real(a, b, **kw)
+                        raise KeyboardInterrupt
+                    return real(a, b, **kw)
+                try:
+                    with mock.patch.object(os, "replace", replace):
+                        do()
+                except KeyboardInterrupt:
+                    died = True
+                with contextlib.suppress(ValueError) if died else contextlib.nullcontext():      # it may say that this is done already
+                    do()
+                out.append({x: folder.Folder(self.dir).read(x) if folder.Folder(self.dir).has(x) else [] for x in ("answers.json", "wishes.json", "looks.json", "film.json", "board.json")})
+            k += 1
+        self.assertGreater(len(out), 2)
+        return out
+
+    def test_a_command_given_again_after_a_kill_is_written_down_once(self):
+        self.ready()
+        self.maker().f.write("wishes.json", [{"shot": "gone", "said": "take the hat off", "seed": 2}])
+        for n, left in ((1, ["take the hat off\nthe first one"]), (None, [])):
+            def wish():
+                with contextlib.suppress(ValueError):                   # the second time there may be no such wish any more
+                    self.maker().wish("gone", n, "the first one")
+            for got in self.twice(wish):
+                self.assertEqual([a["words"] for a in got["answers.json"]], ["the first one"])
+                self.assertEqual([w["said"] for w in got["wishes.json"]], left)
+            shutil.rmtree(self.dir)
+            shutil.copytree(self.dir + "-first", self.dir)
+        self.maker().f.write("wishes.json", [])
+        for got in self.twice(lambda: self.maker().yes("yes")):
+            self.assertEqual([a["words"] for a in got["answers.json"]], ["yes"])
+        for got in self.twice(lambda: self.maker().answer("for shops")):
+            self.assertEqual(got["film.json"]["subject"]["answers"], ["for shops"])
+
+        def change():
+            m = self.maker()
+            m.brain = tool.ByHand(os.path.join(self.dir, "ask"))            # it waits, so the wish is still there
+            with contextlib.suppress(room.Waiting):
+                m.change(2, "she looks too sad")
+        for got in self.twice(change):
+            self.assertEqual([w["said"] for w in got["wishes.json"]], ["she looks too sad"])
+
+    def test_a_dismissed_fault_is_written_down_once(self):
+        self.ready()
+        self.maker().yes("yes")
+        with self.assertRaises(folder.Trouble):
+            self.maker(look={"about": "x", "faults": [{"shot": "face", "what": "six fingers"}]}).go()
+        for got in self.twice(lambda: self.maker().look("there are five")):
+            self.assertEqual([x["why"] for x in got["looks.json"]], ["there are five"])
+
+    def test_a_yes_after_another_yes_is_a_new_one(self):
+        f = folder.Folder(self.dir)
+        for shown in ("a", "a", "b", "a"):
+            f.answer("pictures", shown, "yes")
+        f.answer("pictures", "a", "yes, really")
+        self.assertEqual(len(f.answers()), 4)
 
     def test_a_new_wish_is_not_taken_for_one_that_was_just_done(self):
         """Killed between the new shot list and crossing the wish off: the next wish for that picture is another one."""
