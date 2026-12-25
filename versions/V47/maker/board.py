@@ -120,6 +120,7 @@ def faults(b, lines: list[dict]) -> list[str]:
     if not isinstance(people, dict) or not all(_text(k) and _text(v) for k, v in people.items()):
         return ['people must be {"id": "how this person looks: age, hair, face, clothes"}, or {}']
     errs += [f"{p}: describe the face, the hair and the clothes in at least 12 words, or the person changes from picture to picture" for p, v in people.items() if len(tokens(v)) < 12]
+    errs += [f"{p}: a person's id is a part of a file name, so it has no / in it" for p in people if "/" in p]
     errs += [f"{k} is required, in words" for k in ("place", "style") if not _text(b.get(k))]
     voices = b.get("voices", {})
     who = dict.fromkeys(x["by"] for x in lines if "say" in x)
@@ -133,6 +134,8 @@ def faults(b, lines: list[dict]) -> list[str]:
         if not n:
             errs.append(f"shot {i}: id must be short, in lower-case letters, digits, - or _")
             n = f"shot {i}"
+        elif n.startswith(("person-", "given-")):
+            errs.append(f"{n}: a shot's id cannot begin with person- or given-: those are other pictures")
         elif n in [x.get("id") for x in shots[:i - 1]]:
             errs.append(f"{n}: used twice")
         if not isinstance(s.get("lines"), list) or not all(isinstance(x, str) for x in s["lines"]):

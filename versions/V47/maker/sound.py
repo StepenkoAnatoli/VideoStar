@@ -73,6 +73,7 @@ WHOLE, PART = {"dollar", "dollars", "euro", "euros", "pound", "pounds"}, {"cent"
 def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bcan not\b", "cannot", text, flags=re.I))
+    t = re.sub(r"(?<![\w.,:)])[-−–](?=[$€£]?\d)", " minus ", t)
     t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
     t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
     return [x for w in voice.words(t) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
@@ -110,12 +111,13 @@ def counted(text: str) -> list:
     ws, out, i = _split(text), [], 0
     at = lambda k: ws[k] if k < len(ws) else ""
     while i < len(ws):
-        n, k = _amount(ws, i)
+        sign = "-" if ws[i] in ("minus", "negative") and _amount(ws, i + 1)[0] else ""         # it stays with its number: -5 is not 5
+        n, k = _amount(ws, i + bool(sign))
         if not n:
             out.append(ws[i])
             i += 1
             continue
-        said, part, exact, digits = [], set(), False, at(i)[0] in "0123456789"        # exact: a point or a unit says where one number ends
+        said, part, exact, digits = [], set(), False, at(i + bool(sign))[0] in "0123456789"        # exact: a point or a unit says where one number ends
         while n:
             said.append(n)
             i = k
@@ -145,7 +147,8 @@ def counted(text: str) -> list:
         if len(said) > 1 and said[-1] == "00":                          # 7:00 is seven, and $3.00 is three
             said.pop()
         short = [x.rstrip("0") if j in part else x for j, x in enumerate(said)]       # 3.50 is 3.5 too
-        out.append(frozenset({" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else {"<" + "".join(said)} if len(said) > 1 and not exact else set())))
+        ways = {" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else {"<" + "".join(said)} if len(said) > 1 and not exact else set())
+        out.append(frozenset(x + sign for x in ways))
     return out
 
 
