@@ -5,6 +5,7 @@ import copy
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -494,6 +495,39 @@ class Mixdown(unittest.TestCase):
             self.assertNotEqual(other(change), first)
         self.assertEqual(other(lambda s: a(s).update(layers=[{"image": "x.png"}])), first)
         self.assertEqual(other(lambda s: s.pop("music_gain")), first)
+
+    def test_what_was_heard_counts_only_for_a_film_with_that_sound(self):
+        """voice and sound are run again, and film is not: the new report must not speak for the old film."""
+        s = {"title": "T", "fps": 10, "size": [64, 64], "shots": [{"id": "a", "seconds": 1.0}]}
+        with tempfile.TemporaryDirectory() as d:
+            at = lambda *p: os.path.join(d, *p)
+            os.makedirs(at("shots"))
+            os.makedirs(at("sound", "stems"))
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=64x64:r=10:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", at("shots", "a.mp4")], check=True)
+
+            def sound(level):
+                mixdown.sound.write(at("sound", "master.wav"), np.sin(np.arange(mixdown.SR) / 20) * level)
+                with open(at("sound", "sound.json"), "w", encoding="utf-8") as f:
+                    json.dump({"made_for": mixdown.made_for(s), "heard": mixdown.file_hash(at("sound", "master.wav")), "lost": []}, f)
+            join = lambda wav=None: film.assemble(s, d, wav or at("sound", "master.wav"), at("film.mp4"))
+            stems = []
+
+            def report():
+                with mock.patch.object(review, "rules", side_effect=lambda *a: stems.append(a[3]) or {"faults": []}):
+                    return [f for f in review.check(s, d)["faults"] if "sound" in f or "listened" in f]
+            sound(.3)
+            join()
+            self.assertEqual(report(), [])
+            sound(.2)
+            self.assertIn("run film again", report()[0])
+            join()
+            self.assertEqual(report(), [])
+            shutil.copy(at("shots", "a.mp4"), at("film.mp4"))               # a film from somewhere else under the same name
+            self.assertIn("run film again", " ".join(report()))
+            join()
+            os.unlink(at("film.mp4.json"))                                  # and one that nobody wrote anything down for
+            self.assertIn("run film again", report()[0])
+            self.assertEqual([bool(x) for x in stems], [True, False, True, False, False])       # nor do the parts of another mix
 
     def test_a_sound_report_never_stands_beside_another_mix(self):
         """The recogniser fails after the new mix is written: the old report, which lost nothing, must not speak for it."""

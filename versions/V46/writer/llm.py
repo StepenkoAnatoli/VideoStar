@@ -281,7 +281,7 @@ class Meter:
 
     def settle(self, model, req: Request, worst: float, reply: Reply | None, ok: bool, note: str = "") -> None:
         tin = reply.tokens_in if reply and reply.tokens_in is not None else estimate(req)
-        tout = reply.tokens_out if reply and reply.tokens_out is not None else (len(reply.text) // CHARS_PER_TOKEN if reply else 0)
+        tout = reply.tokens_out if reply and reply.tokens_out is not None else ((len(reply.text) + (len(json.dumps(reply.data, ensure_ascii=False)) if reply.data is not None else 0)) // CHARS_PER_TOKEN if reply else 0)
         usd = self.cost(model, tin, tout)
         with self._lock:
             self.held -= worst

@@ -25,13 +25,13 @@ def probe(path: str) -> dict:
     return json.loads(r.stdout)
 
 
-def rules(spec: dict, out: str, path: str) -> dict:
+def rules(spec: dict, out: str, path: str, parts: bool = True) -> dict:
     """The film against the attention rules (../attention): writes out/cues.json, what is on screen and heard when,
-    and out/attention.md, the report."""
+    and out/attention.md, the report. parts: whether the mix's parts in out/sound/stems/ are the ones in this film."""
     sheet, stems, report = cues.sheet(spec, out), os.path.join(out, "sound", "stems"), os.path.join(out, "attention.md")
     with open(os.path.join(out, "cues.json"), "w", encoding="utf-8") as f:
         json.dump(sheet, f, indent=1, ensure_ascii=False)
-    rep = measure.film(path, sheet, stems if os.path.isdir(stems) else None)
+    rep = measure.film(path, sheet, stems if parts and os.path.isdir(stems) else None)
     with open(report, "w", encoding="utf-8") as f:
         f.write(rep.markdown(spec["title"]))
     return {"report": report, "faults": [f"{f['rule']}: {f['text']}" for f in rep.faults], "warnings": len(rep.of("warning"))}
@@ -47,6 +47,19 @@ def lost(spec: dict, out: str) -> tuple[list | None, str | None]:
     if rep.get("made_for") != mixdown.made_for(spec):
         return None, "the sound was made for another version of the story: run sound again"
     return rep["lost"], None
+
+
+def joined(out: str) -> str | None:
+    """None when the sound that was listened to is the one in out/film.mp4, or what to do about it."""
+    path, note = os.path.join(out, "film.mp4"), os.path.join(out, "film.mp4.json")
+    with open(os.path.join(out, "sound", "sound.json"), encoding="utf-8") as f:
+        heard = json.load(f).get("heard")
+    if os.path.exists(note):
+        with open(note, encoding="utf-8") as f:
+            made = json.load(f)
+        if heard and made["sound"] == heard and made["film"] == mixdown.file_hash(path):
+            return None
+    return "the sound that was listened to is not the one in the film: run film again"
 
 
 def check(spec: dict, out: str) -> dict:
@@ -73,9 +86,11 @@ def check(spec: dict, out: str) -> dict:
         if loud["true_peak_dbtp"] > -1.0 + 0.05:
             faults.append(f"true peak {loud['true_peak_dbtp']} dBTP; it should stay under -1")
     missed, why = lost(spec, out)
+    why = why or joined(out)
+    missed = None if why else missed
     faults += [why] if why else [f"{p['line']}: said {p['said']!r}, heard {p['heard']!r}" for p in missed]
     rep = {"film": path, "seconds": float(info["format"]["duration"]), "megabytes": round(int(info["format"]["size"]) / 1e6, 1), "size": [video["width"], video["height"]],
-           "fps": fps, "flashes": flashes, "loudness": loud, "lines_lost": missed, "faults": faults, "rules": rules(spec, out, path),
+           "fps": fps, "flashes": flashes, "loudness": loud, "lines_lost": missed, "faults": faults, "rules": rules(spec, out, path, not why),
            "not_checked": ["whether anyone would keep watching", "how the voices and music feel", "lip movement against the words, by eye"]}
     with open(os.path.join(out, "checks.json"), "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1)
