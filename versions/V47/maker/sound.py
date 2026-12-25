@@ -74,7 +74,7 @@ def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bcan not\b", "cannot", text, flags=re.I))
     t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
-    t = re.sub(r"(?<=\d)[.:](?=\d)", " point ", re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
+    t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
     return [x for w in voice.words(t) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
 
 
@@ -115,23 +115,26 @@ def counted(text: str) -> list:
             out.append(ws[i])
             i += 1
             continue
-        said, exact, digits = [], False, at(i)[0] in "0123456789"        # exact: a point or a unit says where one number ends
+        said, part, exact, digits = [], set(), False, at(i)[0] in "0123456789"        # exact: a point or a unit says where one number ends
         while n:
             said.append(n)
             i = k
-            if at(i) == "point" and (at(i + 1) in ("oh", "o") or _amount(ws, i + 1, False)[0]):
+            if (dot := at(i)) in ("point", "colon") and (at(i + 1) in ("oh", "o") or _amount(ws, i + 1, False)[0]):
                 after, i = "", i + 1
                 while (more := ("0", i + 1) if at(i) in ("oh", "o") else _amount(ws, i, False))[0]:
                     after, i = after + more[0], more[1]
                 said, exact = [*said, after], True
+                part |= {len(said) - 1} if dot == "point" else set()
                 if at(i) in BIG and len(after) < 4:
                     said, i = [*said[:-2], str(int(said[-2] + after) * BIG[at(i)] // 10 ** len(after))], i + 1
+                    part.discard(len(said))
                 i += at(i) in WHOLE
             elif at(i) in WHOLE:
                 exact, i = True, i + 1
                 rest, k = _amount(ws, i + (at(i) == "and"), False)
                 if rest and at(k) in PART:
                     said, i = [*said, rest.zfill(2)], k + 1
+                    part.add(len(said) - 1)
             elif at(i) in PART:
                 said, exact, i = [*said[:-1], "0", n.zfill(2)], True, i + 1
             if at(i) == "percent":
@@ -141,7 +144,8 @@ def counted(text: str) -> list:
             n = "0" + n if zero else n
         if len(said) > 1 and said[-1] == "00":                          # 7:00 is seven, and $3.00 is three
             said.pop()
-        out.append(frozenset({" ".join(said)} | ({"~" + said[0]} if digits and len(said) == 1 else {"<" + "".join(said)} if len(said) > 1 and not exact else set())))
+        short = [x.rstrip("0") if j in part else x for j, x in enumerate(said)]       # 3.50 is 3.5 too
+        out.append(frozenset({" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else {"<" + "".join(said)} if len(said) > 1 and not exact else set())))
     return out
 
 

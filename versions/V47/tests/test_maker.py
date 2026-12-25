@@ -636,6 +636,20 @@ class Film(unittest.TestCase):
             self.maker().wish("gone", 2, "that one")
         self.assertEqual(len(self.maker().f.read("wishes.json")), 1)
 
+    def test_a_film_of_his_own_pictures_paints_nobody(self):
+        self.maker().new(script=SCRIPT)
+        os.makedirs(os.path.join(self.dir, "pictures"))
+        own = [s["id"] for s in shots()["shots"] if s["who"] and s.get("same_as") is None]
+        for k, sid in enumerate(own):
+            cv2.imwrite(os.path.join(self.dir, "pictures", f"given-{sid}.png"), np.random.default_rng(k).integers(0, 255, (512, 288, 3), np.uint8))
+        with self.assertRaises(folder.Stop):
+            self.maker().go()
+        self.assertEqual([os.path.basename(j["out"]) for j in self.tools.paint.jobs if "person-" in j["out"] or os.path.basename(j["out"])[:-4] in own], [])
+        os.unlink(os.path.join(self.dir, "pictures", f"given-{own[0]}.png"))
+        with self.assertRaises(folder.Stop):
+            self.maker().go()                                           # one of them is painted now, and needs the person first
+        self.assertEqual([os.path.basename(j["out"]) for j in self.tools.paint.jobs if "person-" in j["out"]], ["person-mira.png"])
+
     def test_a_given_picture_that_cannot_be_read_is_named(self):
         for name in ("given-face.png", "given-mira.png"):
             shutil.rmtree(self.dir, ignore_errors=True)
@@ -1190,14 +1204,14 @@ class Sound(unittest.TestCase):
                             ("It costs $3.50.", "It costs three dollars and fifty cents."), ("Three point five metres.", "3.5 metres."), ("At seven oh five.", "At 7:05."), ("We open at seven.", "We open at 7:00."), ("In twenty twenty six.", "In 2026."),
                             ("One, two, three, go.", "1, 2, 3, go."), ("Three and four make seven.", "3 and 4 make 7."), ("A hundred orders.", "100 orders."), ("One point five million cups.", "1.5 million cups."), ("It made $2 million.", "It made two million dollars."),
                             ("The twenty first order.", "The 21st order."), ("Five cents.", "$0.05."), ("Back in the nineties.", "Back in the 90s"), ("Back in the nineteen nineties.", "Back in the 1990s"), ("In the 1980s it was new.", "In the nineteen eighties it was new."), ("You can't lose an order again today.", "You cannot lose an order again today."), ("It is not very late and we work all week.", "It's not very late and we work all week."), ("We are not open on Sundays but we work all week.", "We are not closed on Sundays but we work all week."), ("We cannot do this without you and your people.", "We can not do this without you and your people."), ("It is not true, and we are late, says everybody here.", "It isn't true and we are late says everybody here."), ("Open till 7 p.m. today.", "Open till seven PM today."), ("Two thousand and five was cold.", "2005 was cold."), ("Three hundred and fifty two cups.", "352 cups."), ("It costs three fifty.", "It costs 350."), ("It costs three fifty.", "It costs $350."), ("We open at seven thirty every day.", "We open at 730 every day."), ("It costs $3.00.", "It costs three dollars."), ("Two million five hundred thousand cups.", "2.5 million cups."),
-                            ("One in ten of us.", "1 in 10 of us."), ("It costs five dollars and five cents.", "It costs $5 and 5 cents."), ("It made 1.5 million dollars.", "It made $1.5 million."), ("It costs 3.50 euros.", "It costs €3.50."), ("Studio 54 is open.", "Studio fifty four is open."), ("Three point two five metres.", "3.25 metres."), ("At seven oh five.", "At 7 05."), ("A second look.", "A second look.")):
+                            ("One in ten of us.", "1 in 10 of us."), ("It costs five dollars and five cents.", "It costs $5 and 5 cents."), ("It made 1.5 million dollars.", "It made $1.5 million."), ("It costs 3.50 euros.", "It costs €3.50."), ("Studio 54 is open.", "Studio fifty four is open."), ("Three point two five metres.", "3.25 metres."), ("At seven oh five.", "At 7 05."), ("The cable is 3.50 metres long.", "The cable is three point five metres long."), ("It is three point five metres long.", "It is 3.50 metres long."), ("It costs $3.50.", "It costs $3.5."), ("Version two point oh.", "Version 2."), ("It weighs 0.250 grams.", "It weighs 0.25 grams."), ("A second look.", "A second look.")):
             self.assertFalse(sound.heard_wrong(said, heard, []), (said, heard))
         for said, heard in (("It costs three dollars.", "It costs."), ("Forty cups by Friday.", "Cups by Friday."), ("We open at seven thirty.", "We are open."), ("It costs three dollars and five cents.", "It costs three dollars."), ("It costs three dollars and five cents.", "It costs $5."), ("Three and four make seven.", "Four make seven."),
                             ("Three and four make seven.", "Three make seven."), ("Nine thousand times.", "Nine times."), ("We open at seven thirty.", "We open at seven."), ("It takes 15 minutes.", "It takes 50 minutes."), ("It costs $3.50.", "It costs $350."), ("It costs three hundred fifty.", "It costs $3.50."), ("It costs three hundred fifty.", "It costs three fifty."), ("At seven oh five.", "At 7:50."), ("1.5 million cups.", "1.5 cups."), ("One, two, three, go.", "12, 3, go."), ("Twelve three.", "One twenty three."), ("Back in the nineties.", "Back in the 80s."), ("We are not open on Sunday morning.", "We are now open on Sunday morning."),
                             ("You will never lose an order again.", "You will lose an order again."), ("We are not open on Sunday, but open on Monday.", "We are open on Sunday, but not open on Monday."),
                             ("In the summer when it is hot and everybody is at the beach we are not open but open all evening long for you.", "In the summer when it is hot and everybody is at the beach we are open but not open all evening long for you."), ("It is not very very late.", "It is very not very late."),
                             ("We never sleep and you do.", "We sleep and you never do."), ("We are not open on Sundays but we work all week.", "We are closed not on Sundays but we work all week."),
-                            ("We are open not on Sundays but we work all week.", "We are not closed on Sundays but we work all week."), ("We are not really open on Sundays but we work all week long now.", "We are closed not down on Sundays but we work all week long now."), ("I can't say it was him today.", "I can say it wasn't him today."), ("You will lose an order again today.", "You will not lose an order again today."), ("3.05 metres.", "3.5 metres."),
+                            ("We are open not on Sundays but we work all week.", "We are not closed on Sundays but we work all week."), ("We are not really open on Sundays but we work all week long now.", "We are closed not down on Sundays but we work all week long now."), ("I can't say it was him today.", "I can say it wasn't him today."), ("You will lose an order again today.", "You will not lose an order again today."), ("3.05 metres.", "3.5 metres."), ("3.50 metres.", "3.05 metres."), ("3.50 metres.", "35 metres."), ("Come at 7:50.", "Come at 7:05."), ("It is 10.5 metres.", "It is 1.5 metres."),
                             ("When you come to us we open the doors at seven thirty every day.", "When you come to us we open the doors at seven every day.")):
             self.assertTrue(sound.heard_wrong(said, heard, []), (said, heard))
 

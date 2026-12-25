@@ -309,7 +309,7 @@ class Maker:
         return True
 
     def pictures(self, b: dict) -> list[dict]:
-        used = list(dict.fromkeys(s["who"][0] for s in b["shots"] if s["who"] and s.get("same_as") is None))
+        used = list(dict.fromkeys(s["who"][0] for s in b["shots"] if s["who"] and s.get("same_as") is None and not self._given(s["id"])))       # only for what is painted
         first = [{"id": p, "out": self.f.at("pictures", f"person-{p}.png"), "prompt": board.portrait(b, p), "w": paint.W, "h": paint.H, "seed": 1, "steps": 4, "refs": []} for p in used]
         for j in first:
             if self._given(j["id"]):
