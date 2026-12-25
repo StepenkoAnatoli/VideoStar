@@ -185,13 +185,20 @@ def _kind(e: dict) -> str:
     return e.get("kind") or ("caption" if e.get("line") is not None else "title")
 
 
+def _of(e: dict, l: dict) -> bool:
+    """Whether a text on screen gives this line's words: it names the line, or it is a caption with no other words than the line's."""
+    if e.get("line") is not None:
+        return e["line"] == l.get("id")
+    return _kind(e) == "caption" and (not l.get("text") or set(_words(e.get("text"))) <= set(_words(l["text"])))
+
+
 def muted(v: dict, sheet: dict, rep: Report) -> None:
     lines, texts = sheet.get("lines"), sheet.get("texts", [])
     if lines is None:
         rep.skip("R04", "needs the spoken lines in the sheet")
     for i, l in enumerate(lines or [], 1):
         spans = [(max(e["from"], l["from"]), min(e["to"], l["to"])) for e in texts
-                 if e.get("line", l.get("id")) == l.get("id") and min(e["to"], l["to"]) > max(e["from"], l["from"])]
+                 if _of(e, l) and min(e["to"], l["to"]) > max(e["from"], l["from"])]
         share = _union(spans) / (l["to"] - l["from"])
         rep.test(round(share, 2) >= rep.limits("R04")["cover_min"], "R04", f"line {l.get('id', i)} has text for {share:.0%} of its time", l["from"], l["to"])
     if lines:
