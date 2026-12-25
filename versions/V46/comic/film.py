@@ -195,5 +195,11 @@ def assemble(spec: dict, work: str, sound: str | None, out: str, crf: int = 20) 
     cmd += ["-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", str(crf), "-g", str(2 * fps), "-keyint_min", str(fps), "-pix_fmt", "yuv420p",
             "-color_primaries", "bt709", "-color_trc", "bt709",
             "-colorspace", "bt709", "-color_range", "tv", "-movflags", "+faststart", out]
+    from .mixdown import file_hash
+    note = out + ".json"                    # which sound is in it: what was heard in another one says nothing about this film
+    if os.path.exists(note):
+        os.unlink(note)
     subprocess.run(cmd, check=True)
+    with open(note, "w", encoding="utf-8") as f:
+        json.dump({"film": file_hash(out), "sound": file_hash(sound) if sound else None}, f)
     return out

@@ -2,6 +2,7 @@
 -14 LUFS and listened to. The listening is V45's: a recogniser writes down what it hears in the
 finished mix where each line is, with no hint of the words."""
 from __future__ import annotations
+import hashlib
 import json
 import os
 import numpy as np
@@ -76,6 +77,11 @@ def script(spec: dict) -> dict:
                        **({"accept": l["accept"]} if "accept" in l else {})} for l in film_lines(spec)]}
 
 
+def file_hash(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
 def made_for(spec: dict) -> str:
     """The digest of what the story gives the sound: its words, their moments, the music, the weather, the sounds and the length."""
     heard = [[s["start"], s["seconds"], s.get("rain"), s.get("sounds", [])] for s in timeline(spec)]
@@ -103,7 +109,7 @@ def make(spec: dict, out: str, hear=None, lufs: float = -14.0) -> dict:
     mastering.master(raw, master, lufs=lufs)
     hear = hear or voice.whisper()
     lost = voice.listen(sound.read(master), script(spec), said["lines"], hear)
-    rep = {"made_for": made_for(spec), "master": master, "duration": total, "loudness": loudness(master), "lines": said["lines"], "lost": lost}
+    rep = {"made_for": made_for(spec), "master": master, "heard": file_hash(master), "duration": total, "loudness": loudness(master), "lines": said["lines"], "lost": lost}
     with open(report, "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1)
     return rep

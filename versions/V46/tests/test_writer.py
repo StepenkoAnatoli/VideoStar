@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 from writer import __main__ as command, bench, checks, llm, prompts, room       # writer puts V45 on the path
 from director import brief as v45
 
@@ -363,6 +364,21 @@ class Aidal(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
             bench.main([os.path.join(WRITER, "subjects", "aidal.json"), os.path.join(WRITER, "bench", "one_number.json"), "--reader", "x", "--folder", d])
         self.assertIn("a stranger could not say: It is an AI.", out.getvalue())
+
+
+class Money(unittest.TestCase):
+    def test_an_answer_given_as_an_object_costs_its_length_too(self):
+        """A provider that counts nothing and answers through a tool: the text is empty, and the object is what was paid for."""
+        data = {"beats": ["a word " * 1700]}
+        model = mock.Mock(price=(1.0, 10.0))
+        model.name = "m"
+        for reply, least in ((llm.Reply("", data, None, None), 11900 // llm.CHARS_PER_TOKEN), (llm.Reply("a word " * 1700, None, None, None), 11900 // llm.CHARS_PER_TOKEN), (llm.Reply("", data, None, 7), 7)):
+            meter, req = llm.Meter(limit_usd=1.0), llm.Request("s", [llm.user("q")], "json", None, 6000, "t")
+            worst = meter.reserve(model, req)
+            meter.settle(model, req, worst, reply, True)
+            self.assertGreaterEqual(meter.tokens_out, least)
+            self.assertEqual(meter.tokens_out == 7, reply.tokens_out == 7)
+            self.assertGreaterEqual(meter.spent, least * 10 / 1e6)
 
 
 if __name__ == "__main__":
