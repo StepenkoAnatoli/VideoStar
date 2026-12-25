@@ -49,7 +49,7 @@ Addresses elsewhere are refused, so the tool cannot spend money. The eyes should
 - **The shot list is checked before anything is painted:** every line in one shot and in order, no two shots in a row with the same size and angle, a face seen close, no long shot without something new.
 - **The voices come first,** and the shots are made as long as their words need. A line a recogniser does not understand is said another way, up to five takes.
 - **Titles** are drawn from font files in this folder, inside the area apps leave free, and clear of the faces that are found.
-- **`film.mp4` exists only after the checks and the look.** Until then the file is called `film (not checked).mp4`. As soon as anything has to be made again, a finished film from before is renamed `film (older version).mp4`. The checks: length, flashing light (V45's reading of WCAG, not a certified test), loudness, every spoken line still understood in the mix, file size, black shots.
+- **`film.mp4` exists only after the checks and the look.** Until then the file is called `film (not checked).mp4`. As soon as anything has to be made again, a finished film from before is renamed `film (older version).mp4`, the next one `film (older version 2).mp4`, and so on: none is ever overwritten or thrown away by the tool. The checks: length, flashing light (V45's reading of WCAG, not a certified test), loudness, every spoken line still understood in the mix, file size, black shots.
 
 ## The models
 

@@ -282,7 +282,6 @@ class Film(unittest.TestCase):
                 with self.assertRaisesRegex(folder.Trouble, "six fingers"):
                     self.maker(look={"about": "x", "faults": [{"shot": "face", "what": "six fingers"}]}).go()
             self.assertFalse(os.path.exists(film), why)
-            os.path.exists(old) and os.unlink(old)
             b["board"]["shots"][0]["move"] = "push"
             self.maker().f.write("board.json", b)
             finished()
@@ -371,6 +370,36 @@ class Steps(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 folder.Folder(d).do("a", 2, ["a.txt"], lambda: write("whole", True))       # dies after writing what looks like the old file
             self.assertFalse(folder.Folder(d).done("a", 1))
+
+
+    def test_no_older_film_is_ever_lost(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = folder.Folder(d)
+
+            def films():
+                out = {}
+                for n in sorted(os.listdir(d)):
+                    if n.startswith("film"):
+                        with open(f.at(n), encoding="utf-8") as g:
+                            out[n] = g.read()
+                return out
+
+            def finish(text):
+                with open(f.at("film.mp4"), "w", encoding="utf-8") as g:
+                    g.write(text)
+            for text in ("A", "B", "C"):
+                finish(text)
+                f.retire()
+            self.assertEqual(films(), {"film (older version).mp4": "A", "film (older version 2).mp4": "B", "film (older version 3).mp4": "C"})
+            finish("B")                                                 # the same film again needs no second copy
+            f.retire()
+            self.assertEqual(sorted(films().values()), ["A", "B", "C"])
+            os.unlink(f.at("film (older version).mp4"))                 # he threw one away: the others stay, and the newest still has the highest number
+            finish("D")
+            f.retire()
+            self.assertEqual(films(), {"film (older version 2).mp4": "B", "film (older version 3).mp4": "C", "film (older version 4).mp4": "D"})
+            f.retire()                                                  # nothing to put away
+            self.assertEqual(sorted(films().values()), ["B", "C", "D"])
 
 
 class Script(unittest.TestCase):

@@ -12,10 +12,11 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 from director.files import digest, load, publish
 
-FILM, OLD = "film.mp4", "film (older version).mp4"
+FILM = "film.mp4"
 ROOM_MB = 400                                       # free space a step needs before it starts
 
 
@@ -92,11 +93,19 @@ class Folder:
         return True
 
     def retire(self) -> None:
-        """The finished film no longer belongs to what is in this folder: it keeps existing, under a name that says so."""
+        """The finished film no longer belongs to what is in this folder: it keeps existing, under a name that says so.
+        Every older film stays, the newest with the highest number, until the owner throws it away."""
         if self.state.pop("film", None):
             self._keep()
-        if self.has(FILM):
-            os.replace(self.at(FILM), self.at(OLD))
+        if not self.has(FILM):
+            return
+        old = {n: int(m[1] or 1) for n in os.listdir(self.path) if (m := re.fullmatch(r"film \(older version(?: (\d+))?\)\.mp4", n))}
+        h = file_hash(self.at(FILM))
+        if any(self.has(n) and file_hash(self.at(n)) == h for n in old):
+            os.unlink(self.at(FILM))                # exactly this film is kept already
+            return
+        k = max(old.values(), default=0) + 1
+        os.rename(self.at(FILM), self.at(f"film (older version{f' {k}' if k > 1 else ''}).mp4"))
 
     def _keep(self) -> None:
         publish(self.at("state.json"), json.dumps(self.state, ensure_ascii=False, indent=1) + "\n")
