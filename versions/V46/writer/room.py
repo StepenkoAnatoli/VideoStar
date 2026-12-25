@@ -18,8 +18,23 @@ from . import checks, llm, prompts
 FIELDS = ("name", "one_line", "for_whom")
 
 
+def tags(ideas: list[dict]) -> list[str]:
+    """The name each idea's files begin with. Two names may differ only in signs, or hold no Latin letter: such an
+    idea gets the digest of its name and kind too, so that no idea writes over another one's answers."""
+    plain = ["script-" + (slug(x["name"]) or "idea") for x in ideas]
+    return [t if not any(j != i and (o + "-").startswith(t + "-") or j != i and (t + "-").startswith(o + "-") for j, o in enumerate(plain)) else f"{t}-{digest([x['name'], x.get('kind')])[:6]}"
+            for i, (t, x) in enumerate(zip(plain, ideas))]
+
+
 class Waiting(Exception):
     """An answer is missing; the message says which file to write."""
+
+
+class Question(Waiting):
+    """The brain needs to know something only the owner can say."""
+    def __init__(self, question: str):
+        super().__init__(f"ask the owner first: {question} Put the answer in the subject file as \"answers\", and run again")
+        self.question = question
 
 
 class ByHand:
@@ -76,7 +91,7 @@ class Room:
     def understand(self) -> dict:
         u = self._ask(self.brain, "1-understand", prompts.understand(self.request, self.s), checks.understood)
         if u.get("question") and not self.s.get("answers"):
-            raise Waiting(f"ask the owner first: {u['question']} Put the answer in the subject file as \"answers\", and run again")
+            raise Question(str(u["question"]))
         return u
 
     def ideas(self, u: dict) -> list[dict]:
@@ -88,8 +103,8 @@ class Room:
             x = self._ask(self.brain, "3-idea-" + slug(kind), prompts.idea(kind, u, some, self.s), lambda a: checks.idea(a, out))
             out.append({**x, "kind": kind})
         n = len(out)
-        p = self._ask(self.reader, "4-piles", prompts.piles(out), lambda a: [] if isinstance(a.get("piles"), list) and all(isinstance(x, list) for x in a["piles"]) and
-                      sorted(k for x in a["piles"] for k in x if isinstance(k, int)) == list(range(1, n + 1)) else [f"every number from 1 to {n} exactly once"])["piles"]
+        p = self._ask(self.reader, "4-piles", prompts.piles(out), lambda a: [] if isinstance(a.get("piles"), list) and all(isinstance(x, list) and all(type(k) is int for k in x) for x in a["piles"]) and
+                      sorted(k for x in a["piles"] for k in x) == list(range(1, n + 1)) else [f"every number from 1 to {n} exactly once"])["piles"]
         for k, pile in enumerate(p):
             for i in pile:
                 out[i - 1]["pile"] = k
@@ -167,8 +182,8 @@ class Room:
             swaps.append((old, found))
         return s, [f"{old!r} became {x['say']!r}" for old, x in swaps if x["say"] != old]
 
-    def one(self, u: dict, x: dict) -> dict:
-        tag, faults = "script-" + slug(x["name"]), lambda a: checks.script(a, self.s)[0]
+    def one(self, u: dict, x: dict, tag: str) -> dict:
+        faults = lambda a: checks.script(a, self.s)[0]
         s = self._ask(self.brain, tag, prompts.write(u, x, self.s, self.length, self.look), faults)
         r = first = self.read(tag, s, u)
         bad, mended = self.problems(s, r), False
@@ -186,7 +201,8 @@ class Room:
     def run(self) -> list[dict]:
         u = self.understand()
         xs = self.ideas(u)
-        out = [self.one(u, x) for x in self.three(u, xs)]
+        best = self.three(u, xs)
+        out = [self.one(u, x, t) for x, t in zip(best, tags(best))]
         for i, o in enumerate(out, 1):
             publish(os.path.join(self.folder, f"script-{i}.json"), json.dumps(o["script"], ensure_ascii=False, indent=1) + "\n")
             publish(os.path.join(self.folder, f"brief-{i}.json"), json.dumps(checks.to_brief(o["script"]), ensure_ascii=False, indent=1) + "\n")
