@@ -5,7 +5,7 @@ import copy
 import io
 import json
 import os
-import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -336,6 +336,127 @@ class Film(unittest.TestCase):
             self.maker().go()
         self.assertEqual(len(self.tools.paint.jobs), n + 1)
 
+    def test_a_change_survives_a_kill_at_every_file_it_writes(self):
+        """The run dies just before or just after each file gets its name. Either nothing has happened yet and the film
+        still stands, or the wish is written down and the next "go" paints it, once."""
+        self.ready()
+        self.maker().yes("yes")
+        self.maker().go()
+        clean, real, k, died = self.dir + "-clean", os.replace, 0, True
+        shutil.copytree(self.dir, clean)
+        while died:
+            for after in (False, True):
+                shutil.rmtree(self.dir)
+                shutil.copytree(clean, self.dir)
+                n, died = [0], False
+
+                def replace(a, b, **kw):
+                    n[0] += 1
+                    if n[0] - 1 == k:
+                        if after:
+                            real(a, b, **kw)
+                        raise KeyboardInterrupt
+                    return real(a, b, **kw)
+                m = self.maker()
+                m.brain = llm.Scripted({"change-face-2": [json.dumps(CHANGE)]})
+                try:
+                    with mock.patch.object(os, "replace", replace):
+                        m.change(2, "she looks too sad")
+                except KeyboardInterrupt:
+                    died = True
+                film, wish = os.path.exists(os.path.join(self.dir, "film.mp4")), os.path.exists(os.path.join(self.dir, "wishes.json"))
+                with self.subTest(file=k, after=after):
+                    if not wish:
+                        self.assertTrue(film and died and k == 0 and not after, "the film is gone and the wish is not written down")
+                        continue
+                    painted = len(self.tools.paint.jobs)
+                    m = self.maker()
+                    m.brain = llm.Scripted({"change-face-2": [json.dumps(CHANGE)]})
+                    with self.assertRaises(folder.Stop):
+                        m.go()
+                    self.assertEqual([os.path.basename(j["out"]) for j in self.tools.paint.jobs[painted:]], ["face.png"])
+                    self.assertIn("She laughs out loud", self.tools.paint.jobs[-1]["prompt"])
+            k += 1
+        self.assertGreater(k, 3)
+
+    def test_a_start_that_is_killed_is_no_film_yet(self):
+        """Killed at any file: there is no film and "new" can be given again, or the film is all there."""
+        for k in range(8):
+            with self.subTest(file=k), tempfile.TemporaryDirectory() as d:
+                real, n = os.replace, [0]
+
+                def replace(a, b, **kw):
+                    n[0] += 1
+                    if n[0] > k:
+                        raise KeyboardInterrupt
+                    return real(a, b, **kw)
+                with contextlib.suppress(KeyboardInterrupt), mock.patch.object(os, "replace", replace):
+                    tool.Maker(d, self.tools).new(script="One word.", asks={"brain": "m@http://localhost:1", "eyes": "hand"})
+                m = tool.Maker(d, self.tools)
+                if m.f.has("film.json"):
+                    self.assertEqual(board.words(m.words()[0]), "One word.")
+                    self.assertEqual(m.f.read("asks.json")["brain"], "m@http://localhost:1")
+                else:
+                    m.new("a film about a shop", subject={"name": "Shop"})
+                    self.assertFalse(m.f.has("lines.json"))             # nothing of the script is left in the other film
+
+    def test_a_new_wish_is_not_taken_for_one_that_was_just_done(self):
+        """Killed between the new shot list and crossing the wish off: the next wish for that picture is another one."""
+        self.ready()
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-2": [json.dumps(CHANGE)]})
+        m.change(2, "she looks too sad")
+        m.f.write("wishes.json", [{"shot": "face", "said": "she looks too sad", "seed": 2}])
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-3": [json.dumps({**CHANGE, "picture": "She yawns with a hand before her mouth and flour on it"})]})
+        m.change(2, "now she should yawn")
+        with self.assertRaises(folder.Stop):
+            self.maker().go()
+        self.assertIn("She yawns", [j for j in self.tools.paint.jobs if j["out"].endswith("face.png")][-1]["prompt"])
+
+    def test_a_wish_for_a_picture_that_is_gone_waits_for_his_word(self):
+        self.ready()
+        m = self.maker()
+        m.f.write("wishes.json", [{"shot": "gone", "said": "take the hat off", "seed": 2}, {"shot": "face", "said": "she looks too sad", "seed": 2}])
+        for _ in range(2):                                              # it stops every time, and the wish is still there
+            m = self.maker()
+            m.brain = llm.Scripted({"change-face-2": [json.dumps(CHANGE)]})
+            with self.assertRaisesRegex(folder.Stop, "(?s)take the hat off.*maker wish"):
+                m.go()
+            self.assertEqual([w["shot"] for w in m.f.read("wishes.json")], ["gone"])
+        with self.assertRaisesRegex(ValueError, "not what he was shown"):
+            self.maker().yes("yes")
+        for shot, to, said in (("face", 1, "x"), ("gone", 9, "x"), ("gone", None, " ")):
+            with self.assertRaises(ValueError):
+                self.maker().wish(shot, to, said)
+        m = self.maker()
+        m.brain = llm.Scripted({"change-oven-2": [json.dumps({**CHANGE, "size": "medium", "angle": "side"})]})
+        m.wish("gone", 1, "I meant the first one")
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            m.go()
+        self.assertIn("take the hat off", m.brain.requests[0].text())
+        self.maker().f.write("wishes.json", [{"shot": "gone", "said": "take the hat off", "seed": 2}])
+        self.maker().wish("gone", None, "forget it")
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            self.maker().go()
+        self.assertEqual(self.maker().f.answers()[-1]["words"], "forget it")
+
+    def test_an_old_fault_is_not_argued_away_for_a_new_film(self):
+        self.ready()
+        self.maker().yes("yes")
+        with self.assertRaisesRegex(folder.Trouble, "six fingers"):
+            self.maker(look={"about": "x", "faults": [{"shot": "face", "what": "six fingers"}]}).go()
+        b = self.maker().f.read("board.json")
+        b["board"]["shots"][0]["move"] = "left"
+        self.maker().f.write("board.json", b)
+        m = self.maker()
+        m.eyes = tool.ByHand(os.path.join(self.dir, "eyes"))
+        with self.assertRaises(room.Waiting):                           # another film, and nobody has looked at it yet
+            m.go()
+        with self.assertRaisesRegex(ValueError, "nobody found a fault"):
+            self.maker().look("there are five")
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "looks.json")))
+
     def test_two_wishes_for_one_picture_are_both_heard(self):
         self.ready()
         for said in ("she looks too sad", "and take the hat off"):
@@ -587,6 +708,8 @@ class Script(unittest.TestCase):
         self.assertEqual(got("(whispering) Come here. (softly)"), [{"see": "whispering"}, n("Come here."), {"see": "softly"}])
         self.assertEqual(got("MIRA: (whispering) Come here."), [{"see": "whispering"}, {"say": "Come here.", "by": "MIRA"}])
         self.assertEqual(got("(He waits (a long time))"), [{"see": "He waits (a long time)"}])
+        self.assertEqual(got("MIRA: Come here (softly)"), [{"say": "Come here", "by": "MIRA"}, {"see": "softly"}])
+        self.assertEqual(got("MIRA: We open at nine (ten in winter)."), [{"say": "We open at nine (ten in winter).", "by": "MIRA"}])
         for prose in ("The shop (closed on Sunday) is mine.", "We open at nine (ten in winter)."):
             self.assertEqual(got(prose), [n(prose)])
 
@@ -769,9 +892,15 @@ class Sound(unittest.TestCase):
 
     def test_a_number_may_be_written_either_way(self):
         for said, heard in (("It costs three dollars.", "It costs $3."), ("We open at seven thirty.", "We open at 7.30."), ("Forty cups by Friday.", "40 cups by Friday."), ("It takes 15 minutes.", "It takes fifteen minutes."),
-                            ("Nine thousand times.", "9,000 times."), ("One hundred and five orders came.", "105 orders came."), ("The third time.", "The 3rd time."), ("We save 20% of it.", "We save twenty percent of it.")):
+                            ("Nine thousand times.", "9,000 times."), ("One hundred and five orders came.", "105 orders came."), ("The third time.", "The 3rd time."), ("We save 20% of it.", "We save twenty percent of it."), ("It costs three dollars and five cents.", "It costs $3.05."), ("It costs three fifty.", "It costs $3.50."),
+                            ("It costs $3.50.", "It costs three dollars and fifty cents."), ("Three point five metres.", "3.5 metres."), ("At seven oh five.", "At 7:05."), ("We open at seven.", "We open at 7:00."), ("In twenty twenty six.", "In 2026."),
+                            ("One, two, three, go.", "1, 2, 3, go."), ("Three and four make seven.", "3 and 4 make 7."), ("A hundred orders.", "100 orders."), ("One point five million cups.", "1.5 million cups."), ("It made $2 million.", "It made two million dollars."),
+                            ("The twenty first order.", "The 21st order."), ("Five cents.", "$0.05."), ("Open till 7 p.m. today.", "Open till seven PM today."), ("Two thousand and five was cold.", "2005 was cold."), ("Three hundred and fifty two cups.", "352 cups."), ("It costs three fifty.", "It costs 350."), ("It costs three fifty.", "It costs $350."), ("We open at seven thirty every day.", "We open at 730 every day."), ("It costs $3.00.", "It costs three dollars."), ("Two million five hundred thousand cups.", "2.5 million cups."),
+                            ("One in ten of us.", "1 in 10 of us."), ("It costs five dollars and five cents.", "It costs $5 and 5 cents."), ("It made 1.5 million dollars.", "It made $1.5 million."), ("It costs 3.50 euros.", "It costs €3.50."), ("Studio 54 is open.", "Studio fifty four is open."), ("Three point two five metres.", "3.25 metres."), ("At seven oh five.", "At 7 05."), ("A second look.", "A second look.")):
             self.assertFalse(sound.heard_wrong(said, heard, []), (said, heard))
-        for said, heard in (("It costs three dollars.", "It costs."), ("Forty cups by Friday.", "Cups by Friday."), ("We open at seven thirty.", "We are open.")):
+        for said, heard in (("It costs three dollars.", "It costs."), ("Forty cups by Friday.", "Cups by Friday."), ("We open at seven thirty.", "We are open."), ("It costs three dollars and five cents.", "It costs three dollars."), ("It costs three dollars and five cents.", "It costs $5."), ("Three and four make seven.", "Four make seven."),
+                            ("Three and four make seven.", "Three make seven."), ("Nine thousand times.", "Nine times."), ("We open at seven thirty.", "We open at seven."), ("It takes 15 minutes.", "It takes 50 minutes."), ("It costs $3.50.", "It costs $350."), ("It costs three hundred fifty.", "It costs $3.50."), ("It costs three hundred fifty.", "It costs three fifty."), ("At seven oh five.", "At 7:50."), ("1.5 million cups.", "1.5 cups."), ("3.05 metres.", "3.5 metres."),
+                            ("When you come to us we open the doors at seven thirty every day.", "When you come to us we open the doors at seven every day.")):
             self.assertTrue(sound.heard_wrong(said, heard, []), (said, heard))
 
     def test_an_unclear_line_is_said_another_way(self):

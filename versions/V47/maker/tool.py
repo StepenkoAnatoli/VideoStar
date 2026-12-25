@@ -39,15 +39,19 @@ class Maker:
         self.meter = meter or llm.Meter(self.f.at("calls.jsonl"))
 
     # ---- the beginning
-    def new(self, request: str = "", script: str = "", subject: dict | None = None, seconds: float = 25) -> None:
+    def new(self, request: str = "", script: str = "", subject: dict | None = None, seconds: float = 25, asks: dict | None = None) -> None:
         if self.f.has("film.json"):
             raise ValueError("there is already a film in this folder")
         if bool(request.strip()) == bool(script.strip()):
             raise ValueError("give a sentence or a script, one of the two")
         lines = board.lines_of(script) if script.strip() else None      # a script that cannot be read leaves the folder free
-        self.f.write("film.json", {"request": request.strip(), "subject": subject or {}, "seconds": seconds, "says": (subject or {}).get("say_as", {}), "by": "owner" if script.strip() else "writer"})
+        if self.f.has("lines.json"):
+            os.unlink(self.f.at("lines.json"))      # from a start that was killed before there was a film
         if lines:
             self.f.write("lines.json", lines)
+        if asks:
+            self.f.write("asks.json", asks)
+        self.f.write("film.json", {"request": request.strip(), "subject": subject or {}, "seconds": seconds, "says": (subject or {}).get("say_as", {}), "by": "owner" if script.strip() else "writer"})       # last: with it, there is a film
 
     @functools.cached_property
     def film(self) -> dict:
@@ -147,29 +151,55 @@ class Maker:
         if not 1 <= n <= len(painted) or not said.strip():
             raise ValueError(f"give a number from 1 to {len(painted)} and what is wrong")
         s, wishes = painted[n - 1], self._wishes()
-        old = next((w for w in wishes if w["shot"] == s["id"]), None)
-        if old:
-            old["said"] += "\n" + said.strip()
-        else:
-            wishes.append({"shot": s["id"], "said": said.strip(), "seed": int(s.get("seed", 1)) + 1})
+        self._wish(wishes, s, said.strip())
+        self.f.write("wishes.json", wishes)             # first of all, and kept until it is done, whatever happens now
         self.f.retire()
-        self.f.write("wishes.json", wishes)             # kept until it is done, whatever happens now
         self._grant(b, lines)
         return s["id"]
+
+    def _wish(self, wishes: list[dict], s: dict, said: str) -> None:
+        """Add what he wants to the wishes for this shot, unless the one there was just done and not yet crossed off."""
+        seed = int(s.get("seed", 1))
+        old = next((w for w in wishes if w["shot"] == s["id"] and w["seed"] > seed), None)
+        if old:
+            old["said"] += "\n" + said
+        else:
+            wishes[:] = [w for w in wishes if w["shot"] != s["id"]] + [{"shot": s["id"], "said": said, "seed": seed + 1}]
+
+    def wish(self, shot: str, n: int | None, said: str) -> None:
+        """A wish for a picture the shot list no longer has: he says which picture it is for now, or (n None) that it is not needed."""
+        with self.f.alone():
+            b, wishes = self.board(self.words()), self._wishes()
+            painted = [s for s in b["shots"] if s.get("same_as") is None]
+            w = next((w for w in wishes if w["shot"] == shot and shot not in [s["id"] for s in painted]), None)
+            if w is None:
+                raise ValueError(f"no wish is waiting for a picture called {shot}")
+            if n is not None and not 1 <= n <= len(painted):
+                raise ValueError(f"give a number from 1 to {len(painted)}, or none")
+            self.f.answer("wish " + shot, [w, n], said)
+            wishes.remove(w)
+            if n is not None:
+                self._wish(wishes, painted[n - 1], w["said"] + "\n" + said.strip())
+            self.f.write("wishes.json", wishes)
+            self.f.retire()
 
     def _wishes(self) -> list[dict]:
         return self.f.read("wishes.json") if self.f.has("wishes.json") else []
 
     def _grant(self, b: dict, lines: list[dict]) -> None:
         """Every change he asked for and has not got yet: a new description, and with it a new painting."""
-        while wishes := self._wishes():
-            w = wishes[0]
+        gone = []
+        for w in self._wishes():
             s = next((x for x in b["shots"] if x["id"] == w["shot"] and x.get("same_as") is None), None)
             if s is None:
-                self.tell(f"He wanted picture {w['shot']} changed ({w['said']}), and the shot list no longer has it.")
-            elif int(s.get("seed", 1)) < w["seed"]:
+                gone.append(w)
+                continue
+            if int(s.get("seed", 1)) < w["seed"]:
                 self._describe(b, lines, s, w)
-            self.f.write("wishes.json", wishes[1:])
+            self.f.write("wishes.json", [x for x in self._wishes() if x != w])
+        if gone:
+            raise folder.Stop("He wanted a picture changed that the shot list no longer has:\n" + "\n".join(f"- {w['shot']}: {w['said']}" for w in gone)
+                              + "\nAsk him which picture it is for now, or whether it is still needed: python -m maker wish FOLDER " + gone[0]["shot"] + " NUMBER-or-none \"his words\"")
 
     def _describe(self, b: dict, lines: list[dict], s: dict, w: dict) -> None:
         def check(a):
@@ -329,7 +359,10 @@ class Maker:
         seen = self._ask(self.eyes, "look", text, lambda a: [] if isinstance(a.get("about"), str) and isinstance(a.get("faults"), list) and all(isinstance(x, dict) and x.get("shot") in ids and x.get("what") for x in a["faults"])
                          else [f'"about" is a sentence and "faults" a list of {{"shot", "what"}}, shot one of {", ".join(ids)}'], [self.f.at("frames.jpg")])
         if seen["faults"]:
+            self.f.write("found.json", {"film": h, "faults": seen["faults"]})
             raise folder.Trouble("Somebody looked at the film and found:\n- " + "\n- ".join(f"{x['shot']}: {x['what']}" for x in seen["faults"]) + "\nIf that is not so: python -m maker look FOLDER \"why\", and it is looked at again")
+        if self.f.has("found.json"):
+            os.unlink(self.f.at("found.json"))          # looked at, and nothing is wrong: there is no fault left to answer
         self.f.do("film", [h, seen], [folder.FILM], lambda: self.f.copy(self.f.at(rough), folder.FILM))
         return self.f.at(folder.FILM)
 
@@ -353,9 +386,10 @@ class Maker:
             raise ValueError("say why it is not so")
         with self.f.alone():
             film = self.f.state.get("join", {}).get("files", {}).get("film (not checked).mp4")
-            found = self.f.read("asked/look.json")["answer"]["faults"] if self.f.has("asked/look.json") else []
-            if not film or not found:
+            last = self.f.read("found.json") if self.f.has("found.json") else {}
+            if not film or last.get("film") != film:        # what was found in another film says nothing about this one
                 raise ValueError("nobody found a fault in this film")
+            found = last["faults"]
             self.f.write("looks.json", [*(self.f.read("looks.json") if self.f.has("looks.json") else []), {"film": film, "found": "; ".join(f"{x['shot']}: {x['what']}" for x in found), "why": why.strip()}])
 
     def go(self) -> str:

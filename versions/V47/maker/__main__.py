@@ -5,6 +5,7 @@
   go FOLDER                                         go on until the next stop, or to the end
   yes FOLDER "his words" [--choice N]               he said yes to what he was shown (N: the script he chose)
   change FOLDER N "what is wrong"                   picture N is painted again
+  wish FOLDER SHOT N|none "his words"               a change he wanted, of a picture that is gone: it is for picture N now, or not needed
   answer FOLDER "his words"                         his answer to a question of the writer
   heard FOLDER LINE "who listened"                  a spoken line is clear, though the recogniser did not understand it
   look FOLDER "why"                                 the last look named a fault that is none: look again
@@ -38,7 +39,7 @@ def model(spec: str, p):
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m maker", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    c = {k: sub.add_parser(k) for k in ("new", "go", "yes", "change", "answer", "heard", "look", "status", "doctor")}
+    c = {k: sub.add_parser(k) for k in ("new", "go", "yes", "change", "wish", "answer", "heard", "look", "status", "doctor")}
     for k in c:
         if k != "doctor":
             c[k].add_argument("folder")
@@ -52,6 +53,9 @@ def main(argv=None) -> int:
     c["yes"].add_argument("--choice", type=int)
     c["change"].add_argument("number", type=int)
     c["change"].add_argument("words")
+    c["wish"].add_argument("shot")
+    c["wish"].add_argument("number", type=lambda x: None if x == "none" else int(x))
+    c["wish"].add_argument("words")
     c["answer"].add_argument("words")
     c["heard"].add_argument("line")
     c["heard"].add_argument("words")
@@ -76,13 +80,15 @@ def main(argv=None) -> int:
             if a.script:
                 with open(a.script, encoding="utf-8-sig") as f:
                     script = f.read()
-            m.new(a.sentence, script, subject, a.seconds)
-            m.f.write("asks.json", {"brain": brain, "eyes": eyes})
+            m.new(a.sentence, script, subject, a.seconds, {"brain": brain, "eyes": eyes})
             print("The film folder is ready." + ("\nI read the script like this:\n" + board.told(m.words()) if script else ""))
         elif a.cmd == "yes":
             print(f"Written down: his yes to the {m.yes(a.words, a.choice)}.")
         elif a.cmd == "change":
             print(f"Picture {a.number} ({m.change(a.number, a.words)}) will be painted again.")
+        elif a.cmd == "wish":
+            m.wish(a.shot, a.number, a.words)
+            print("Written down: " + (f"it is for picture {a.number} now." if a.number else "it is not needed any more."))
         elif a.cmd == "answer":
             m.answer(a.words)
             print("Written down: his answer.")

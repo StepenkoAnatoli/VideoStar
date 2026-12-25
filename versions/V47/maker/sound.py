@@ -61,34 +61,100 @@ def alone(x: np.ndarray) -> np.ndarray:
     return sound.resample(np.pad(x, (SR // 4, SR // 4)), SR, 16000)
 
 
-NUMBER = set("""zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty
-ninety hundred thousand million billion first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth twentieth thirtieth""".split())
-UNITS = {"dollar", "dollars", "euro", "euros", "pound", "pounds", "cent", "cents", "percent"}
+SMALL = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+SMALL |= {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+SMALL |= {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(), 1)} | {"twentieth": 20, "thirtieth": 30}
+BIG = {"thousand": 10 ** 3, "million": 10 ** 6, "billion": 10 ** 9}
+WHOLE, PART = {"dollar", "dollars", "euro", "euros", "pound", "pounds"}, {"cent", "cents"}
 
 
-def counted(ws: list[str]) -> list[str]:
-    """Words with each number as one sign: a recogniser writes $3 for three dollars, and 7.30 for seven thirty. That a
-    number was said is checked, and not which one."""
-    is_n = [w in NUMBER or w[0].isdigit() for w in ws]
-    out = []
-    for i, w in enumerate(ws):
-        near = i > 0 and out and out[-1] == "#"
-        if is_n[i] or near and (w in UNITS or w in ("and", "point") and i + 1 < len(ws) and is_n[i + 1]):
-            if not near:
-                out.append("#")
+def _split(text: str) -> list[str]:
+    """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
+    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
+    t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
+    t = re.sub(r"(?<=\d)[.:](?=\d)", " point ", re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
+    return [x for w in voice.words(t) for x in (re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]
+
+
+def _amount(ws: list[str], i: int, big: bool = True) -> tuple[str, int]:
+    """The one number that starts at word i, in digits, and where it ends; "" when none starts there. In "three fifty" that is 3."""
+    at = lambda k: ws[k] if k < len(ws) else ""
+    if at(i)[:1] in tuple("0123456789"):
+        if big and at(i + 1) in {"hundred", *BIG}:
+            return str(int(ws[i]) * {"hundred": 100, **BIG}[ws[i + 1]]), i + 2
+        return ws[i], i + 1
+    if big and at(i) == "a" and at(i + 1) in {"hundred", *BIG}:
+        i += 1
+    total, part, room, start = 0, 0, 1000, i           # room: a number to be added now must be smaller than this
+    while True:
+        w = at(i)
+        k = i + 1 if w == "and" and i > start and ws[i - 1] in {"hundred", *BIG} and at(i + 1) in SMALL else i
+        v = SMALL.get(at(k))
+        if v is not None and v < room and (v or i == start):
+            part, room, i = part + v, 10 if v >= 20 else 0, k + 1
+        elif big and w == "hundred" and part < 100:
+            part, room, i = (part or 1) * 100, 100, i + 1
+        elif big and w in BIG and (not total or total % (BIG[w] * 1000) == 0):
+            total, part, room, i = total + (part or 1) * BIG[w], 0, 1000, i + 1
         else:
-            out.append(w)
+            return (str(total + part) if i > start else ""), i
+
+
+def counted(text: str) -> list:
+    """The words of a line, with each number (or numbers said in one breath) as the set of ways it can be written, so that
+    three fifty, $3.50 and 3:50 are the same and $3 is not. A sign or a word for money or percent beside it is not
+    compared. "~350" is written without a gap: three fifty may come back as 350, and three hundred fifty is only 350."""
+    ws, out, i = _split(text), [], 0
+    at = lambda k: ws[k] if k < len(ws) else ""
+    while i < len(ws):
+        n, k = _amount(ws, i)
+        if not n:
+            out.append(ws[i])
+            i += 1
+            continue
+        said, exact, digits = [], False, at(i)[0] in "0123456789"        # exact: a point or a unit says where one number ends
+        while n:
+            said.append(n)
+            i = k
+            if at(i) == "point" and (at(i + 1) in ("oh", "o") or _amount(ws, i + 1, False)[0]):
+                after, i = "", i + 1
+                while (more := ("0", i + 1) if at(i) in ("oh", "o") else _amount(ws, i, False))[0]:
+                    after, i = after + more[0], more[1]
+                said, exact = [*said, after], True
+                if at(i) in BIG and len(after) < 4:
+                    said, i = [*said[:-2], str(int(said[-2] + after) * BIG[at(i)] // 10 ** len(after))], i + 1
+                i += at(i) in WHOLE
+            elif at(i) in WHOLE:
+                exact, i = True, i + 1
+                rest, k = _amount(ws, i + (at(i) == "and"), False)
+                if rest and at(k) in PART:
+                    said, i = [*said, rest.zfill(2)], k + 1
+            elif at(i) in PART:
+                said, exact, i = [*said[:-1], "0", n.zfill(2)], True, i + 1
+            if at(i) == "percent":
+                i += 1
+            zero = at(i) in ("oh", "o") and at(i + 1) in SMALL
+            n, k = _amount(ws, i + zero, not zero)
+            n = "0" + n if zero else n
+        if len(said) > 1 and said[-1] == "00":                          # 7:00 is seven, and $3.00 is three
+            said.pop()
+        out.append(frozenset({" ".join(said)} | ({"~" + "".join(said)} if (digits if len(said) == 1 else not exact) else set())))
     return out
 
 
 def heard_wrong(text: str, heard: str, names) -> bool:
-    """Whether a line alone was not understood. What was heard in the place of a name does not count: a recogniser has never met it."""
-    want, got = counted(voice.words(text)), counted(voice.words(heard))
-    own = {w for n in names for w in voice.words(n)}
+    """Whether a line alone was not understood. Every number in it must have been heard, and as that number. What was
+    heard in the place of a name does not count: a recogniser has never met it."""
+    want, got = counted(text), counted(heard)
+    own = {w for n in names for w in counted(n)}
     if all(w in own for w in want):
         return not got
+    left = iter([w for w in got if isinstance(w, frozenset)])
+    if not all(any(w & g for g in left) for w in want if isinstance(w, frozenset) and w not in own):
+        return True
+    a_, b_ = (["#" if isinstance(w, frozenset) and w not in own else w for w in x] for x in (want, got))
     wrong = 0
-    for tag, a, b, c, d in difflib.SequenceMatcher(None, want, got, autojunk=False).get_opcodes():
+    for tag, a, b, c, d in difflib.SequenceMatcher(None, a_, b_, autojunk=False).get_opcodes():
         if tag != "equal" and not any(w in own for w in want[a:b]) and not (tag == "insert" and (a and want[a - 1] in own or a < len(want) and want[a] in own)):
             wrong += max(b - a, d - c)
     return wrong > len(want) // voice.ONE_IN

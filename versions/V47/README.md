@@ -25,10 +25,11 @@ python -m maker change ~/films/shop 2 "she looks too sad"          # picture 2 i
 python -m unittest -v                                              # the tests: no model needed
 ```
 
-Three more, for when something stands in the way:
+Four more, for when something stands in the way:
 
 ```bash
 python -m maker answer ~/films/shop "his words"                    # the writer asked something only he can say
+python -m maker wish ~/films/shop oven 2 "I meant this one"        # he wanted a picture changed that is gone: for picture 2 now (or none)
 python -m maker heard ~/films/shop L3 "I listened, it is clear"     # the recogniser did not understand a line that is fine
 python -m maker look ~/films/shop "there are five fingers"          # the last look named a fault that is none
 ```
@@ -38,7 +39,7 @@ command, 3 waiting for the owner or for an answer.
 
 A script is plain text. `NAME: words` is spoken by NAME (names begin with capitals), `SHOW: words` is written on the
 screen, `(words in brackets)` on a line of their own, or before or after the words of a line, say what is seen, and any other line is
-the narrator's. A line of signs only, such as `---`, parts the script and is not spoken. `new` prints how it read each line.
+the narrator's. Brackets with more after them, a full stop too, are words to say: `We open at nine (ten in winter).` A line of signs only, such as `---`, parts the script and is not spoken. `new` prints how it read each line.
 
 A subject file is the writer's ([V46/writer](../V46/writer/README.md)). `"say_as": {"Aidal": "ˈeɪdˌɑːl"}` gives the sounds of
 a name the voice would say wrong.
@@ -53,10 +54,10 @@ Addresses elsewhere are refused, so the tool cannot spend money. What `new` was 
 ## What it holds itself to
 
 - **A yes counts for exactly what he saw.** It is kept in his own words with the digest of the words or pictures; when they change, he is asked again. A yes is refused when the page or the sheet in the folder is no longer the one made for him to see.
-- **A step is done only while its inputs and its files are unchanged** (`state.json`). A changed picture films its own shots again and no others. A change he asks for is written down first and kept until it is done.
+- **A step is done only while its inputs and its files are unchanged** (`state.json`). A changed picture films its own shots again and no others. A change he asks for is written down first and kept until it is done; if its picture is gone from the shot list, `go` stops and asks which picture it is for.
 - **The person stays the same:** every painting is made from one first picture of the person, and the descriptions of person, place and style are the same words in every prompt.
 - **The shot list is checked before anything is painted:** every line in one shot and in order, no two shots in a row with the same size and angle, a face seen close, no long shot without something new.
-- **The voices come first,** and the shots are made as long as their words need. A line a recogniser does not understand is said another way, up to five takes. It checks that a number was said, not which one.
+- **The voices come first,** and the shots are made as long as their words need. A line a recogniser does not understand is said another way, up to five takes. Every number in the line must be heard as that number, however it is written; whether dollars, euros or percent were said with it is not checked.
 - **Titles** are drawn from font files in this folder, inside the area apps leave free, and clear of the faces that are found.
 - **`film.mp4` exists only after the checks and the look.** Until then the file is called `film (not checked).mp4`. As soon as anything has to be made again, a finished film from before is renamed `film (older version).mp4`, the next one `film (older version 2).mp4`, and so on: none is ever overwritten or thrown away by the tool. The checks: length, flashing light (V45's reading of WCAG, not a certified test), loudness, every spoken line still understood in the mix, file size, black shots.
 

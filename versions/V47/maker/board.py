@@ -41,12 +41,13 @@ def _whole(t: str) -> bool:
 
 
 def _spoken(t: str, by: str) -> list[dict]:
-    """The words of a line, and the directions before or after them. Brackets inside a sentence are a part of it."""
+    """The words of a line, and the directions before or after them. Brackets with anything after them, a full stop
+    too, are a part of the sentence."""
     before, after = [], []
     while m := re.match(r"(\([^()]*\)|\[[^\[\]]*\])\s*(?=\S)", t):
         before.append({"see": m[1][1:-1].strip()})
         t = t[m.end():]
-    while m := re.search(r"(?<=[.!?…\"”])\s+(\([^()]*\)|\[[^\[\]]*\])$", t):
+    while m := re.search(r"(?<=\S)\s+(\([^()]*\)|\[[^\[\]]*\])$", t):
         after.insert(0, {"see": m[1][1:-1].strip()})
         t = t[:m.start()]
     return [*before, {"say": t, "by": by}, *after]
