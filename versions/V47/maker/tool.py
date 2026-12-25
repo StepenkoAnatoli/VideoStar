@@ -168,8 +168,6 @@ class Maker:
     def board(self, lines: list[dict]) -> dict:
         if not self.f.has("board.json") or self.f.read("board.json")["lines"] != digest(lines):
             b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines))
-            if self.f.state.pop("sheet", None):
-                self.f.keep()                           # he has not seen the pictures of this list
             self.f.write("board.json", {"lines": digest(lines), "board": b})
         b = self.f.read("board.json")["board"]
         bad = board.faults(b, lines) + [f"the font has no letter {c!r}" for c in words.missing("".join(board.words(x) for x in lines if "see" not in x))]
@@ -188,8 +186,7 @@ class Maker:
         painted = [s for s in b["shots"] if s.get("same_as") is None]
         if not 1 <= n <= len(painted) or not said.strip():
             raise ValueError(f"give a number from 1 to {len(painted)} and what is wrong")
-        if not self.f.state.get("sheet"):
-            raise ValueError("he has not been shown these pictures yet: run go again, and show him")
+        self._seen(b)
         s, wishes = painted[n - 1], self._wishes()
         self._his_own(n, s)
         self._wish(wishes, s, said.strip(), digest(lines))
@@ -197,6 +194,12 @@ class Maker:
         self.f.retire()
         self._grant(b, lines)
         return s["id"]
+
+    def _seen(self, b: dict) -> None:
+        """A number of his means a picture on the sheet he was shown. "shown" in board.json is the digest of the list that
+        sheet was made for; it goes along with a change he asked for himself, and with nothing else."""
+        if self.f.read("board.json").get("shown") != digest(b) or not self.f.intact("sheet"):
+            raise ValueError("he has not been shown these pictures yet: run go again, and show him")
 
     def _his_own(self, n: int, s: dict) -> None:
         if self.f.has("pictures", f"given-{s['id']}.png"):
@@ -232,6 +235,7 @@ class Maker:
             if n is not None and not 1 <= n <= len(painted):
                 raise ValueError(f"give a number from 1 to {len(painted)}, or none")
             if n is not None:
+                self._seen(b)
                 self._his_own(n, painted[n - 1])
             self.f.answer("wish " + shot, [w, n], said)
             wishes.remove(w)
@@ -243,8 +247,9 @@ class Maker:
     def _wishes(self) -> list[dict]:
         return self.f.read("wishes.json") if self.f.has("wishes.json") else []
 
-    def _grant(self, b: dict, lines: list[dict]) -> None:
-        """Every change he asked for and has not got yet: a new description, and with it a new painting."""
+    def _grant(self, b: dict, lines: list[dict]) -> list[dict]:
+        """Every change he asked for and has not got yet: a new description, and with it a new painting. Returns the
+        wishes for a picture that is gone: they wait for his word."""
         gone = []
         for w in self._wishes():
             s = self._shot(w, b, digest(lines))
@@ -254,9 +259,7 @@ class Maker:
             if int(s.get("seed", 1)) < w["seed"]:
                 self._describe(b, lines, s, w)
             self.f.write("wishes.json", [x for x in self._wishes() if x != w])
-        if gone:
-            raise folder.Stop("He wanted a picture changed that the shot list no longer has:\n" + "\n".join(f"- {w['shot']}: {w['said']}" for w in gone)
-                              + "\nAsk him which picture it is for now, or whether it is still needed: python -m maker wish FOLDER " + gone[0]["shot"] + " NUMBER-or-none \"his words\"")
+        return gone
 
     def _describe(self, b: dict, lines: list[dict], s: dict, w: dict) -> None:
         def check(a):
@@ -264,8 +267,9 @@ class Maker:
                 ([] if isinstance(a.get("picture"), str) and len(board.tokens(a["picture"])) >= 8 else ["picture must be one or two full sentences"]) or \
                 board.faults({**b, "shots": [{**x, **{k: a[k] for k in ("picture", "size", "angle", "light")}} if x is s else x for x in b["shots"]]}, lines)
         a = self._ask(self.brain, f"change-{s['id']}-{w['seed']}", board.ask_change(s, w["said"], b), check)
+        seen = self.f.read("board.json").get("shown") == digest(b)
         s.update({k: a[k] for k in ("picture", "size", "angle", "light")}, seed=w["seed"])
-        self.f.write("board.json", {"lines": digest(lines), "board": b})
+        self.f.write("board.json", {"lines": digest(lines), "board": b, **({"shown": digest(b)} if seen else {})})
 
     # ---- pictures
     def _took(self, kind: str, least: float) -> float:
@@ -334,9 +338,14 @@ class Maker:
         """What the sheet is made from: the shot list too, because after a change the old paintings still lie there."""
         return [b, [[t, os.path.isfile(p) and folder.file_hash(p), w] for t, p, w in self._items(b, lines)]]
 
-    def show(self, b: dict, lines: list[dict], js: list[dict]) -> None:
+    def show(self, b: dict, lines: list[dict], js: list[dict], gone: list[dict]) -> None:
         items = self._items(b, lines)
         self.f.do("sheet", self._on_sheet(b, lines), ["pictures.jpg"], lambda: paint.sheet([(t, cv2.imread(p), w) for t, p, w in items], self.f.at("pictures.jpg")))
+        if self.f.read("board.json").get("shown") != digest(b):
+            self.f.write("board.json", {"lines": digest(lines), "board": b, "shown": digest(b)})
+        if gone:
+            raise folder.Stop("He wanted a picture changed that the shot list no longer has:\n" + "\n".join(f"- {w['shot']}: {w['said']}" for w in gone)
+                              + "\nAsk him which picture it is for now, or whether it is still needed: python -m maker wish FOLDER " + gone[0]["shot"] + f" NUMBER-or-none \"his words\"\nPicture to show him: {self.f.at('pictures.jpg')}")
         if not self.f.yes("pictures", self._shown()):
             notes = [f"{i}: {self.f.state['picture:' + j['id']].get('note')}" for i, j in enumerate(js, 1) if self.f.state["picture:" + j["id"]].get("note")]
             raise folder.Stop(f"{len(js)} pictures are ready.\nPicture to show him: {self.f.at('pictures.jpg')}\nHe answers yes, or a number and what is wrong." + ("\nLook at these yourself first: " + "; ".join(notes) if notes else ""))
@@ -474,9 +483,9 @@ class Maker:
     def _go(self) -> str:
         lines = self.words()
         b = self.board(lines)
-        self._grant(b, lines)
+        gone = self._grant(b, lines)
         js = self.pictures(b)
-        self.show(b, lines, js)
+        self.show(b, lines, js, gone)
         path = self.make(b, lines)
         c = self.f.read("checks.json")
         self.tell(f"Your film is ready: {c['seconds']:.0f} seconds, {c['megabytes']:g} MB.")

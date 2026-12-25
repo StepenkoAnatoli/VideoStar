@@ -684,16 +684,48 @@ class Film(unittest.TestCase):
         lines = m.f.read("lines.json")
         next(x for x in lines if "say" in x)["say"] += " Again."
         m.f.write("lines.json", lines)
-        with self.assertRaisesRegex(folder.Stop, "(?s)take her hat off.*maker wish"):
-            self.maker().go()                                           # there is a new "face", and it is not the one he meant
+        with self.assertRaisesRegex(ValueError, "not been shown"):      # there is a new list, and he has not seen it: a number of his means nothing yet
+            self.maker().change(2, "warmer")
         with self.assertRaisesRegex(ValueError, "not been shown"):
-            self.maker().change(2, "warmer")                            # nor has he seen the new list
+            self.maker().wish("face", 2, "this one")
+        with self.assertRaisesRegex(folder.Stop, "(?s)take her hat off.*maker wish.*pictures.jpg"):
+            self.maker().go()                                           # the new "face" is not the one he meant; he is shown the new pictures to say which it is
         m = self.maker()
         m.brain = llm.Scripted({"change-face-2": [json.dumps(CHANGE)]})
         m.wish("face", 2, "this one")
         with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
             m.go()
         self.assertIn("take her hat off", m.brain.requests[0].text())
+
+    def test_a_number_counts_only_for_the_pictures_he_was_shown(self):
+        self.ready()
+        change = lambda n, said: (setattr(m := self.maker(), "brain", llm.Scripted({f"change-{i}-{k}": [json.dumps(CHANGE if i == "face" else {**CHANGE, "size": "medium", "angle": "side"})] for i in ("oven", "face") for k in (2, 3)})), m.change(n, said))
+        change(2, "she looks too sad")
+        change(1, "warmer")                                             # two changes in a row: it is the same list, and he saw it
+        with self.assertRaises(folder.Stop):
+            self.maker().go()
+        shown = self.maker().f.read("board.json")
+        other = json.loads(json.dumps(shown))
+        next(s for s in other["board"]["shots"] if s["id"] == "face")["picture"] = "Two men carry a long wooden ladder over a wet street at night"
+        named = json.loads(json.dumps(shown))
+        ids = {s["id"]: s for s in named["board"]["shots"]}
+        ids["oven"]["id"], ids["face"]["id"] = "face", "oven"           # the same lines, and the names of two pictures changed over
+        for b in (other, named):
+            self.maker().f.write("board.json", b)
+            for ask in (lambda: change(2, "warmer"), lambda: self.maker().wish("gone", 2, "this one")):
+                self.maker().f.write("wishes.json", [{"shot": "gone", "said": "take the hat off", "seed": 2}])
+                with self.assertRaisesRegex(ValueError, "not been shown"):
+                    ask()
+                self.assertEqual([w["shot"] for w in self.maker()._wishes()], ["gone"])
+        self.maker().f.write("wishes.json", [])
+        self.maker().f.write("board.json", shown)
+        with open(os.path.join(self.dir, "pictures.jpg"), "ab") as f:
+            f.write(b"another picture")
+        with self.assertRaisesRegex(ValueError, "not been shown"):
+            change(2, "warmer")
+        with self.assertRaises(folder.Stop):
+            self.maker().go()
+        change(2, "warmer")
 
     def test_the_verdict_of_an_older_ear_is_not_kept(self):
         self.ready()
@@ -1157,12 +1189,14 @@ class Sound(unittest.TestCase):
                             ("Nine thousand times.", "9,000 times."), ("One hundred and five orders came.", "105 orders came."), ("The third time.", "The 3rd time."), ("We save 20% of it.", "We save twenty percent of it."), ("It costs three dollars and five cents.", "It costs $3.05."), ("It costs three fifty.", "It costs $3.50."),
                             ("It costs $3.50.", "It costs three dollars and fifty cents."), ("Three point five metres.", "3.5 metres."), ("At seven oh five.", "At 7:05."), ("We open at seven.", "We open at 7:00."), ("In twenty twenty six.", "In 2026."),
                             ("One, two, three, go.", "1, 2, 3, go."), ("Three and four make seven.", "3 and 4 make 7."), ("A hundred orders.", "100 orders."), ("One point five million cups.", "1.5 million cups."), ("It made $2 million.", "It made two million dollars."),
-                            ("The twenty first order.", "The 21st order."), ("Five cents.", "$0.05."), ("Back in the nineties.", "Back in the 90s"), ("Back in the nineteen nineties.", "Back in the 1990s"), ("In the 1980s it was new.", "In the nineteen eighties it was new."), ("You can't lose an order again today.", "You cannot lose an order again today."), ("Open till 7 p.m. today.", "Open till seven PM today."), ("Two thousand and five was cold.", "2005 was cold."), ("Three hundred and fifty two cups.", "352 cups."), ("It costs three fifty.", "It costs 350."), ("It costs three fifty.", "It costs $350."), ("We open at seven thirty every day.", "We open at 730 every day."), ("It costs $3.00.", "It costs three dollars."), ("Two million five hundred thousand cups.", "2.5 million cups."),
+                            ("The twenty first order.", "The 21st order."), ("Five cents.", "$0.05."), ("Back in the nineties.", "Back in the 90s"), ("Back in the nineteen nineties.", "Back in the 1990s"), ("In the 1980s it was new.", "In the nineteen eighties it was new."), ("You can't lose an order again today.", "You cannot lose an order again today."), ("We cannot do this without you and your people.", "We can not do this without you and your people."), ("It is not true, and we are late, says everybody here.", "It isn't true and we are late says everybody here."), ("Open till 7 p.m. today.", "Open till seven PM today."), ("Two thousand and five was cold.", "2005 was cold."), ("Three hundred and fifty two cups.", "352 cups."), ("It costs three fifty.", "It costs 350."), ("It costs three fifty.", "It costs $350."), ("We open at seven thirty every day.", "We open at 730 every day."), ("It costs $3.00.", "It costs three dollars."), ("Two million five hundred thousand cups.", "2.5 million cups."),
                             ("One in ten of us.", "1 in 10 of us."), ("It costs five dollars and five cents.", "It costs $5 and 5 cents."), ("It made 1.5 million dollars.", "It made $1.5 million."), ("It costs 3.50 euros.", "It costs €3.50."), ("Studio 54 is open.", "Studio fifty four is open."), ("Three point two five metres.", "3.25 metres."), ("At seven oh five.", "At 7 05."), ("A second look.", "A second look.")):
             self.assertFalse(sound.heard_wrong(said, heard, []), (said, heard))
         for said, heard in (("It costs three dollars.", "It costs."), ("Forty cups by Friday.", "Cups by Friday."), ("We open at seven thirty.", "We are open."), ("It costs three dollars and five cents.", "It costs three dollars."), ("It costs three dollars and five cents.", "It costs $5."), ("Three and four make seven.", "Four make seven."),
                             ("Three and four make seven.", "Three make seven."), ("Nine thousand times.", "Nine times."), ("We open at seven thirty.", "We open at seven."), ("It takes 15 minutes.", "It takes 50 minutes."), ("It costs $3.50.", "It costs $350."), ("It costs three hundred fifty.", "It costs $3.50."), ("It costs three hundred fifty.", "It costs three fifty."), ("At seven oh five.", "At 7:50."), ("1.5 million cups.", "1.5 cups."), ("One, two, three, go.", "12, 3, go."), ("Twelve three.", "One twenty three."), ("Back in the nineties.", "Back in the 80s."), ("We are not open on Sunday morning.", "We are now open on Sunday morning."),
-                            ("You will never lose an order again.", "You will lose an order again."), ("You will lose an order again today.", "You will not lose an order again today."), ("3.05 metres.", "3.5 metres."),
+                            ("You will never lose an order again.", "You will lose an order again."), ("We are not open on Sunday, but open on Monday.", "We are open on Sunday, but not open on Monday."),
+                            ("In the summer when it is hot and everybody is at the beach we are not open but open all evening long for you.", "In the summer when it is hot and everybody is at the beach we are open but not open all evening long for you."), ("It is not very very late.", "It is very not very late."),
+                            ("We never sleep and you do.", "We sleep and you never do."), ("I can't say it was him today.", "I can say it wasn't him today."), ("You will lose an order again today.", "You will not lose an order again today."), ("3.05 metres.", "3.5 metres."),
                             ("When you come to us we open the doors at seven thirty every day.", "When you come to us we open the doors at seven every day.")):
             self.assertTrue(sound.heard_wrong(said, heard, []), (said, heard))
 

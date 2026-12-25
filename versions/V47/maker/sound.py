@@ -4,6 +4,7 @@ from __future__ import annotations
 import difflib
 import os
 import re
+from typing import Callable
 import numpy as np
 from comic import mixdown
 from director import sound, voice
@@ -71,7 +72,7 @@ WHOLE, PART = {"dollar", "dollars", "euro", "euros", "pound", "pounds"}, {"cent"
 
 def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
-    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
+    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bcan not\b", "cannot", text, flags=re.I))
     t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
     t = re.sub(r"(?<=\d)[.:](?=\d)", " point ", re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
     return [x for w in voice.words(t) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
@@ -148,9 +149,21 @@ def _same(a: frozenset, b: frozenset) -> bool:
     return any(x[0] != "<" for x in a & b) or any(x[0] == "<" and "~" + x[1:] in q for p, q in ((a, b), (b, a)) for x in p)
 
 
+def _turned(want: list[str], got: list[str], is_not: Callable) -> bool:
+    """Whether a "not" was lost, added, or said of something else: without them the lines are laid side by side, and
+    each one must stand at the same place."""
+    at = lambda ws: [i - k for k, i in enumerate(i for i, w in enumerate(ws) if is_not(w))]      # how many other words stand before it
+    here, there = at(want), at(got)
+    if len(here) != len(there):
+        return True
+    a_, b_ = ([w for w in ws if not is_not(w)] for ws in (want, got))
+    same = difflib.SequenceMatcher(None, a_, b_, autojunk=False).get_opcodes()
+    return not all(any(c <= q <= d and (p == a + q - c if tag == "equal" else a <= p <= b) for tag, a, b, c, d in same) or not same for p, q in zip(here, there))
+
+
 def heard_wrong(text: str, heard: str, names) -> bool:
     """Whether a line alone was not understood. Every number in it must have been heard, and as that number, and no
-    "not" may be lost or added. What was heard in the place of a name does not count: a recogniser has never met it."""
+    "not" may be lost, added or moved. What was heard in the place of a name does not count: a recogniser has never met it."""
     want, got = counted(text), counted(heard)
     own = {w for n in names for w in counted(n)}
     if all(w in own for w in want):
@@ -160,10 +173,9 @@ def heard_wrong(text: str, heard: str, names) -> bool:
     left = iter([w for w in got if isinstance(w, frozenset)])
     if not all(any(_same(w, g) for g in left) for i, w in enumerate(want) if isinstance(w, frozenset) and not named[i]):
         return True
-    nots = lambda ws: sum(isinstance(w, str) and w not in own and (w in voice.NOT or w.endswith("n't")) for w in ws)
-    if nots(want) != nots(got):
-        return True
     a_, b_ = (["#" if isinstance(w, frozenset) else w for w in x] for x in (want, got))
+    if _turned(a_, b_, lambda w: w not in own and (w in voice.NOT or w.endswith("n't"))):
+        return True
     wrong = 0
     for tag, a, b, c, d in difflib.SequenceMatcher(None, a_, b_, autojunk=False).get_opcodes():
         if tag != "equal" and not any(named[a:b]) and not (tag == "insert" and (a and named[a - 1] or a < len(want) and named[a])):
