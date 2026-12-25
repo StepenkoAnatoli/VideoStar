@@ -158,7 +158,11 @@ def _turned(want: list[str], got: list[str], is_not: Callable) -> bool:
         return True
     a_, b_ = ([w for w in ws if not is_not(w)] for ws in (want, got))
     same = difflib.SequenceMatcher(None, a_, b_, autojunk=False).get_opcodes()
-    return not all(any(c <= q <= d and (p == a + q - c if tag == "equal" else a <= p <= b) for tag, a, b, c, d in same) or not same for p, q in zip(here, there))
+    def side(tag, a, b, c, d, p, q):
+        if tag == "equal":
+            return p == a + q - c
+        return a <= p <= b and (tag != "replace" or (p == a) == (q == c) and (p == b) == (q == d))      # on the same side of what was heard in its place
+    return not all(any(c <= q <= d and side(tag, a, b, c, d, p, q) for tag, a, b, c, d in same) or not same for p, q in zip(here, there))
 
 
 def heard_wrong(text: str, heard: str, names) -> bool:
