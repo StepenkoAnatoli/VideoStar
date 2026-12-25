@@ -1,0 +1,288 @@
+"""The run: every step in order, the two stops, and what the owner reads."""
+from __future__ import annotations
+import functools
+import os
+import shutil
+import cv2
+import numpy as np
+from director.files import digest
+from writer import llm, room
+from . import board, cut, folder, paint, shoot, sound, times, words
+
+FPS = 24
+TRIES = 3                                           # how often a picture is painted before the best one is shown as it is
+SEE = """You look at a finished short film before the owner does. The picture {sheet} shows it, two frames a second, with the seconds written on each frame.
+
+THE WORDS, in order
+{lines}
+
+WHAT EACH SHOT SHOULD SHOW
+{shots}
+
+Look at every frame. A fault is something a viewer would notice: a wrong hand, a face that changes from shot to shot, a different person, clothes or place, words over a face or hard to read, letters painted in the picture, a picture that does not fit its words, a tear or a bend in the picture. Taste is not a fault.
+Answer with one JSON object: {{"about": "what the film says, in one sentence, from the frames and the words alone", "faults": [{{"shot": "id", "what": "one plain sentence"}}]}}"""
+
+
+class ByHand(room.ByHand):
+    """V46's questions as files, which hold text only: here a picture is named by its place on the disk."""
+    def send(self, req: llm.Request) -> llm.Reply:
+        turns = [{**t, "parts": [p if "text" in p else {"text": f"(Open this picture: {p['image']})"} for p in t["parts"]]} for t in req.turns]
+        return super().send(llm.Request(req.system, turns, req.want, req.tool, req.max_tokens, req.tag))
+
+
+class Maker:
+    def __init__(self, path: str, tools, brain=None, eyes=None, tell=print, size: tuple[int, int] = (1080, 1920), meter: llm.Meter | None = None):
+        self.f, self.tools, self.tell, self.size = folder.Folder(path), tools, tell, size
+        self.brain = brain or ByHand(self.f.at("ask"), "by hand")
+        self.eyes = eyes or ByHand(self.f.at("ask-somebody-else"), "somebody else, by hand")
+        self.meter = meter or llm.Meter(self.f.at("calls.jsonl"))
+
+    # ---- the beginning
+    def new(self, request: str = "", script: str = "", subject: dict | None = None, seconds: float = 25) -> None:
+        if self.f.has("film.json"):
+            raise ValueError("there is already a film in this folder")
+        if bool(request.strip()) == bool(script.strip()):
+            raise ValueError("give a sentence or a script, one of the two")
+        self.f.write("film.json", {"request": request.strip(), "subject": subject or {}, "seconds": seconds, "says": (subject or {}).get("say_as", {}), "by": "owner" if script.strip() else "writer"})
+        if script.strip():
+            self.f.write("lines.json", board.lines_of(script))
+
+    @functools.cached_property
+    def film(self) -> dict:
+        if not self.f.has("film.json"):
+            raise folder.Trouble("There is no film in this folder yet.")
+        return self.f.read("film.json")
+
+    def _ask(self, who, tag: str, text: str, check, pictures=()) -> dict:
+        path, key = f"asked/{tag}.json", digest([text, [folder.file_hash(p) for p in pictures]])
+        if self.f.has(path) and self.f.read(path)["asked"] == key:
+            return self.f.read(path)["answer"]
+        a = llm.ask_json(who, self.meter, llm.Request("You are careful and concrete. You answer with one JSON object and nothing else.", [{"role": "user", "parts": [{"text": text}, *({"image": p} for p in pictures)]}],
+                                                      "json", None, 6000, tag), check)
+        self.f.write(path, {"asked": key, "answer": a})
+        return a
+
+    # ---- words
+    def words(self) -> list[dict]:
+        if self.f.has("lines.json"):
+            return self.f.read("lines.json")
+        out = room.Room(self.f.at("room"), self.film["request"], self.film["subject"], self.brain, self.eyes, self.film["seconds"]).run()
+        scripts = [o["script"] for o in out]
+        said = next((a for a in reversed(self.f.answers()) if a["what"] == "words" and a["shown"] == digest(scripts)), None)
+        if not said:
+            raise folder.Stop("Three scripts are ready: " + "; ".join(f"{i}. {s['title']}" for i, s in enumerate(scripts, 1)) + f".\nPage to show him: {self.f.at('room', 'page.html')}\nHe answers with a number, or says what is wrong.")
+        lines = board.lines_from(scripts[said["choice"] - 1])
+        self.f.write("lines.json", lines)
+        return lines
+
+    def yes(self, said: str, choice: int | None = None) -> str:
+        """Write down his yes to what he was last shown. It counts for exactly that and nothing later."""
+        if not self.f.has("lines.json"):
+            scripts = [self.f.read("room", f"script-{i}.json") for i in (1, 2, 3) if self.f.has("room", f"script-{i}.json")]
+            if not scripts:
+                raise ValueError("he has not been shown any words yet")
+            if not choice or not 1 <= choice <= len(scripts):
+                raise ValueError("which script does he want: 1, 2 or 3?")
+            self.f.answer("words", scripts, said, choice=choice)
+            return "words"
+        if not self.f.state.get("sheet"):
+            raise ValueError("he has not been shown the pictures yet")
+        self.f.answer("pictures", self._shown(), said)
+        return "pictures"
+
+    def _shown(self) -> dict:
+        return self.f.hashes("sheet")
+
+    # ---- the shot list
+    def about(self) -> str:
+        s, r = self.film["subject"], self.film["request"]
+        return "\n".join(x for x in (r and f"He asked for: {r}", s.get("name") and f"{s['name']}: {s.get('one_line', '')} For {s.get('for_whom', '')}", "The script is the owner's own: every line stays as it is." if self.film["by"] == "owner" else "") if x) or "The script says it."
+
+    def board(self, lines: list[dict]) -> dict:
+        if not self.f.has("board.json") or self.f.read("board.json")["lines"] != digest(lines):
+            b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines))
+            self.f.write("board.json", {"lines": digest(lines), "board": b})
+        b = self.f.read("board.json")["board"]
+        bad = board.faults(b, lines) + [f"the font has no letter {c!r}" for c in words.missing("".join(board.words(x) for x in lines if "see" not in x))]
+        if bad:
+            raise folder.Trouble("The shot list cannot be used:\n- " + "\n- ".join(bad))
+        return b
+
+    def change(self, n: int, said: str) -> str:
+        """He wants picture n changed: a new description, a new painting. Everything else stays."""
+        lines = self.words()
+        b = self.board(lines)
+        painted = [s for s in b["shots"] if s.get("same_as") is None]
+        if not 1 <= n <= len(painted) or not said.strip():
+            raise ValueError(f"give a number from 1 to {len(painted)} and what is wrong")
+        s = painted[n - 1]
+
+        def check(a):
+            return [f"{k} must be one of the allowed words" for k, ok in (("size", board.SIZES), ("angle", board.ANGLES), ("light", board.LIGHTS)) if a.get(k) not in ok] + \
+                ([] if isinstance(a.get("picture"), str) and len(board.tokens(a["picture"])) >= 8 else ["picture must be one or two full sentences"]) or \
+                board.faults({**b, "shots": [{**x, **{k: a[k] for k in ("picture", "size", "angle", "light")}} if x is s else x for x in b["shots"]]}, lines)
+        seed = int(s.get("seed", 1)) + 1
+        a = self._ask(self.brain, f"change-{s['id']}-{seed}", board.ask_change(s, said, b), check)
+        s.update({k: a[k] for k in ("picture", "size", "angle", "light")}, seed=seed)
+        self.f.write("board.json", {"lines": digest(lines), "board": b})
+        return s["id"]
+
+    # ---- pictures
+    def _took(self, kind: str, least: float) -> float:
+        got = [v["took_s"] for k, v in self.f.state.items() if k.startswith(kind + ":")]
+        return max(least, float(np.median(got))) if got else least
+
+    def _paint(self, step: str, job: dict, shot: dict | None) -> bool:
+        """One painting, tried again with another seed when code sees that it is wrong."""
+        name = os.path.relpath(job["out"], self.f.path)
+        made_from = {k: job[k] for k in ("prompt", "w", "h", "seed", "steps")} | {"refs": [folder.file_hash(r) for r in job["refs"]]}
+
+        def work():
+            best = None
+            self.tools.rest()
+            for k in range(TRIES):
+                self.tools.paint([{**job, "seed": job["seed"] + 100 * k}])
+                img = cv2.imread(job["out"])
+                bad = paint.look(img, shot)
+                if best is None or len(bad) < len(best[1]):
+                    best = (img, bad, k)
+                if not bad:
+                    break
+                self.tell(f"This one came out wrong ({bad[0]}). I paint it again.")
+            if best[0] is None or best[1] and best[1][0] in ("the picture is empty", "the picture is noise"):
+                raise folder.Trouble(f"The painter failed {TRIES} times on one picture: {best[1][0]}. The other pictures are safe.")
+            cv2.imwrite(job["out"], best[0])
+            return "; ".join(best[1])
+        return self.f.do(step, made_from, [name], work)
+
+    def pictures(self, b: dict) -> list[dict]:
+        used = list(dict.fromkeys(s["who"][0] for s in b["shots"] if s["who"] and s.get("same_as") is None))
+        first = [{"id": p, "out": self.f.at("pictures", f"person-{p}.png"), "prompt": board.portrait(b, p), "w": paint.W, "h": paint.H, "seed": 1, "steps": 4, "refs": []} for p in used]
+        for j in first:
+            if self.f.has("pictures", f"given-{j['id']}.png"):
+                shutil.copyfile(self.f.at("pictures", f"given-{j['id']}.png"), j["out"])            # his own picture of the person
+            else:
+                self._paint("person:" + j["id"], j, None)
+        js = paint.jobs(b, lambda s: self.f.at("pictures", f"{s}.png"), lambda p: self.f.at("pictures", f"person-{p}.png"), {})
+        for i, j in enumerate(js, 1):
+            given = self.f.at("pictures", f"given-{j['id']}.png")
+            if os.path.isfile(given):
+                self.f.do("picture:" + j["id"], {"given": folder.file_hash(given)}, [f"pictures/{j['id']}.png"], lambda: shutil.copyfile(given, j["out"]) and None)
+            elif self._paint("picture:" + j["id"], j, board.shot_of(b, j["id"])):
+                left = (len(js) - i) * self._took("picture", 60) / 60
+                self.tell(f"{i} of {len(js)} pictures are done." + (f" About {left:.0f} minutes to go." if left >= 1 else ""))
+        return js
+
+    def show(self, b: dict, lines: list[dict], js: list[dict]) -> None:
+        by_id = {x["id"]: x for x in lines}
+        items = []
+        for i, j in enumerate(js, 1):
+            shots = [s for s in b["shots"] if board.painting(b, s)["id"] == j["id"]]
+            items.append((str(i), j["out"], [("“" + board.words(by_id[x]) + "”") if "say" in by_id[x] else board.words(by_id[x]) for s in shots for x in s["lines"] if "see" not in by_id[x]]))
+        self.f.do("sheet", [[t, folder.file_hash(p), w] for t, p, w in items], ["pictures.jpg"], lambda: paint.sheet([(t, cv2.imread(p), w) for t, p, w in items], self.f.at("pictures.jpg")))
+        if not self.f.yes("pictures", self._shown()):
+            notes = [f"{i}: {self.f.state['picture:' + j['id']].get('note')}" for i, j in enumerate(js, 1) if self.f.state["picture:" + j["id"]].get("note")]
+            raise folder.Stop(f"{len(js)} pictures are ready.\nPicture to show him: {self.f.at('pictures.jpg')}\nHe answers yes, or a number and what is wrong." + ("\nLook at these yourself first: " + "; ".join(notes) if notes else ""))
+
+    # ---- the film
+    def names(self) -> list[str]:
+        """Names a recogniser has never met, so it cannot be asked to spell them."""
+        return list(dict.fromkeys([*self.film["says"], *([self.film["subject"]["name"]] if self.film["subject"].get("name") else [])]))
+
+    def voices(self, b: dict, lines: list[dict]) -> dict[str, float]:
+        said, says, names = {}, self.film["says"], self.names()
+        for x in lines:
+            if "say" in x:
+                name = f"voice/{x['id']}.wav"
+                self.f.do("voice:" + x["id"], [x, sound.CAST[sound.role(b, x["by"])], says, sound.TAKES], [name], lambda: sound.speak(x, b, says, names, self.tools, self.f.at(name)))
+                a = sound.sound.read(self.f.at(name))
+                said[x["id"]] = round(len(a) / sound.SR, 3)
+        return said
+
+    def painting(self, sid: str) -> tuple:
+        """A painting ready for the camera; its cut-out and distances are kept with its content, never with its name."""
+        png, know = f"pictures/{sid}.png", f"pictures/{sid}.know.npz"
+        h = folder.file_hash(self.f.at(png))
+        self.f.do("know:" + sid, h, [know], lambda: np.savez_compressed(self.f.at(know), **shoot.prepare(cv2.imread(self.f.at(png)), self.tools.cut, self.tools.depth)))
+        with np.load(self.f.at(know)) as z:
+            return h, {k: z[k] for k in z.files}
+
+    def shots(self, t: dict) -> list[str]:
+        w, h = self.size
+        held: dict[str, shoot.Painting] = {}
+
+        def ready(sid):
+            if sid not in held:
+                if len(held) > 1:
+                    held.pop(next(iter(held)))
+                held[sid] = shoot.Painting(cv2.imread(self.f.at("pictures", f"{sid}.png")), self.painting(sid)[1], self.size)
+            return held[sid]
+        out = []
+        for i, s in enumerate(t["shots"], 1):
+            key, name = self.painting(s["picture"])[0], f"shots/{s['id']}.mp4"
+
+            def work():
+                p = ready(s["picture"])
+                full = {**s, "texts": times.lettering(s, w, h, lambda at: shoot.face_boxes(p, s, at))}
+                n = cut.encode((shoot.frame(p, full, k / s["fps"], s["frame"] + k, t["frames"]) for k in range(s["frames"])), self.size, s["fps"], self.f.at(name))
+                if n != s["frames"]:
+                    raise RuntimeError(f"shot {s['id']}: {n} frames, not {s['frames']}")
+            if self.f.do("shot:" + s["id"], [s, key, self.size, t["frames"], CAMERA], [name], work):
+                self.tell(f"{i} of {len(t['shots'])} shots are filmed.")
+            out.append(self.f.at(name))
+        return out
+
+    def make(self, b: dict, lines: list[dict]) -> str:
+        said = self.voices(b, lines)
+        t = times.make(b, lines, said, FPS)
+        self.f.write("times.json", t)
+        cues, names = times.music(t["shots"]), self.names()
+        voice = lambda i: self.f.at("voice", f"{i}.wav")
+        parts = [f"sound/stems/{k}.wav" for k in ("voice", "music", "ambience", "effects")]
+        from_ = [t["spoken"], cues, t["seconds"], [folder.file_hash(voice(x["id"])) for x in t["spoken"]]]
+        if self.f.do("sound", from_, ["sound/master.wav", *parts], lambda: sound.make(t, cues, voice, self.f.at("sound", "master.wav"), self.f.at("sound", "stems")) and None):
+            self.tell("The voices and the music are done.")
+        files = self.shots(t)
+        rough = "film (not checked).mp4"
+        joined = [[folder.file_hash(x) for x in files], self.f.hashes("sound")["sound/master.wav"]]
+        self.f.do("join", joined, [rough], lambda: cut.join(files, self.f.at("sound", "master.wav"), self.f.at(rough)))
+        h = self.f.hashes("join")[rough]
+
+        def check():
+            lost = sound.listen(t, voice, self.f.at("sound", "master.wav"), self.tools.hear, names)
+            self.f.write("checks.json", cut.measure(self.f.at(rough), t, lost))
+            cut.contact(self.f.at(rough), self.f.at("frames.jpg"))
+        self.f.do("checks", [h, t["spoken"]], ["checks.json", "frames.jpg"], check)
+        got = self.f.read("checks.json")
+        if got["faults"]:
+            raise folder.Trouble("The film is made, but it is not good enough to send:\n- " + "\n- ".join(got["faults"]))
+        by_id = {x["id"]: x for x in lines}
+        text = SEE.format(sheet=self.f.at("frames.jpg"), lines="\n".join(f"- {board.words(x)}" for x in lines if "see" not in x),
+                          shots="\n".join(f"- {s['id']}, {s['start']:.1f} to {s['start'] + s['seconds']:.1f} s: {board.painting(b, board.shot_of(b, s['id']))['picture']}" for s in t["shots"]))
+        ids = [s["id"] for s in t["shots"]]
+        seen = self._ask(self.eyes, "look", text, lambda a: [] if isinstance(a.get("about"), str) and isinstance(a.get("faults"), list) and all(isinstance(x, dict) and x.get("shot") in ids and x.get("what") for x in a["faults"])
+                         else [f'"about" is a sentence and "faults" a list of {{"shot", "what"}}, shot one of {", ".join(ids)}'], [self.f.at("frames.jpg")])
+        if seen["faults"]:
+            raise folder.Trouble("Somebody looked at the film and found:\n- " + "\n- ".join(f"{x['shot']}: {x['what']}" for x in seen["faults"]))
+        self.f.do("film", [h, seen], ["film.mp4"], lambda: shutil.copyfile(self.f.at(rough), self.f.at("film.mp4")) and None)
+        return self.f.at("film.mp4")
+
+    def go(self) -> str:
+        """Go on from wherever it stopped. Returns the film's path, or raises Stop, Trouble or the writer's Waiting."""
+        with self.f.alone():
+            lines = self.words()
+            b = self.board(lines)
+            js = self.pictures(b)
+            self.show(b, lines, js)
+            path = self.make(b, lines)
+            c = self.f.read("checks.json")
+            self.tell(f"Your film is ready: {c['seconds']:.0f} seconds, {c['megabytes']:g} MB.")
+            return path
+
+
+def _code() -> str:
+    """The digest of the camera's and the titles' own code: a better camera films every shot again."""
+    return digest([folder.file_hash(m.__file__) for m in (shoot, words, times)] + [cut.QUALITY])
+
+
+CAMERA = _code()

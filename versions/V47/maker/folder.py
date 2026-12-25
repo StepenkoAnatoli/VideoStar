@@ -1,0 +1,105 @@
+"""The film folder and its memory.
+
+state.json holds, for every step, the digest of what it was made from and the hash of each file it made. A step is
+done only while both still hold: a changed line, a file that was painted over or a run that died half way all make it
+run again, and nothing else does. The owner's answers are in answers.json, each tied to the exact words or pictures
+he saw; when those change, his yes no longer counts.
+"""
+from __future__ import annotations
+import contextlib
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+from director.files import digest, load, publish
+
+ROOM_MB = 400                                       # free space a step needs before it starts
+
+
+class Stop(Exception):
+    """The run ends here on purpose. The message is written for the owner."""
+
+
+class Trouble(Exception):
+    """Something went wrong; the message says what, in plain words, and that the earlier work is safe."""
+
+
+def file_hash(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for part in iter(lambda: f.read(1 << 20), b""):
+            h.update(part)
+    return h.hexdigest()
+
+
+class Folder:
+    def __init__(self, path: str):
+        self.path = os.path.abspath(path)
+        self.state = load(self.at("state.json")) if os.path.isfile(self.at("state.json")) else {}
+
+    def at(self, *name: str) -> str:
+        return os.path.join(self.path, *name)
+
+    def has(self, *name: str) -> bool:
+        return os.path.isfile(self.at(*name))
+
+    def read(self, *name: str) -> dict:
+        return load(self.at(*name))
+
+    def write(self, name: str, obj) -> None:
+        os.makedirs(os.path.dirname(self.at(name)), exist_ok=True)
+        publish(self.at(name), json.dumps(obj, ensure_ascii=False, indent=1) + "\n")
+
+    @contextlib.contextmanager
+    def alone(self):
+        """Two runs on one film would write over each other."""
+        os.makedirs(self.path, exist_ok=True)
+        with open(self.at(".lock"), "w") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise Trouble("This film is already being made by another run.") from None
+            yield
+
+    def done(self, step: str, made_from) -> bool:
+        s = self.state.get(step)
+        return bool(s) and s["made_from"] == digest(made_from) and all(self.has(n) and file_hash(self.at(n)) == h for n, h in s["files"].items())
+
+    def do(self, step: str, made_from, files: list[str], work) -> bool:
+        """Run a step unless it is done. work() writes the files; only then is the step written down as done."""
+        if self.done(step, made_from):
+            return False
+        free = shutil.disk_usage(self.path).free / 1e6
+        if free < ROOM_MB:
+            raise Trouble(f"I had to stop: the machine has only {free:.0f} MB of free space left. Everything made so far is safe.")
+        if self.state.pop(step, None):
+            self._keep()                            # from here until the end the step is not done
+        for n in files:
+            os.makedirs(os.path.dirname(self.at(n)), exist_ok=True)
+        start = datetime.datetime.now()
+        note = work()
+        self.state[step] = {"made_from": digest(made_from), "files": {n: file_hash(self.at(n)) for n in files},
+                            "took_s": round((datetime.datetime.now() - start).total_seconds(), 1), **({"note": note} if note else {})}
+        self._keep()
+        return True
+
+    def _keep(self) -> None:
+        publish(self.at("state.json"), json.dumps(self.state, ensure_ascii=False, indent=1) + "\n")
+
+    def hashes(self, step: str) -> dict:
+        return self.state[step]["files"]
+
+    # ---- what the owner said
+    def answers(self) -> list[dict]:
+        return self.read("answers.json") if self.has("answers.json") else []
+
+    def answer(self, what: str, shown, words: str, **more) -> None:
+        if not words.strip():
+            raise ValueError("his own words are needed: a yes is never filled in for him")
+        self.write("answers.json", self.answers() + [{"what": what, "shown": digest(shown), "words": words.strip(), "on": datetime.date.today().isoformat(), **more}])
+
+    def yes(self, what: str, shown) -> dict | None:
+        """His last yes to exactly this, or None."""
+        return next((a for a in reversed(self.answers()) if a["what"] == what and a["shown"] == digest(shown)), None)

@@ -1,0 +1,7 @@
+-r ../V46/requirements.txt
+Pillow
+onnxruntime
+kokoro-onnx
+faster-whisper
+# only for painting; they may live in a Python of their own (painter_python in models.json):
+#   torch, diffusers, transformers, accelerate, safetensors
