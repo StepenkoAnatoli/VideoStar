@@ -194,6 +194,49 @@ class Room(unittest.TestCase):
     def test_two_ideas_of_one_pile_do_not_both_win(self):
         self.assertEqual(self.titles(answers(**{"4-piles": [{"piles": [[1, 2], [3], [4]]}]})), ["Script 2", "Script 4", "Script 3"])
 
+    def test_ideas_with_the_same_name_keep_their_own_answers(self):
+        """Names that differ only in signs, or have no Latin letter, or look like another one's second draft."""
+        for names in (("The call", "The Call!"), ("הבוקר", "הלילה"), ("The call", "The call 2")):
+            xs = [{"name": names[0], "kind": "a"}, {"name": names[1], "kind": "b"}, {"name": "Other", "kind": "c"}]
+            got = room.tags(xs)
+            self.assertEqual(got, room.tags(copy.deepcopy(xs)))
+            self.assertEqual(got[2], "script-other")
+            for i, a in enumerate(got):
+                for b in got[:i] + got[i + 1:]:
+                    self.assertFalse(b == a or b.startswith(a + "-"), (names, got))
+        self.assertEqual(room.tags([{"name": f"Idea {n}", "kind": "a"} for n in (2, 1, 4)]), ["script-idea-2", "script-idea-1", "script-idea-4"])
+
+    def test_piles_of_the_wrong_shape_are_sent_back_and_not_kept(self):
+        for bad in ([[1, 2, 3, "x"], [4]], [[1, 2, 3], [4, True]], [[1, 2, 3], [4], [None]], "1234", [1, 2, 3, 4]):
+            with self.subTest(bad), tempfile.TemporaryDirectory() as self.dir:
+                self.assertEqual(len(self.titles(answers(**{"4-piles": [{"piles": bad}, {"piles": [[1], [2], [3], [4]]}]}))), 3)
+
+    def test_a_question_for_the_owner_is_told_apart_from_a_missing_answer(self):
+        with self.assertRaises(room.Question) as e:
+            self.room(answers(**{"1-understand": [{**UNDERSTOOD, "question": "Is it for shops?"}]})).run()
+        self.assertEqual(e.exception.question, "Is it for shops?")
+        self.assertIsInstance(e.exception, room.Waiting)
+
+    def test_a_call_log_cut_off_in_its_last_line_does_not_stop_the_next_run(self):
+        path = os.path.join(self.dir, "calls.jsonl")
+        row = json.dumps({"at": "-", "tag": "a", "model": "m", "in": 5, "out": 7, "usd": 0.0, "ok": True, "note": ""}) + "\n"
+
+        def write(text):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+        write(row + '{"at": "2026')
+        m = llm.Meter(path)
+        self.assertEqual((m.calls, m.tokens_in), (2, 5))                    # the request it stood for was made
+        model = llm.Scripted({"a": ["hello"]})
+        llm.ask(model, m, llm.Request("s", [llm.user("x")], tag="a"))
+        self.assertEqual(llm.Meter(path).calls, 3)                          # and the next line did not run into the torn one
+        write(row + '{"at": "2026')
+        with self.assertRaisesRegex(llm.OverBudget, "cost of one request is not known"):       # where money is spent, a lost price is no small thing
+            llm.Meter(path, limit_usd=1.0)
+        write('{"at": "2026\n' + row)
+        with self.assertRaisesRegex(ValueError, "calls.jsonl, line 1"):
+            llm.Meter(path)
+
     def test_ideas_that_are_all_one_film_stop_the_run(self):
         with self.assertRaises(ValueError):
             self.room(answers(**{"4-piles": [{"piles": [[1, 2, 3], [4]]}]})).run()

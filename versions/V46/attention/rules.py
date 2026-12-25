@@ -73,7 +73,7 @@ def _record(v) -> bool:
 
 
 SHARES = "[x, y, width, height], as shares of the frame"
-HOLDS = {               # what a field may hold, wherever it stands; null says the same as leaving it out
+HOLDS = {               # what a field may hold, wherever it stands; null says the same as leaving it out, but for the two in ANSWERS
     "id": (_name, "words or a number"), "line": (_name, "the id of a line"), "text": (_words, "words"), "viewer_now": (_words, "words"),
     "job": (_words, "one of the words " + ", ".join(sorted(JOBS))), "joins_by": (_words, "one of the words " + ", ".join(sorted(JOINS))),
     "look_at": (_place, f'words, a box or {{"what", "box"}}; a box is {SHARES}'), "face": (_box, SHARES), "box": (_box, SHARES),
@@ -82,6 +82,7 @@ HOLDS = {               # what a field may hold, wherever it stands; null says t
     "large": (_yes_no, "true or false"), "key": (_yes_no, "true or false"), "hit": (_yes_no, "true or false"),
     "seconds": (lambda v: number(v) and v > 0, "seconds, more than 0"), "picture_at": (lambda v: number(v) and v >= 0, "seconds, 0 or more, or null if nothing is seen"),
 }
+ANSWERS = ("face", "picture_at")                   # here null says something: there is no face, nothing is seen
 HOLDS_SHEET = {
     "title": (_words, "words"), "size": (lambda v: isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(x, int) and not isinstance(x, bool) and x > 0 for x in v), "[width, height] in pixels"),
     "premise": (lambda v: _words(v) or isinstance(v, dict) and not v.keys() - {"text", "by"}, '{"text", "by"}'),
@@ -167,6 +168,9 @@ def load(sheet: str | dict) -> dict:
             errs.append(f"exception {i}: give both from and to, in seconds, or neither")
     if errs:
         raise ValueError("sheet: " + "; ".join(errs))
+    for kind in FIELDS:                             # a field that is null is a field that was left out
+        if isinstance(sheet.get(kind), list):
+            sheet[kind] = [{k: v for k, v in x.items() if v is not None or k not in HOLDS or k in ANSWERS} for x in sheet[kind]]
     sheet.get("shots", []).sort(key=lambda s: s["from"])
     return sheet
 

@@ -319,6 +319,18 @@ class Plan(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, part):
                 rules.load({**good_sheet(), **change})
 
+    def test_null_says_the_same_as_leaving_a_field_out(self):
+        for kind, field in (("texts", "line"), ("texts", "text"), ("texts", "lines"), ("lines", "text"), ("shots", "job"), ("shots", "look_at"), ("sounds", "hit"), ("shots", "cut")):
+            out, null = good_sheet(), good_sheet()
+            for s in (out, null):
+                s[kind][0].pop(field, None)
+            null[kind][0][field] = None
+            self.assertEqual(rules.load(null), rules.load(out), (kind, field))
+        s = good_sheet()                                        # here null is an answer: no face, nothing seen
+        s["shots"][0]["face"], s["sounds"][0]["picture_at"], s["questions"][0]["close"] = None, None, None
+        got = rules.load(s)
+        self.assertEqual((got["shots"][0]["face"], got["sounds"][0]["picture_at"], got["questions"][0]["close"]), (None, None, None))
+
     def test_a_posting_record_without_its_facts_is_a_fault(self):
         whole = good_sheet()["posting"]
         for bad in ({**whole, "recordings": [{"x": 1}]}, {**whole, "recordings": [{"url": 5}]}, {**whole, "recordings": None}, {**whole, "ai_label": 5}, {**whole, "ai_label": {}}):

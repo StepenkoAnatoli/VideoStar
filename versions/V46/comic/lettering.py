@@ -23,7 +23,7 @@ TRIES = (1150, 400, 1010, 560, 880, 700)            # where a caption's middle m
 def phrases(text: str, most: int = MOST_WORDS, least: int = 3) -> list[str]:
     """A line as phrases of at most `most` words: cut at sentence ends, then at commas, then in the middle;
     a piece shorter than `least` words joins its neighbour when the two still fit."""
-    parts = [p.strip() for p in re.findall(r"[^.!?]+[.!?]*", text) if p.strip()]
+    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", text) if p.strip()]
     out = []
     for p in parts:
         words = p.split()

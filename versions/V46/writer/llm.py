@@ -242,9 +242,21 @@ class Meter:
         self._lock = threading.Lock()
         if path and os.path.isfile(path):
             with open(path, encoding="utf-8") as f:
-                for line in f:
+                rows = f.read().splitlines()
+            for i, line in enumerate(rows, 1):
+                try:
                     r = json.loads(line)
                     self.spent += r["usd"]; self.calls += 1; self.tokens_in += r["in"]; self.tokens_out += r["out"]
+                except (ValueError, KeyError, TypeError):
+                    if i < len(rows):
+                        raise ValueError(f"{path}, line {i} cannot be read: mend it or take it out") from None
+                    if limit_usd > 0:                       # a run that died while it wrote this line
+                        raise OverBudget(f"{path} is cut off in its last line, so the cost of one request is not known: mend that line first") from None
+                    self.calls += 1
+                    with open(path, "a", encoding="utf-8") as f:
+                        f.seek(0, os.SEEK_END)
+                        f.truncate(f.tell() - len(line.encode("utf-8")))
+                        f.write(json.dumps({"at": "-", "tag": "-", "model": "-", "in": 0, "out": 0, "usd": 0.0, "ok": False, "note": "this line was cut off"}) + "\n")
 
     @staticmethod
     def cost(model, tokens_in: int, tokens_out: int) -> float:
