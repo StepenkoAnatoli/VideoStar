@@ -379,6 +379,22 @@ class Film(unittest.TestCase):
             k += 1
         self.assertGreater(k, 3)
 
+    def test_a_finished_film_stays_finished_when_its_folder_is_moved(self):
+        self.ready()
+        self.maker().yes("yes")
+        self.maker().go()
+        there = self.dir + "-moved"
+        shutil.copytree(self.dir, there)
+        m = tool.Maker(there, self.tools, tell=lambda t: None, size=SIZE)         # nobody is here to look again
+        self.assertEqual(m.go(), os.path.join(there, "film.mp4"))
+
+    def test_the_wish_command_wants_a_number_or_none(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as e:
+            command.main(["wish", self.dir, "gone", "abc", "x"])
+        self.assertEqual(e.exception.code, 2)
+        self.assertIn("a picture's number, or none", err.getvalue())
+
     def test_a_start_that_is_killed_is_no_film_yet(self):
         """Killed at any file: there is no film and "new" can be given again, or the film is all there."""
         for k in range(8):

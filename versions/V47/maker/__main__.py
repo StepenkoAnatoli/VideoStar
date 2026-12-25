@@ -36,6 +36,12 @@ def model(spec: str, p):
     return llm.OpenAICompatible(name, url, None, transport=lambda u, h, b: llm.http_post(u, h, b, 1800))
 
 
+def number(x: str) -> int | None:
+    if x != "none" and not x.isdecimal():
+        raise argparse.ArgumentTypeError("a picture's number, or none")
+    return None if x == "none" else int(x)
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m maker", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -54,7 +60,7 @@ def main(argv=None) -> int:
     c["change"].add_argument("number", type=int)
     c["change"].add_argument("words")
     c["wish"].add_argument("shot")
-    c["wish"].add_argument("number", type=lambda x: None if x == "none" else int(x))
+    c["wish"].add_argument("number", type=number)
     c["wish"].add_argument("words")
     c["answer"].add_argument("words")
     c["heard"].add_argument("line")
