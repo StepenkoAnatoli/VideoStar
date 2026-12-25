@@ -11,6 +11,7 @@ import torch, torch.nn as nn, torch.nn.functional as F
 from accelerate import init_empty_weights
 from safetensors import safe_open
 from safetensors.torch import save_file, load_file
+from whole import whole
 
 HOME = os.environ.get("KLEIN", "/home/claude/x/models/klein")
 INT8 = os.environ.get("KLEIN_INT8", "/home/claude/x/models/klein-int8")
@@ -79,7 +80,7 @@ def fill(model, name, skip=lambda k: False):
                         out[k], out[m[0] + ".scale"] = (t / c[:, None]).round().clamp(-127, 127).to(torch.int8), c
                     else:
                         out[k] = t.to(BF).clone()
-        save_file(out, path + ".part"); os.replace(path + ".part", path); del out; gc.collect()       # a half file is never taken for a whole one
+        whole(path, lambda p: save_file(out, p)); del out; gc.collect()
     with safe_open(path, "pt") as sd:                                        # one tensor at a time: the file never sits in memory whole
         keys, done = set(sd.keys()), set()
         for n in sorted(lin):
@@ -110,7 +111,7 @@ def encode(prompts):
         enc.model.norm = nn.Identity()                                       # hidden state 27 is taken before the last norm
         enc.model.rotary_emb = type(enc.model.rotary_emb)(cfg)
         for p in todo:
-            torch.save(P._get_qwen3_prompt_embeds(enc, tok, p, dtype=BF, device="cpu"), key(p))
+            x = P._get_qwen3_prompt_embeds(enc, tok, p, dtype=BF, device="cpu"); whole(key(p), lambda f: torch.save(x, f))
         del enc; gc.collect()
     return {p: torch.load(key(p)) for p in prompts}
 
