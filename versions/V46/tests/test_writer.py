@@ -97,6 +97,19 @@ class Script(unittest.TestCase):
         s["beats"][2]["turn"] = True
         self.assertTrue(any("turn" in f for f in self.faults(s)))
 
+    def test_a_script_that_is_accepted_makes_a_brief_v45_accepts(self):
+        for ls in ((said("Make it 40.", "a customer"),), (said("Make it 40. Buy it now!", "Bo"), said("No time.")), (said("Ada, make it 40.", "Bo"), shown("Ada, make it 40.")), (said("Is it 40? Make it 40.", "a customer"),)):
+            s = with_lines(0, *ls)
+            self.assertEqual(self.faults(s), [], ls)
+            b = checks.to_brief(s)
+            self.assertEqual(v45.validate(b), [], ls)
+            for x in ls:
+                for w in checks.tokens(checks.text(x)):
+                    self.assertIn(w, checks.tokens(b["beats"][0]["words"]))          # nothing he says is left out
+        s = with_lines(0, said("She has no time.", "a customer"))
+        self.assertEqual(checks.to_brief(s)["beats"][0]["words"], "She has no time.")          # and nothing else is touched
+        self.assertEqual(checks.to_brief({**with_lines(0, said("Make it 40.", "a customer")), "intent": "request"})["beats"][0]["words"], "Make it 40.")
+
     def test_a_customer_may_give_an_order_and_the_narrator_may_not(self):
         self.assertFalse(any("an order" in f for f in self.faults(with_lines(0, said("Make it 40.", "a customer")))))
         self.assertTrue(any("an order" in f for f in self.faults(with_lines(0, said("Make it 40.")))))
