@@ -215,7 +215,8 @@ def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None =
                 raise ValueError(f"{where}: time {post['when']} has no offset and posts.json "
                                  "names no timezone")
             when, _ = local_time(when.date(), when.hour, when.minute, plan_zone(), when.second)
-        elif data.get("timezone"):
+        elif data.get("timezone") and when.utcoffset() != dt.timedelta(0):
+            # A UTC time (Z or +00:00) is unambiguous and taken as written.
             # An edited time that kept an offset from another season (+02:00 in summer) would land
             # an hour off; the offset has to be the zone's own at that time.
             try:
@@ -225,6 +226,11 @@ def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None =
             if zone is not None:
                 wall = when.replace(tzinfo=None)
                 offsets = {wall.replace(tzinfo=zone, fold=f).utcoffset() for f in (0, 1)}
+                back = wall.replace(tzinfo=zone).astimezone(dt.timezone.utc).astimezone(zone)
+                if back.replace(tzinfo=None) != wall:
+                    raise ValueError(f"{where}: time {post['when']} does not exist in "
+                                     f"{data['timezone']} (the clocks go forward then); use "
+                                     f"{back:%H:%M} instead")
                 if when.utcoffset() not in offsets:
                     want = " or ".join(sorted(_fmt_offset(o) for o in offsets))
                     raise ValueError(f"{where}: time {post['when']} has offset "

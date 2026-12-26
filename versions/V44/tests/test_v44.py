@@ -700,6 +700,18 @@ class PublishTests(unittest.TestCase):
             publish.calendar(data, stamp=stamp)
         self.assertIn("not a known time zone", str(e.exception))
 
+    def test_calendar_takes_utc_times_and_refuses_times_in_the_spring_gap(self):
+        stamp = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
+        def cal(when):
+            return publish.calendar({"clips_dir": "/x", "timezone": "Asia/Jerusalem", "posts": [
+                {"clip": "c.mp4", "platform": "tiktok", "when": when, "caption": "x"}]}, stamp=stamp)
+        self.assertIn("DTSTART:20261221T160000Z", cal("2026-12-21T16:00:00Z"))
+        self.assertIn("DTSTART:20261221T160000Z", cal("2026-12-21T16:00:00+00:00"))
+        for when in ("2027-03-26T02:30:00+03:00", "2027-03-26T02:30:00+02:00"):
+            with self.assertRaises(ValueError) as e:  # 02:30 is skipped that night
+                cal(when)
+            self.assertIn("use 03:30", str(e.exception))
+
     def test_calendar_keeps_seconds_of_a_time_without_offset(self):
         stamp = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
         data = {"clips_dir": "/x", "timezone": "Asia/Jerusalem",
