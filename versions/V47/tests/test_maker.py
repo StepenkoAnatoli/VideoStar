@@ -652,6 +652,16 @@ class Film(unittest.TestCase):
             s["who"] = ["a/b" for _ in s["who"]]
         self.assertTrue(any("a/b" in e and "file" in e for e in board.faults(b, lines)))
 
+    def test_a_kept_answer_of_no_use_is_asked_again(self):
+        self.ready()
+        f = self.maker().f
+        kept = f.read("asked/shots.json")
+        f.write("asked/shots.json", {**kept, "answer": {"shots": []}})      # kept by an older version, with weaker checks
+        os.unlink(f.at("board.json"))
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            self.maker().go()
+        self.assertEqual(f.read("asked/shots.json"), kept)
+
     def test_another_pair_of_eyes_looks_for_itself(self):
         self.ready()
         self.maker().yes("yes")

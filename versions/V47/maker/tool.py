@@ -83,7 +83,7 @@ class Maker:
 
     def _ask(self, who, tag: str, text: str, check, pictures=()) -> dict:
         path, key = f"asked/{tag}.json", digest([text.replace(self.f.path, ""), [folder.file_hash(p) for p in pictures], who.name, getattr(who, "base_url", "")])      # the folder may be moved
-        if self.f.has(path) and self.f.read(path)["asked"] == key:
+        if self.f.has(path) and self.f.read(path)["asked"] == key and not llm.faults(self.f.read(path)["answer"], check):
             return self.f.read(path)["answer"]
         with self._afresh():
             a = llm.ask_json(who, self.meter, llm.Request("You are careful and concrete. You answer with one JSON object and nothing else.", [{"role": "user", "parts": [{"text": text}, *({"image": p} for p in pictures)]}],
