@@ -1,0 +1,243 @@
+{
+  "format": "videostar.memory/1",
+  "note": "Invented example. One file per film. People and the director model write only: script, characters, props, places, and per shot: lines, place, time, camera, cast, props, changed, hand_class, fallback. Code writes everything under truth, layers, prompt, refs, checks, draws and coverage. Map units are metres, x east, y north; headings are compass degrees (0 north, 90 east). Thresholds marked G in SYSTEM.md are guesses.",
+  "film": {
+    "title": "The Gate",
+    "frame": [576, 1024],
+    "style": {
+      "id": "ST1",
+      "text": "Korean manhwa webtoon art, clean black ink outlines of varying weight, flat cel shading with one shadow tone, no text."
+    },
+    "key_color": "#DCDCDC",
+    "draw_budget": {"per_layer": 3, "film_total": 44}
+  },
+
+  "script": [
+    {"id": "L1", "kind": "action", "text": "Dusk. Rin stops in front of the sealed gate."},
+    {"id": "L2", "kind": "line", "speaker": "BAEK", "text": "Old Baek, the gatekeeper, holds out a lantern: \"Nobody comes back from there.\""},
+    {"id": "L3", "kind": "action", "text": "Rin grips the sword on her back."},
+    {"id": "L4", "kind": "line", "speaker": "RIN", "text": "\"Then count me as nobody,\" she says, and walks in."}
+  ],
+
+  "characters": {
+    "RIN": {
+      "name": "Rin",
+      "mannequin": {"body": "female", "height_m": 1.68, "build": "slim"},
+      "side_tag": {"trait": 5, "on": "right_upper_arm", "color": "#D0202A"},
+      "traits": [
+        {"n": 1, "part": "hair", "text": "chin-length silver-white hair", "color": "#E4E6EC", "seen_from": ["front", "side", "back"]},
+        {"n": 2, "part": "hair", "text": "one long thin braid hanging in front of her left shoulder", "side": "left", "seen_from": ["front", "side_left"]},
+        {"n": 3, "part": "face", "text": "amber eyes, calm serious face", "color": "#D9962B", "seen_from": ["front"]},
+        {"n": 4, "part": "body", "text": "long dark navy coat with gold trim", "color": "#1E2A44", "seen_from": ["front", "side", "back"]},
+        {"n": 5, "part": "right_upper_arm", "text": "bright red armband", "side": "right", "side_source": "read off the approved front anchor", "color": "#D0202A", "seen_from": ["front", "side_right", "back"]},
+        {"n": 6, "part": "legs", "text": "black trousers and black boots", "color": "#15151A", "seen_from": ["front", "side", "back"]}
+      ],
+      "costumes": {
+        "C1": {
+          "traits": [1, 2, 3, 4, 5, 6],
+          "anchors": {
+            "front": {"file": "cast/RIN_C1_front.png", "sha256": "…", "approved_by": "owner"},
+            "back": {"file": "cast/RIN_C1_back.png", "sha256": "…", "approved_by": "owner", "made_from": ["front", "mannequin back"]},
+            "face": {"file": "cast/RIN_C1_face.png", "sha256": "…", "approved_by": "owner", "made_from": ["crop of front"]}
+          }
+        }
+      }
+    },
+    "BAEK": {
+      "name": "Old Baek",
+      "mannequin": {"body": "male", "height_m": 1.62, "build": "stooped"},
+      "side_tag": {"trait": 4, "on": "left_forearm", "color": "#2E7D4F"},
+      "traits": [
+        {"n": 1, "part": "hair", "text": "bald head with a short white beard", "color": "#EDEDED", "seen_from": ["front", "side"]},
+        {"n": 2, "part": "face", "text": "deep wrinkles, tired narrow eyes", "seen_from": ["front", "side"]},
+        {"n": 3, "part": "body", "text": "patched brown gatekeeper's robe with a rope belt", "color": "#6B4A2E", "seen_from": ["front", "side", "back"]},
+        {"n": 4, "part": "left_forearm", "text": "green cloth wrapped around his left forearm", "side": "left", "color": "#2E7D4F", "seen_from": ["front", "side_left", "back"]}
+      ],
+      "costumes": {
+        "C1": {
+          "traits": [1, 2, 3, 4],
+          "anchors": {
+            "front": {"file": "cast/BAEK_C1_front.png", "sha256": "…", "approved_by": "owner"},
+            "side_left": {"file": "cast/BAEK_C1_side_left.png", "sha256": "…", "approved_by": "owner", "made_from": ["front", "mannequin side"]}
+          }
+        }
+      }
+    }
+  },
+
+  "props": {
+    "SWORD": {"text": "sword in a black scabbard", "color": "#111114", "size": "thick", "start": {"holder": "RIN", "where": "scabbard across her back, hilt above her right shoulder"}},
+    "LANTERN": {"text": "paper lantern with a warm orange glow on a short wooden handle", "color": "#F2A33A", "size": "thick", "start": {"holder": "BAEK", "hand": "left", "where": "held low"}}
+  },
+
+  "places": {
+    "GATE": {
+      "text": "a forest clearing before a huge sealed stone gate carved with worn spirals, dry grass, two leaning stone posts",
+      "map": {
+        "size_m": [10, 8],
+        "fixtures": [
+          {"id": "gate", "at": [5, 8], "text": "stone gate, 5 m wide, in the north wall"},
+          {"id": "post_w", "at": [2.5, 6.5], "text": "leaning stone post"},
+          {"id": "post_e", "at": [7.6, 6.4], "text": "leaning stone post"}
+        ],
+        "action_line": {"from": [4, 5], "to": [7, 6], "camera_side": "south"}
+      },
+      "light": {
+        "dusk": {"key": {"from_heading": 270, "height": "low", "color": "#F08A3C", "text": "low orange sun"}, "fill": {"color": "#3B4F7A", "text": "cool blue shade"}}
+      },
+      "plates": {
+        "south_master": {"file": "sets/GATE_dusk_south.png", "size": [1024, 1024], "camera": {"at": [5, 0.5], "height_m": 1.4, "looks_at": [5, 8]}, "sha256": "…", "approved_by": "owner", "made_from": ["blockout depth render"]}
+      }
+    }
+  },
+
+  "shots": [
+    {
+      "id": "S01", "lines": ["L1"], "place": "GATE", "time": "dusk",
+      "camera": {"at": [4.5, 0.5], "height_m": 1.4, "looks_at": [4.5, 8], "size": "full"},
+      "cast": {
+        "RIN": {"at": [4, 5], "facing": 0, "costume": "C1", "pose": "stand", "expression": null,
+                "hands": {"right": {"state": "relaxed", "holds": null}, "left": {"state": "relaxed", "holds": null}}}
+      },
+      "props": {"SWORD": {"holder": "RIN", "where": "scabbard across her back"}, "LANTERN": {"holder": "BAEK", "hand": "left", "where": "held low"}},
+      "changed": [],
+      "hand_class": "H1",
+      "fallback": {"camera.size": "medium", "note": "waist up from behind, hands out of frame (H0)"},
+      "truth": {
+        "plate": {"id": "south_master", "crop": [0.12, 0.0, 0.56, 1.0]},
+        "light_side": "picture-left, from the side",
+        "RIN": {"in_frame": true, "view": "back", "view_angle": 180, "screen": "centre-left", "faces": "away",
+                "box": [0.24, 0.18, 0.30, 0.72], "head": [0.33, 0.18, 0.11, 0.10], "tag_box": [0.47, 0.33, 0.06, 0.07],
+                "arm_sides": {"right": "picture-right", "left": "picture-left"},
+                "hands": {"right": {"visible": true, "at": [0.52, 0.56], "shows": "back of hand", "height": 0.045},
+                          "left": {"visible": true, "at": [0.26, 0.56], "shows": "back of hand", "height": 0.045}}}
+      },
+      "layers": [
+        {
+          "id": "S01.RIN", "who": "RIN",
+          "refs": [{"n": 1, "role": "character", "file": "cast/RIN_C1_back.png"}, {"n": 2, "role": "pose", "file": "guides/S01.RIN.png"}],
+          "prompt": "Draw the woman from image 1 in the exact pose and camera view of the grey mannequin in image 2. We see her from directly behind, full body from head to boots: the back of her head and her back face us; her face is not visible. She stands still in the centre-left of the picture, both arms relaxed at her sides, hands loosely closed. Her right arm, marked red on the mannequin, is on the right side of the picture and wears the bright red armband. She has chin-length silver-white hair, a long dark navy coat with gold trim, black trousers and black boots. A sword in a black scabbard lies diagonally across her back, its hilt above her right shoulder on the right side of the picture. Low orange light from the left side of the picture, cool blue shade on the right. Plain flat light-grey background, nothing else. Korean manhwa webtoon art, clean black ink outlines of varying weight, flat cel shading with one shadow tone, no text.",
+          "prompt_map": {"view": "truth.RIN.view", "traits": [1, 4, 5, 6], "left_out_as_hidden": [2, 3], "props": ["SWORD"], "light": "places.GATE.light.dusk", "style": "ST1"},
+          "draws": [{"n": 1, "seed": 4101, "file": "draws/S01.RIN.1.png",
+                     "checks": {"C1_shape": 0.63, "C2_head": "pass", "C3_view": "pass: no face", "C4_tag": "pass 0.41 / 0.00", "C5_identity": "skipped: back view", "C6_palette": "pass", "C7_hands": "pass 2 of 2", "C8_clean": 0.99,
+                                "V1_traits": {"1": "pass", "4": "pass", "5": "pass", "6": "pass"}, "V2_hidden": "pass", "V3_hands": "pass", "V4_props": "pass", "V5_anatomy": "pass", "V7_extra": "pass"},
+                     "result": "kept"}],
+          "status": "approved by owner"
+        }
+      ]
+    },
+    {
+      "id": "S02", "lines": ["L2"], "place": "GATE", "time": "dusk",
+      "camera": {"at": [6, 3.5], "height_m": 1.5, "looks_at": [7, 6], "size": "medium"},
+      "cast": {
+        "BAEK": {"at": [7, 6], "facing": 252, "costume": "C1", "pose": "hold_out_left", "expression": "grave, mouth open speaking",
+                 "hands": {"left": {"state": "grip_thick", "holds": "LANTERN"}, "right": {"state": "hidden_in_sleeve", "holds": null}}}
+      },
+      "props": {"SWORD": {"holder": "RIN", "where": "scabbard across her back"}, "LANTERN": {"holder": "BAEK", "hand": "left", "where": "held out at chest height"}},
+      "changed": [{"what": "props.LANTERN.where", "from": "held low", "to": "held out at chest height", "because": "L2"}],
+      "hand_class": "H1",
+      "fallback": {"camera.size": "close", "note": "head and shoulders, lantern glow from below the frame (H0)"},
+      "truth": {
+        "plate": {"id": "south_master", "crop": [0.55, 0.20, 0.34, 0.60], "blur": 6},
+        "light_side": "picture-left, from the front",
+        "BAEK": {"in_frame": true, "view": "three-quarter front", "view_angle": 50, "screen": "centre", "faces": "picture-left",
+                 "arm_sides": {"left": "picture-right", "right": "picture-left"},
+                 "hands": {"left": {"visible": true, "at": [0.58, 0.62], "shows": "fingers wrapped round the handle, thumb up", "height": 0.11}, "right": {"visible": false}}}
+      },
+      "layers": [
+        {
+          "id": "S02.BAEK", "who": "BAEK",
+          "refs": [{"n": 1, "role": "character", "file": "cast/BAEK_C1_front.png"}, {"n": 2, "role": "pose", "file": "guides/S02.BAEK.png"}],
+          "prompt": "Draw the old man from image 1 in the exact pose and camera view of the grey mannequin in image 2. We see him from the waist up in three-quarter front view; his face and body are turned toward the left side of the picture. He looks grave and his mouth is open, speaking. His left arm, marked green on the mannequin, is on the right side of the picture and is stretched forward at chest height; its hand is closed around the short wooden handle of a paper lantern with a warm orange glow, fingers wrapped round the handle, thumb up. His other hand is hidden inside his sleeve. He has a bald head with a short white beard, deep wrinkles and tired narrow eyes, a patched brown gatekeeper's robe with a rope belt, and green cloth wrapped around his left forearm. Low orange light from the left side of the picture, warm lantern glow on his chest and chin. Plain flat light-grey background, nothing else. Korean manhwa webtoon art, clean black ink outlines of varying weight, flat cel shading with one shadow tone, no text.",
+          "prompt_map": {"view": "truth.BAEK.view", "traits": [1, 2, 3, 4], "left_out_as_hidden": [], "props": ["LANTERN"], "light": "places.GATE.light.dusk", "style": "ST1"},
+          "draws": [
+            {"n": 1, "seed": 4201, "file": "draws/S02.BAEK.1.png", "checks": {"C3_view": "pass", "C4_tag": "FAIL 0.02 / 0.31 (tag on the mirrored arm)", "V4_props": "FAIL: lantern in the arm on the left side"}, "result": "mirrored; redrawn with a new seed"},
+            {"n": 2, "seed": 4202, "file": "draws/S02.BAEK.2.png", "checks": {"C1_shape": 0.58, "C2_head": "pass", "C3_view": "pass: one face", "C4_tag": "pass 0.37 / 0.01", "C5_identity": 0.11, "C6_palette": "pass", "C7_hands": "pass 1 of 1", "C8_clean": 0.98,
+                                                                             "V1_traits": {"1": "pass", "2": "pass", "3": "pass", "4": "pass"}, "V3_hands": "pass", "V4_props": "pass", "V5_anatomy": "pass", "V6_expression": "pass", "V7_extra": "pass"}, "result": "kept"}
+          ],
+          "status": "approved by owner"
+        }
+      ]
+    },
+    {
+      "id": "S03", "lines": ["L3"], "place": "GATE", "time": "dusk",
+      "camera": {"at": [6, 3], "height_m": 1.5, "looks_at": [4, 5], "size": "medium"},
+      "cast": {
+        "RIN": {"at": [4, 5], "facing": 72, "costume": "C1", "pose": "reach_over_right_shoulder", "expression": "cold, eyes on Baek",
+                "hands": {"right": {"state": "grip_thick", "holds": "SWORD"}, "left": {"state": "relaxed", "holds": null}}}
+      },
+      "props": {"SWORD": {"holder": "RIN", "hand": "right", "where": "in the scabbard on her back, hilt gripped"}, "LANTERN": {"holder": "BAEK", "hand": "left", "where": "held out at chest height"}},
+      "changed": [
+        {"what": "cast.RIN.facing", "from": 0, "to": 72, "because": "L2", "added_by": "director", "note": "she turns to the man who spoke; not in the script, shown to the owner"},
+        {"what": "cast.RIN.hands.right", "from": "relaxed", "to": "grip_thick SWORD", "because": "L3"}
+      ],
+      "hand_class": "H1",
+      "fallback": {"camera.size": "close", "note": "face and right shoulder; only the fist on the hilt at the frame edge"},
+      "truth": {
+        "plate": {"id": "south_master", "crop": [0.10, 0.22, 0.34, 0.60], "blur": 6},
+        "light_side": "picture-left, from behind (rim light)",
+        "RIN": {"in_frame": true, "view": "three-quarter front", "view_angle": 63, "screen": "centre", "faces": "picture-right",
+                "arm_sides": {"right": "picture-left", "left": "picture-right"},
+                "hands": {"right": {"visible": true, "at": [0.30, 0.20], "shows": "fist round the hilt, knuckles toward us", "height": 0.09}, "left": {"visible": false}}}
+      },
+      "layers": [
+        {
+          "id": "S03.RIN", "who": "RIN",
+          "refs": [{"n": 1, "role": "character", "file": "cast/RIN_C1_front.png"}, {"n": 2, "role": "pose", "file": "guides/S03.RIN.png"}],
+          "prompt": "Draw the woman from image 1 in the exact pose and camera view of the grey mannequin in image 2. We see her from the waist up in three-quarter front view; her face and body are turned toward the right side of the picture. Her look is cold and her eyes are fixed on someone to the right. Her right arm, marked red on the mannequin, is on the left side of the picture: it is raised and bent, and its hand is closed in a fist around the sword hilt above her right shoulder, knuckles toward us. Her other hand is below the frame. She has chin-length silver-white hair, one long thin braid hanging in front of her left shoulder on the right side of the picture, amber eyes, a long dark navy coat with gold trim, and a bright red armband on the raised arm. The sword stays in its black scabbard on her back. Orange rim light from behind on the left side of the picture, cool blue shade on her face. Plain flat light-grey background, nothing else. Korean manhwa webtoon art, clean black ink outlines of varying weight, flat cel shading with one shadow tone, no text.",
+          "prompt_map": {"view": "truth.RIN.view", "traits": [1, 2, 3, 4, 5], "left_out_as_hidden": [6], "props": ["SWORD"], "light": "places.GATE.light.dusk", "style": "ST1"},
+          "draws": [{"n": 1, "seed": 4301, "file": "draws/S03.RIN.1.png", "checks": {"C3_view": "pass: one face", "C4_tag": "pass 0.33 / 0.00", "C5_identity": 0.09, "C7_hands": "pass 1 of 1", "V1_traits": {"1": "pass", "2": "pass", "3": "pass", "4": "pass", "5": "pass"}, "V3_hands": "pass", "V4_props": "pass", "V5_anatomy": "pass", "V6_expression": "pass", "V7_extra": "pass"}, "result": "kept"}],
+          "status": "approved by owner"
+        }
+      ]
+    },
+    {
+      "id": "S04", "lines": ["L4"], "place": "GATE", "time": "dusk",
+      "camera": {"at": [5, 0.5], "height_m": 1.4, "looks_at": [5, 8], "size": "wide"},
+      "cast": {
+        "RIN": {"at": [5, 7], "facing": 0, "costume": "C1", "pose": "walk_hand_on_hilt", "expression": null,
+                "hands": {"right": {"state": "grip_thick", "holds": "SWORD"}, "left": {"state": "relaxed", "holds": null}}},
+        "BAEK": {"at": [7, 6], "facing": 297, "costume": "C1", "pose": "hold_out_left", "expression": "watching",
+                 "hands": {"left": {"state": "grip_thick", "holds": "LANTERN"}, "right": {"state": "hidden_in_sleeve", "holds": null}}}
+      },
+      "props": {"SWORD": {"holder": "RIN", "hand": "right", "where": "in the scabbard on her back, hilt gripped"}, "LANTERN": {"holder": "BAEK", "hand": "left", "where": "held out at chest height"}},
+      "changed": [
+        {"what": "cast.RIN.at", "from": [4, 5], "to": [5, 7], "because": "L4"},
+        {"what": "cast.RIN.facing", "from": 72, "to": 0, "because": "L4"},
+        {"what": "cast.BAEK.facing", "from": 252, "to": 297, "because": "L4", "added_by": "director", "note": "he turns to watch her go"}
+      ],
+      "hand_class": "H1",
+      "fallback": {"cast": ["RIN"], "note": "Rin alone from behind; Baek's lantern light falls in from the right"},
+      "truth": {
+        "plate": {"id": "south_master", "crop": [0.22, 0.0, 0.56, 1.0]},
+        "light_side": "picture-left, from the side",
+        "RIN": {"in_frame": true, "view": "back", "view_angle": 180, "screen": "centre", "faces": "away", "arm_sides": {"right": "picture-right", "left": "picture-left"},
+                "hands": {"right": {"visible": true, "at": [0.55, 0.36], "shows": "fist round the hilt, seen from behind", "height": 0.03}, "left": {"visible": true, "at": [0.43, 0.52], "shows": "back of hand", "height": 0.03}}},
+        "BAEK": {"in_frame": true, "view": "profile", "view_angle": 97, "screen": "right", "faces": "picture-left", "arm_sides": {"left": "near side", "right": "far side, hidden"},
+                 "hands": {"left": {"visible": true, "at": [0.78, 0.50], "shows": "fist round the handle", "height": 0.03}, "right": {"visible": false}}}
+      },
+      "layers": [
+        {"id": "S04.RIN", "who": "RIN", "refs": [{"n": 1, "role": "character", "file": "cast/RIN_C1_back.png"}, {"n": 2, "role": "pose", "file": "guides/S04.RIN.png"}],
+         "prompt": "Draw the woman from image 1 in the exact pose and camera view of the grey mannequin in image 2. We see her from directly behind, full body, walking away from us: the back of her head and her back face us; her face is not visible. Her right arm, marked red on the mannequin, is on the right side of the picture: it is raised and bent, and its hand is closed in a fist around the sword hilt above her right shoulder. Her other arm swings relaxed on the left side of the picture, hand loosely closed. She has chin-length silver-white hair, a long dark navy coat with gold trim, a bright red armband on the raised arm, black trousers and black boots. The sword stays in its black scabbard across her back. Low orange light from the left side of the picture, cool blue shade on the right. Plain flat light-grey background, nothing else. Korean manhwa webtoon art, clean black ink outlines of varying weight, flat cel shading with one shadow tone, no text.",
+         "prompt_map": {"view": "truth.RIN.view", "traits": [1, 4, 5, 6], "left_out_as_hidden": [2, 3], "props": ["SWORD"], "light": "places.GATE.light.dusk", "style": "ST1"},
+         "draws": [], "status": "to draw"},
+        {"id": "S04.BAEK", "who": "BAEK", "refs": [{"n": 1, "role": "character", "file": "cast/BAEK_C1_side_left.png"}, {"n": 2, "role": "pose", "file": "guides/S04.BAEK.png"}],
+         "prompt": "Draw the old man from image 1 in the exact pose and camera view of the grey mannequin in image 2. We see him full body in profile; his face and body are turned toward the left side of the picture. He watches someone walk away. His near arm, marked green on the mannequin, is stretched forward toward the left side of the picture at chest height; its hand is closed around the short wooden handle of a paper lantern with a warm orange glow. His far arm is hidden behind his body. He has a bald head with a short white beard, deep wrinkles and tired narrow eyes, a patched brown gatekeeper's robe with a rope belt, and green cloth wrapped around the forearm that holds the lantern. Low orange light from the left side of the picture, warm lantern glow on his chest. Plain flat light-grey background, nothing else. Korean manhwa webtoon art, clean black ink outlines of varying weight, flat cel shading with one shadow tone, no text.",
+         "prompt_map": {"view": "truth.BAEK.view", "traits": [1, 2, 3, 4], "left_out_as_hidden": [], "props": ["LANTERN"], "light": "places.GATE.light.dusk", "style": "ST1"},
+         "draws": [], "status": "to draw"}
+      ]
+    }
+  ],
+
+  "coverage": [
+    {"line": "L1", "says": "Dusk", "shown_by": "S01 time dusk, plate GATE_dusk_south", "state": "covered"},
+    {"line": "L1", "says": "Rin stops in front of the sealed gate", "shown_by": "S01: Rin from behind, gate ahead", "state": "covered"},
+    {"line": "L2", "says": "Old Baek, the gatekeeper, holds out a lantern", "shown_by": "S02: lantern in his left hand, held out", "state": "covered"},
+    {"line": "L2", "says": "\"Nobody comes back from there.\"", "shown_by": "S02: Baek speaks, mouth open", "state": "covered"},
+    {"line": "L3", "says": "Rin grips the sword on her back", "shown_by": "S03: right fist on the hilt", "state": "covered"},
+    {"line": "L4", "says": "\"Then count me as nobody,\" she says", "shown_by": "S04: spoken off-face, her back to us", "state": "covered, voice only"},
+    {"line": "L4", "says": "and walks in", "shown_by": "S04: walking pose from behind; the engine slides her layer toward the gate", "state": "partly: the gate does not open"},
+    {"line": null, "says": "(added) Rin turns to Baek", "shown_by": "S03", "state": "added by director, needs the owner's yes"},
+    {"line": null, "says": "(added) Baek turns to watch her go", "shown_by": "S04", "state": "added by director, needs the owner's yes"}
+  ]
+}

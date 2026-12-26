@@ -1,0 +1,2 @@
+[{"out": "/home/claude/x/motion/out/t2_doha_depth_320.mp4", "prompt": "doha_walk", "w": 320, "h": 576, "frames": 65, "seed": 1,
+  "control": "/home/claude/x/motion/guide/16_17_depth", "ref": ["/home/claude/x/gate/sheets/doha_front.png"], "steps": "dmd3"}]

@@ -1,0 +1,11 @@
+import json
+SAME="The same man with the same face, the same short beard, the same dark green linen shirt with rolled up sleeves and the same tan apron, in the same small pottery shop with the oak counter, the wooden shelves with ceramics, the brass lamps and the big window on the left."
+LOOK="Photorealistic film still from a premium commercial, 35mm lens, natural skin texture, soft morning sunlight from the window. No text, no letters, no signs, no paper."
+S={
+"s1":"He has just opened his shop in the early morning: he stands in the open glass front door with one hand on the door, seen from inside the shop from the knees up, golden sunrise light pours in around him, the shop is still quiet and half dark, he looks calmly into his shop.",
+"s2":"Now he is overwhelmed: he stands behind the counter, head slightly down, both hands pressed against the sides of his head, elbows out, eyes shut tight, the light is colder and darker, blue-grey and stormy, his hair and shirt are moved by a strong wind. Camera at the same distance.",
+"s3":"Close view of him leaning on the oak counter with one hand pressed flat on the wood in front, his eyes are closed and his face has just become calm, he breathes out. The hand is large and sharp in the front of the picture. Cold quiet light.",
+"s4":"He looks up and around in quiet wonder with a small beginning smile, his face lit by a warm golden light from above, both hands resting on the counter, the shop glows warm. Camera at the same distance.",
+"s5":"Seen from the side and slightly behind him: he stands upright and sure of himself, one arm stretched out to the right, pointing with his index finger at the empty air in front of him, his face in profile lit by warm golden light, a slight confident smile.",
+"s6":"The shop is now full of life: he stands in the middle behind the counter, upright, relaxed, smiling warmly at the camera with folded arms, around him happy customers look at the ceramics and a young woman in the same tan apron wraps a bowl at the counter beside him, bright warm daylight."}
+json.dump([{"out":f"/home/claude/x/biz/pic/{n}_{s}.png","prompt":f"{SAME} {p} {LOOK}","w":768,"h":1344,"seed":s,"steps":4,"refs":["/home/claude/x/biz/pic/own1.png"]} for s in(1,2) for n,p in S.items()],open('j2.json','w'))

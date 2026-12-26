@@ -1,0 +1,2 @@
+[{"out": "/home/claude/x/motion/out/smoke.mp4", "prompt": "king_walk", "w": 160, "h": 288, "frames": 9, "seed": 1,
+  "first": "/home/claude/x/gate/v2/s05_a1.png", "last": "/home/claude/x/gate/v2/s05_b.png", "steps": "dmd3"}]

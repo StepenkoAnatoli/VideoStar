@@ -1,0 +1,130 @@
+{
+ "title": "The other job",
+ "intent": "vision",
+ "audience": "anyone who opened a shop to do the work they love",
+ "feeling": "glad",
+ "takeaway": "The business side need not take the work away",
+ "length_s": 28,
+ "beats": [
+  {
+   "id": "open",
+   "seconds": 3,
+   "who": "the potter",
+   "picture": "Morning light. A potter opens the door of his small shop full of bowls",
+   "lines": [
+    {
+     "say": "He opened a shop to make bowls.",
+     "by": "narrator"
+    }
+   ],
+   "sound": "",
+   "change": "we know what he loves",
+   "feeling": "calm",
+   "turn": false,
+   "hook_s": 0.8
+  },
+  {
+   "id": "storm",
+   "seconds": 6,
+   "who": "the potter",
+   "picture": "At his counter orders, bills, staff plans and messages start to fly around him until he holds his head",
+   "lines": [
+    {
+     "say": "Nobody told him it came with a second job.",
+     "by": "narrator"
+    },
+    {
+     "say": "The shop closes at six. The second job doesn't.",
+     "by": "narrator"
+    }
+   ],
+   "sound": "",
+   "change": "the shop became something else",
+   "feeling": "overwhelmed",
+   "turn": false
+  },
+  {
+   "id": "freeze",
+   "seconds": 3.6,
+   "who": "the potter",
+   "picture": "Every paper stops in the air. Silence. He breathes out",
+   "lines": [],
+   "sound": "",
+   "change": "it stops",
+   "feeling": "quiet",
+   "turn": false
+  },
+  {
+   "id": "order",
+   "seconds": 4,
+   "who": "the potter",
+   "picture": "A warm light comes down and every paper glides into its place around him",
+   "lines": [
+    {
+     "say": "We're building Aidal, an AI for the second job.",
+     "by": "narrator"
+    },
+    {
+     "show": "What we're building",
+     "as": "label"
+    }
+   ],
+   "sound": "",
+   "change": "someone took the other side",
+   "feeling": "hope",
+   "turn": true
+  },
+  {
+   "id": "yes",
+   "seconds": 4,
+   "who": "the potter",
+   "picture": "A card floats before him: Daniel, 40 cups for Friday, take the order? He presses Yes",
+   "lines": [
+    {
+     "show": "Daniel. 40 cups for Friday. Take the order?",
+     "as": "in picture"
+    }
+   ],
+   "sound": "",
+   "change": "he decides, it was prepared",
+   "feeling": "sure",
+   "turn": false
+  },
+  {
+   "id": "wheel",
+   "seconds": 3.4,
+   "who": "the potter",
+   "picture": "Evening gold. He sits at his potter's wheel, wet clay in both hands, a bowl rising",
+   "lines": [
+    {
+     "say": "So he can get back to the first.",
+     "by": "narrator"
+    }
+   ],
+   "sound": "",
+   "change": "he is back at the first job",
+   "feeling": "glad",
+   "turn": false
+  },
+  {
+   "id": "name",
+   "seconds": 4,
+   "who": "the potter",
+   "picture": "The bowl goes on turning in his hands, soft behind the name",
+   "lines": [
+    {
+     "show": "Aidal",
+     "as": "title"
+    },
+    {
+     "show": "An AI to help you manage your business. In the making.",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "we know the name",
+   "feeling": "sure",
+   "turn": false
+  }
+ ]
+}

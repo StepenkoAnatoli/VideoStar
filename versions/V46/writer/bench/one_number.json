@@ -1,0 +1,83 @@
+{
+ "title": "One number",
+ "intent": "vision",
+ "audience": "shop owners",
+ "feeling": "awe",
+ "takeaway": "Aidal is small, it is its own, and it is made for people who run a business",
+ "length_s": 17.5,
+ "beats": [
+  {
+   "id": "light",
+   "seconds": 4,
+   "who": "the potter",
+   "picture": "One small light in the dark",
+   "lines": [
+    {
+     "say": "This is one number.",
+     "by": "narrator"
+    }
+   ],
+   "sound": "",
+   "change": "there is something",
+   "feeling": "curious",
+   "turn": false,
+   "hook_s": 0.5
+  },
+  {
+   "id": "all",
+   "seconds": 5,
+   "who": "the potter",
+   "picture": "Millions of lights form a turning galaxy, a counter runs up to 12,575,680",
+   "lines": [
+    {
+     "say": "Aidal is twelve million of them. It learned from zero.",
+     "by": "narrator"
+    },
+    {
+     "show": "12,575,680 numbers.",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "there are millions",
+   "feeling": "awe",
+   "turn": true
+  },
+  {
+   "id": "street",
+   "seconds": 4.5,
+   "who": "the potter",
+   "picture": "The lights become a street at night with a person walking to a shop door",
+   "lines": [
+    {
+     "say": "For the people who open the door.",
+     "by": "narrator"
+    }
+   ],
+   "sound": "",
+   "change": "they are for somebody",
+   "feeling": "warm",
+   "turn": false
+  },
+  {
+   "id": "end",
+   "seconds": 4,
+   "who": "the potter",
+   "picture": "The lights form the name",
+   "lines": [
+    {
+     "say": "Still small.",
+     "by": "narrator"
+    },
+    {
+     "show": "Aidal",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "we know its name",
+   "feeling": "calm",
+   "turn": false
+  }
+ ]
+}

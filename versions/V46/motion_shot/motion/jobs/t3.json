@@ -1,0 +1,2 @@
+[{"out": "/home/claude/x/motion/out/t3_king_i2v_320.mp4", "prompt": "king_walk_cam", "w": 320, "h": 576, "frames": 49, "seed": 3,
+  "first": "/home/claude/x/gate/v2/s05_a1.png", "steps": "dmd3"}]
