@@ -218,8 +218,10 @@ def page(u: dict, scripts: list[dict], rest: list[dict]) -> str:
     cards = []
     for i, o in enumerate(scripts, 1):
         s, beats = o["script"], []
+        many = {x["by"] for _, x in checks.each(s) if x.get("say")} - {"narrator"}
+        who = lambda x: f'<span class="b">{e(x["by"])}</span> ' if many and x.get("say") else ""
         for b in s["beats"]:
-            words = "".join(f'<p class="{"w" if x.get("say") else "t"}">{e(checks.text(x))}</p>' for x in b.get("lines") or [])
+            words = "".join(f'<p class="{"w" if x.get("say") else "t"}">{who(x)}{e(checks.text(x))}</p>' for x in b.get("lines") or [])
             beats.append(f'<li{" class=turn" if b.get("turn") else ""}><p class="p">{e(b["picture"])}</p>{words}</li>')
         missed = "".join(f'<p class="r">Not clear to the stranger: {e(m)}</p>' for m in o["read"]["missed"])
         cards.append(f'<section><h2>{i}. {e(s["title"])}</h2><p class="idea">{e(o["idea"]["idea"])}</p><ol>{"".join(beats)}</ol>'
@@ -229,7 +231,7 @@ def page(u: dict, scripts: list[dict], rest: list[dict]) -> str:
 :root{{color-scheme:light dark;--i:#1b1d20;--d:#62676f;--p:#faf8f4;--l:#ddd6ca;--h:#a8480f}}@media(prefers-color-scheme:dark){{:root{{--i:#f1ede6;--d:#a49d92;--p:#16140f;--l:#39342a;--h:#ffb070}}}}
 body{{margin:0;background:var(--p);color:var(--i);font:17px/1.45 system-ui,sans-serif}}main{{max-width:40rem;margin:auto;padding:1.25rem}}h1{{font-size:1.35rem}}h2{{font-size:1.5rem;margin:0}}
 section{{border-top:3px solid var(--i);padding:1rem 0 2rem}}ol{{list-style:none;margin:1rem 0;padding:0}}ol li{{padding:.6rem 0 .6rem .9rem;border-left:2px solid var(--l)}}ol li.turn{{border-color:var(--h)}}
-p{{margin:.2rem 0}}.w{{font-size:1.25rem;font-weight:650}}.t{{font-weight:650;color:var(--h)}}.p,.r,.idea,ul{{color:var(--d)}}.r{{font-size:.92rem}}</style></head><body><main>
+p{{margin:.2rem 0}}.w{{font-size:1.25rem;font-weight:650}}.t{{font-weight:650;color:var(--h)}}.p,.r,.idea,ul{{color:var(--d)}}.r{{font-size:.92rem}}.b{{font-size:.92rem;font-weight:400;color:var(--d)}}</style></head><body><main>
 <h1>{e(u["said_back"])}</h1><p class="r">Dark: spoken. Coloured: written on the screen. Say a number, or what is wrong.</p>{"".join(cards)}
 <h2>Other ideas</h2><p class="r">Not written yet. Name one and it will be.</p><ul>{others}</ul></main></body></html>
 """

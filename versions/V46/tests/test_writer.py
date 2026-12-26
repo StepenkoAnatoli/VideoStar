@@ -209,6 +209,18 @@ class Room(unittest.TestCase):
         for x in (v45.code(b), "Ada has lost this fight", "Idea number 3."):
             self.assertIn(x, page)
 
+    def test_the_page_says_who_speaks(self):
+        """The same words from other mouths are another film, and the owner chooses from this page."""
+        def page(*ls):
+            o = {"script": with_lines(0, *ls), "idea": IDEAS[0], "read": {"missed": [], "about": "x"}}
+            return room.page(UNDERSTOOD, [o], [])
+        a, b = (page(said("Is it late?", x), said("It is.", y), shown("Later")) for x, y in (("Ada", "<Bo>"), ("<Bo>", "Ada")))
+        self.assertNotEqual(a, b)
+        self.assertLess(a.index("Ada</span>"), a.index("Is it late?"))
+        self.assertLess(a.index("Is it late?"), a.index("&lt;Bo&gt;</span>"))
+        self.assertEqual(a.count("narrator</span>"), 2)                 # where people speak, the narrator is named too
+        self.assertNotIn("</span>", page(said("Is it late?")))          # and where nobody else does, he need not be
+
     def test_the_third_place_is_the_wild_card(self):
         """Every chair names 2; 3 has more votes than 1; 4 was put first by one chair and left out by two."""
         self.assertEqual(self.titles(answers(**{"5-pick-judge": [picks(2, 3, 1)], "5-pick-shop": [picks(2, 3, 1)], "5-pick-thumb": [picks(4, 2, 1)]})), ["Script 2", "Script 3", "Script 4"])
