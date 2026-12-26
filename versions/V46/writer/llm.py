@@ -356,10 +356,13 @@ def ask_json(model, meter: Meter, req: Request, check: Callable[[dict], list[str
         r = Request(req.system, turns, req.want, req.tool, req.max_tokens, req.tag)
         reply = ask(model, meter, r)
         obj = reply.data if reply.data is not None else read_json(reply.text)
-        if obj is None:
-            problems = ["the answer was empty" if not reply.text.strip() else "the answer was not a JSON object"]
+        if not isinstance(obj, dict):
+            problems = ["the answer was empty" if reply.data is None and not reply.text.strip() else "the answer was not a JSON object"]
         else:
-            problems = check(obj)
+            try:
+                problems = check(obj)
+            except (TypeError, ValueError, KeyError, IndexError, AttributeError) as e:      # a field of a kind the check did not think of
+                problems = [f"the answer has the wrong shape: {type(e).__name__}: {e}"]
             if not problems:
                 return obj
         said = reply.text.strip() or (json.dumps(reply.data) if reply.data is not None else "(nothing)")

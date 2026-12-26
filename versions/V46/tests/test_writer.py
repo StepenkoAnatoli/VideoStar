@@ -369,6 +369,36 @@ class Aidal(unittest.TestCase):
         self.assertIn("a stranger could not say: It is an AI.", out.getvalue())
 
 
+class Shapes(unittest.TestCase):
+    """What a model sends can have any shape. A wrong one is a problem to send back to it, and never the end of the run."""
+
+    def test_an_answer_that_is_no_object_is_asked_again(self):
+        for want, bad in (("tool", [[], [{"a": 1}], "text", 5, True]), ("json", ["[]", "5"])):
+            for x in bad:
+                model = mock.Mock(price=(0.0, 0.0))
+                model.name, sent = "m", []
+
+                def send(req, x=x, sent=sent):
+                    sent.append(req)
+                    first = len(sent) == 1
+                    return llm.Reply("", x if first else {"a": 1}, 1, 1) if want == "tool" else llm.Reply(x if first else '{"a": 1}', None, 1, 1)
+                model.send = send
+                got = llm.ask_json(model, llm.Meter(limit_usd=1.0), llm.Request("s", [llm.user("q")], want, None, 50, "t"), lambda a: [] if a.get("a") == 1 else ["a is missing"])
+                self.assertEqual((got, len(sent)), ({"a": 1}, 2), (want, x))
+                self.assertIn("not a JSON object", sent[1].text())
+
+    def test_a_check_that_trips_over_an_answer_sends_it_back(self):
+        model = llm.Scripted({"t": [{"length": "13"}, {"length": 13}]})
+        self.assertEqual(llm.ask_json(model, llm.Meter(limit_usd=1.0), llm.Request("s", [llm.user("q")], "json", None, 50, "t"), lambda a: ["too long"] if a["length"] > 20 else []), {"length": 13})
+        self.assertIn("wrong shape", model.requests[1].text())
+
+    def test_a_length_in_quotes_is_a_fault_of_the_script(self):
+        s = script()
+        self.assertEqual([f for f in checks.script(s, SUBJECT)[0] if "length_s" in f], [])
+        for bad in ("13", "", [13], {"s": 13}, True):
+            self.assertTrue(any("length_s" in f for f in checks.script({**s, "length_s": bad}, SUBJECT)[0]), bad)
+
+
 class Money(unittest.TestCase):
     def test_waiting_for_an_answer_by_hand_is_no_request(self):
         with tempfile.TemporaryDirectory() as d:
