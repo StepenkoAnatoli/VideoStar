@@ -78,12 +78,13 @@ class Room:
         self.meter = meter or llm.Meter(os.path.join(folder, "calls.jsonl"))
 
     def _ask(self, who, tag: str, words: str, check=lambda a: []) -> dict:
-        """One question. The answer is kept with the digest of the question: a changed question is asked again."""
+        """One question. The answer is kept with the digest of the question: a changed question is asked again,
+        and so is one whose kept answer breaks a rule that is new."""
         path, key = os.path.join(self.folder, tag + ".json"), digest([words, who.name])
         if os.path.isfile(path):
             with open(path, encoding="utf-8") as f:
                 old = json.load(f)
-            if old.get("asked") == key:
+            if old.get("asked") == key and not llm.faults(old["answer"], check):
                 return old["answer"]
         a = llm.ask_json(who, self.meter, llm.Request(prompts.VOICE if who is self.brain else prompts.READER, [llm.user(words)], "json", None, 4000 if who is self.brain else 900, tag), check)
         publish(path, json.dumps({"asked": key, "answer": a}, ensure_ascii=False, indent=1) + "\n")

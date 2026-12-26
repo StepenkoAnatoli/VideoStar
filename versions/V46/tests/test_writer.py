@@ -195,6 +195,19 @@ class Room(unittest.TestCase):
         self.assertEqual(self.titles(answers(**{"5-pick-judge": [picks(2, 3, 1)], "5-pick-shop": [picks(2, 3, 1)], "5-pick-thumb": [picks(4, 2, 1)]})), ["Script 2", "Script 3", "Script 4"])
         self.assertEqual(self.brain.requests[-1].tag.split("-")[2], "4")
 
+    def test_a_kept_answer_that_breaks_a_new_rule_is_asked_again(self):
+        """The owner adds a word that means nothing to his viewers. The question is the same as before, and the kept script says the word."""
+        self.room(answers()).run()
+        clean = with_lines(2, said("Hello, Ada."), shown("Lumo"), shown("In the making."))
+        self.assertTrue(checks.script(script(), {**SUBJECT, "avoid_words": ["morning"]})[0])
+        self.assertEqual(checks.script(clean, {**SUBJECT, "avoid_words": ["morning"]})[0], [])
+        new = answers(**{f"script-idea-{n}": [{**clean, "title": f"Script {n}"}] for n in range(1, 5)})
+        out = self.room(new, avoid_words=["morning"]).run()
+        self.assertEqual(sorted(r.tag for r in self.brain.requests if r.tag.count("-") == 2), ["script-idea-1", "script-idea-2", "script-idea-4"])       # nothing else is asked again
+        for o in out:
+            self.assertEqual(checks.script(o["script"], {**SUBJECT, "avoid_words": ["morning"]})[0], [])
+        self.room({}, avoid_words=["morning"]).run()                         # and now the new ones are kept
+
     def test_two_ideas_of_one_pile_do_not_both_win(self):
         self.assertEqual(self.titles(answers(**{"4-piles": [{"piles": [[1, 2], [3], [4]]}]})), ["Script 2", "Script 4", "Script 3"])
 

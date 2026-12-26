@@ -348,6 +348,14 @@ def read_json(text: str) -> dict | None:
     return None
 
 
+def faults(answer, check: Callable[[dict], list[str]]) -> list[str]:
+    """What check finds wrong. A field of a kind the check did not think of is a fault too."""
+    try:
+        return check(answer)
+    except (TypeError, ValueError, KeyError, IndexError, AttributeError) as e:
+        return [f"the answer has the wrong shape: {type(e).__name__}: {e}"]
+
+
 def ask_json(model, meter: Meter, req: Request, check: Callable[[dict], list[str]], tries: int = 3) -> dict:
     """Ask until check(answer) finds nothing wrong, at most `tries` times. Each new try shows the model
     its own answer and the exact problems, and asks for the whole object again."""
@@ -359,10 +367,7 @@ def ask_json(model, meter: Meter, req: Request, check: Callable[[dict], list[str
         if not isinstance(obj, dict):
             problems = ["the answer was empty" if reply.data is None and not reply.text.strip() else "the answer was not a JSON object"]
         else:
-            try:
-                problems = check(obj)
-            except (TypeError, ValueError, KeyError, IndexError, AttributeError) as e:      # a field of a kind the check did not think of
-                problems = [f"the answer has the wrong shape: {type(e).__name__}: {e}"]
+            problems = faults(obj, check)
             if not problems:
                 return obj
         said = reply.text.strip() or (json.dumps(reply.data) if reply.data is not None else "(nothing)")
