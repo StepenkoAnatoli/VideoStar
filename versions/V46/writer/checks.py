@@ -50,9 +50,14 @@ def text(x: dict) -> str:
 
 def to_brief(script: dict) -> dict:
     """The V45 brief of a script: the words of a beat are its lines, a line that is both said and shown counted once.
-    V45 refuses orders in a film that shows a vision; a customer in the story may give one, so only its narrator is held to that."""
+    V45 refuses orders in a film that shows a vision; a customer in the story may give one, so his is written as what he says."""
+    def words(b: dict) -> str:
+        ls = b.get("lines") or []
+        by = {text(x): x["by"] for x in ls if x.get("say") and x["by"] != "narrator" and v45.orders(text(x))} if script.get("intent") not in ("request", "joke") else {}
+        told = lambda t: f"{by[t]} says “" + re.sub(r"[.!?…:;]*\s*\n\s*|[.!?…:;]+(?=\s)", lambda m: ", " if "\n" in m[0] else ",", t) + "”"      # one sentence, that starts with him
+        return "\n".join(dict.fromkeys(told(t) if t in by else t for t in map(text, ls) if t))
     out = {k: v for k, v in script.items() if k != "beats"}
-    out["beats"] = [{**{k: v for k, v in b.items() if k != "lines"}, "words": "\n".join(dict.fromkeys(text(x) for x in b.get("lines") or [] if text(x)))} for b in script["beats"]]
+    out["beats"] = [{**{k: v for k, v in b.items() if k != "lines"}, "words": words(b)} for b in script["beats"]]
     return out
 
 
@@ -145,11 +150,7 @@ def script(s: dict, subject: dict) -> tuple[list[str], list[str]]:
     if faults:
         return faults, []
     b, ls = to_brief(s), each(s)
-    told = [x for _, x in ls if x.get("say") and x["by"] != "narrator"]
-    faults = [f for f in v45.validate(b) if " is an order" not in f]        # it names one for each beat, and that one may be a customer's
-    if s.get("intent") not in ("request", "joke"):
-        his = {text(x) for x in told}
-        faults += [f"{beat.get('id')}: {o!r} is an order, but the intent is {s.get('intent')}: show it instead of asking for it" for beat, x in ls if text(x) not in his for o in v45.orders(text(x))]
+    faults = v45.validate(b)
     turns = [i for i, x in enumerate(s["beats"]) if x.get("turn") is True]
     if len(turns) != 1 or turns[0] in (0, len(s["beats"]) - 1):
         faults.append('exactly one beat, not the first and not the last, must have "turn": true: the moment the film becomes something else')
