@@ -370,6 +370,14 @@ class Aidal(unittest.TestCase):
 
 
 class Money(unittest.TestCase):
+    def test_waiting_for_an_answer_by_hand_is_no_request(self):
+        with tempfile.TemporaryDirectory() as d:
+            meter = llm.Meter(limit_usd=1.0)
+            for _ in range(3):
+                with self.assertRaises(room.Waiting):
+                    llm.ask(room.ByHand(d), meter, llm.Request("s", [llm.user("q")], "json", None, 5000, "t"))
+            self.assertEqual((meter.calls, meter.tokens_in, meter.tokens_out, meter.held), (0, 0, 0, 0))
+
     def test_a_tool_is_a_part_of_what_is_sent(self):
         tool = {"name": "beats", "description": "d" * 3000, "schema": {"type": "object", "properties": {"x" * 60000: {"type": "string"}}}}
         req = llm.Request("s", [llm.user("q")], "tool", tool, 10, "t")
@@ -394,7 +402,7 @@ class Money(unittest.TestCase):
             raise llm.Unread("no usable answer")
         chat, messages = llm.OpenAICompatible, llm.Anthropic
         for kind, answer, tin, tout in ((chat, {**broken, "usage": {"prompt_tokens": 70, "completion_tokens": 1000}}, 70, 1000), (chat, broken, None, 5000), (messages, {**odd, "usage": {"input_tokens": 71, "output_tokens": 900}}, 71, 900),
-                                        (messages, odd, None, 5000), (chat, {"usage": "none"}, None, 5000), (chat, [], None, 5000), (chat, late, None, 5000), (chat, cut, None, 5000), (chat, refused, None, 0)):
+                                        (messages, odd, None, 5000), (chat, {"usage": "none"}, None, 5000), (chat, [], None, 5000), (chat, late, None, 5000), (chat, cut, None, 5000), (chat, lambda *a: {}["x"], None, 5000), (chat, refused, None, 0)):
             model = kind("m", "https://x.y", None, price=(1.0, 10.0), transport=answer if callable(answer) else lambda *a: answer)
             meter, req = llm.Meter(limit_usd=1.0), llm.Request("s", [llm.user("q")], "json", None, 5000, "t")
             with self.subTest(answer=str(answer)[:60]), self.assertRaises((llm.ModelError, TimeoutError)):

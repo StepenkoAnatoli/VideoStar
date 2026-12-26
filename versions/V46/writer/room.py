@@ -28,6 +28,7 @@ def tags(ideas: list[dict]) -> list[str]:
 
 class Waiting(Exception):
     """An answer is missing; the message says which file to write."""
+    sent = False                            # nobody was asked yet: it is no request, and costs nothing
 
 
 class Question(Waiting):
