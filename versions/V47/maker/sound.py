@@ -64,11 +64,24 @@ def alone(x: np.ndarray) -> np.ndarray:
 
 SMALL = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 SMALL |= {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+LONG = {"can't": "cannot", "won't": "will not", "shan't": "shall not", "let's": "let us", **{w + "'s": w + " is" for w in "it that this what there here he she who where how when everything nothing".split()}}
 DECADES = {w[:-1] + "ies": w for w in SMALL if w.endswith("ty")}
 SMALL |= {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(), 1)}
 SMALL |= {w + "th": SMALL[w] for w in list(SMALL) if w.endswith("teen")} | {w[:-1] + "ieth": SMALL[w] for w in list(SMALL) if w.endswith("ty")}
 BIG = {"thousand": 10 ** 3, "million": 10 ** 6, "billion": 10 ** 9}
 WHOLE, PART = {"dollar", "dollars", "euro", "euros", "pound", "pounds"}, {"cent", "cents"}
+
+
+def _whole(w: str) -> list[str]:
+    """A short form as the words it stands for: a recogniser writes either. 's is "is" only after a word that owns nothing, and 'd is left: it is "had" or "would"."""
+    if w in LONG:
+        return LONG[w].split()
+    if w.endswith("n't") and w != "ain't":
+        return [w[:-3], "not"]
+    for short, long in (("'re", "are"), ("'m", "am"), ("'ll", "will"), ("'ve", "have")):
+        if w.endswith(short):
+            return [w[:-len(short)], long]
+    return [w]
 
 
 def _split(text: str) -> list[str]:
@@ -78,7 +91,7 @@ def _split(text: str) -> list[str]:
     t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
     t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
     ordinals = {"hundredth": "hundred", "thousandth": "thousand", "millionth": "million", "billionth": "billion"}
-    return [x for w in (ordinals.get(w, w) for w in voice.words(t)) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
+    return [x for w in (ordinals.get(x, x) for w in voice.words(t) for x in _whole(w)) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
 
 
 def _amount(ws: list[str], i: int, big: bool = True) -> tuple[str, int]:
