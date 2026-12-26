@@ -178,7 +178,7 @@ def heard_wrong(text: str, heard: str, names) -> bool:
     want, got = counted(text), counted(heard)
     own = {w for n in names for w in counted(n)}
     if all(w in own for w in want):
-        return not got
+        return not 0 < len(got) <= 3 * len(want)
     word = [isinstance(w, str) and w in own for w in want]
     named = [x or w in own and (i > 0 and word[i - 1] or i + 1 < len(want) and word[i + 1]) for i, (w, x) in enumerate(zip(want, word))]      # a number is a part of the name only beside its words
     left = iter([w for w in got if isinstance(w, frozenset)])
@@ -189,7 +189,13 @@ def heard_wrong(text: str, heard: str, names) -> bool:
         return True
     wrong = 0
     for tag, a, b, c, d in difflib.SequenceMatcher(None, a_, b_, autojunk=False).get_opcodes():
-        if tag != "equal" and not any(named[a:b]) and not (tag == "insert" and (a and named[a - 1] or a < len(want) and named[a])):
+        if tag == "equal":
+            continue
+        name = sum(named[a:b])
+        if name:                                    # a name comes back as up to three words each of its own; the words around it count as always
+            rest = b - a - name
+            wrong += rest + (1 if d == c else max(0, d - c - rest - 3 * name))
+        else:
             wrong += max(b - a, d - c)
     return wrong > len(want) // voice.ONE_IN
 

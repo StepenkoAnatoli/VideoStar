@@ -1225,7 +1225,13 @@ class Sound(unittest.TestCase):
         self.assertFalse(sound.heard_wrong("Aidal.", "A doll.", ["Aidal"]))
         self.assertTrue(sound.heard_wrong("Aidal.", "", ["Aidal"]))
         self.assertTrue(sound.heard_wrong("All on you.", "All on use.", ["Aidal"]))
-        self.assertTrue(sound.heard_wrong("Aidal helps you manage it all.", "A doll helps you.", ["Aidal"]))
+        for lost in ("A doll helps you.", "", "something unrelated", "A doll.", "I'd all.", "The weather is fine today in Paris.", "helps you", "A doll helps you manage it all and then some more words that nobody wrote."):
+            self.assertTrue(sound.heard_wrong("Aidal helps you manage it all.", lost, ["Aidal"]), lost)
+        for near in ("Idle helps you manage it all.", "Eye doll helps you manage it all.", "Aidal helps you manage it all.", "Idol helps you to manage it all."):
+            self.assertFalse(sound.heard_wrong("Aidal helps you manage it all.", near, ["Aidal"]), near)
+        self.assertFalse(sound.heard_wrong("This is Aidal.", "This is a doll.", ["Aidal"]))
+        self.assertTrue(sound.heard_wrong("This is Aidal.", "This is.", ["Aidal"]))
+        self.assertTrue(sound.heard_wrong("Meet Aidal today.", "Meat a doll two day.", ["Aidal"]))
 
     def test_a_number_may_be_written_either_way(self):
         for said, heard in (("It costs three dollars.", "It costs $3."), ("We open at seven thirty.", "We open at 7.30."), ("Forty cups by Friday.", "40 cups by Friday."), ("It takes 15 minutes.", "It takes fifteen minutes."),
