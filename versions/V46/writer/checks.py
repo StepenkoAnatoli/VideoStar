@@ -174,6 +174,6 @@ def script(s: dict, subject: dict) -> tuple[list[str], list[str]]:
     if not re.search(r"\d", spoken) and not [w for w in re.findall(r"(?<=[a-z,;:] )[A-Z][a-z]+", spoken) if w.lower() != subject["name"].lower()]:
         notes.append("no number, time or name in any line: nothing specific")
     n = sum(len(tokens(text(x))) for _, x in ls if x.get("say"))
-    if s.get("length_s") and n > 2.0 * s["length_s"]:
+    if v45.seconds(s.get("length_s")) and n > 2.0 * s["length_s"]:
         notes.append(f"{n} spoken words in {s['length_s']:g} s leaves the pictures no room")
     return faults, list(dict.fromkeys(notes))
