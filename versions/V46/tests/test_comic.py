@@ -498,7 +498,7 @@ class Mixdown(unittest.TestCase):
 
     def test_what_was_heard_counts_only_for_a_film_with_that_sound(self):
         """voice and sound are run again, and film is not: the new report must not speak for the old film."""
-        s = {"title": "T", "fps": 10, "size": [64, 64], "shots": [{"id": "a", "seconds": 1.0}]}
+        s = {"title": "T", "fps": 10, "size": [64, 64], "characters": {}, "shots": [{"id": "a", "seconds": 1.0}]}
         with tempfile.TemporaryDirectory() as d:
             at = lambda *p: os.path.join(d, *p)
             os.makedirs(at("shots"))
@@ -529,6 +529,45 @@ class Mixdown(unittest.TestCase):
             self.assertIn("run film again", report()[0])
             self.assertEqual([bool(x) for x in stems], [True, False, True, False, False])       # nor do the parts of another mix
 
+    def test_a_film_with_the_pictures_of_another_story_is_told(self):
+        """The words are changed, and voice, sound and film are run again, but not the shot: the old caption is in the picture."""
+        s = {"title": "T", "fps": 4, "size": [90, 160], "characters": {"ada": {"look": {}, "voice": 1}, "bo": {"look": {}, "voice": 1}},
+             "shots": [{"id": "a", "seconds": 1.0, "lines": [{"id": "l1", "who": "ada", "at": 0.0, "text": "One."}]}, {"id": "b", "seconds": 1.0, "sounds": []}]}
+        other = lambda f: (lambda x: (f(x), x)[1])(copy.deepcopy(s))
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(film, "frame", lambda spec, *a, **k: np.zeros((160, 90, 3), np.uint8)):
+            at = lambda *p: os.path.join(d, *p)
+            for x in "ab":
+                film.render_shot(s, x, d)
+            film.assemble(s, d, None, at("film.mp4"))
+            self.assertEqual(review.pictures(s, d), [])
+            words = other(lambda x: x["shots"][0]["lines"][0].update(text="Two."))
+            self.assertEqual(review.pictures(words, d), ["a"])
+            film.assemble(words, d, None, at("film.mp4"))                   # joined again, and nothing drawn again
+            self.assertEqual(review.pictures(words, d), ["a"])
+            rep = review.check(words, d)
+            self.assertTrue(any("shot a" in f and "run shot" in f for f in rep["faults"]), rep["faults"])
+            with open(at("attention.md"), encoding="utf-8") as f:
+                self.assertNotIn("lines are captioned", f.read())           # nor is it said that the new words are on screen
+            film.render_shot(words, "a", d)
+            self.assertEqual(review.pictures(words, d), ["a"])              # drawn, and not joined yet
+            film.assemble(words, d, None, at("film.mp4"))
+            self.assertEqual(review.pictures(words, d), [])
+            film.assemble(s, d, None, at("film.mp4"))
+            film.render_shot(s, "a", d)
+            film.assemble(s, d, None, at("film.mp4"))
+            for change, stale in ((lambda x: x.update(title="U", questions=[], music=[]), []), (lambda x: x["characters"]["ada"].update(voice=2), []), (lambda x: x["shots"][1].update(rain=.4, sounds=[1]), []),
+                                  (lambda x: x["shots"][1].update(back="#ffffff"), ["b"]), (lambda x: x["characters"]["bo"].update(look={"coat": 1}), ["a", "b"]), (lambda x: x["shots"][0].update(seconds=1.25), ["a", "b"]), (lambda x: x.update(post=[1]), ["a", "b"])):
+                self.assertEqual(review.pictures(other(change), d), stale)
+            os.makedirs(at("voice"))
+            with open(at("voice", "mouths.json"), "w", encoding="utf-8") as f:
+                json.dump({"ada": [{"at": 0.0, "rate": 10, "open": [0.5] * 5, "wide": [0.1] * 5}]}, f)
+            self.assertEqual(review.pictures(s, d), ["a"])                  # the mouths follow another voice
+            shutil.copy(at("shots", "b.mp4"), at("shots", "a.mp4"))         # a file of another shot
+            film.assemble(s, d, None, at("film.mp4"))
+            self.assertEqual(review.pictures(s, d), ["a"])
+            os.unlink(at("film.mp4.json"))
+            self.assertEqual(review.pictures(s, d), ["a", "b"])
+
     def test_a_sound_report_never_stands_beside_another_mix(self):
         """The recogniser fails after the new mix is written: the old report, which lost nothing, must not speak for it."""
         s = spec.load(STORY)
@@ -556,7 +595,7 @@ class Mixdown(unittest.TestCase):
             work = os.path.join(d, "Anna's film")
             os.makedirs(os.path.join(work, "shots"))
             subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1:r=24", "-pix_fmt", "yuv420p", os.path.join(work, "shots", "a.mp4")], check=True)
-            film.assemble({"shots": [{"id": "a"}], "fps": 24}, work, None, os.path.join(work, "out.mp4"))
+            film.assemble({"shots": [{"id": "a", "seconds": 1.0}], "fps": 24}, work, None, os.path.join(work, "out.mp4"))
             self.assertGreater(os.path.getsize(os.path.join(work, "out.mp4")), 500)
 
     def test_the_parts_of_the_mix_add_up_to_v45s_mix(self):
