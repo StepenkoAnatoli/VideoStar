@@ -387,7 +387,7 @@ class Film(unittest.TestCase):
         self.maker().go()
         there = self.dir + "-moved"
         shutil.copytree(self.dir, there)
-        m = tool.Maker(there, self.tools, tell=lambda t: None, size=SIZE)         # nobody is here to look again
+        m = tool.Maker(there, self.tools, llm.Scripted({}), llm.Scripted({}), tell=lambda t: None, size=SIZE)         # nobody is here to look again
         self.assertEqual(m.go(), os.path.join(there, "film.mp4"))
 
     def test_the_wish_command_wants_a_number_or_none(self):
