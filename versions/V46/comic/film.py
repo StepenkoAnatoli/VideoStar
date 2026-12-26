@@ -1,5 +1,6 @@
 """From the comic file to pictures: one frame of a shot, a whole shot as a video file, the film."""
 from __future__ import annotations
+import hashlib
 import json
 import os
 import subprocess
@@ -7,6 +8,15 @@ import numpy as np
 from . import art, cast, fx, lettering, scenery, stage  # noqa: F401  (cast and scenery register their painters)
 from .anim import Clock, resolve
 from .spec import lines as film_lines, timeline
+
+
+def digest(obj) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def file_hash(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def _bgr(c: str) -> tuple:
@@ -160,8 +170,17 @@ def encoder(path: str, size, fps: int, crf: int = 16) -> subprocess.Popen:
                             stdin=subprocess.PIPE)
 
 
+def drawn_from(spec: dict, shot: dict, talk: dict, words: list[dict]) -> str:
+    """The digest of everything a shot is drawn from: the story as frame() reads it, and the captions and the mouths of its time."""
+    a, last = shot["start"], shot["start"] + (shot["frames"] - 1) / spec["fps"]
+    within = lambda at, to, back=0.0: at <= last + 1e-6 and to > a - back           # as frame() and Clock.lip() look at them; a mouth is held for a twelfth of a second
+    return digest([{k: spec.get(k) for k in ("size", "fps", "fog", "post", "lights")}, {k: spec["sets"][k] for k in shot.get("sets", [])}, [[k, c.get("look")] for k, c in spec["characters"].items()],
+                   {k: v for k, v in shot.items() if k not in ("sounds", "rain", "lines", "new")}, [e for e in words if within(e["at"], e["to"])],
+                   {who: said for who, lines in talk.items() if (said := [x for x in lines if within(x["at"], x["at"] + len(x["open"]) / x["rate"], 1 / 12)])}])
+
+
 def render_shot(spec: dict, shot_id: str, work: str) -> str:
-    """One shot, encoded to work/shots/ID.mp4."""
+    """One shot, encoded to work/shots/ID.mp4. Beside it, ID.mp4.json says what it was drawn from."""
     shot = next(s for s in timeline(spec) if s["id"] == shot_id)
     path, tmp = os.path.join(work, "shots", shot_id + ".mp4"), os.path.join(work, "shots", shot_id + ".part.mp4")
     talk, fps, words = mouths(work), spec["fps"], captions(spec, work)
@@ -175,7 +194,18 @@ def render_shot(spec: dict, shot_id: str, work: str) -> str:
     if code:
         raise RuntimeError(f"{shot_id}: ffmpeg stopped with {code}")
     os.replace(tmp, path)
+    with open(path + ".json", "w", encoding="utf-8") as f:
+        json.dump({"film": file_hash(path), "drawn": drawn_from(spec, shot, talk, words)}, f)
     return path
+
+
+def made(path: str) -> dict:
+    """What is written down about a film file, if it is still that file."""
+    if not os.path.exists(path) or not os.path.exists(path + ".json"):
+        return {}
+    with open(path + ".json", encoding="utf-8") as f:
+        note = json.load(f)
+    return note if note["film"] == file_hash(path) else {}
 
 
 def assemble(spec: dict, work: str, sound: str | None, out: str, crf: int = 20) -> str:
@@ -195,11 +225,11 @@ def assemble(spec: dict, work: str, sound: str | None, out: str, crf: int = 20) 
     cmd += ["-c:v", "libx264", "-profile:v", "high", "-preset", "veryfast", "-crf", str(crf), "-g", str(2 * fps), "-keyint_min", str(fps), "-pix_fmt", "yuv420p",
             "-color_primaries", "bt709", "-color_trc", "bt709",
             "-colorspace", "bt709", "-color_range", "tv", "-movflags", "+faststart", out]
-    from .mixdown import file_hash
-    note = out + ".json"                    # which sound is in it: what was heard in another one says nothing about this film
+    note = out + ".json"                    # which sound and which pictures are in it: what is said of others says nothing about this film
     if os.path.exists(note):
         os.unlink(note)
     subprocess.run(cmd, check=True)
     with open(note, "w", encoding="utf-8") as f:
-        json.dump({"film": file_hash(out), "sound": file_hash(sound) if sound else None}, f)
+        json.dump({"film": file_hash(out), "sound": file_hash(sound) if sound else None,
+                   "drawn": {s["id"]: made(os.path.join(work, "shots", s["id"] + ".mp4")).get("drawn") for s in spec["shots"]}}, f)
     return out

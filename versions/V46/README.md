@@ -40,7 +40,7 @@ python -m comic page  stories/sleeping_bridge.json     # the comic page
 python -m comic shot  stories/sleeping_bridge.json     # every shot (or name some); about a minute each on two cores
 python -m comic sound stories/sleeping_bridge.json     # effects, music, mix, master, and listen to the mix
 python -m comic film  stories/sleeping_bridge.json     # join them
-python -m comic check stories/sleeping_bridge.json     # flashes, loudness, lost words; and out/attention.md, the attention rules. Exit code 1 if anything is at fault
+python -m comic check stories/sleeping_bridge.json     # flashes, loudness, lost words; and out/attention.md, the attention rules. Exit code 1 if anything is at fault. It also says which shots or which sound in the film are of another version of the story
 python -m comic sheet stories/sleeping_bridge.json     # panels beside the frames they became
 ```
 

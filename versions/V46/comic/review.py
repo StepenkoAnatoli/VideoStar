@@ -11,7 +11,7 @@ import subprocess
 import cv2
 import numpy as np
 from attention import measure
-from . import cues, mixdown
+from . import cues, film, mixdown
 from .page import layout
 from .spec import duration, timeline
 from .voices import V45  # noqa: F401
@@ -25,10 +25,13 @@ def probe(path: str) -> dict:
     return json.loads(r.stdout)
 
 
-def rules(spec: dict, out: str, path: str, parts: bool = True) -> dict:
+def rules(spec: dict, out: str, path: str, parts: bool = True, words: bool = True) -> dict:
     """The film against the attention rules (../attention): writes out/cues.json, what is on screen and heard when,
-    and out/attention.md, the report. parts: whether the mix's parts in out/sound/stems/ are the ones in this film."""
+    and out/attention.md, the report. parts: whether the mix's parts in out/sound/stems/ are the ones in this film.
+    words: whether the captions the story asks for are the ones in its pictures."""
     sheet, stems, report = cues.sheet(spec, out), os.path.join(out, "sound", "stems"), os.path.join(out, "attention.md")
+    if not words:
+        sheet = {k: v for k, v in sheet.items() if k not in ("lines", "texts")}
     with open(os.path.join(out, "cues.json"), "w", encoding="utf-8") as f:
         json.dump(sheet, f, indent=1, ensure_ascii=False)
     rep = measure.film(path, sheet, stems if parts and os.path.isdir(stems) else None)
@@ -51,15 +54,17 @@ def lost(spec: dict, out: str) -> tuple[list | None, str | None]:
 
 def joined(out: str) -> str | None:
     """None when the sound that was listened to is the one in out/film.mp4, or what to do about it."""
-    path, note = os.path.join(out, "film.mp4"), os.path.join(out, "film.mp4.json")
     with open(os.path.join(out, "sound", "sound.json"), encoding="utf-8") as f:
         heard = json.load(f).get("heard")
-    if os.path.exists(note):
-        with open(note, encoding="utf-8") as f:
-            made = json.load(f)
-        if heard and made["sound"] == heard and made["film"] == mixdown.file_hash(path):
-            return None
+    if heard and film.made(os.path.join(out, "film.mp4")).get("sound") == heard:
+        return None
     return "the sound that was listened to is not the one in the film: run film again"
+
+
+def pictures(spec: dict, out: str) -> list[str]:
+    """The shots in out/film.mp4 that were drawn for another version of the story, or that nothing is known about."""
+    there, talk, words = film.made(os.path.join(out, "film.mp4")).get("drawn") or {}, film.mouths(out), film.captions(spec, out)
+    return [s["id"] for s in timeline(spec) if there.get(s["id"]) != film.drawn_from(spec, s, talk, words)]
 
 
 def check(spec: dict, out: str) -> dict:
@@ -88,9 +93,11 @@ def check(spec: dict, out: str) -> dict:
     missed, why = lost(spec, out)
     why = why or joined(out)
     missed = None if why else missed
+    old = pictures(spec, out)
+    faults += [f"shot {i} in the film was drawn for another version of the story, or nobody wrote down for which: run shot {i}, then film" for i in old]
     faults += [why] if why else [f"{p['line']}: said {p['said']!r}, heard {p['heard']!r}" for p in missed]
     rep = {"film": path, "seconds": float(info["format"]["duration"]), "megabytes": round(int(info["format"]["size"]) / 1e6, 1), "size": [video["width"], video["height"]],
-           "fps": fps, "flashes": flashes, "loudness": loud, "lines_lost": missed, "faults": faults, "rules": rules(spec, out, path, not why),
+           "fps": fps, "flashes": flashes, "loudness": loud, "lines_lost": missed, "faults": faults, "rules": rules(spec, out, path, not why, not old),
            "not_checked": ["whether anyone would keep watching", "how the voices and music feel", "lip movement against the words, by eye"]}
     with open(os.path.join(out, "checks.json"), "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1)

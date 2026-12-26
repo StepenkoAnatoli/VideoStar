@@ -2,12 +2,12 @@
 -14 LUFS and listened to. The listening is V45's: a recogniser writes down what it hears in the
 finished mix where each line is, with no hint of the words."""
 from __future__ import annotations
-import hashlib
 import json
 import os
 import numpy as np
 from . import soundfx
 from .anim import Clock, resolve
+from .film import file_hash
 from .spec import duration, lines as film_lines, timeline
 from .voices import V45  # noqa: F401  (puts V45's director on the path)
 from director import score, sound, voice
@@ -75,11 +75,6 @@ def script(spec: dict) -> dict:
     """The lines as V45's listening check wants them."""
     return {"lines": [{"id": l["id"], "text": l["text"], "at": l["at"], "by": max(l["by"], l["at"] + 0.5), "critical": l.get("critical", []),
                        **({"accept": l["accept"]} if "accept" in l else {})} for l in film_lines(spec)]}
-
-
-def file_hash(path: str) -> str:
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def made_for(spec: dict) -> str:
