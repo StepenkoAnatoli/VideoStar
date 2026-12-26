@@ -136,6 +136,8 @@ class _Adapter:
             r = self.transport(url, headers, body)
         except ModelError as e:
             raise type(e)(_scrub(str(e), key)) from None
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise Unread(_scrub(f"{self.name}: no usable answer ({type(e).__name__}: {e})", key)) from None
         try:
             return self._read(r)
         except (KeyError, IndexError, TypeError, ValueError, AttributeError) as e:
@@ -316,13 +318,16 @@ def ask(model, meter: Meter, req: Request) -> Reply:
     except NotSent:
         meter.release(worst)
         raise
-    except (ModelError, OverBudget) as e:          # sent: its input is counted as spent, and what was written, or the most that can have been
+    except ModelError as e:          # sent: its input is counted as spent, and what was written, or the most that can have been
         used = (getattr(e, "used", None) or Reply()) if isinstance(e, Unread) else None
         if used and used.tokens_out is None:
             used = Reply("", None, used.tokens_in, req.max_tokens)
         meter.settle(model, req, worst, used, False, type(e).__name__)
         raise
     except BaseException as e:                     # it broke off, and nobody knows how much was written
+        if not getattr(e, "sent", True):
+            meter.release(worst)
+            raise
         meter.settle(model, req, worst, Reply("", None, None, req.max_tokens), False, type(e).__name__)
         raise
     meter.settle(model, req, worst, reply, True)
