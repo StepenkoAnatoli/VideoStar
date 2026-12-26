@@ -175,8 +175,13 @@ class OpenAICompatible(_Adapter):
     def _read(self, r):
         m, u = r["choices"][0]["message"], r.get("usage") or {}
         calls = m.get("tool_calls") or []
-        data = json.loads(calls[0]["function"]["arguments"] or "{}") if calls else None
-        text = m.get("content") or ""
+        text, data = m.get("content") or "", None
+        if calls:
+            args = calls[0]["function"]["arguments"] or "{}"
+            try:
+                data = json.loads(args) if isinstance(args, str) else args
+            except ValueError:                                       # cut off or malformed: an answer to send back, like any text that is no JSON
+                text = args
         if isinstance(text, list):
             text = "".join(p.get("text", "") for p in text if isinstance(p, dict))
         return Reply(text, data, u.get("prompt_tokens"), u.get("completion_tokens"))

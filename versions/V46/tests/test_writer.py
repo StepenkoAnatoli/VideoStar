@@ -100,6 +100,12 @@ class Script(unittest.TestCase):
     def test_a_customer_may_give_an_order_and_the_narrator_may_not(self):
         self.assertFalse(any("an order" in f for f in self.faults(with_lines(0, said("Make it 40.", "a customer")))))
         self.assertTrue(any("an order" in f for f in self.faults(with_lines(0, said("Make it 40.")))))
+        for ls in ((said("Buy it.", "a customer"), said("Buy Lumo.")), (said("Buy Lumo."), said("Buy it.", "a customer")), (said("Buy Lumo now.", "a customer"), said("Buy Lumo.")), (said("Buy it.", "a customer"), shown("Buy Lumo."))):
+            got = [f for f in self.faults(with_lines(0, *ls)) if "an order" in f]
+            self.assertEqual(len(got), 1, ls)
+            self.assertIn("'Buy Lumo.'", got[0])
+        self.assertFalse(any("an order" in f for f in self.faults(with_lines(0, said("Buy it.", "a customer"), shown("Buy it.")))))         # his words, written along
+        self.assertFalse(any("an order" in f for f in checks.script({**with_lines(0, said("Buy Lumo.")), "intent": "request"}, SUBJECT)[0]))
 
     def test_taste_is_a_note_and_never_a_fault(self):
         faults, notes = checks.script(with_lines(0, said("Imagine all in one."), shown("Imagine all in one."), said("A hand slaps the table.")), SUBJECT)
@@ -432,7 +438,6 @@ class Money(unittest.TestCase):
 
     def test_an_answer_that_cannot_be_read_is_paid_for(self):
         """What the provider counted is charged; when it is not known how much was written, the most it can be. A refusal wrote nothing."""
-        broken = {"choices": [{"message": {"tool_calls": [{"function": {"arguments": '{"a": '}}]}}]}
         odd = {"content": [{"type": "tool_use"}]}
 
         def late(*a):
@@ -444,7 +449,7 @@ class Money(unittest.TestCase):
         def cut(*a):
             raise llm.Unread("no usable answer")
         chat, messages = llm.OpenAICompatible, llm.Anthropic
-        for kind, answer, tin, tout in ((chat, {**broken, "usage": {"prompt_tokens": 70, "completion_tokens": 1000}}, 70, 1000), (chat, broken, None, 5000), (messages, {**odd, "usage": {"input_tokens": 71, "output_tokens": 900}}, 71, 900),
+        for kind, answer, tin, tout in ((messages, {**odd, "usage": {"input_tokens": 71, "output_tokens": 900}}, 71, 900),
                                         (messages, odd, None, 5000), (chat, {"usage": "none"}, None, 5000), (chat, [], None, 5000), (chat, late, None, 5000), (chat, cut, None, 5000), (chat, lambda *a: {}["x"], None, 5000), (chat, refused, None, 0)):
             model = kind("m", "https://x.y", None, price=(1.0, 10.0), transport=answer if callable(answer) else lambda *a: answer)
             meter, req = llm.Meter(limit_usd=1.0), llm.Request("s", [llm.user("q")], "json", None, 5000, "t")
@@ -454,6 +459,22 @@ class Money(unittest.TestCase):
                 finally:
                     self.assertEqual((meter.tokens_in, meter.tokens_out), (tin or llm.estimate(req), tout))
                     self.assertAlmostEqual(meter.held, 0)
+
+    def test_a_tool_answer_that_is_cut_off_is_asked_again_and_paid_for(self):
+        sent = []
+
+        def transport(url, headers, body):
+            sent.append(body)
+            args = '{"a": 1}' if len(sent) == 3 else '{"a": ["one", "tw'
+            return {"choices": [{"message": {"tool_calls": [{"function": {"arguments": args}}]}}], "usage": {"prompt_tokens": 10, "completion_tokens": 100}}
+        model = llm.OpenAICompatible("m", "https://x.y", None, price=(1.0, 10.0), transport=transport)
+        meter = llm.Meter(limit_usd=1.0)
+        req = llm.Request("s", [llm.user("q")], "tool", {"name": "t", "schema": {}}, 5000, "t")
+        self.assertEqual(llm.ask_json(model, meter, req, lambda a: []), {"a": 1})
+        self.assertEqual((len(sent), meter.tokens_out), (3, 300))
+        self.assertIn('"tw', json.dumps(sent[1]["messages"], ensure_ascii=False).replace("\\", ""))      # it is shown what it sent
+        with self.assertRaises(llm.GaveUp):
+            llm.ask_json(llm.OpenAICompatible("m", "https://x.y", None, transport=lambda *a: sent.clear() or transport(*a)), meter, req, lambda a: [])
 
     def test_an_answer_that_never_came_whole_is_told_from_a_refusal(self):
         refusal = urllib.error.HTTPError("https://x.y", 429, "busy", {}, io.BytesIO(b"slow down"))

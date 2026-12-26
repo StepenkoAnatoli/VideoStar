@@ -146,7 +146,10 @@ def script(s: dict, subject: dict) -> tuple[list[str], list[str]]:
         return faults, []
     b, ls = to_brief(s), each(s)
     told = [x for _, x in ls if x.get("say") and x["by"] != "narrator"]
-    faults = [f for f in v45.validate(b) if not (" is an order" in f and any(text(x) in f for x in told))]
+    faults = [f for f in v45.validate(b) if " is an order" not in f]        # it names one for each beat, and that one may be a customer's
+    if s.get("intent") not in ("request", "joke"):
+        his = {text(x) for x in told}
+        faults += [f"{beat.get('id')}: {o!r} is an order, but the intent is {s.get('intent')}: show it instead of asking for it" for beat, x in ls if text(x) not in his for o in v45.orders(text(x))]
     turns = [i for i, x in enumerate(s["beats"]) if x.get("turn") is True]
     if len(turns) != 1 or turns[0] in (0, len(s["beats"]) - 1):
         faults.append('exactly one beat, not the first and not the last, must have "turn": true: the moment the film becomes something else')

@@ -444,6 +444,9 @@ def film(path: str, sheet: str | dict | None = None, stems: str | None = None, r
     after = late(sheet, total, 1 / v["fps"])                # the sheet may run a little longer than the film; its moments may not
     if after:
         raise ValueError("sheet: " + "; ".join(after))
+    for kind in ("texts", "lines"):                         # nobody reads or hears anything after the end
+        if kind in sheet:
+            sheet[kind] = [{**e, "to": min(e["to"], max(total, e["from"] + 1 / v["fps"]))} for e in sheet[kind]]
     found = find_cuts(v["grids"], v["fps"])
     cuts = [s["from"] for s in sheet["shots"][1:]] if sheet.get("shots") else found
     rep.facts.append(f"{total:.1f} s, {len(cuts)} cuts {'in the sheet' if sheet.get('shots') else 'found in the picture'}" + (f": {', '.join(f'{c:.1f}' for c in cuts)} s" if cuts else "") +
