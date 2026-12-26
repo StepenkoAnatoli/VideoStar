@@ -183,10 +183,8 @@ def heard_wrong(text: str, heard: str, names) -> bool:
         return not 0 < len(got) <= 3 * len(want)
     word = [isinstance(w, str) and w in own for w in want]
     named = [x or w in own and (i > 0 and word[i - 1] or i + 1 < len(want) and word[i + 1]) for i, (w, x) in enumerate(zip(want, word))]      # a number is a part of the name only beside its words
-    left = iter([w for w in got if isinstance(w, frozenset)])
-    if not all(any(_same(w, g) for g in left) for i, w in enumerate(want) if isinstance(w, frozenset) and not named[i]):
-        return True
-    a_, b_ = (["#" if isinstance(w, frozenset) else w for w in x] for x in (want, got))
+    numbers = [w for w in want if isinstance(w, frozenset)]
+    a_, b_ = ([w if isinstance(w, str) else next((f"#{k}" for k, n in enumerate(numbers) if n == w or _same(n, w)), "#") for w in x] for x in (want, got))      # one name for each number of the line, and # for any other
     if _turned(a_, b_, lambda w: w not in own and (w in voice.NOT or w.endswith("n't"))):
         return True
     wrong = 0
@@ -194,6 +192,8 @@ def heard_wrong(text: str, heard: str, names) -> bool:
         if tag == "equal":
             continue
         name = sum(named[a:b])
+        if any(w[0] == "#" and not named[i] for i, w in enumerate(a_[a:b], a)) or not name and any(w[0] == "#" for w in b_[c:d]):
+            return True                             # a number was lost, or another one was heard
         if name:                                    # a name comes back as up to three words each of its own; the words around it count as always
             rest = b - a - name
             wrong += rest + (1 if d == c else max(0, d - c - rest - 3 * name))
