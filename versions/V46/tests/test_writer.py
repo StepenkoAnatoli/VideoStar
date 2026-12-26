@@ -224,7 +224,7 @@ class Room(unittest.TestCase):
         self.assertEqual(room.tags([{"name": f"Idea {n}", "kind": "a"} for n in (2, 1, 4)]), ["script-idea-2", "script-idea-1", "script-idea-4"])
 
     def test_piles_of_the_wrong_shape_are_sent_back_and_not_kept(self):
-        for bad in ([[1, 2, 3, "x"], [4]], [[1, 2, 3], [4, True]], [[1, 2, 3], [4], [None]], "1234", [1, 2, 3, 4]):
+        for bad in ([[1, 2, 3, 4], [], []], [[1, 2], [3, 4], []], [[1, 2, 3, "x"], [4]], [[1, 2, 3], [4, True]], [[1, 2, 3], [4], [None]], "1234", [1, 2, 3, 4]):
             with self.subTest(bad), tempfile.TemporaryDirectory() as self.dir:
                 self.assertEqual(len(self.titles(answers(**{"4-piles": [{"piles": bad}, {"piles": [[1], [2], [3], [4]]}]}))), 3)
 

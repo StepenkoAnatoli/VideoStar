@@ -105,8 +105,8 @@ class Room:
             x = self._ask(self.brain, "3-idea-" + slug(kind), prompts.idea(kind, u, some, self.s), lambda a: checks.idea(a, out))
             out.append({**x, "kind": kind})
         n = len(out)
-        p = self._ask(self.reader, "4-piles", prompts.piles(out), lambda a: [] if isinstance(a.get("piles"), list) and all(isinstance(x, list) and all(type(k) is int for k in x) for x in a["piles"]) and
-                      sorted(k for x in a["piles"] for k in x) == list(range(1, n + 1)) else [f"every number from 1 to {n} exactly once"])["piles"]
+        p = self._ask(self.reader, "4-piles", prompts.piles(out), lambda a: [] if isinstance(a.get("piles"), list) and all(isinstance(x, list) and x and all(type(k) is int for k in x) for x in a["piles"]) and
+                      sorted(k for x in a["piles"] for k in x) == list(range(1, n + 1)) else [f"every number from 1 to {n} exactly once, and no empty pile"])["piles"]
         for k, pile in enumerate(p):
             for i in pile:
                 out[i - 1]["pile"] = k
