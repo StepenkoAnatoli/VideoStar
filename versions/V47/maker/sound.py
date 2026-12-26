@@ -1,0 +1,257 @@
+"""Voices, music and the mix. The narrator and the other voices are Kokoro's, free and on this machine; the music is
+V45's score; the parts are mixed by V46's comic mixer, which keeps the silence before a hit silent."""
+from __future__ import annotations
+import difflib
+import os
+import re
+from typing import Callable
+import numpy as np
+from comic import mixdown
+from director import sound, voice
+from videostar import mix as mastering
+
+SR = sound.SR
+LUFS = -14.0
+TAKES = ((1.0, True), (1.0, False), (1.08, True), (.93, False), (.88, True))       # pace, and whether the full stop is spoken: without it the last word is held less
+CAST = {"narrator": ({"am_michael": .5, "bm_george": .5}, .88, -1), "man": ({"am_michael": 1}, .95, 0), "older man": ({"bm_george": 1}, .86, -1.5), "young man": ({"am_puck": 1}, 1.0, 0),
+        "woman": ({"af_heart": 1}, 1.0, 0), "calm woman": ({"af_heart": .6, "bf_emma": .4}, .9, 0), "young woman": ({"af_bella": 1}, 1.02, 0)}
+
+
+def role(b: dict, by: str) -> str:
+    return b.get("voices", {}).get(by, "narrator")
+
+
+def phonemes(text: str, says: dict, to_ipa) -> str | None:
+    """The line in sounds, where a name in it is said the owner's way. says: {"Aidal": "ˈeɪdˌɑːl"}. None: nothing special in it."""
+    names = [n for n in says if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I)]
+    if not names:
+        return None
+    out = []
+    for part in re.split("(" + "|".join(rf"(?<!\w){re.escape(n)}(?!\w)" for n in sorted(names, key=len, reverse=True)) + ")", text, flags=re.I):
+        own = next((says[n] for n in names if n.lower() == part.lower()), None)
+        out.append(own if own else " ".join(to_ipa(part).split()) if part.strip(" .,!?;:") else part.strip())
+    return re.sub(r"\s+([.,!?;:])", r"\1", " ".join(x for x in out if x))
+
+
+def speak(line: dict, b: dict, says: dict, names, tools, out: str) -> str:
+    """Say one line into out (a wave file). A take that a recogniser does not understand is said again another way.
+    Returns a note if no take was clear."""
+    blend, pace, shift = CAST[role(b, line["by"])]
+    ipa, first, heard = phonemes(line["say"], says, tools.to_ipa), None, ""
+    for speed, stop in TAKES:
+        text = ipa or line["say"]
+        text = text if stop else text.rstrip(". ")
+        x, rate = tools.speak(text, {"blend": blend, "speed": pace * speed, **({"phonemes": True, "say": text} if ipa else {})})
+        x = voice.trim(np.asarray(x, float).reshape(-1))
+        if not len(x) or np.abs(x).max() < 1e-4:
+            raise ValueError(f"the voice made no sound for: {line['say']!r}")
+        x = sound.resample(x, rate * 2 ** (shift / 12), SR)
+        x = x / np.abs(x).max() * voice.PEAK
+        got = tools.hear(alone(x))
+        if first is None:
+            first, heard = x, got
+        if not heard_wrong(line["say"], got, names):
+            sound.write(out, x)
+            return ""
+    sound.write(out, first)
+    return f"not clear in {len(TAKES)} takes: I hear {heard.strip()!r}"
+
+
+def alone(x: np.ndarray) -> np.ndarray:
+    """A line as the recogniser wants it: 16 kHz, with a little silence round it."""
+    return sound.resample(np.pad(x, (SR // 4, SR // 4)), SR, 16000)
+
+
+SMALL = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+SMALL |= {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+LONG = {"can't": "cannot", "won't": "will not", "shan't": "shall not", "let's": "let us", **{w + "'s": w + " is" for w in "it that this what there here he she who where how when everything nothing".split()}}
+DECADES = {w[:-1] + "ies": w for w in SMALL if w.endswith("ty")}
+SMALL |= {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(), 1)}
+SMALL |= {w + "th": SMALL[w] for w in list(SMALL) if w.endswith("teen")} | {w[:-1] + "ieth": SMALL[w] for w in list(SMALL) if w.endswith("ty")}
+BIG = {"thousand": 10 ** 3, "million": 10 ** 6, "billion": 10 ** 9}
+WHOLE, PART = {"dollar", "dollars", "euro", "euros", "pound", "pounds"}, {"cent", "cents"}
+
+
+def _whole(w: str) -> list[str]:
+    """A short form as the words it stands for: a recogniser writes either. 's is "is" only after a word that owns nothing, and 'd is left: it is "had" or "would"."""
+    if w in LONG:
+        return LONG[w].split()
+    if w.endswith("n't") and w != "ain't":
+        return [w[:-3], "not"]
+    for short, long in (("'re", "are"), ("'m", "am"), ("'ll", "will"), ("'ve", "have")):
+        if w.endswith(short):
+            return [w[:-len(short)], long]
+    return [w]
+
+
+def _split(text: str) -> list[str]:
+    """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
+    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bcan not\b", "cannot", text, flags=re.I))
+    t = re.sub(r"(?<![\w.,:)])[-−–](?=[$€£]?\d)", " minus ", t)
+    t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
+    t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
+    ordinals = {"hundredth": "hundred", "thousandth": "thousand", "millionth": "million", "billionth": "billion"}
+    return [x for w in (ordinals.get(x, x) for w in voice.words(t) for x in _whole(w)) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
+
+
+def _amount(ws: list[str], i: int, big: bool = True) -> tuple[str, int]:
+    """The one number that starts at word i, in digits, and where it ends; "" when none starts there. In "three fifty" that is 3."""
+    at = lambda k: ws[k] if k < len(ws) else ""
+    if at(i)[:1] in tuple("0123456789"):
+        if big and at(i + 1) in {"hundred", *BIG}:
+            return str(int(ws[i]) * {"hundred": 100, **BIG}[ws[i + 1]]), i + 2
+        return ws[i], i + 1
+    if big and at(i) == "a" and at(i + 1) in {"hundred", *BIG}:
+        i += 1
+    total, part, room, start = 0, 0, 1000, i           # room: a number to be added now must be smaller than this
+    while True:
+        w = at(i)
+        k = i + 1 if w == "and" and i > start and ws[i - 1] in {"hundred", *BIG} and at(i + 1) in SMALL else i
+        v = SMALL.get(at(k))
+        if v is not None and v < room and (v or i == start):
+            part, room, i = part + v, 10 if v >= 20 else 0, k + 1
+        elif big and w == "hundred" and part < 100:
+            part, room, i = (part or 1) * 100, 100, i + 1
+        elif big and w in BIG and (not total or total % (BIG[w] * 1000) == 0):
+            total, part, room, i = total + (part or 1) * BIG[w], 0, 1000, i + 1
+        else:
+            return (str(total + part) if i > start else ""), i
+
+
+def counted(text: str) -> list:
+    """The words of a line, with each number (or numbers said in one breath) as the set of ways it can be written, so that
+    three fifty, $3.50 and 3:50 are the same and $3 is not. A sign or a word for money or percent beside it is not
+    compared. "<350" is said in parts, and "~350" written in one piece: three fifty may come back as 350, and three
+    hundred fifty is only 350."""
+    ws, out, i = _split(text), [], 0
+    at = lambda k: ws[k] if k < len(ws) else ""
+    while i < len(ws):
+        sign = "-" if ws[i] in ("minus", "negative") and _amount(ws, i + 1)[0] else ""         # it stays with its number: -5 is not 5
+        n, k = _amount(ws, i + bool(sign))
+        if not n:
+            out.append(ws[i])
+            i += 1
+            continue
+        said, part, exact, digits = [], set(), False, at(i + bool(sign))[0] in "0123456789"        # exact: a point or a unit says where one number ends
+        while n:
+            said.append(n)
+            i = k
+            if (dot := at(i)) in ("point", "colon") and (at(i + 1) in ("oh", "o") or _amount(ws, i + 1, False)[0]):
+                after, i = "", i + 1
+                while (more := ("0", i + 1) if at(i) in ("oh", "o") else _amount(ws, i, False))[0]:
+                    after, i = after + more[0], more[1]
+                said, exact = [*said, after], True
+                part |= {len(said) - 1} if dot == "point" else set()
+                if at(i) in BIG and len(after) < 4:
+                    said, i = [*said[:-2], str(int(said[-2] + after) * BIG[at(i)] // 10 ** len(after))], i + 1
+                    part.discard(len(said))
+                i += at(i) in WHOLE
+            elif at(i) in WHOLE:
+                exact, i = True, i + 1
+                rest, k = _amount(ws, i + (at(i) == "and"), False)
+                if rest and at(k) in PART:
+                    said, i = [*said, rest.zfill(2)], k + 1
+                    part.add(len(said) - 1)
+            elif at(i) in PART:
+                said, exact, i = [*said[:-1], "0", n.zfill(2)], True, i + 1
+            if at(i) == "percent":
+                i += 1
+            zero = at(i) in ("oh", "o") and at(i + 1) in SMALL
+            n, k = _amount(ws, i + zero, not zero)
+            n = "0" + n if zero else n
+        if len(said) > 1 and said[-1] == "00":                          # 7:00 is seven, and $3.00 is three
+            said.pop()
+        short = [x.rstrip("0") if j in part else x for j, x in enumerate(said)]       # 3.50 is 3.5 too
+        ways = {" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else {"<" + "".join(said)} if len(said) > 1 and not exact else set())
+        out.append(frozenset(x + sign for x in ways))
+    return out
+
+
+def _same(a: frozenset, b: frozenset) -> bool:
+    return any(x[0] != "<" for x in a & b) or any(x[0] == "<" and "~" + x[1:] in q for p, q in ((a, b), (b, a)) for x in p)
+
+
+def _turned(want: list[str], got: list[str], is_not: Callable) -> bool:
+    """Whether a "not" was lost, added, or said of something else: without them the lines are laid side by side, and
+    each one must stand at the same place."""
+    at = lambda ws: [i - k for k, i in enumerate(i for i, w in enumerate(ws) if is_not(w))]      # how many other words stand before it
+    here, there = at(want), at(got)
+    if len(here) != len(there):
+        return True
+    a_, b_ = ([w for w in ws if not is_not(w)] for ws in (want, got))
+    same = difflib.SequenceMatcher(None, a_, b_, autojunk=False).get_opcodes()
+    def side(tag, a, b, c, d, p, q):
+        if tag == "equal":
+            return p == a + q - c
+        return a <= p <= b and (tag != "replace" or (p == a) == (q == c) and (p == b) == (q == d))      # on the same side of what was heard in its place
+    return not all(any(c <= q <= d and side(tag, a, b, c, d, p, q) for tag, a, b, c, d in same) or not same for p, q in zip(here, there))
+
+
+def heard_wrong(text: str, heard: str, names) -> bool:
+    """Whether a line alone was not understood. Every number in it must have been heard, and as that number, and no
+    "not" may be lost, added or moved. What was heard in the place of a name does not count: a recogniser has never met it."""
+    want, got = counted(text), counted(heard)
+    own = {w for n in names for w in counted(n)}
+    if all(w in own for w in want):
+        return not 0 < len(got) <= 3 * len(want)
+    word = [isinstance(w, str) and w in own for w in want]
+    named = [x or w in own and (i > 0 and word[i - 1] or i + 1 < len(want) and word[i + 1]) for i, (w, x) in enumerate(zip(want, word))]      # a number is a part of the name only beside its words
+    numbers = [w for w in want if isinstance(w, frozenset)]
+    a_, b_ = ([w if isinstance(w, str) else next((f"#{k}" for k, n in enumerate(numbers) if n == w or _same(n, w)), "#") for w in x] for x in (want, got))      # one name for each number of the line, and # for any other
+    if _turned(a_, b_, lambda w: w not in own and (w in voice.NOT or w.endswith("n't"))):
+        return True
+    wrong = 0
+    for tag, a, b, c, d in difflib.SequenceMatcher(None, a_, b_, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        name = sum(named[a:b])
+        if any(w[0] == "#" and not named[i] for i, w in enumerate(a_[a:b], a)) or not name and any(w[0] == "#" for w in b_[c:d]):
+            return True                             # a number was lost, or another one was heard
+        if name:                                    # a name comes back as up to three words each of its own; the words around it count as always
+            rest = b - a - name
+            wrong += rest + (1 if d == c else max(0, d - c - rest - 3 * name))
+        else:
+            wrong += max(b - a, d - c)
+    return wrong > len(want) // voice.ONE_IN
+
+
+def air(n: int, seed: int = 5) -> np.ndarray:
+    """The sound of a quiet room, so that no silence is dead."""
+    g = np.random.default_rng(seed)
+    x = np.stack([sound.band(g.standard_normal(n), 120, 1400) for _ in range(2)], 1)
+    return x / (np.abs(x).max() + 1e-9) * .010
+
+
+def make(times: dict, cues: list[dict], voice_file, out: str, stems: str) -> dict:
+    """The mix, mastered, and its parts."""
+    n = int(round(times["seconds"] * SR))
+    music = mixdown.compose(cues, times["seconds"])[:n]
+    spoken = [(sound.read(voice_file(x["id"])), x["at"]) for x in times["spoken"]]
+    hits = np.zeros((n, 2))
+    parts = mixdown.mix(music * .85, spoken, air(n), hits, duck=.58)
+    loudest = max(1.0, *(np.abs(x).max() for x in parts.values()))
+    for name, x in parts.items():
+        sound.write(os.path.join(stems, name + ".wav"), x / loudest)
+    raw = out[:-4] + ".raw.wav"
+    sound.write(raw, sum(parts.values()))
+    got = mastering.master(raw, out, lufs=LUFS, tp=-1.5)
+    os.unlink(raw)
+    return got
+
+
+def listen(times: dict, voice_file, master: str, hear, names, fine=()) -> list[str]:
+    """Lines the mix covers: what a recogniser hears in the finished mix against what it hears in the voice alone.
+    fine: the lines somebody listened to and understood."""
+    mix, out = sound.read(master), []
+    for x in times["spoken"]:
+        if x["id"] in fine:
+            continue
+        dry = hear(alone(sound.read(voice_file(x["id"])).mean(1)))
+        if heard_wrong(x["text"], dry, names):
+            out.append(f"{x['id']} {x['text']!r} is not clear: I hear {dry.strip()!r}")
+            continue
+        a, z = max(0.0, x["at"] - .25), x["at"] + x["seconds"] + .35
+        got = hear(sound.resample(mix[int(a * SR):int(z * SR)].mean(1), SR, 16000))
+        if heard_wrong(x["text"], got, names):
+            out.append(f"{x['id']} {x['text']!r} gets lost in the music: I hear {got.strip()!r}")
+    return out
