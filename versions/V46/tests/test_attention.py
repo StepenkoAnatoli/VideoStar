@@ -470,6 +470,18 @@ class Levels(unittest.TestCase):
 
 
 class Pictures(unittest.TestCase):
+    def test_a_text_is_read_only_while_the_film_lasts(self):
+        from attention import measure
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "f.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=90x160:r=10:d=4", "-f", "lavfi", "-i", "sine=d=4", "-pix_fmt", "yuv420p", "-shortest", path], check=True)
+            for at, to, ok in ((3.8, 4.8, False), (2.8, 4.8, True), (2.0, 3.2, True)):
+                rep = measure.film(path, {"texts": [{"text": "Goodbye", "from": at, "to": to, "line": "a"}], "lines": [{"id": "a", "text": "Goodbye", "from": at, "to": to}]})
+                said = [f for f in rep.found if f["rule"] == "R08" and "Goodbye" in f["text"]]
+                self.assertEqual([f["status"] == "pass" for f in said][:1], [ok], said)
+                self.assertTrue(all(f["to"] <= 4.0 + 1e-6 for f in said), said)
+            self.assertIn("is up for 0.20 s", " ".join(f["text"] for f in measure.film(path, {"texts": [{"text": "Goodbye", "from": 3.8, "to": 4.8}]}).found))
+
     def test_a_title_over_a_line_is_not_its_caption(self):
         from attention import measure
         line = {"id": "b", "text": "It has to go tonight.", "from": 1.0, "to": 3.0}
