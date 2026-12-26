@@ -692,6 +692,14 @@ class PublishTests(unittest.TestCase):
                 "posts": [{"clip": "c.mp4", "platform": "tiktok", "when": "2026-12-21T18:00:00+02:00", "caption": "x"}]}
         self.assertIn("DTSTART:20261221T160000Z", publish.calendar(data, stamp=stamp))
 
+    def test_unknown_zone_with_a_time_without_offset_is_explained(self):
+        stamp = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
+        data = {"clips_dir": "/x", "timezone": "IST",
+                "posts": [{"clip": "c.mp4", "platform": "tiktok", "when": "2026-12-21T18:00:00", "caption": "x"}]}
+        with self.assertRaises(ValueError) as e:
+            publish.calendar(data, stamp=stamp)
+        self.assertIn("not a known time zone", str(e.exception))
+
     def test_calendar_keeps_seconds_of_a_time_without_offset(self):
         stamp = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
         data = {"clips_dir": "/x", "timezone": "Asia/Jerusalem",

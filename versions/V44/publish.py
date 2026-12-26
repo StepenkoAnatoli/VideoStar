@@ -199,7 +199,12 @@ def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None =
         # Looked up only when a time needs it, so an unknown zone name doesn't stop a calendar
         # whose times all carry their own offset.
         if not zone_cache:
-            zone_cache.append(ZoneInfo(data["timezone"]) if data.get("timezone") else None)
+            name = data.get("timezone")
+            try:
+                zone_cache.append(ZoneInfo(name) if name else None)
+            except (KeyError, ValueError) as e:  # ZoneInfoNotFoundError is a KeyError
+                raise ValueError(f"posts.json timezone {name!r} is not a known time zone "
+                                 "(use a name like Asia/Jerusalem)") from e
         return zone_cache[0]
     for post in data["posts"]:
         when = dt.datetime.fromisoformat(post["when"])
@@ -215,7 +220,7 @@ def calendar(data: dict, limits: dict | None = None, stamp: dt.datetime | None =
             # an hour off; the offset has to be the zone's own at that time.
             try:
                 zone = plan_zone()
-            except Exception:  # unknown zone name: the offset alone decides
+            except ValueError:  # unknown zone name: the offset alone decides
                 zone = None
             if zone is not None:
                 wall = when.replace(tzinfo=None)

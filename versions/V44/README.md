@@ -73,7 +73,7 @@ The limits are in `platforms.json`. They come from one third-party guide (Social
 
 ## Tests
 
-`python -m unittest -v` here runs 64 tests: transcript reading, cut points that stay between sentences, scoring and rendering when the audio ends before the video or the video before the audio, and when the picture or the sound starts late, plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 30 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
+`python -m unittest -v` here runs 65 tests: transcript reading, cut points that stay between sentences, scoring and rendering when the audio ends before the video or the video before the audio, and when the picture or the sound starts late, plan checks on bad shapes and clashing ids, keyframes and easings, repeatable particle frames, the overlay's alpha and frame count, overlay timing and temp clean-up, the LGPL encoder, the platform checks and calendar, and daylight-saving days in Asia/Jerusalem. 31 of them need FFmpeg and skip without it. The media tests build their own short test videos, so nothing large is stored in Git.
 
 ## Licences of what V44 runs on
 
