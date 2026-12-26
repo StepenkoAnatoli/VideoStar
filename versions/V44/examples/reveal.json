@@ -1,0 +1,4 @@
+{"duration": 2.0, "seed": 7, "emitters": [
+  {"preset": "sparks", "x": [[0, 0.2], [1.5, 0.8, "easeInOutCubic"]], "y": 0.62, "rate": [[0, 400], [1.4, 0, "linear"]]},
+  {"preset": "magic", "start": 0.6, "x": 0.5, "y": 0.4},
+  {"preset": "fire", "x": 0.5, "y": 0.9, "opacity": [[0, 0], [0.4, 1, "easeOutQuad"], [1.6, 1], [2, 0]]}]}
