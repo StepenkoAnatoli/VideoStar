@@ -77,8 +77,8 @@ def validate(spec: dict, painters=(), layers=(), posts=(), sounds=()) -> list[st
                 errs.append(f"shot {n}: a line by unknown character {l.get('who')!r}")
             elif "voice" not in spec["characters"][l["who"]]:
                 errs.append(f"shot {n}: {l['who']} speaks but has no voice")
-            if not isinstance(l.get("text"), str) or not l["text"].strip():
-                errs.append(f"shot {n}: a line needs text")
+            if not isinstance(l.get("text"), str) or not re.search(r"\w", l["text"]):
+                errs.append(f"shot {n}: a line needs text, with a word in it")
             if not isinstance(l.get("at"), (int, float)) or not 0 <= l["at"] < s["seconds"]:
                 errs.append(f"shot {n}: a line's at must be inside the shot")
             y = l.get("caption_y")
