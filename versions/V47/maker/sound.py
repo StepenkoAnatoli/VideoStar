@@ -10,6 +10,7 @@ import numpy as np
 from comic import mixdown
 from director import sound, voice
 from videostar import mix as mastering
+from writer import checks
 
 SR = sound.SR
 LUFS = -14.0
@@ -34,19 +35,16 @@ def phonemes(text: str, says: dict, to_ipa) -> str | None:
     return re.sub(r"\s+([.,!?;:])", r"\1", " ".join(x for x in out if x))
 
 
-NUMBER = r"[$€£]?\d+(?:[.,:]\d+)*(?:%|(?:k|m|bn|b)(?![\w&'’])| ?[ap]\.?m\b)?"
+NUMBER = r"[$€£]?\d+(?:[.,:]\d+)*(?:%|(?:k|m|bn|b)(?![\w&'’])| ?[ap]\.?m\b|st|nd|rd|th)?"
 
 
 def _dashes(m) -> str:
     """7-9pm is "7 to 9pm"; the dashes of a telephone number are not said, nor the one of 50-50."""
     parts = re.split("[-–—]", m[0])
-    size = [int(re.sub(r"\D", "", p)) for p in parts]
-    if len(parts) > 2 or parts == ["24", "7"] or parts[0] == parts[1]:
+    if parts[0] == parts[1] or parts == ["24", "7"] or all(p.isdigit() for p in parts) and checks.phone(parts, m.string[:m.start()]):
         return " ".join(parts)
-    if all(p.isdigit() for p in parts) and [len(p) for p in parts] == [3, 4] and (not (size[0] % 10 == 0 and size[1] % 100 == 0) or re.search(r"\b(?:call|phone|ring|text|tel)\W*$", m.string[:m.start()], re.I)):
-        return " ".join(parts)
-    first, last = parts
-    return f"{first} to " + (first[0] if first[0] in "$€£" and last[0].isdigit() and last[-1] != "%" else "") + last
+    first, last = parts[0], parts[-1]
+    return " ".join(parts) if len(parts) > 2 else f"{first} to " + (first[0] if first[0] in "$€£" and last[0].isdigit() and last[-1] != "%" else "") + last
 
 
 def _signs(text: str) -> str:
@@ -78,6 +76,10 @@ def aloud(text: str) -> str:
         if not whole.strip("0"):
             return f"{a}{cents}"
         return f"{a}{whole} {unit} {rest}" if rest > 9 and (a or small == "pence") else f"{a}{whole} {one if whole == '1' else many} and {cents}"
+    def digits(m):                                      # a telephone number is said one digit after another
+        parts = re.split("[-–—]", m[0])
+        return ", ".join(" ".join(p) for p in parts) if len(m[0]) > 7 and checks.phone(parts, m.string[:m.start()]) else m[0]
+    text = re.sub(r"(?<![\w.,:-])\d+(?:[-–—]\d+)+(?![\w-])", digits, text)
     text = _signs(re.sub(r"#\s?(?=\d)", "number ", text))
     text = re.sub(r"((?<![a-z])an? )?(?<![a-z])([$€£])(\d+(?:,\d{3})*(?:\.\d+)?)(?!\w|\.\d)( (?:thousand|million|billion)\b)?", price, text, flags=re.I)
     text = re.sub(r"\b(\d{1,2}):00(?=\s?[ap]\.?m\b)", r"\1", text, flags=re.I)
@@ -85,7 +87,7 @@ def aloud(text: str) -> str:
     text = re.sub(r"\b(\d{1,2}):0(\d)\b(?!:)", r"\1 oh \2", text)
     said = {str(n): w for w, n in reversed(SMALL.items())}
     text = re.sub(r"\b2000s\b", "two thousands", re.sub(r"\b(1\d)([1-9]0)s\b", lambda m: said[m[1]] + " " + said[m[2]][:-1] + "ies", text))
-    text = re.sub(r"(?:(?<!\w)['’]|\b(the|early|mid|late|my|your|his|her|their|our)([ -]))([2-9]0)s\b", lambda m: (m[1] + m[2] if m[1] else "") + said[m[3]][:-1] + "ies", text, flags=re.I)
+    text = re.sub(r"(?:(?<!\w)['’]|\b(the|early|mid|late)([ -]))([2-9]0)s\b", lambda m: (m[1] + m[2] if m[1] else "") + said[m[3]][:-1] + "ies", text, flags=re.I)
     return re.sub(r"\band/or\b", "and or", text, flags=re.I)
 
 
@@ -148,7 +150,7 @@ PAUSE = "ʘ"          # a letter of no word in a film: it stands where a comma, 
 
 def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
-    text = re.sub(r"\s*\bo['’]clock\b", "", _signs(text), flags=re.I)
+    text = re.sub(r"\s*\bo['’]clock\b", "", re.sub(r"\b(\d{1,2}) o['’]clock\b", r"\1:00", _signs(text), flags=re.I), flags=re.I)
     text = re.sub(r"\b(?:one|an?|1)[ -](?=half\b)", "", text, flags=re.I)
     text = re.sub(r"\bthousands\b", "thousand s", text, flags=re.I)              # the two thousands are the 2000s
     text = re.sub(r"\ba (?=(?:third|quarter)\b)", "one ", text, flags=re.I)
@@ -327,6 +329,10 @@ def _as_said(heard: str, line: str) -> str:
     heard = re.sub(r"#\s?(?=\d)", "number ", heard)
     if has(r"number (?:\d+|" + "|".join(SMALL) + ")") or "#" in line:
         heard = re.sub(r"\bno\.\s*(?=\d)", "number ", heard, flags=re.I)
+    heard = re.sub(r"\b\d(?:-\d){4,}\b", lambda m: m[0].replace("-", ""), heard)        # a telephone number
+    tens = {str(SMALL[w]): w for w in "twenty thirty forty fifty sixty seventy eighty ninety".split()}
+    if has("(?:" + "|".join(tens.values()) + ")[ -]second"):             # thirty second is 30-second here, and not the 32nd
+        heard = re.sub(r"\b([2-9]0)(?=[ -]second)", lambda m: tens[m[1]], heard, flags=re.I)
     if has("out of"):
         heard = re.sub(r"(\d)/(?=\d)", r"\1 out of ", heard)
     if has("half|halves|(?:third|quarter|fifth|eighth)s?"):

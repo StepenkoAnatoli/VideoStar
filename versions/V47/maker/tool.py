@@ -405,7 +405,9 @@ class Maker:
         for x in lines:
             if "say" in x:
                 name = f"voice/{x['id']}.wav"
-                self.f.do("voice:" + x["id"], [x, sound.CAST[sound.role(b, x["by"])], says, sound.TAKES] + [a for a in [sound.aloud(x["say"])] if a != x["say"]], [name], lambda: sound.speak(x, b, says, names, self.tools, self.f.at(name)))
+                made = self.f.do("voice:" + x["id"], [x, sound.CAST[sound.role(b, x["by"])], says, sound.TAKES] + [a for a in [sound.aloud(x["say"])] if a != x["say"]], [name], lambda: sound.speak(x, b, says, names, self.tools, self.f.at(name)))
+                if made and (signs := checks.doubtful(x["say"])):          # from before new refused such a line
+                    self.tell(f"I can only guess how to say {', '.join(signs)} in {x['id']}: {x['say']} Listen to {self.f.at(name)}, and if it is wrong start a new film with that line in words.")
                 a = sound.sound.read(self.f.at(name))
                 said[x["id"]] = round(len(a) / sound.SR, 3)
         return said
