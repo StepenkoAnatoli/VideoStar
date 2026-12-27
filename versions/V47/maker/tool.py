@@ -252,11 +252,12 @@ class Maker:
                 was = old.get("said", "his last change")
                 if last.get("words") == said.strip() and last["shown"] != digest([old, n]):       # the same command once more
                     raise ValueError(f"that was taken back already. To take back the change before it too ({was}), say so in other words")
-                bad = board.faults(board.changed(b, s, old["was"], old.get("uses")), lines)
+                uses = old.get("uses", {x["id"]: {"angle": old["was"]["angle"]} for x in b["shots"] if x.get("same_as") == s["id"] and x["angle"] == s["angle"]})       # a change from before the others went along
+                bad = board.faults(board.changed(b, s, old["was"], uses), lines)
                 if bad:
                     raise ValueError(f"this change cannot be taken back alone ({was}): " + "; ".join(bad) + ". Take back the change of the other picture first, or ask for a new one")
                 self.f.answer("wish " + shot, [old, n], said)
-                self._redraw(b, lines, s, old["was"], old.get("uses"))
+                self._redraw(b, lines, s, old["was"], uses)
                 self.f.write("before.json", {k: v for k, v in self._before().items() if k != shot})
                 self.f.retire()
                 return was
@@ -294,10 +295,9 @@ class Maker:
 
     def _describe(self, b: dict, lines: list[dict], s: dict, w: dict) -> None:
         def check(a):
-            new = lambda: board.changed(b, s, {k: a[k] for k in ("picture", "size", "angle", "light")})
             return [f"{k} must be one of the allowed words" for k, ok in (("size", board.SIZES), ("angle", board.ANGLES), ("light", board.LIGHTS)) if a.get(k) not in tuple(ok)] + \
                 ([] if isinstance(a.get("picture"), str) and len(board.tokens(a["picture"])) >= 8 else ["picture must be one or two full sentences"]) or \
-                board.faults(new(), lines) or [x for k, x in board.reused(new()).items() if k not in board.reused(b)]
+                board.faults(board.changed(b, s, {k: a[k] for k in ("picture", "size", "angle", "light")}), lines)
         try:
             a = self._ask(self.brain, f"change-{s['id']}-{w['seed']}", board.ask_change(s, w["said"], b), check)
         except llm.GaveUp as e:

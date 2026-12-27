@@ -168,7 +168,7 @@ def faults(b, lines: list[dict]) -> list[str]:
         return errs
     # what the director's review asks for
     for a, c in zip(shots, shots[1:]):
-        if (a["size"], a["angle"]) == (c["size"], c["angle"]):
+        if _alike(a, c) and a.get("same_as") is None and c.get("same_as") is None:
             errs.append(f"{c['id']}: the same size and angle as {a['id']} before it: change one, or the cut looks like a mistake")
     for s in shots:
         t = guess_s(s, by_id)
@@ -184,6 +184,8 @@ def style(b: dict, lines: list[dict]) -> list[str]:
         errs.append("no face is seen close: one shot of a person must be close")
     if len([s for s in shots if s.get("same_as") is None]) > 3 and shots[0]["size"] == "wide" and not any(spoken[i] for i in shots[0]["lines"]):
         errs.append(f"{shots[0]['id']}: a wide, silent first shot loses people: begin close, or with words")
+    errs += [f"{c['id']}: the same size and angle as {a['id']} before it: change one, or the cut looks like a mistake"
+             for a, c in zip(shots, shots[1:]) if _alike(a, c) and not (a.get("same_as") is None and c.get("same_as") is None)]       # of two paintings that is a fault
     return errs
 
 
@@ -206,20 +208,31 @@ def reused(b: dict) -> dict[tuple[str, str], str]:
     return errs
 
 
+def _alike(a: dict, c: dict) -> bool:
+    return (a["size"], a["angle"]) == (c["size"], c["angle"])
+
+
 def changed(b: dict, s: dict, new: dict, uses: dict | None = None) -> dict:
     """The list with a shot described anew. new: what is another, None for what is to go. The shots that use its painting
-    go with it: from the same angle and in the same light if they were so before, and at a size the camera can get out of
-    the new one. uses: what those shots were, when a change is taken back."""
-    def follow(x):
+    go with it as well as they can, and never stand in its way, for the owner does not see them by themselves: from the
+    same angle and in the same light if they were so before, and at the size, of those the camera can get out of the new
+    painting, that is nearest to theirs and is not the size of the shot beside them. uses: what is another in them, when
+    a change is taken back."""
+    put = lambda x, d: {k: v for k, v in {**x, **d}.items() if v is not None or k not in d}
+    out = [put(x, new if x is s else {}) for x in b["shots"]]
+    now = next(y for x, y in zip(b["shots"], out) if x is s)
+    for i, x in enumerate(b["shots"]):
+        if x.get("same_as") != s["id"]:
+            continue
         if uses is not None:
-            return uses.get(x["id"], {})
-        out = {k: new[k] for k in ("angle", "light") if new.get(k) and x[k] == s[k]}
-        size, near = new.get("size") or s["size"], [z for z in _reach(new.get("size") or s["size"]) if z != new.get("size")]
-        if size != s["size"] and x["size"] not in near and near:
-            out["size"] = min(near, key=lambda z: abs(NEAR[z] - NEAR[x["size"]]))
-        return out
-    said = {x["id"]: new if x is s else follow(x) if x.get("same_as") == s["id"] else {} for x in b["shots"]}
-    return {**b, "shots": [{k: v for k, v in {**x, **said[x["id"]]}.items() if v is not None or k not in said[x["id"]]} for x in b["shots"]]}
+            out[i] = put(x, uses.get(x["id"], {}))
+            continue
+        out[i] = put(x, {k: now[k] for k in ("angle", "light") if x[k] == s[k]})
+        if (now["size"], now["angle"]) != (s["size"], s["angle"]):
+            reach, beside = _reach(now["size"]), out[max(0, i - 1):i] + out[i + 1:i + 2]
+            cost = lambda z: (any(_alike({**out[i], "size": z}, y) for y in beside), z not in reach, abs(NEAR[z] - NEAR[x["size"]]))
+            out[i] = put(out[i], {"size": min(dict.fromkeys([x["size"], *reach]), key=cost)})
+    return {**b, "shots": out}
 
 
 def shot_of(b: dict, sid: str) -> dict:

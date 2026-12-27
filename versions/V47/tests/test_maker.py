@@ -680,27 +680,49 @@ class Film(unittest.TestCase):
 
     def test_every_change_of_a_painting_that_is_used_again_can_be_done_and_taken_back(self):
         """He never sees the shot that uses it again by itself, so it may not stand in the way of what he asks."""
-        lines = board.lines_of(SCRIPT)
-        for a, sizes, angles, lights in (({"size": "close"}, ["close", "insert", "full"], ["front", "front", "side"], ["warm", "warm", "warm"]),
-                                         ({"size": "wide"}, ["wide", "medium", "full"], ["front", "front", "side"], ["warm", "warm", "warm"]),
-                                         ({"size": "medium", "light": "night"}, ["medium", "close", "full"], ["front", "front", "side"], ["night", "night", "warm"]),
-                                         ({"size": "medium", "angle": "low"}, ["medium", "close", "full"], ["low", "low", "side"], ["warm", "warm", "warm"])):
-            with self.subTest(a):
+        used = lambda size, **k: {**{x: v for x, v in shots()["shots"][1].items() if x != "picture"}, "same_as": "oven", "size": size, **k}
+        for end, a, sizes, angles, lights in (("full side", {"size": "close"}, "close insert full", "front front side", "warm warm warm"),
+                                              ("full side", {"size": "wide"}, "wide medium full", "front front side", "warm warm warm"),
+                                              ("medium front", {"size": "wide"}, "wide full medium", "front front front", "warm warm warm"),
+                                              ("medium front", {"size": "full"}, "full close medium", "front front front", "warm warm warm"),
+                                              ("full side", {"size": "insert"}, "insert close full", "front front side", "warm warm warm"),
+                                              ("close low", {"size": "medium", "angle": "low"}, "medium insert close", "low low low", "warm warm warm"),
+                                              ("full side", {"size": "medium", "light": "night"}, "medium close full", "front front side", "night night warm")):
+            with self.subTest(end=end, **a):
                 self.dir = os.path.join(self.dir, "x")
                 b = shots()
-                b["shots"][1] = {**{x: v for x, v in b["shots"][1].items() if x != "picture"}, "same_as": "oven"}
+                b["shots"][1] = used("close")
+                b["shots"][2].update(zip(("size", "angle"), end.split()))
                 self.maker(b).new(script=SCRIPT)
                 with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
                     self.maker(b).go()
                 was = self.maker().f.read("board.json")
                 m = self.maker()
-                m.brain = llm.Scripted({"change-oven-2": [json.dumps({**CHANGE, **a})]})
+                m.brain = llm.Scripted({"change-oven-2": [json.dumps({**CHANGE, "size": "medium", **a})]})
                 m.change(1, "as I say")
                 now = self.maker().f.read("board.json")["board"]
-                self.assertEqual([[s[k] for s in now["shots"]] for k in ("size", "angle", "light")], [sizes, angles, lights])
-                self.assertEqual((board.faults(now, lines), board.reused(now)), ([], {}))
+                self.assertEqual([" ".join(s[k] for s in now["shots"]) for k in ("size", "angle", "light")], [sizes, angles, lights])
+                with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+                    self.maker().go()
                 self.maker().wish("oven", None, "leave it as it was")
                 self.assertEqual(self.maker().f.read("board.json"), was)
+        b = shots()                                                     # two shots that use one painting
+        b["shots"][1:] = [used("close"), {**used("insert"), "id": "bread"}, b["shots"][2]]
+        self.assertEqual([s["size"] for s in board.changed(b, b["shots"][0], {"size": "wide"})["shots"]], ["wide", "medium", "full", "full"])
+
+    def test_a_change_from_before_the_rule_is_taken_back_by_the_angle_alone(self):
+        b = shots()
+        b["shots"][1] = {**{x: v for x, v in b["shots"][1].items() if x != "picture"}, "same_as": "oven", "light": "night"}
+        b["shots"][0].update(light="night")
+        self.maker(b).new(script=SCRIPT)
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            self.maker(b).go()
+        f = self.maker().f
+        old = f.read("board.json")["board"]
+        f.write("before.json", {"oven": {"of": tool.digest(f.read("lines.json")), "said": "nearer", "answers": len(f.answers()), "was": {"picture": "x " * 9, "size": "wide", "angle": "low", "light": "warm", "seed": None}}})
+        self.maker().wish("oven", None, "leave it")
+        now = f.read("board.json")["board"]["shots"]
+        self.assertEqual([(s["size"], s["angle"], s["light"]) for s in now[:2]], [("wide", "low", "warm"), ("close", "low", "night")])
 
     def test_what_he_asks_for_goes_before_the_rules_of_style(self):
         self.ready()
