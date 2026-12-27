@@ -656,6 +656,23 @@ class Mixdown(unittest.TestCase):
             film.assemble(s, d, rep["master"], os.path.join(d, "film.mp4"))
             self.assertFalse([f for f in review.check(s, d)["faults"] if "sound" in f or "listened" in f or "say" in f])
 
+    def test_the_sheet_shows_a_film_of_any_number_of_shots(self):
+        for n in (1, 2, 3):
+            s = {"title": "T", "fps": 10, "size": [90, 160], "characters": {}, "panels": [], "shots": [{"id": f"s{i}", "seconds": 0.5} for i in range(n)]}
+            with tempfile.TemporaryDirectory() as d:
+                for x in s["shots"]:
+                    film.render_shot(s, x["id"], d)
+                film.assemble(s, d, None, os.path.join(d, "film.mp4"))
+                self.assertIsNotNone(cv2.imread(review.sheet(s, d)), n)
+        self.assertIn("a film needs at least one shot", spec.validate({**s, "shots": []}))
+
+    def test_the_page_is_the_same_each_time_it_is_drawn(self):
+        """Python gives a text another hash in every run; the outline of a balloon must not follow it."""
+        code = ("import sys, hashlib; from comic import page, draw; c = draw.Canvas(400, 300); "
+                "page.balloon(c, {'who': 'a', 'text': 'Run!', 'at': [.5, .5], 'style': 'shout'}, 0, 0, 400, 300, {}); print(hashlib.sha256(c.array().tobytes()).hexdigest())")
+        got = {subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONHASHSEED": k}, capture_output=True, text=True, check=True).stdout for k in ("1", "2")}
+        self.assertEqual(len(got), 1)
+
     def test_a_kill_while_a_note_is_written_leaves_no_half_note(self):
         s = {"shots": [{"id": "a", "seconds": 1.0}], "fps": 24}
         with tempfile.TemporaryDirectory() as d:

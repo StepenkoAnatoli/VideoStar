@@ -9,6 +9,7 @@ its width and height.
 from __future__ import annotations
 import math
 import os
+import zlib
 import cv2
 import numpy as np
 from . import film
@@ -47,7 +48,7 @@ def balloon(c: Canvas, b: dict, x0: float, y0: float, w: float, h: float, cast: 
     rx, ry = tw / 2 * 1.22 + 26, th / 2 * 1.32 + 22
     paper, ink, letters, line = {"flame": ("#2a1206", "#ffab33", "#ffe2a0", 5), "caption": ("#f1e6c8", "#0b0d14", "#0b0d14", 4),
                                  "shout": ("#ffffff", "#0b0d14", "#0b0d14", 6)}.get(style, ("#ffffff", "#0b0d14", "#0b0d14", 4))
-    g = np.random.default_rng(abs(hash(b["text"])) % 2 ** 31)
+    g = np.random.default_rng(zlib.crc32(b["text"].encode()))
     if style == "caption":
         outline = [(cx - tw / 2 - 22, cy - th / 2 - 16), (cx + tw / 2 + 22, cy - th / 2 - 16), (cx + tw / 2 + 22, cy + th / 2 + 16), (cx - tw / 2 - 22, cy + th / 2 + 16)]
         shape = lambda: c.poly(outline)

@@ -132,7 +132,7 @@ def sheet(spec: dict, out: str, cell: int = 300) -> str:
         rows.append(row)
     cap.release()
     half = (len(rows) + 1) // 2
-    cols = [np.vstack([np.vstack([r, np.full((8, r.shape[1], 3), 16, np.uint8)]) for r in rows[a:a + half]]) for a in (0, half)]
+    cols = [np.vstack([np.vstack([r, np.full((8, r.shape[1], 3), 16, np.uint8)]) for r in rows[a:a + half]]) for a in range(0, len(rows), half)]
     tall = max(c.shape[0] for c in cols)
     cols = [np.vstack([c, np.full((tall - c.shape[0], c.shape[1], 3), 16, np.uint8)]) for c in cols]
     path = os.path.join(out, "sheet.jpg")
