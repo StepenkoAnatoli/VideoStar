@@ -359,6 +359,11 @@ class Plan(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, part):
                     plan.check({**good_sheet(), **change})
 
+    def test_a_blank_new_is_nothing_new(self):
+        for blank in ("", " ", "\n"):
+            with self.subTest(blank):
+                self.assertIn("nothing new for 8.0 s", str(plan.check({"shots": [{"seconds": 8, "new": blank}]}).found))
+
     def test_what_is_new_is_words_or_events_inside_their_own_shot(self):
         def of(k, new):
             s = good_sheet()
