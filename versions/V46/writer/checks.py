@@ -90,6 +90,8 @@ def understood(u: dict) -> list[str]:
     m = u.get("must_get")
     if not isinstance(m, list) or not 2 <= len(m) <= 4 or not all(isinstance(x, str) and x.strip() for x in m):
         errs.append("must_get is two to four plain statements a stranger must be able to make after the film")
+    if u.get("not_about") is not None and (not isinstance(u["not_about"], list) or not all(isinstance(x, str) for x in u["not_about"])):
+        errs.append("not_about is a list of subjects, in words")
     if u.get("question") is not None and (not isinstance(u["question"], str) or u["question"].count("?") != 1):
         errs.append("question is one question for the owner, or null")
     return errs
@@ -168,13 +170,20 @@ def phone(parts: list[str], before: str) -> bool:
     return len(parts) > 2 or parts[0][0] == "0" or bool(called)
 
 
+# What a script counts by the hundred. A list, for any other word may go on after a telephone number: 555-1234 rings, saves, evenings.
+THINGS = "|".join("""people men women children kids guests customers clients visitors users members fans students workers families followers subscribers readers viewers players runners patients
+    dollars euros pounds cents pence shekels points percent km miles metres meters feet steps kg kilos grams tons tonnes litres liters calories units orders tickets seats rooms homes houses flats shops stores
+    boxes bags bottles cups cans jars loaves meals plates pieces parts items products books pages copies photos pictures videos films songs words letters emails messages reviews trees plants flowers cars bikes
+    parcels packages stitches seeds beads pixels stars""".split())
+
+
 def _counts(parts: list[str], before: str, after: str) -> bool:
     """Whether two numbers with a dash between them are said to be so many of something: 5000-12001 people. at 555-1234 lines
     are open, and 12-2026 orders, may be something else."""
     a, b = parts[0], parts[-1]
     if len(parts) != 2 or "0" in (a[0], b[0]) or int(a) >= int(b) or int(a) < 13 and 1900 <= int(b) <= 2100:
         return False
-    thing = re.match(r" (?:people|men|women|children|km|kg|(?!(?:always|perhaps|sometimes|this|thus|unless|was|has|does|plus|yes|across|towards|besides|its|ours|yours|weekdays|weekends|lines|operators)\b)[a-z]{2,}s)\b", after)
+    thing = re.match(rf" (?:{THINGS})\b", after)
     told = re.search(r"\b(?:at|on|via)\W*$", before, re.I) or re.search(r"[:?]\W*$", before) or (len(a), len(b)) == (3, 4) and not re.search(r"[A-Za-z] $", before)
     return bool(thing) and not told
 
@@ -202,15 +211,16 @@ def _clear(w: str, before: str, after: str) -> bool:
 def doubtful(said: str) -> list[str]:
     """The numbers and signs in a spoken line that a voice, and code, can only guess at: 3/4 is a part, a day or a mark.
     They are to be written as they are said."""
+    said = re.sub(r"(?<=[\d%])—(?=[^\W\d_])|(?<=[^\W\d_])—(?=[$€£]?\d)", " — ", said)          # "until 9—nobody called"
     out = [m[0].strip() for m in re.finditer(r"\b(?:No|Nos)\.? ?\d+|\bnos?\. ?\d+|(?<!\w)w/o?(?!\w)|[^\s\d]?[½¼¾⅓⅔]", said)]
     both = r"[ap]\.?m\.? [-–—] \d+(?:[:.]\d+)? ?[ap]\.?m\b"
     out += [m[0] for m in re.finditer(r"[^\s(]*\d[^\s]*(?: ?[ap]\.?m\.?)? [-–—] [^\s]?\d[\d.,:]*", said) if not re.search(both, said[m.start():], re.I)]       # 9 - 5, and "for $20 - 1 free drink"
     for m in re.finditer(r"\S*\d\S*", said):
         w, before = m[0], said[:m.start()]
-        quoted = before.count('"') % 2 or before.count("“") > before.count("”") or w[:1] in tuple('"“')
+        quoted = before.count('"') % 2 or before.count("“") > before.count("”") or w[:1] in tuple('"“‘') or re.search(r"(?<!\w)‘[^‘]*$", before)
         w = w.lstrip("([{\"“‘").rstrip(",;:!?)]}…*").rstrip(".").rstrip(",;:!?)]}…*")
         if quoted:
-            w = w.rstrip('"”').rstrip(".,!?")                          # else it is a 12" pizza
+            w = w.rstrip('"”’').rstrip(".,!?…").rstrip("’").rstrip(".,!?…")            # else it is a 12" pizza
         w = re.sub(r"(?<=[1-9])(?:['’]s)$|[-–—]$", "", w)       # 2026's best, but the 80's
         years = re.fullmatch(r"[2-9]0s", w) and re.search(r"\b[Tt]he $", before) and re.match(r"[.,;!?]|$| (?:are|were|is|was|and|or|when|had|came|to)\b", said[m.start() + m[0].rfind("0s") + 2:])       # the 90s are back
         if re.match(r"[$€£].*[-–—]", w) and (big := re.match(r" (?:thousand|million|billion)\b", said[m.end():])):       # $2-$3 million

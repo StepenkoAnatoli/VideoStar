@@ -63,11 +63,13 @@ class Script(unittest.TestCase):
     def test_a_range_of_things_counted_is_clear_and_a_telephone_number_is_not(self):
         for good in ("We expect 5000-12001 people.", "Loans between 5000 and 12001 dollars.", "Orders range from 5000-12001 units.", "We expect 5001-6002 people.", "We sold 12001–15003 tickets.",
                      "5000-12001 guests came.", "A crowd of 999-1001 fans.", "We ship 123456-234567 boxes a year.", "We expect 5,000-12,001 people.", "It costs $5000-$12001.", "It costs $999-1001 now.",
-                     "We walk 5001-9999 km.", "For 5000-12001 people, call 555-1234.", "Call 050-1234567 for 5000-12001 people."):
+                     "We walk 5001-9999 km.", "For 5000-12001 people, call 555-1234.", "Call 050-1234567 for 5000-12001 people.",
+                     "Call 555-1234 evenings.", "Call 555-1234 mornings only.", "Our number 555-1234 rings all day."):
             self.assertEqual(checks.doubtful(good), [], good)
         for bad in ("Orders: 555-1234.", "Questions? 555-1234 operators wait.", "At 555-1234 lines are open.", "Reach us at 98765-98999 always.", "Find us, 98765-98999 is open.", "In 12-2026 orders open.", "Questions? 6231-6942 lines are open.", "We are here: 6231-6942 operators wait.", "Orders: 4455-31686 bakers wait.",
                     
-                    "We expect 12001-5000 people.", "Our 555-1234 always works.", "We call 5000-12000 people a day.", "We call 5000-12001 people a day.", "Text 555-1234 people.", "It is 98765-98999, people say."):
+                    "We expect 12001-5000 people.", "Our 555-1234 always works.", "We call 5000-12000 people a day.", "We call 5000-12001 people a day.", "Text 555-1234 people.", "It is 98765-98999, people say.",
+                    "One call to 555-1234 gets you a plumber.", "A call to 555-1234 saves the day.", "Bookings 555-1234 evenings.", "Order 1234-5678 ships today."):
             self.assertTrue(checks.doubtful(bad), bad)
 
     def test_the_line_to_be_chosen_is_the_one_that_is_hidden(self):
@@ -77,6 +79,12 @@ class Script(unittest.TestCase):
             self.assertIn(f"A voice ({who}) says: “[ ... ]”", asked)
             self.assertEqual(asked.count("[ ... ]"), 1)
             self.assertIn("A note says Good morning, Ada.", asked)
+
+    def test_a_dash_or_a_closing_sign_beside_a_number_is_no_part_of_it(self):
+        for good in ("She slept until 9—nobody called.", "Save up to 50%—today.", "Since 1998—still here.", "Nobody—9 of them—came.", "‘It is 6,’ Ada says.", "“It is 6…”", "She said ‘come at 6…’ and left.", "“‘Come at 6.’”"):
+            self.assertEqual(checks.doubtful(good), [], good)
+        for bad in ("Kids under 5’ ride free.", "Ada’s 5’ ride.", "Two 12” pizzas.", "Sale ends 3/4—today."):
+            self.assertTrue(checks.doubtful(bad), bad)
 
     def test_a_refused_line_does_not_come_back(self):
         self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("STILL SMALL!")))))
@@ -289,6 +297,17 @@ class Room(unittest.TestCase):
         for o in out:
             self.assertEqual(checks.script(o["script"], {**SUBJECT, "avoid_words": ["morning"]})[0], [])
         self.room({}, avoid_words=["morning"]).run()                         # and now the new ones are kept
+
+    def test_an_answer_of_the_wrong_kind_is_asked_for_again(self):
+        for weak in (["slow", "sad"], 5, {"a": 1}):
+            p = picks(2, 1, 3)
+            p["picks"][0]["weak"] = weak
+            self.assertEqual(self.titles(answers(**{"5-pick-judge": [p, picks(2, 1, 3)]})), ["Script 2", "Script 1", "Script 4"])
+            self.setUp()
+        for x in ("watts", 5, [{"a": 1}], [None]):
+            self.assertTrue(any("not_about" in e for e in checks.understood({**UNDERSTOOD, "not_about": x})), x)
+        for x in ({**UNDERSTOOD, "not_about": None}, {**UNDERSTOOD, "not_about": []}, {k: v for k, v in UNDERSTOOD.items() if k != "not_about"}):
+            self.assertEqual(checks.understood(x), [])
 
     def test_two_ideas_of_one_pile_do_not_both_win(self):
         self.assertEqual(self.titles(answers(**{"4-piles": [{"piles": [[1, 2], [3], [4]]}]})), ["Script 2", "Script 4", "Script 3"])
