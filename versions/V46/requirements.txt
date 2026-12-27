@@ -1,0 +1,5 @@
+-r ../V45/requirements.txt
+pycairo
+# for the voices and the listening check (python -m comic voice, sound):
+#   kokoro-onnx, with kokoro-v1.0.onnx and voices-v1.0.bin in the folder VOICE_MODELS names
+#   faster-whisper

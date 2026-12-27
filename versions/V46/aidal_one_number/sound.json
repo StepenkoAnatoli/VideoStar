@@ -1,0 +1,98 @@
+{
+ "duration": 17.5,
+ "cues": [
+  {
+   "mood": "quiet",
+   "at": 0,
+   "to": 2.6
+  },
+  {
+   "mood": "wide",
+   "at": 2.6,
+   "to": 6.6
+  },
+  {
+   "mood": "quiet",
+   "at": 6.6,
+   "to": 9.4
+  },
+  {
+   "mood": "hope",
+   "at": 9.4,
+   "to": 13.4
+  },
+  {
+   "mood": "resolve",
+   "at": 13.4,
+   "to": 17.5
+  }
+ ],
+ "script": {
+  "semitones": -1,
+  "voice": {
+   "blend": {
+    "am_michael": 0.5,
+    "bm_george": 0.5
+   }
+  },
+  "lines": [
+   {
+    "id": "one",
+    "text": "This is one number.",
+    "at": 0.45,
+    "by": 2.5,
+    "speed": 0.8,
+    "critical": [
+     "one",
+     "number"
+    ]
+   },
+   {
+    "id": "all",
+    "text": "And this is all of them.",
+    "at": 4.75,
+    "by": 6.8,
+    "speed": 0.82,
+    "critical": [
+     "all"
+    ]
+   },
+   {
+    "id": "zero",
+    "text": "Each one, learned from zero.",
+    "at": 6.95,
+    "by": 9.4,
+    "speed": 0.8,
+    "critical": [
+     "zero"
+    ],
+    "accept": {
+     "zero": [
+      "0"
+     ]
+    }
+   },
+   {
+    "id": "door",
+    "text": "For the people who open the door.",
+    "at": 10.0,
+    "by": 12.8,
+    "speed": 0.82,
+    "critical": [
+     "people",
+     "door"
+    ]
+   },
+   {
+    "id": "small",
+    "text": "Still small.",
+    "at": 15.4,
+    "by": 17.2,
+    "speed": 0.74,
+    "critical": [
+     "small"
+    ]
+   }
+  ]
+ }
+}

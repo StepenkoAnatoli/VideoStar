@@ -1,0 +1,126 @@
+{
+ "title": "One moment",
+ "intent": "vision",
+ "audience": "anyone who works alone",
+ "feeling": "relief, with a smile",
+ "takeaway": "I would have someone to ask",
+ "length_s": 23.5,
+ "beats": [
+  {
+   "id": "call",
+   "seconds": 4.5,
+   "who": "the potter",
+   "picture": "Morning. A potter stands in his small shop with the phone at his ear",
+   "lines": [
+    {
+     "say": "Can you do forty cups by Friday?",
+     "by": "customer on the phone"
+    },
+    {
+     "say": "One moment. I'll ask.",
+     "by": "potter"
+    }
+   ],
+   "sound": "",
+   "change": "someone wants something",
+   "feeling": "awake",
+   "turn": false,
+   "hook_s": 0.4
+  },
+  {
+   "id": "round",
+   "seconds": 4,
+   "who": "the potter",
+   "picture": "He turns to a colleague with a calculator by the shelves: it is the same man. That one turns to a man packing a box: the same man again",
+   "lines": [
+    {
+     "say": "One moment. I'll ask.",
+     "by": "the second potter"
+    },
+    {
+     "say": "I'll ask.",
+     "by": "the third potter"
+    }
+   ],
+   "sound": "",
+   "change": "the question goes round",
+   "feeling": "puzzled",
+   "turn": false
+  },
+  {
+   "id": "nobody",
+   "seconds": 2.5,
+   "who": "the potter",
+   "picture": "All three of him look at each other in the quiet shop",
+   "lines": [],
+   "sound": "",
+   "change": "there is no one else",
+   "feeling": "caught",
+   "turn": false
+  },
+  {
+   "id": "answer",
+   "seconds": 5,
+   "who": "the potter",
+   "picture": "Warm light. A calm card appears in the air: Friday: free. The two others fade away",
+   "lines": [
+    {
+     "say": "Yes. We have the clay, and Friday is free.",
+     "by": "a calm new voice"
+    },
+    {
+     "show": "Friday: free.",
+     "as": "in picture"
+    },
+    {
+     "show": "What we're building",
+     "as": "label"
+    }
+   ],
+   "sound": "",
+   "change": "somebody answers",
+   "feeling": "wonder",
+   "turn": true
+  },
+  {
+   "id": "yes",
+   "seconds": 2.5,
+   "who": "the potter",
+   "picture": "He smiles into the phone, alone in his shop and not alone",
+   "lines": [
+    {
+     "say": "Yes. Friday.",
+     "by": "potter"
+    }
+   ],
+   "sound": "",
+   "change": "he can answer",
+   "feeling": "glad",
+   "turn": false
+  },
+  {
+   "id": "name",
+   "seconds": 5,
+   "who": "the potter",
+   "picture": "He puts the phone down on the sunny counter, the name in the light above it",
+   "lines": [
+    {
+     "say": "Soon you'll have someone to ask.",
+     "by": "narrator"
+    },
+    {
+     "show": "Aidal",
+     "as": "title"
+    },
+    {
+     "show": "An AI to help you manage your business.",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "he has someone to ask",
+   "feeling": "relief",
+   "turn": false
+  }
+ ]
+}

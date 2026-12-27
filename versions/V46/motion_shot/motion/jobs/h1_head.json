@@ -1,0 +1,44 @@
+[
+ {
+  "prompt": "doha_head",
+  "control": "/home/claude/x/street/head/dc",
+  "control_prefix": "dc_",
+  "control_scale": 0.75,
+  "ref": [
+   "/home/claude/x/street/head/ref.png"
+  ],
+  "steps": "dmd3",
+  "seed": 7,
+  "w": 448,
+  "h": 448,
+  "frames": 33,
+  "offset": 0,
+  "first": "/home/claude/x/street/head/keys/k_0001.png",
+  "keys": {
+   "16": "/home/claude/x/street/head/keys/k_0017.png"
+  },
+  "last": "/home/claude/x/street/head/keys/k_0033.png",
+  "out": "/home/claude/x/motion/out/h1a.mp4"
+ },
+ {
+  "prompt": "doha_head",
+  "control": "/home/claude/x/street/head/dc",
+  "control_prefix": "dc_",
+  "control_scale": 0.75,
+  "ref": [
+   "/home/claude/x/street/head/ref.png"
+  ],
+  "steps": "dmd3",
+  "seed": 7,
+  "w": 448,
+  "h": 448,
+  "frames": 33,
+  "offset": 32,
+  "first": "/home/claude/x/street/head/keys/k_0033.png",
+  "keys": {
+   "16": "/home/claude/x/street/head/keys/k_0049.png"
+  },
+  "last": "/home/claude/x/street/head/keys/k_0065.png",
+  "out": "/home/claude/x/motion/out/h1b.mp4"
+ }
+]

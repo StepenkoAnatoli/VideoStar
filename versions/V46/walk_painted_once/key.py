@@ -1,0 +1,11 @@
+from shot import *
+K0=int(os.environ.get('K0','36')); KW,KH=768,1344
+def paintcam(i):
+    c=S1[i]*[1,1,0]+np.array([0,0,.93]); return look(c-s*5.2+np.array([0,0,.02]),c),2.55
+if __name__=='__main__':
+    m,f=paintcam(K0); ST=load(False); ST.cams=[look(S1[K0]*[1,1,0]-s*2.4+np.array([0,0,.75]),S1[K0]*[1,1,0]+np.array([0,0,1.05]))]; ST.f=1.2; bg,_=frame(ST,1,KW,KH); im,al=grey(K0,m,KW,KH,f,3)
+    # a dark pool under his feet
+    P_=proj(np.array([S1[K0]*[1,1,0]]),m,f,KW,KH)[0]; sh=np.zeros((KH,KW),np.float32); cv2.ellipse(sh,(int(P_[0]),int(P_[1])),(210,26),0,0,360,1,-1); sh=cv2.GaussianBlur(sh,(0,0),14)[...,None]
+    g=(bg*(1-.7*sh)*(1-al[...,None])+im*1.12).clip(0,255).astype('uint8'); cv2.imwrite('paint/g1.png',g); cv2.imwrite('paint/a1.png',(al*255).astype('uint8')); cv2.imwrite('/tmp/g.jpg',g)
+    PR="Finish this Korean action manhwa picture. The street behind is already painted: keep it exactly as it is. The man is only a rough 3D figure: draw him as a finished manhwa hero in the same ink style, in exactly the same pose, size and place: the same head direction, shoulders, arms, hands, fingers, legs and feet, and the same coat silhouette with the same opening, folds and hem. He has two legs. The man: handsome young Korean, slim and athletic, messy spiky jet-black hair with bangs over the forehead, sharp jaw, narrow glowing pale violet eyes looking straight at us, black eyebrows, calm cold look; one charcoal-black trench coat down to the knees with wide flat lapels and a flat coat collar, two buttons at the waist, open below the waist, one flap pocket on each hip, thin violet edges, violet lining, dark violet shirt with the top button open, no tie; black trousers with a black belt, black laced boots. Each hand has four fingers and a thumb. He walks straight toward us. Bold black ink outlines of varying thickness, large solid black shadow shapes in the folds of the coat, crisp hard cel shading with mauve skin shadows, bright violet-white rim light along his edges from the light behind him. No text."
+    json.dump([{"out":os.path.abspath('paint/k1.png'),"prompt":PR,"w":KW,"h":KH,"seed":21,"steps":4,"refs":[os.path.abspath('paint/g1.png')]}],open('paint/j1.json','w'))

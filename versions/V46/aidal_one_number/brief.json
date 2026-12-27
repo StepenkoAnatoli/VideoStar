@@ -1,0 +1,52 @@
+{
+ "title": "One number",
+ "intent": "vision",
+ "audience": "people who run a business and may one day use Aidal",
+ "feeling": "tenderness and hope",
+ "takeaway": "Aidal is small, it is its own, and it is being made for people who run a business.",
+ "length_s": 17.5,
+ "beats": [
+  {
+   "id": "one",
+   "seconds": 2.5,
+   "picture": "One small light in the dark",
+   "change": "it wakes and breathes",
+   "feeling": "wonder",
+   "words": "This is one number.\nTHIS IS ONE NUMBER.",
+   "hook_s": 1
+  },
+  {
+   "id": "all",
+   "seconds": 4,
+   "picture": "The camera flies back; one light becomes a galaxy with eight arms, and the count runs up to 12,575,680",
+   "change": "one becomes all",
+   "feeling": "awe",
+   "words": "And this is all of them.\nALL OF THEM."
+  },
+  {
+   "id": "zero",
+   "seconds": 2.5,
+   "picture": "All the lights rain down and draw a dark street",
+   "change": "the sky becomes a place",
+   "feeling": "tenderness",
+   "words": "Each one, learned from zero.\nLEARNED FROM ZERO."
+  },
+  {
+   "id": "door",
+   "seconds": 4.5,
+   "picture": "A person walks to a small shop; its lights come on",
+   "change": "the dark street turns warm",
+   "feeling": "hope",
+   "words": "For the people who open the door.\nFOR THE PEOPLE\nWHO OPEN THE DOOR.",
+   "who": "a shop owner"
+  },
+  {
+   "id": "name",
+   "seconds": 4,
+   "picture": "The lights rise from the street into one word",
+   "change": "the street becomes a name",
+   "feeling": "quiet pride",
+   "words": "Still small.\nSTILL SMALL."
+  }
+ ]
+}

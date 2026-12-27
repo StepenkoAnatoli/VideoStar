@@ -1,0 +1,135 @@
+{
+ "title": "3:07",
+ "intent": "vision",
+ "audience": "anyone who has taken a business to bed",
+ "feeling": "relief",
+ "takeaway": "The list need not live in my head",
+ "length_s": 26.5,
+ "beats": [
+  {
+   "id": "awake",
+   "seconds": 3.5,
+   "who": "the potter",
+   "picture": "Night. A man lies in bed, eyes wide open, staring up. A clock shows 3:07. A line of handwriting writes itself in the dark above him",
+   "lines": [
+    {
+     "say": "Did I order the clay?",
+     "by": "him"
+    },
+    {
+     "show": "3:07",
+     "as": "in picture"
+    },
+    {
+     "show": "Did I order the clay?",
+     "as": "in picture"
+    }
+   ],
+   "sound": "",
+   "change": "we are in his head",
+   "feeling": "worry",
+   "turn": false,
+   "hook_s": 0.3
+  },
+  {
+   "id": "list",
+   "seconds": 6,
+   "who": "the potter",
+   "picture": "More worries write themselves in the dark above his bed until it is a list",
+   "lines": [
+    {
+     "say": "Is rent the first or the fifth?",
+     "by": "him"
+    },
+    {
+     "say": "Did I answer Daniel?",
+     "by": "him"
+    },
+    {
+     "say": "Who opens Saturday?",
+     "by": "him"
+    }
+   ],
+   "sound": "",
+   "change": "one calls the next",
+   "feeling": "dread",
+   "turn": false
+  },
+  {
+   "id": "alone",
+   "seconds": 3,
+   "who": "the potter",
+   "picture": "He lies still under his list",
+   "lines": [
+    {
+     "say": "When you run a business, you are its memory.",
+     "by": "narrator"
+    }
+   ],
+   "sound": "",
+   "change": "he is alone with it",
+   "feeling": "lonely",
+   "turn": false
+  },
+  {
+   "id": "answers",
+   "seconds": 9,
+   "who": "the potter",
+   "picture": "Calm printed lines appear one by one under the handwriting, and each worry fades. His face lets go",
+   "lines": [
+    {
+     "say": "We're building Aidal, an AI, so it doesn't all live in your head.",
+     "by": "narrator"
+    },
+    {
+     "show": "What we're building",
+     "as": "label"
+    },
+    {
+     "show": "Clay: Thursday.",
+     "as": "in picture"
+    },
+    {
+     "show": "Rent: paid.",
+     "as": "in picture"
+    },
+    {
+     "show": "Daniel: you said yes.",
+     "as": "in picture"
+    },
+    {
+     "show": "Saturday: Maya.",
+     "as": "in picture"
+    }
+   ],
+   "sound": "",
+   "change": "the list empties",
+   "feeling": "surprise",
+   "turn": true
+  },
+  {
+   "id": "sleep",
+   "seconds": 5,
+   "who": "the potter",
+   "picture": "The dark above him is empty. The clock says 3:09. He is asleep, almost smiling",
+   "lines": [
+    {
+     "say": "Good night.",
+     "by": "him"
+    },
+    {
+     "show": "Aidal",
+     "as": "title"
+    },
+    {
+     "show": "An AI to help you manage your business. In the making.",
+     "as": "title"
+    }
+   ],
+   "sound": "",
+   "change": "he can sleep",
+   "feeling": "relief",
+   "turn": false
+  }
+ ]
+}

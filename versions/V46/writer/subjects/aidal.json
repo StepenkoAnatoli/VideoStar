@@ -1,0 +1,48 @@
+{
+ "name": "Aidal",
+ "one_line": "An AI that helps you manage your business.",
+ "for_whom": "someone who runs a small business",
+ "helps_with": [
+  "managing the business"
+ ],
+ "only_here": [],
+ "today": [],
+ "not_yet": [
+  "it does not manage a real business yet"
+ ],
+ "owner_said": [
+  {
+   "words": "It helps manage the business"
+  }
+ ],
+ "liked": [
+  "Realistic pictures and warm light.",
+  "One owner, one shop, papers that fly, freeze and find their place."
+ ],
+ "rejected": [
+  {
+   "line": "Still small.",
+   "why": "it makes the work sound weak"
+  },
+  {
+   "line": "For the people who open the door.",
+   "why": "it needs explaining: nobody can tell what it has to do with an AI"
+  },
+  {
+   "line": "12,575,680 numbers.",
+   "why": "it is about how the thing is built, not what it does for anyone"
+  }
+ ],
+ "avoid_words": [
+  "weights",
+  "parameters",
+  "model",
+  "tokens",
+  "checkpoint",
+  "neural",
+  "from scratch"
+ ],
+ "kind_words": [
+  "AI"
+ ]
+}

@@ -1,0 +1,23 @@
+[
+ {
+  "prompt": "doha_green2",
+  "control": "/home/claude/x/street/fig/hair",
+  "control_prefix": "dc_",
+  "ref": [
+   "/home/claude/x/street/keys/cut/ref.png"
+  ],
+  "steps": "dmd3",
+  "seed": 7,
+  "out": "/home/claude/x/motion/out/f1_doha_figure_320.mp4",
+  "w": 320,
+  "h": 576,
+  "frames": 65,
+  "first": "/home/claude/x/street/keys/fit/k_0001.png",
+  "last": "/home/claude/x/street/keys/fit/k_0065.png",
+  "keys": {
+   "16": "/home/claude/x/street/keys/fit/k_0017.png",
+   "32": "/home/claude/x/street/keys/fit/k_0033.png",
+   "48": "/home/claude/x/street/keys/fit/k_0049.png"
+  }
+ }
+]

@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>VideoStar 2.5D test shot</title>
+<style>
+html,body{margin:0;background:#0b0b10;color:#cfd6e6;font:13px system-ui,sans-serif;height:100%}
+#wrap{display:flex;flex-direction:column;align-items:center;height:100%}
+canvas{height:calc(100vh - 54px);aspect-ratio:9/16;background:#000}
+#bar{display:flex;gap:10px;align-items:center;padding:8px;width:min(96vw,720px)}
+#f{flex:1}button{background:#1c2233;color:#cfd6e6;border:1px solid #2c3550;padding:4px 10px;border-radius:4px}
+</style></head><body><div id="wrap">
+<canvas id="c" width="1080" height="1920"></canvas>
+<div id="bar"><button id="play">Play</button><input id="f" type="range" min="0" max="0" value="0"><span id="lab">loading</span></div>
+</div>
+<script type="module">
+import { createEngine } from './engine/engine.js';
+const q = new URLSearchParams(location.search);
+const eng = await createEngine(document.getElementById('c'), q.get('scene') || 'scene/shot.json');
+const slider = document.getElementById('f'), lab = document.getElementById('lab');
+slider.max = eng.frames - 1;
+const show = (f) => { const t0 = performance.now(); eng.renderFrame(f); eng.renderer.getContext().finish(); lab.textContent = `frame ${f} / ${eng.frames - 1}  t=${(f / eng.fps).toFixed(2)}s  ${(performance.now() - t0).toFixed(0)} ms`; };
+slider.oninput = () => show(+slider.value);
+// Preview playback only: the frame shown is still chosen by number, never by elapsed time.
+let playing = false;
+document.getElementById('play').onclick = () => { playing = !playing; const step = () => { if (!playing) return; slider.value = (+slider.value + 1) % eng.frames; show(+slider.value); setTimeout(step, 0); }; step(); };
+window.VS = eng;
+if (!q.has('norender')) { slider.value = q.get('f') || 0; show(+slider.value); }
+window.VS_READY = true;
+</script></body></html>

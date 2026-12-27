@@ -1,0 +1,118 @@
+{
+ "title": "One number",
+ "slug": "one-number",
+ "format": "short",
+ "fps": 24,
+ "brief": "brief.json",
+ "sound": "sound.json",
+ "media": "media",
+ "shots": [
+  {
+   "id": "one",
+   "beat": "one",
+   "kind": "clip",
+   "take": "lights",
+   "duration": 2.5,
+   "in": 0
+  },
+  {
+   "id": "all",
+   "beat": "all",
+   "kind": "clip",
+   "take": "lights",
+   "duration": 4,
+   "in": 2.5
+  },
+  {
+   "id": "zero",
+   "beat": "zero",
+   "kind": "clip",
+   "take": "lights",
+   "duration": 2.5,
+   "in": 6.5
+  },
+  {
+   "id": "door",
+   "beat": "door",
+   "kind": "clip",
+   "take": "lights",
+   "duration": 4.5,
+   "in": 9.0
+  },
+  {
+   "id": "name",
+   "beat": "name",
+   "kind": "clip",
+   "take": "lights",
+   "duration": 4,
+   "in": 13.5
+  }
+ ],
+ "look": {
+  "grain": 1.5,
+  "contrast": 0.1,
+  "vignette": 0.05
+ },
+ "titles": [
+  {
+   "text": "THIS IS ONE NUMBER.",
+   "at": 0.45,
+   "to": 2.45,
+   "y": 0.63,
+   "size": 0.034,
+   "tracking": 0.16,
+   "fade": 0.3,
+   "color": "#f6efe2"
+  },
+  {
+   "text": "ALL OF THEM.",
+   "at": 5.0,
+   "to": 6.85,
+   "y": 0.855,
+   "size": 0.03,
+   "tracking": 0.16,
+   "fade": 0.3,
+   "color": "#f6efe2"
+  },
+  {
+   "text": "LEARNED FROM ZERO.",
+   "at": 7.0,
+   "to": 9.0,
+   "y": 0.44,
+   "size": 0.036,
+   "tracking": 0.16,
+   "fade": 0.3,
+   "color": "#f6efe2"
+  },
+  {
+   "text": "FOR THE PEOPLE",
+   "at": 10.0,
+   "to": 12.95,
+   "y": 0.082,
+   "size": 0.034,
+   "tracking": 0.16,
+   "fade": 0.3,
+   "color": "#f6efe2"
+  },
+  {
+   "text": "WHO OPEN THE DOOR.",
+   "at": 10.35,
+   "to": 12.95,
+   "y": 0.126,
+   "size": 0.034,
+   "tracking": 0.16,
+   "fade": 0.3,
+   "color": "#f6efe2"
+  },
+  {
+   "text": "STILL SMALL.",
+   "at": 15.5,
+   "to": 17.5,
+   "y": 0.625,
+   "size": 0.032,
+   "tracking": 0.3,
+   "fade": 0.3,
+   "color": "#f6efe2"
+  }
+ ]
+}
