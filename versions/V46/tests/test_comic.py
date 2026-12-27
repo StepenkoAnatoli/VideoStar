@@ -660,8 +660,8 @@ class Mixdown(unittest.TestCase):
 
     def test_a_film_in_which_nobody_speaks_gets_its_sound_and_its_checks(self):
         s = {"title": "Rain", "fps": 10, "size": [90, 160], "characters": {}, "panels": [], "shots": [{"id": "a", "seconds": 2.0, "rain": .6, "layers": []}, {"id": "b", "seconds": 2.0, "rain": .2, "layers": []}]}
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(mixdown.voice, "whisper", side_effect=AssertionError("nobody has to listen")):
-            voices.make(s, d, speak=lambda t, o: self.fail("nobody speaks"))
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(mixdown.voice, "whisper", side_effect=AssertionError("nobody has to listen")), mock.patch.object(voices.voice, "kokoro", side_effect=AssertionError("nobody speaks")):
+            voices.make(s, d)
             rep = mixdown.make(s, d)
             self.assertEqual((rep["lost"], review.lost(s, d)), ([], ([], None)))
             for x in s["shots"]:

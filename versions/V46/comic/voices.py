@@ -92,7 +92,6 @@ def made_for(spec: dict) -> str:
 def make(spec: dict, out: str, speak=None) -> dict:
     """Speak every line: out/voice/ID.wav (stereo, in its place), lines.json and mouths.json. Returns
     {"lines": {id: seconds}, "problems": [...]}: a line that runs past its shot, or into the next line."""
-    speak = speak or voice.kokoro(MODELS)
     folder = os.path.join(out, "voice")
     os.makedirs(folder, exist_ok=True)
     if os.path.exists(os.path.join(folder, "lines.json")):          # it speaks for the voices before these
@@ -104,6 +103,7 @@ def make(spec: dict, out: str, speak=None) -> dict:
         opts = {**v, **{k: l[k] for k in ("speed", "blend") if k in l}}
         if loud:
             opts["speed"] = opts.get("speed", 1.0) * SHOUT["speed"]
+        speak = speak or voice.kokoro(MODELS)           # not before there is something to say
         x, rate = speak(l.get("say") or l["text"], opts)
         x = voice.trim(np.asarray(x, float).reshape(-1))
         if not len(x) or np.abs(x).max() < 1e-4:
