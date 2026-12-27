@@ -14,7 +14,7 @@ owner had asked what it does for people. The second handed his own sentence back
 | Ideas | writer, one request for each of eleven kinds | One idea of each kind; none sees another |
 | Piles, picks | reader | Which ideas are "the same film"; three chairs (festival judge, shop owner, seventeen-year-old) pick; two places by votes, the third for an idea one chair loved and another left out |
 | Script | writer | Beats; every line is spoken (`say`) or written (`show`) |
-| Checks | code | Faults, which stop a script: a line the owner refused, his own sentence spoken back, a claim the product cannot keep yet, no name, no turn, too many words at once, a sign a voice can only guess at (3/4, No. 5, 30s). Notes: stock phrases, a title that repeats the voice, nothing specific |
+| Checks | code | Faults, which stop a script: a line the owner refused, his own sentence spoken back, a claim the product cannot keep yet, no name, no turn, too many words at once, a number a voice can only guess at (3/4, No. 5, 30s). Notes: stock phrases, a title that repeats the voice, nothing specific |
 | A stranger | reader | Meets the film as seen and heard, never the plan. Says what it is about, what it offers, what is flat, who else could use it. A second question compares that with what had to come across |
 | Mend | writer, once | Kept only if the stranger gets more of it, or prefers it. A tie keeps the first |
 | Two lines | writer, then reader | Ten versions of the line at the turn and of the last line, chosen blind |
