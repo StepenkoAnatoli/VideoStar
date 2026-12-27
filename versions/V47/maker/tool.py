@@ -7,7 +7,7 @@ import re
 import cv2
 import numpy as np
 from director.files import digest
-from writer import llm, room
+from writer import checks, llm, room
 from . import board, cut, folder, paint, shoot, sound, times, words
 
 FPS = 24
@@ -65,8 +65,11 @@ class Maker:
         self.f.write("film.json", {"request": request.strip(), "subject": subject or {}, "seconds": seconds, "says": (subject or {}).get("say_as", {}), "by": "owner" if script.strip() else "writer"})       # last: with it, there is a film
 
     def _letters(self, lines: list[dict]) -> None:
-        """Everything said or shown is written on the film: a letter the font lacks would be a box, and a long line too small."""
+        """Everything said or shown is written on the film: a letter the font lacks would be a box, and a long line too small.
+        And a voice reads 3/4 or No. 5 as it happens: such a line is to be written in words."""
         for x in lines:
+            if "say" in x and (signs := checks.doubtful(x["say"])):
+                raise ValueError(f"a voice can only guess how to read {', '.join(signs)} in this line: {x['say']} Write it in words, as it is to be said (three quarters, the third of April, number five, nine to five)")
             if "see" not in x and (gone := words.missing(board.words(x))):
                 raise ValueError(f"the font has no letter {' '.join(gone)} for this line: {board.words(x)}. Write it without")
             if "show" in x and words.fit(x["show"], *self.size, words.LINE, False)[0] < words.LEAST * self.size[1]:
@@ -236,7 +239,7 @@ class Maker:
 
     def wish(self, shot: str, n: int | None, said: str) -> str:
         """A wish for a picture the shot list no longer has: he says which picture it is for now. With n None he takes a
-        change back: one that is still waiting, or else the last one of this picture, which is then painted as it was.
+        change back: what is still waiting for this picture, all of it, or else the last one of this picture, which is then painted as it was.
         Returns the wish in his words."""
         with self.f.alone():
             lines = self.words()
@@ -245,17 +248,18 @@ class Maker:
             w = next((w for w in wishes if w["shot"] == shot and (n is None or self._shot(w, b, of) is None)), None)
             old, s = self._before().get(shot), next((x for x in b["shots"] if x["id"] == shot), None)
             if w is None and n is None and s and old and old["of"] == of:
-                last = next((a for a in reversed(self.f.answers()) if a["what"] == "wish " + shot), {})
+                last = next((a for a in reversed(self.f.answers()[old.get("answers", 0):]) if a["what"] == "wish " + shot), {})          # since that change was done
+                was = old.get("said", "his last change")
                 if last.get("words") == said.strip() and last["shown"] != digest([old, n]):       # the same command once more
-                    raise ValueError(f"that was taken back already. To take back the change before it too ({old['said']}), say so in other words")
+                    raise ValueError(f"that was taken back already. To take back the change before it too ({was}), say so in other words")
                 bad = board.faults({**b, "shots": [{k: v for k, v in {**x, **old["was"]}.items() if v is not None} if x is s else x for x in b["shots"]]}, lines)
                 if bad:
-                    raise ValueError(f"this change cannot be taken back alone ({old['said']}): " + "; ".join(bad) + ". Take back the change of the other picture first, or ask for a new one")
+                    raise ValueError(f"this change cannot be taken back alone ({was}): " + "; ".join(bad) + ". Take back the change of the other picture first, or ask for a new one")
                 self.f.answer("wish " + shot, [old, n], said)
                 self._redraw(b, lines, s, old["was"])
                 self.f.write("before.json", {k: v for k, v in self._before().items() if k != shot})
                 self.f.retire()
-                return old["said"]
+                return was
             if w is None:
                 raise ValueError(f"no wish is waiting for a picture called {shot}, and no change of it to take back")
             if n is not None and not 1 <= n <= len(painted):
@@ -298,7 +302,7 @@ class Maker:
         except llm.GaveUp as e:
             e.args = (f"{e}\nIf he takes the change back: python -m maker wish FOLDER {s['id']} none \"his words\"",)
             raise
-        self.f.write("before.json", {**self._before(), s["id"]: {"of": digest(lines), "said": w["said"], "was": {k: s.get(k) for k in LOOK}}})       # he may take it back
+        self.f.write("before.json", {**self._before(), s["id"]: {"of": digest(lines), "said": w["said"], "answers": len(self.f.answers()), "was": {k: s.get(k) for k in LOOK}}})       # he may take it back
         self._redraw(b, lines, s, {**{k: a[k] for k in LOOK if k != "seed"}, "seed": w["seed"]})
 
     def _before(self) -> dict:

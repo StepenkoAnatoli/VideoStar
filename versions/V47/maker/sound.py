@@ -35,72 +35,35 @@ def phonemes(text: str, says: dict, to_ipa) -> str | None:
 
 
 NUMBER = r"[$€£]?\d+(?:[.,:]\d+)*(?:%|(?:k|m|bn|b)(?![\w&'’])| ?[ap]\.?m\b)?"
-DATE = r"(?:ends?|until|till|by|on|from|to|before|after|since|starts?|starting|begins?|date|due|through|opens?|closes?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|next|this)"      # before a day such as 3/4
-PIECE_OF = "of|cups?|teaspoons?|tablespoons?|spoons?|hours?|miles?|inch|inches|pounds?|litres?|liters?|pints?|kilos?|full|empty|done|way|off|price|million"
-ANSWER = "said|says|say|answer(?:ed)?|repl(?:y|ied)|was|is|and|but|or|just|simply|a|clear|shouted|told|yelled"
-
-
-def _part(a: int, b: int, whole: str = "", price: bool = False) -> str:
-    part = FRACTIONS[b] if a == 1 else {"half": "halves"}.get(FRACTIONS[b], FRACTIONS[b] + "s")
-    if price and part == "half":                    # get 1, half price
-        return (f"{whole} " if whole else "") + part
-    return (f"{whole} and " if whole else "") + (("a " if whole else "one ") if a == 1 else f"{a} ") + part
 
 
 def _dashes(m) -> str:
-    """7-9pm is "7 to 9pm" and $5-10k "$5k to $10k"; the dashes of a telephone number are not said, nor the one of 50-50."""
-    parts = re.split(r"\s?[-–—]\s?", m[0])
+    """7-9pm is "7 to 9pm"; the dashes of a telephone number are not said, nor the one of 50-50."""
+    parts = re.split("[-–—]", m[0])
     size = [int(re.sub(r"\D", "", p)) for p in parts]
     if len(parts) > 2 or parts == ["24", "7"] or parts[0] == parts[1]:
         return " ".join(parts)
     if all(p.isdigit() for p in parts) and [len(p) for p in parts] == [3, 4] and (not (size[0] % 10 == 0 and size[1] % 100 == 0) or re.search(r"\b(?:call|phone|ring|text|tel)\W*$", m.string[:m.start()], re.I)):
         return " ".join(parts)
     first, last = parts
-    if first[0] in "$€£":
-        if last[0].isdigit() and last[-1] != "%":
-            last = first[0] + last
-        scale = re.search(r"(?:k|m|bn|b)$", last, re.I)
-        if scale and first[-1].isdigit() and size[0] < size[1]:         # and $500-1k is as it stands
-            first += scale[0]
-        elif not scale and (word := re.match(r" (?:thousand|million|billion)\b", m.string[m.end():], re.I)) and size[0] < size[1]:
-            first += word[0]
-    return f"{first} to {last}"
+    return f"{first} to " + (first[0] if first[0] in "$€£" and last[0].isdigit() and last[-1] != "%" else "") + last
 
 
 def _signs(text: str) -> str:
-    """The signs that mean another number when they are lost, in words: 5-10 is "5 to 10", .5 is 0.5, 1/2 cup is "one half
-    cup", and the No. 1 is "the number 1". What may mean two things is left as it stands: 3/4 may be a day, and a "No."
-    an answer."""
-    def fraction(m):
-        before, whole, over, b, after = m.string[:m.start()], m[1] or "", m[2], int(m[3]), m.string[m.end():]
-        a, more = float(over), re.match(r"\s(?=\w)", after)
-        if m[2] + "/" + m[3] == "24/7":
-            return f"{whole} 24 7".strip()
-        day = not re.match(r"\sof\b", after) and (re.search(rf"\b{DATE}\s$", before, re.I) or re.match(r"\s(?:at|from)\b", after))
-        if whole or a.is_integer() and 0 < a < b and b in FRACTIONS and not day and more and (b != 5 or re.match(rf"\s(?:{PIECE_OF})\b", after, re.I)):
-            return _part(int(a), b, whole, bool(re.match(r"\s(?:price|off)\b", after, re.I))) if b in FRACTIONS and a.is_integer() and a < b else m[0].replace("/", " slash ")
-        if b in (5, 10, 100) and a <= b and not day:
-            return f"{over} out of {b}"
-        return m[0].replace("/", " slash ")
-    text = re.sub(r"(?<![\w.,:)])[-−–](?=(?:\d+ )?\d+/\d|(?:\d+ ?)?[½¼¾⅓⅔])", "minus ", text)
-    text = re.sub(r"(?:(\d+) ?)?([½¼¾⅓⅔])(?=(\s(?:price|off)\b)?)", lambda m: _part(*{"½": (1, 2), "¼": (1, 4), "¾": (3, 4), "⅓": (1, 3), "⅔": (2, 3)}[m[2]], m[1] or "", bool(m[3])), text, flags=re.I)
-    text = re.sub(r"\bw/ (?=\w)", "with ", re.sub(r"\bw/o\b", "without", text))
+    """The signs that mean another number when they are lost, in words: 5-10 is "5 to 10", and .5 is 0.5. Only what can
+    mean one thing: a script with 3/4 or No. 5 in a spoken line is not taken (V46's checks.doubtful)."""
     text = re.sub(r"(?<=\d)/(month|mo|year|yr|week|day|hour|hr|night|person|kg|lb)\b", lambda m: (" an " if m[1][0] == "h" else " a ") + {"mo": "month", "yr": "year", "hr": "hour"}.get(m[1], m[1]), text)
-    text = re.sub(r"(?<![\w.])\.(?=\d)", "0.", text)
+    text = re.sub(r"(?<=\d) ?¢", " cents", re.sub(r"(?<![\w.])\.(?=\d)", "0.", text))
     text = re.sub(rf"(?<![\w.,:-]){NUMBER}(?:[-–—]{NUMBER})+(?!\w|[-–—]\d)", _dashes, text, flags=re.I)
     text = re.sub(r"(?<![\w.,:-])\d+(?:[.:]\d+)? ?[ap]\.?m\.? [-–—] \d+(?:[.:]\d+)? ?[ap]\.?m\b", lambda m: re.sub(" [-–—] ", " to ", m[0]), text, flags=re.I)
-    text = re.sub(r"(?<![\w./])(?:(\d+) )?(\d+(?:\.\d+)?)/(\d+)(?![\w/])", fraction, text)
-    text = re.sub(r"\b(\d+)x(?= (?:faster|more|better|cheaper|bigger|longer|less|higher|stronger|as|the)\b)", r"\1 times", text)
-    text = re.sub(r"\b(in|for|under|within|after|every) (\d\d?)s(?=[.,;!?]|$)", r"\1 \2 seconds", text, flags=re.I)
+    text = re.sub(r"(?<=\d)/(?=\d)", " slash ", re.sub(r"\b24/7\b", "24 7", text))
     size = {"k": "thousand", "m": "million", "b": "billion", "bn": "billion"}
-    text = re.sub(r"([$€£]\d[\d.,]*)(k|m|bn|b)(?![\w&'’])", lambda m: f"{m[1]} {size[m[2].lower()]}", text, flags=re.I)
-    text = re.sub(r"\b(order|table|room|gate|platform|bus|item|page|rule|step|lesson|chapter|ticket) no\.\s?(?=\d)", r"\1 number ", text, flags=re.I)
-    return re.sub(r"(?<=[\w,'’)] )No\.\s?(?=(\d+)([.,!?]|$| (?:in|for|on|of)\b)?)", lambda m: m[0] if re.search(rf"\b(?:{ANSWER})\s$", m.string[:m.start()], re.I) and not (m[2] and (m[1] == "1" or m[2][0] == " ")) else "number ", text)
+    return re.sub(r"([$€£]\d[\d.,]*)(k|m|bn|b)(?![\w&'’])", lambda m: f"{m[1]} {size[m[2].lower()]}", text, flags=re.I)
 
 
 def aloud(text: str) -> str:
-    """The line as the voice has to be given it: it reads $5 as "dollar five", 5-10 as "five dash ten", 1/2 as "one slash
-    two" and 7:00 as "seven zero zero". What stands on the screen is not touched."""
+    """The line as the voice has to be given it: it reads $5 as "dollar five", 5-10 as "five dash ten" and 7:00
+    as "seven zero zero". What stands on the screen is not touched."""
     def price(m):
         one, many, small = {"$": ("dollar", "dollars", "cents"), "€": ("euro", "euros", "cents"), "£": ("pound", "pounds", "pence")}[m[2]]
         a, n, big = m[1] or "", m[3], (m[4] or "").strip().lower()          # a 5 dollar cup, but 5 dollars
@@ -122,7 +85,7 @@ def aloud(text: str) -> str:
     text = re.sub(r"\b(\d{1,2}):0(\d)\b(?!:)", r"\1 oh \2", text)
     said = {str(n): w for w, n in reversed(SMALL.items())}
     text = re.sub(r"\b2000s\b", "two thousands", re.sub(r"\b(1\d)([1-9]0)s\b", lambda m: said[m[1]] + " " + said[m[2]][:-1] + "ies", text))
-    text = re.sub(r"(?:(?<!\w)['’]|(?<=\bthe ))([2-9]0)s\b", lambda m: said[m[1]][:-1] + "ies", text)
+    text = re.sub(r"(?:(?<!\w)['’]|\b(the|early|mid|late|my|your|his|her|their|our)([ -]))([2-9]0)s\b", lambda m: (m[1] + m[2] if m[1] else "") + said[m[3]][:-1] + "ies", text, flags=re.I)
     return re.sub(r"\band/or\b", "and or", text, flags=re.I)
 
 
@@ -359,15 +322,21 @@ def _pairs(want: list[frozenset], got: list[frozenset], own: list[bool]) -> dict
 
 def _as_said(heard: str, line: str) -> str:
     """What was heard, with the signs a recogniser chooses itself written as the line has them: "number one" may come back
-    as No. 1 or #1, and "one third" as 1/3."""
-    line, heard = _signs(re.sub(r"#\s?(?=\d)", "number ", line)), re.sub(r"#\s?(?=\d)", "number ", heard)
-    for a, b in re.findall(r"(\d[\d.,]*%?) [-–—] (\d[\d.,]*)", line):         # a pause in the line is no "to"
-        heard = re.sub(rf"\b{re.escape(a)}[-–—]{re.escape(b)}\b", f"{a} - {b}", heard)
-    if re.search(r"\bnumber\s+(?:\d|(?:" + "|".join(SMALL) + r")\b)", line, re.I):
+    as No. 1 or #1, "one third" as 1/3, "nine out of ten" as 9/10, and "five times" as 5x."""
+    has = lambda p: re.search(rf"\b(?:{p})\b", line, re.I)
+    heard = re.sub(r"#\s?(?=\d)", "number ", heard)
+    if has(r"number (?:\d+|" + "|".join(SMALL) + ")") or "#" in line:
         heard = re.sub(r"\bno\.\s*(?=\d)", "number ", heard, flags=re.I)
-    if re.search(r"\b(?:half|halves|(?:third|quarter|fifth|eighth)s?)\b", line, re.I):
-        heard = re.sub(r"(?<![\w./])(?:(\d+) )?(\d+)/(\d+)(?![\w/])", lambda m: _part(int(m[2]), int(m[3]), m[1] or "") if int(m[3]) in FRACTIONS and int(m[2]) < int(m[3]) else m[0], heard)
-    return heard
+    if has("out of"):
+        heard = re.sub(r"(\d)/(?=\d)", r"\1 out of ", heard)
+    if has("half|halves|(?:third|quarter|fifth|eighth)s?"):
+        def part(m):
+            whole, a, b = m[1], int(m[2]), int(m[3])
+            if b not in FRACTIONS or not 0 < a < b:
+                return m[0]
+            return (f"{whole} and " if whole else "") + f"{a} {FRACTIONS[b]}" + ("" if a == 1 else "s")
+        heard = re.sub(r"(?<![\w./])(?:(\d+) )?(\d+)/(\d+)(?![\w/])", part, heard)
+    return re.sub(r"\b(\d+)x\b", r"\1 times", heard) if has("times") else heard
 
 
 def _without(ws: list, names: list[list]) -> list:
@@ -422,7 +391,7 @@ def heard_wrong(text: str, heard: str, names) -> bool:
         if name:                                    # a name comes back as up to three words each of its own; the words around it count as always
             rest = b - a - name
             wrong += rest + (1 if d == c else max(0, d - c - rest - 3 * name))
-        else:
+        elif "".join(a_[a:b]) != "".join(b_[c:d]):       # "any time" and "anytime" sound the same
             wrong += max(b - a, d - c)
     return wrong > len(want) // voice.ONE_IN
 
