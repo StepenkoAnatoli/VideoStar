@@ -168,7 +168,18 @@ def phone(parts: list[str], before: str) -> bool:
     return len(parts) > 2 or parts[0][0] == "0" or bool(called)
 
 
-def _clear(w: str, before: str) -> bool:
+def _counts(parts: list[str], before: str, after: str) -> bool:
+    """Whether two numbers with a dash between them are said to be so many of something: 5000-12001 people. at 555-1234 lines
+    are open, and 12-2026 orders, may be something else."""
+    a, b = parts[0], parts[-1]
+    if len(parts) != 2 or "0" in (a[0], b[0]) or int(a) >= int(b) or int(a) < 13 and 1900 <= int(b) <= 2100:
+        return False
+    thing = re.match(r" (?:people|men|women|children|km|kg|(?!(?:always|perhaps|sometimes|this|thus|unless|was|has|does|plus|yes|across|towards|besides|its|ours|yours|weekdays|weekends|lines|operators)\b)[a-z]{2,}s)\b", after)
+    told = re.search(r"\b(?:at|on|via)\W*$", before, re.I) or re.search(r"[:?]\W*$", before) or (len(a), len(b)) == (3, 4) and not re.search(r"[A-Za-z] $", before)
+    return bool(thing) and not told
+
+
+def _clear(w: str, before: str, after: str) -> bool:
     if CLEAR.fullmatch(w):
         return True
     m = re.fullmatch(r"(.*?)((?:-[a-z]+)*)", w)
@@ -176,12 +187,13 @@ def _clear(w: str, before: str) -> bool:
     if len(parts) < 2 or not all(parts):
         return False
     if all(p.isdigit() for p in parts):
+        counts = not m[2] and _counts(parts, before, after)
         if phone(parts, before):
-            return not m[2]
+            return not m[2] and not counts                  # we call 5000-12000 people a day: the voice would say it as a telephone number
         a, b = parts[0], parts[-1]                          # 12-31 may be a day, and 555-1234 is a telephone number or none
         day = re.search(r"\b(?:ends?|until|till|by|on|since|before|after|starts?|date)\W*$", before, re.I)
         years = len(a) == len(b) == 4 and int(a) < int(b) <= 2100
-        return len(parts) == 2 and not day and (max(len(a), len(b)) < 4 or years or a[-1] == b[-1] == "0")
+        return len(parts) == 2 and not day and (max(len(a), len(b)) < 4 or years or a[-1] == b[-1] == "0" or counts)
     return len(parts) == 2 and any(re.fullmatch(p + "-" + q, "-".join(parts)) for p, q in (
         (rf"{N}%?", rf"{N}%?"), (rf"(?:\d{{1,2}}(?:[:.]\d\d)?|{CLOCK})", rf"(?:\d{{1,2}}:\d\d|{CLOCK})"), (r"\d{1,2}:\d\d", r"\d{1,2}"),
         (PRICE, rf"[$€£]?{N}"), (PRICE + SCALE, PRICE + SCALE), (r"\d+(?:st|nd|rd|th)", r"\d+(?:st|nd|rd|th)")))
@@ -203,7 +215,7 @@ def doubtful(said: str) -> list[str]:
         years = re.fullmatch(r"[2-9]0s", w) and re.search(r"\b[Tt]he $", before) and re.match(r"[.,;!?]|$| (?:are|were|is|was|and|or|when|had|came|to)\b", said[m.start() + m[0].rfind("0s") + 2:])       # the 90s are back
         if re.match(r"[$€£].*[-–—]", w) and (big := re.match(r" (?:thousand|million|billion)\b", said[m.end():])):       # $2-$3 million
             out.append(w + big[0])
-        if any(c.isdigit() for c in w) and not years and not _clear(w, before) and not any(w in x or x in w for x in out):
+        if any(c.isdigit() for c in w) and not years and not _clear(w, before, said[m.end():] if m[0].endswith(w) else "") and not any(w in x or x in w for x in out):
             out.append(w)
     return list(dict.fromkeys(out))
 
