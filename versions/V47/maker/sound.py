@@ -210,7 +210,7 @@ def _decimals(ws: list[str]) -> list[str]:
         else:
             out += ["0", "point", part]
         i += n
-        if ws[i:i + 1] == ["a"] and ws[i + 1:i + 2] and ws[i + 1] in BIG:       # half a million
+        if ws[i:i + 1] == ["a"] and ws[i + 1:i + 2] and ws[i + 1] in {*BIG, *WHOLE, *PART}:       # half a million, half a cent
             i += 1
     return out
 
@@ -255,6 +255,8 @@ def counted(text: str) -> list:
                 if at(i) in BIG and len(after) < 4:
                     said, i = [*said[:-2], str(int(said[-2] + after) * BIG[at(i)] // 10 ** len(after))], i + 1
                     part.discard(len(said))
+                if dot == "point" and at(i) in PART and len(said) > 1:         # 0.5 cents are 0.005
+                    said, i = [*said[:-2], str(int(said[-2]) // 100), f"{int(said[-2]) % 100:02}" + after], i + 1
                 i += at(i) in WHOLE
             elif at(i) in WHOLE:
                 ended, i = True, i + 1
