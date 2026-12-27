@@ -2,6 +2,7 @@
 V45's score; the parts are mixed by V46's comic mixer, which keeps the silence before a hit silent."""
 from __future__ import annotations
 import difflib
+import itertools
 import os
 import re
 from typing import Callable
@@ -171,6 +172,22 @@ def _same(a: frozenset, b: frozenset) -> bool:
     return any(x[0] != "<" for x in a & b) or any(x[0] == "<" and "~" + x[1:] in q for p, q in ((a, b), (b, a)) for x in p)
 
 
+def _pairs(want: list[frozenset], got: list[frozenset]) -> dict[int, int]:
+    """Which number heard is which number of the line: as many as can be, one for one and in their order."""
+    best = [[0] * (len(got) + 1) for _ in range(len(want) + 1)]
+    for i, j in itertools.product(reversed(range(len(want))), reversed(range(len(got)))):
+        best[i][j] = max(best[i + 1][j], best[i][j + 1], best[i + 1][j + 1] + 1 if _same(want[i], got[j]) else 0)
+    out, i, j = {}, 0, 0
+    while i < len(want) and j < len(got):
+        if _same(want[i], got[j]) and best[i][j] == best[i + 1][j + 1] + 1:
+            out[j], i, j = i, i + 1, j + 1
+        elif best[i][j] == best[i + 1][j]:
+            i += 1
+        else:
+            j += 1
+    return out
+
+
 def _turned(want: list[str], got: list[str], is_not: Callable) -> bool:
     """Whether a "not" was lost, added, or said of something else: without them the lines are laid side by side, and
     each one must stand at the same place."""
@@ -196,8 +213,8 @@ def heard_wrong(text: str, heard: str, names) -> bool:
         return not 0 < len(got) <= 3 * len(want)
     word = [isinstance(w, str) and w in own for w in want]
     named = [x or w in own and (i > 0 and word[i - 1] or i + 1 < len(want) and word[i + 1]) for i, (w, x) in enumerate(zip(want, word))]      # a number is a part of the name only beside its words
-    numbers = [w for w in want if isinstance(w, frozenset)]
-    a_, b_ = ([w if isinstance(w, str) else next((f"#{k}" for k, n in enumerate(numbers) if n == w or _same(n, w)), "#") for w in x] for x in (want, got))      # one name for each number of the line, and # for any other
+    pair = _pairs([w for w in want if isinstance(w, frozenset)], [w for w in got if isinstance(w, frozenset)])
+    a_, b_ = ([w if isinstance(w, str) else next(names) for w in x] for x, names in ((want, (f"#{k}" for k in itertools.count())), (got, (f"#{pair[k]}" if k in pair else "#" for k in itertools.count()))))      # each number of the line has a name of its own, and # is any other
     if _turned(a_, b_, lambda w: w not in own and (w in voice.NOT or w.endswith("n't"))):
         return True
     wrong = 0
