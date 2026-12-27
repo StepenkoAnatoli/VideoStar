@@ -183,6 +183,7 @@ def counted(text: str) -> list:
                     part.add(len(said) - 1)
             elif at(i) in PART:
                 said, exact, i = [*said[:-1], "0", n.zfill(2)], True, i + 1
+                part.add(len(said) - 1)
             if at(i) == "percent":
                 i += 1
             zero = at(i) in ("oh", "o") and at(i + 1) in SMALL
