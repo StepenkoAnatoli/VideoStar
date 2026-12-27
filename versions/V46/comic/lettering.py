@@ -43,17 +43,19 @@ def phrases(text: str, most: int = MOST_WORDS, least: int = 3) -> list[str]:
     return out
 
 
-def schedule(lines: list[dict], lengths: dict) -> list[dict]:
+def schedule(lines: list[dict], lengths: dict, end: float = math.inf) -> list[dict]:
     """When each phrase is on screen. lines: [{"id", "who", "text", "at", "loud"}], lengths: {id: seconds spoken}.
     A phrase starts as it is spoken and stays until the next, at least SHORTEST seconds and long enough to
-    read at FASTEST characters a second; it gives way when the next line's first phrase comes."""
-    out = []
-    for l in sorted(lines, key=lambda l: l["at"]):
+    read at FASTEST characters a second; it gives way when the next line's first phrase comes. Where the phrases of a
+    fast line do not all fit before that, or before the film's end, each has a like, shorter time."""
+    out, lines = [], sorted(lines, key=lambda l: l["at"])
+    for l, stop in zip(lines, [*(x["at"] for x in lines[1:]), end]):
         ps = phrases(l["text"])
         total, t = sum(len(p) for p in ps), l["at"]
         n = lengths.get(l["id"], 0.075 * len(l["text"]))
-        for p in ps:
-            start = max(t, out[-1]["at"] + SHORTEST) if out and out[-1]["line"] == l["id"] else t
+        least = min(SHORTEST, (stop - l["at"]) / len(ps))
+        for k, p in enumerate(ps):
+            start = min(max(t, out[-1]["at"] + least), stop - (len(ps) - k) * least) if k else t
             if out and out[-1]["line"] == l["id"]:
                 out[-1]["to"] = start
             t += n * len(p) / total

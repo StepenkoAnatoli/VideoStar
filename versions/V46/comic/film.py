@@ -7,7 +7,7 @@ import subprocess
 import numpy as np
 from . import art, cast, fx, lettering, scenery, stage  # noqa: F401  (cast and scenery register their painters)
 from .anim import Clock, resolve
-from .spec import lines as film_lines, timeline
+from .spec import duration, lines as film_lines, timeline
 
 
 def digest(obj) -> str:
@@ -151,7 +151,7 @@ def captions(spec: dict, work: str | None = None) -> list[dict]:
     cast_ = spec["characters"]
     lines = [{**l, "loud": "shout" if l.get("shout") else "small" if cast_[l["who"]].get("small") else "say"} for l in film_lines(spec)]
     by = {l["id"]: l for l in lines}
-    out = lettering.schedule(lines, lengths)
+    out = lettering.schedule(lines, lengths, duration(spec))
     for e in out:
         e["color"] = cast_[e["who"]].get("caption", "#ffffff")
         pic = lettering.caption(e["text"], e["loud"], e["color"], spec["size"][0])
