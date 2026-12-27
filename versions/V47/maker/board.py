@@ -170,11 +170,6 @@ def faults(b, lines: list[dict]) -> list[str]:
     for a, c in zip(shots, shots[1:]):
         if (a["size"], a["angle"]) == (c["size"], c["angle"]):
             errs.append(f"{c['id']}: the same size and angle as {a['id']} before it: change one, or the cut looks like a mistake")
-    painted = [s for s in shots if s.get("same_as") is None]
-    if any(s["who"] for s in shots) and not any(s["size"] == "close" and s["who"] for s in shots):
-        errs.append("no face is seen close: one shot of a person must be close")
-    if len(painted) > 3 and shots[0]["size"] == "wide" and not words({"say": "".join(words(by_id[i]) for i in shots[0]["lines"] if "see" not in by_id[i])}):
-        errs.append(f"{shots[0]['id']}: a wide, silent first shot loses people: begin close, or with words")
     for s in shots:
         t = guess_s(s, by_id)
         if t > LONG_S and not _text(s.get("new")):
@@ -182,26 +177,49 @@ def faults(b, lines: list[dict]) -> list[str]:
     return errs
 
 
-def reused(b: dict) -> list[str]:
-    """What a shot wants of an earlier shot's painting that the camera cannot get out of it: it only comes closer. Asked
-    of a new list, and not of one that a film is made from already."""
-    errs = []
-    for s in (s for s in b["shots"] if s.get("same_as") is not None):
-        p, n = painting(b, s), f"{s['id']} uses the painting of {s['same_as']}"
-        if s["angle"] != p["angle"]:
-            errs.append(f"{n}, so its angle is {p['angle']} too: for another angle give it a picture of its own")
-        if NEAR[s["size"]] < NEAR[p["size"]]:
-            errs.append(f"{n}, which is {p['size']}: it can only be the same or closer, not {s['size']}")
-        errs += [f"{n}, and {x} is not in it" for x in s["who"] if x not in p["who"]]
+def style(b: dict, lines: list[dict]) -> list[str]:
+    """What the director's review asks of a new list. What the owner asks for goes before it."""
+    shots, errs, spoken = b["shots"], [], {x["id"]: "see" not in x for x in lines}
+    if any(s["who"] for s in shots) and not any(s["size"] == "close" and s["who"] for s in shots):
+        errs.append("no face is seen close: one shot of a person must be close")
+    if len([s for s in shots if s.get("same_as") is None]) > 3 and shots[0]["size"] == "wide" and not any(spoken[i] for i in shots[0]["lines"]):
+        errs.append(f"{shots[0]['id']}: a wide, silent first shot loses people: begin close, or with words")
     return errs
 
 
-def changed(b: dict, s: dict, new: dict) -> dict:
+def _reach(size: str) -> list[str]:
+    """The sizes the camera can get out of a painting of this size: it only comes closer, and to about half of it."""
+    return [z for z in SIZES if 1 <= NEAR[z] / NEAR[size] <= 2]
+
+
+def reused(b: dict) -> dict[tuple[str, str], str]:
+    """What a shot wants of an earlier shot's painting that the camera cannot get out of it, by the shot and by what it
+    is. Asked of a new list, and not of one that a film is made from already."""
+    errs = {}
+    for s in (s for s in b["shots"] if s.get("same_as") is not None):
+        p, n = painting(b, s), f"{s['id']} uses the painting of {s['same_as']}"
+        if s["angle"] != p["angle"]:
+            errs[s["id"], "angle"] = f"{n}, so its angle is {p['angle']} too: for another angle give it a picture of its own"
+        if s["size"] not in _reach(p["size"]):
+            errs[s["id"], "size"] = f"{n}, which is {p['size']}: it can be {' or '.join(_reach(p['size']))} and neither wider nor closer, so not {s['size']}"
+        errs |= {(s["id"], x): f"{n}, and {x} is not in it" for x in s["who"] if x not in p["who"]}
+    return errs
+
+
+def changed(b: dict, s: dict, new: dict, uses: dict | None = None) -> dict:
     """The list with a shot described anew. new: what is another, None for what is to go. The shots that use its painting
-    are seen from where it is seen."""
-    follow = {"angle": new["angle"]} if new.get("angle") else {}
-    said = lambda x: new if x is s else follow if x.get("same_as") == s["id"] and x["angle"] == s["angle"] else {}
-    return {**b, "shots": [{k: v for k, v in {**x, **said(x)}.items() if v is not None or k not in said(x)} for x in b["shots"]]}
+    go with it: from the same angle and in the same light if they were so before, and at a size the camera can get out of
+    the new one. uses: what those shots were, when a change is taken back."""
+    def follow(x):
+        if uses is not None:
+            return uses.get(x["id"], {})
+        out = {k: new[k] for k in ("angle", "light") if new.get(k) and x[k] == s[k]}
+        size, near = new.get("size") or s["size"], [z for z in _reach(new.get("size") or s["size"]) if z != new.get("size")]
+        if size != s["size"] and x["size"] not in near and near:
+            out["size"] = min(near, key=lambda z: abs(NEAR[z] - NEAR[x["size"]]))
+        return out
+    said = {x["id"]: new if x is s else follow(x) if x.get("same_as") == s["id"] else {} for x in b["shots"]}
+    return {**b, "shots": [{k: v for k, v in {**x, **said[x["id"]]}.items() if v is not None or k not in said[x["id"]]} for x in b["shots"]]}
 
 
 def shot_of(b: dict, sid: str) -> dict:
@@ -257,7 +275,7 @@ RULES
 - Two shots in a row never have the same size and angle. Show at least one face close, and one object as an insert if an object matters.
 - The first shot is near, or shows something odd, within the first second. The place where the film turns is the closest or the widest shot.
 - A shot is 2 to {long:g} seconds: count {rate:g} spoken words a second.
-- A shot may use an earlier shot's painting again: "same_as": "its id", with a closer size, the same angle and nobody who is not in it, and then no "picture".
+- A shot may use an earlier shot's painting again: "same_as": "its id", one size closer, with the same angle and nobody who is not in it, and then no "picture".
 - No letters in the pictures: words on the screen are added later.
 - "music" follows the story: shots next to each other with the same word are one piece. "hit" is one blow, at most once. End with "resolve".
 """

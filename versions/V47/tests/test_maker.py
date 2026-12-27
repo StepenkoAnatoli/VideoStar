@@ -645,15 +645,20 @@ class Film(unittest.TestCase):
             return b
         lines = board.lines_of(SCRIPT)
         for good in (again(), again(light="cold"), again(size="insert"), again(who=[]), shots()):
-            self.assertEqual(board.reused(good), [])
+            self.assertEqual(board.reused(good), {})
+        for size, near, ok in (("wide", "medium", True), ("wide", "close", False), ("wide", "insert", False), ("full", "medium", True), ("full", "close", False), ("medium", "close", True), ("close", "insert", True)):
+            b = again(size=near)
+            b["shots"][0]["size"] = size
+            self.assertEqual(not board.reused(b), ok, (size, near))                 # the camera comes no more than twice as close
         for bad, word in ((again(angle="low"), "angle"), (again(size="full"), "closer"), (again(size="wide"), "closer"), (again(who=["tom"]), "tom")):
             self.assertEqual(len(board.reused(bad)), 1, word)
-            self.assertIn(word, board.reused(bad)[0])
+            told = next(iter(board.reused(bad).values()))
+            self.assertIn(word, told)
             asked = llm.Scripted({"shots": [json.dumps(bad), json.dumps(shots())]})                    # the brain is told, and mends it
             m = tool.Maker(os.path.join(self.dir, word + bad["shots"][1]["size"]), self.tools, asked, asked, self.told.append, SIZE)
             m.new(script=SCRIPT)
             self.assertEqual(m.board(m.f.read("lines.json")), shots())
-            self.assertIn(board.reused(bad)[0], str(asked.requests[-1]))
+            self.assertIn(told, str(asked.requests[-1]))
         m = self.maker()
         m.new(script=SCRIPT)
         m.f.write("board.json", {"lines": tool.digest(lines), "board": again(angle="low")})              # a list from before this rule is still filmed
@@ -672,6 +677,52 @@ class Film(unittest.TestCase):
         self.assertEqual([s["angle"] for s in self.maker().f.read("board.json")["board"]["shots"]], ["low", "low", "side"])
         self.maker().wish("oven", None, "leave it as it was")
         self.assertEqual(self.maker().f.read("board.json"), was)
+
+    def test_every_change_of_a_painting_that_is_used_again_can_be_done_and_taken_back(self):
+        """He never sees the shot that uses it again by itself, so it may not stand in the way of what he asks."""
+        lines = board.lines_of(SCRIPT)
+        for a, sizes, angles, lights in (({"size": "close"}, ["close", "insert", "full"], ["front", "front", "side"], ["warm", "warm", "warm"]),
+                                         ({"size": "wide"}, ["wide", "medium", "full"], ["front", "front", "side"], ["warm", "warm", "warm"]),
+                                         ({"size": "medium", "light": "night"}, ["medium", "close", "full"], ["front", "front", "side"], ["night", "night", "warm"]),
+                                         ({"size": "medium", "angle": "low"}, ["medium", "close", "full"], ["low", "low", "side"], ["warm", "warm", "warm"])):
+            with self.subTest(a):
+                self.dir = os.path.join(self.dir, "x")
+                b = shots()
+                b["shots"][1] = {**{x: v for x, v in b["shots"][1].items() if x != "picture"}, "same_as": "oven"}
+                self.maker(b).new(script=SCRIPT)
+                with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+                    self.maker(b).go()
+                was = self.maker().f.read("board.json")
+                m = self.maker()
+                m.brain = llm.Scripted({"change-oven-2": [json.dumps({**CHANGE, **a})]})
+                m.change(1, "as I say")
+                now = self.maker().f.read("board.json")["board"]
+                self.assertEqual([[s[k] for s in now["shots"]] for k in ("size", "angle", "light")], [sizes, angles, lights])
+                self.assertEqual((board.faults(now, lines), board.reused(now)), ([], {}))
+                self.maker().wish("oven", None, "leave it as it was")
+                self.assertEqual(self.maker().f.read("board.json"), was)
+
+    def test_what_he_asks_for_goes_before_the_rules_of_style(self):
+        self.ready()
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-2": [json.dumps({**CHANGE, "size": "full", "angle": "low"})]})
+        m.change(2, "show her from further away")                       # it was the only face seen close
+        self.assertEqual(self.maker().f.read("board.json")["board"]["shots"][1]["size"], "full")
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            self.maker().go()
+
+    def test_a_list_from_before_the_rule_on_paintings_used_again_can_be_changed(self):
+        b = shots()
+        b["shots"][1] = {**{x: v for x, v in b["shots"][1].items() if x != "picture"}, "same_as": "oven", "angle": "low"}
+        m = self.maker()
+        m.new(script=SCRIPT)
+        m.f.write("board.json", {"lines": tool.digest(m.f.read("lines.json")), "board": b})
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            self.maker().go()
+        m = self.maker()
+        m.brain = llm.Scripted({"change-oven-2": [json.dumps({**CHANGE, "size": "medium", "angle": "side"})]})
+        m.change(1, "from the side")
+        self.assertEqual([s["angle"] for s in self.maker().f.read("board.json")["board"]["shots"]], ["side", "low", "side"])
 
     def test_no_shot_takes_the_name_of_another_picture_file(self):
         """The painter would wait for ever for a picture that is made from itself."""
@@ -788,7 +839,7 @@ class Film(unittest.TestCase):
     def test_he_may_take_a_change_back(self):
         """Also one that no description can grant: the only close face, wanted from far away."""
         self.ready()
-        far = json.dumps({**CHANGE, "size": "wide"})
+        far = json.dumps({**CHANGE, "size": "medium"})                       # like the shot before it
 
         def go(m=None):
             m = m or self.maker()
@@ -796,7 +847,7 @@ class Film(unittest.TestCase):
             m.go()
         m = self.maker()
         m.brain = llm.Scripted({"change-face-2": [far] * 3})
-        with self.assertRaisesRegex(llm.GaveUp, "(?s)face.*close.*maker wish FOLDER face none"):
+        with self.assertRaisesRegex(llm.GaveUp, "(?s)same size and angle.*maker wish FOLDER face none"):
             m.change(2, "show all of her, from far away")
         with self.assertRaisesRegex(llm.GaveUp, "maker wish FOLDER face none"):
             go()
@@ -1308,7 +1359,10 @@ class Script(unittest.TestCase):
 
     def test_the_directors_rules(self):
         self.assertIn("same size and angle", self.faults(lambda b: b["shots"][1].update(size="medium")))
-        self.assertIn("no face is seen close", self.faults(lambda b: b["shots"][1].update(size="insert")))
+        b = shots()
+        self.assertEqual(board.style(b, board.lines_of(SCRIPT)), [])
+        b["shots"][1]["size"] = "insert"
+        self.assertIn("no face is seen close", board.style(b, board.lines_of(SCRIPT))[0])
         self.assertIn("split it", self.faults(lambda b: b["shots"][1].update(new="", hold=3)))
         self.assertIn("describe the face", self.faults(lambda b: b["people"].update(mira="a woman")))
         self.assertIn("MIRA speaks and has no voice", self.faults(lambda b: b.update(voices={})))

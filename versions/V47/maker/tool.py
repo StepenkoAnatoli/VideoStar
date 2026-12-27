@@ -181,7 +181,7 @@ class Maker:
     def board(self, lines: list[dict]) -> dict:
         old = self.f.read("board.json") if self.f.has("board.json") else {}
         if old.get("lines") != digest(lines) or not board.faults(old["board"], lines) and times.crowded(old["board"], lines, *self.size):       # a list of an older version may hold too much
-            b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines) or board.reused(a) + times.crowded(a, lines, *self.size))
+            b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines) or [*board.style(a, lines), *board.reused(a).values(), *times.crowded(a, lines, *self.size)])
             self.f.write("board.json", {"lines": digest(lines), "board": b})
         b = self.f.read("board.json")["board"]
         bad = (board.faults(b, lines) or times.crowded(b, lines, *self.size)) + [f"the font has no letter {c!r}" for c in words.missing("".join(board.words(x) for x in lines if "see" not in x))]
@@ -252,11 +252,11 @@ class Maker:
                 was = old.get("said", "his last change")
                 if last.get("words") == said.strip() and last["shown"] != digest([old, n]):       # the same command once more
                     raise ValueError(f"that was taken back already. To take back the change before it too ({was}), say so in other words")
-                bad = board.faults(board.changed(b, s, old["was"]), lines)
+                bad = board.faults(board.changed(b, s, old["was"], old.get("uses")), lines)
                 if bad:
                     raise ValueError(f"this change cannot be taken back alone ({was}): " + "; ".join(bad) + ". Take back the change of the other picture first, or ask for a new one")
                 self.f.answer("wish " + shot, [old, n], said)
-                self._redraw(b, lines, s, old["was"])
+                self._redraw(b, lines, s, old["was"], old.get("uses"))
                 self.f.write("before.json", {k: v for k, v in self._before().items() if k != shot})
                 self.f.retire()
                 return was
@@ -297,22 +297,23 @@ class Maker:
             new = lambda: board.changed(b, s, {k: a[k] for k in ("picture", "size", "angle", "light")})
             return [f"{k} must be one of the allowed words" for k, ok in (("size", board.SIZES), ("angle", board.ANGLES), ("light", board.LIGHTS)) if a.get(k) not in tuple(ok)] + \
                 ([] if isinstance(a.get("picture"), str) and len(board.tokens(a["picture"])) >= 8 else ["picture must be one or two full sentences"]) or \
-                board.faults(new(), lines) or [x for x in board.reused(new()) if x not in board.reused(b)]
+                board.faults(new(), lines) or [x for k, x in board.reused(new()).items() if k not in board.reused(b)]
         try:
             a = self._ask(self.brain, f"change-{s['id']}-{w['seed']}", board.ask_change(s, w["said"], b), check)
         except llm.GaveUp as e:
             e.args = (f"{e}\nIf he takes the change back: python -m maker wish FOLDER {s['id']} none \"his words\"",)
             raise
-        self.f.write("before.json", {**self._before(), s["id"]: {"of": digest(lines), "said": w["said"], "answers": len(self.f.answers()), "was": {k: s.get(k) for k in LOOK}}})       # he may take it back
+        self.f.write("before.json", {**self._before(), s["id"]: {"of": digest(lines), "said": w["said"], "answers": len(self.f.answers()), "was": {k: s.get(k) for k in LOOK},
+                                                                       "uses": {x["id"]: {k: x[k] for k in ("size", "angle", "light")} for x in b["shots"] if x.get("same_as") == s["id"]}}})       # he may take it back
         self._redraw(b, lines, s, {**{k: a[k] for k in LOOK if k != "seed"}, "seed": w["seed"]})
 
     def _before(self) -> dict:
         return self.f.read("before.json") if self.f.has("before.json") else {}
 
-    def _redraw(self, b: dict, lines: list[dict], s: dict, new: dict) -> None:
+    def _redraw(self, b: dict, lines: list[dict], s: dict, new: dict, uses: dict | None = None) -> None:
         """Another description of a shot. The list stays the one he was shown, for he asked for this himself."""
         seen = self.f.read("board.json").get("shown") == digest(b)
-        for x, y in zip(b["shots"], board.changed(b, s, new)["shots"]):
+        for x, y in zip(b["shots"], board.changed(b, s, new, uses)["shots"]):
             x.clear()
             x.update(y)
         self.f.write("board.json", {"lines": digest(lines), "board": b, **({"shown": digest(b)} if seen else {})})
