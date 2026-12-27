@@ -156,6 +156,8 @@ def faults(b, lines: list[dict]) -> list[str]:
             errs.append(f"{n}: picture says what is seen, in one or two full sentences")
         if not isinstance(s.get("hold", 0), (int, float)) or isinstance(s.get("hold"), bool) or not 0 <= s.get("hold", 0) <= 3:
             errs.append(f"{n}: hold is 0 to 3 extra seconds")
+        if "seed" in s and (type(s["seed"]) is not int or s["seed"] < 0):
+            errs.append(f"{n}: seed is a whole number")
         extra = set(s) - {"id", "lines", "picture", "size", "angle", "who", "move", "light", "music", "hold", "same_as", "new", "seed"}
         errs += [f"{n}: unknown field {k!r}" for k in sorted(extra)]
     errs += [f"a person and a shot are both called {s['id']}: give one another id" for s in shots if isinstance(s.get("id"), str) and s["id"] in people]

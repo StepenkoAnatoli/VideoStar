@@ -1349,6 +1349,10 @@ class Script(unittest.TestCase):
         for prose in ("The shop (closed on Sunday) is mine.", "We open at nine (ten in winter)."):
             self.assertEqual(got(prose), [n(prose)])
 
+    def test_a_seed_is_a_whole_number(self):
+        for seed, ok in ((1, True), (4, True), ("abc", False), (None, False), (True, False), (1.5, False), (-1, False)):
+            self.assertEqual("seed" not in self.faults(lambda b: b["shots"][0].update(seed=seed)), ok, seed)
+
     def test_a_line_without_words_is_no_line_to_speak(self):
         self.assertEqual([board.words(x) for x in board.lines_of("Hello there.\n---\n* * *\nGoodbye.")], ["Hello there.", "Goodbye."])
         with self.assertRaisesRegex(ValueError, "MIRA: ..."):
