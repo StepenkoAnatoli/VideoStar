@@ -1397,6 +1397,17 @@ class Letters(unittest.TestCase):
             self.assertEqual(" ".join(ps), text)
             self.assertTrue(all(len(p.split()) <= words.MOST for p in ps), ps)
 
+    def test_a_title_with_another_number_or_sign_stands_for_no_caption(self):
+        for said, shown in (("The temperature is -5 degrees.", "The temperature is 5 degrees."), ("It is −5 now.", "It is 5 now."), ("Save $5 now.", "Save 5% now."), ("It costs $5.", "It costs €5."), ("It weighs .5 grams.", "It weighs 5 grams."),
+                            ("It costs 3.50.", "It costs 3, 50."), ("We serve 5-10 people.", "We serve 5, 10 people."), ("Over 200+ cups.", "Over 200 cups.")):
+            self.assertFalse(times.same(said, shown), (said, shown))
+            b, lines = shots(), board.lines_of(f"{said}\nSHOW: {shown}")
+            b["shots"] = [{**b["shots"][0], "lines": [x["id"] for x in lines]}]
+            t = times.make(b, lines, {lines[0]["id"]: 2.0}, 24)
+            self.assertIn("caption", [x["kind"] for x in times.lettering(t["shots"][0], 384, 672, lambda t: [])], (said, shown))
+        for said, shown in (("It is -5 degrees.", "IT IS −5 DEGREES!"), ("Open 9–5, all week.", "Open 9-5 all week"), ("Lumo.", "LUMO"), ("Don't go, “friend”.", "Don’t go friend"), ("A twenty-one day trip.", "A twenty one day trip"), ("Only $9.99!", "only $9.99")):
+            self.assertTrue(times.same(said, shown), (said, shown))
+
     def test_a_caption_keeps_clear_of_a_face_and_inside_the_safe_area(self):
         face = [.2, .45, .6, .3]
         for text in ("You run a business.", "When you run a business, you are its memory."):

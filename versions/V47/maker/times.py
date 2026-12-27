@@ -1,6 +1,7 @@
 """When everything happens. The voices are recorded first; the shots are then made as long as their words need."""
 from __future__ import annotations
 import math
+import re
 from . import board, words
 
 LEAD, GAP, OTHER, TAIL = .30, .28, .42, .38         # quiet before a shot's first words, between lines, between speakers, after
@@ -8,7 +9,13 @@ LEAST = 1.8
 
 
 def same(a: str, b: str) -> bool:
-    return [w.lower() for w in board.tokens(a)] == [w.lower() for w in board.tokens(b)]
+    """Whether two lines say the same: the same words, however they are written, and the same numbers with their signs."""
+    def read(text):
+        out = []
+        for w in re.sub("[−–—]", "-", text.lower().replace("’", "'")).split():
+            out += [w.lstrip("([“\"'").rstrip(".,!?;:…)]”\"'*")] if re.search(r"\d|[$€£%+#&=<>½¼¾]", w) else board.tokens(w)
+        return out
+    return read(a) == read(b)
 
 
 def make(b: dict, lines: list[dict], said: dict[str, float], fps: int) -> dict:
