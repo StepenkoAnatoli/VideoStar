@@ -34,16 +34,56 @@ def phonemes(text: str, says: dict, to_ipa) -> str | None:
     return re.sub(r"\s+([.,!?;:])", r"\1", " ".join(x for x in out if x))
 
 
-def aloud(text: str) -> str:
-    """The line with its signs in words, where the voice would read them wrong: 5-10 is "5 to 10", .5 is 0.5, and in the
-    middle of a sentence No. 1 is "number 1". The dashes of a telephone number are not said."""
+def _signs(text: str) -> str:
+    """The signs that mean another number when they are lost, in words: 5-10 is "5 to 10", .5 is 0.5, 1/2 is "one half",
+    and in the middle of a sentence No. 1 is "number 1". The dashes of a telephone number are not said."""
     number = r"[$€£]?\d+(?:[.,:]\d+)*%?"
+
     def dashes(m):
         parts = re.split("[-–—]", m[0])
-        return (" " if len(parts) > 2 or [len(p) for p in parts] == [3, 4] and m[0][:3].isdigit() else " to ").join(parts)
+        return (" " if len(parts) > 2 or parts == ["24", "7"] or [len(p) for p in parts] == [3, 4] and m[0][:3].isdigit() else " to ").join(parts)
+
+    def fraction(m):
+        whole, a, b = m[1], int(m[2]), int(m[3])
+        if b in FRACTIONS and a < b:
+            part = FRACTIONS[b] if a == 1 else {"half": "halves"}.get(FRACTIONS[b], FRACTIONS[b] + "s")
+            return (f"{whole} and " if whole else "") + (("a " if whole else "one ") if a == 1 else f"{a} ") + part
+        return (f"{whole} " if whole else "") + f"{a}" + (" " if (a, b) == (24, 7) else " out of " if b in (10, 100) and a <= b else " slash ") + f"{b}"
+    for sign, plain in (("½", "1/2"), ("¼", "1/4"), ("¾", "3/4"), ("⅓", "1/3"), ("⅔", "2/3")):
+        text = re.sub(rf"(?<=\d){sign}", " " + plain, text).replace(sign, plain)
     text = re.sub(r"(?<![\w.])\.(?=\d)", "0.", text)
     text = re.sub(rf"(?<![\w.,:-]){number}(?:[-–—]{number})+(?!\w|[-–—]\d)", dashes, text)
+    text = re.sub(r"(?<![\w./])(?:(\d+) )?(\d+)/(\d+)(?![\w/])", fraction, text)
+    size = {"k": "thousand", "m": "million", "b": "billion", "bn": "billion"}
+    text = re.sub(r"([$€£]\d[\d.,]*)\s?(k|m|bn?)\b", lambda m: f"{m[1]} {size[m[2].lower()]}", text, flags=re.I)
     return re.sub(r"(?<=[\w,] )No\.\s*(?=\d)", "number ", text)
+
+
+def aloud(text: str) -> str:
+    """The line as the voice has to be given it: it reads $5 as "dollar five", 5-10 as "five dash ten", 1/2 as "one slash
+    two" and 7:00 as "seven zero zero". What stands on the screen is not touched."""
+    def price(m):
+        one, many, small = {"$": ("dollar", "dollars", "cents"), "€": ("euro", "euros", "cents"), "£": ("pound", "pounds", "")}[m[1]]
+        n, big, after = m[2], (m[3] or "").strip().lower(), m[4] or ""
+        if big:
+            return f"{n} {big} {many}{after}"
+        whole, _, rest = n.partition(".")
+        if len(rest) > 2:
+            return f"{n} {many}{after}"
+        rest = int(rest.ljust(2, "0") or 0)
+        if not rest:
+            return f"{whole} {one if whole == '1' or after else many}{after}"
+        pence = f"{rest} {small[:-1] if rest == 1 else small}" if small else f"{rest}" if whole.strip("0") else f"{rest} pence"
+        return (f"{whole} {one if whole == '1' else many} " + ("and " if small else "") + pence if whole.strip("0") else pence) + after
+    text = _signs(re.sub(r"#\s?(?=\d)", "number ", text))
+    text = re.sub(r"([$€£])(\d[\d.,]*) to (?:\1)?(\d+(?:[.,]\d+)*)(?! (?:thousand|million|billion)\b)", lambda m: f"{m[2]} to {m[3]} " + {"$": "dollars", "€": "euros", "£": "pounds"}[m[1]], text, flags=re.I)
+    text = re.sub(r"([$€£])(\d+(?:,\d{3})*(?:\.\d+)?)( (?:thousand|million|billion)\b)?(-a-\w+| (?:prize|gift|bill|note|voucher|plan|discount|coupon|card)\b)?", price, text, flags=re.I)
+    text = re.sub(r"\b(\d{1,2}):00(?=\s?[ap]\.?m\b)", r"\1", text, flags=re.I)
+    text = re.sub(r"\b(\d{1,2}):00\b(?!:)", r"\1 o'clock", text)
+    text = re.sub(r"\b(\d{1,2}):0(\d)\b(?!:)", r"\1 oh \2", text)
+    said = {str(n): w for w, n in reversed(SMALL.items())}
+    text = re.sub(r"(?:\b(1\d)|['’]|\b)([2-9]0)s\b", lambda m: (said[m[1]] + " " if m[1] else "") + said[m[2]][:-1] + "ies", text)
+    return re.sub(r"(?<=[a-z])/(?=[a-z])", " ", text, flags=re.I)
 
 
 def speak(line: dict, b: dict, says: dict, names, tools, out: str) -> str:
@@ -82,6 +122,8 @@ LONG = {"can't": "cannot", "won't": "will not", "shan't": "shall not", "let's": 
 DECADES = {w[:-1] + "ies": w for w in SMALL if w.endswith("ty")}
 SMALL |= {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(), 1)}
 SMALL |= {w + "th": SMALL[w] for w in list(SMALL) if w.endswith("teen")} | {w[:-1] + "ieth": SMALL[w] for w in list(SMALL) if w.endswith("ty")}
+FRACTIONS = {2: "half", 3: "third", 4: "quarter", 5: "fifth", 8: "eighth"}
+ORDINALS = {w for w in SMALL if w.endswith(("th", "first", "second", "third"))}
 BIG = {"thousand": 10 ** 3, "million": 10 ** 6, "billion": 10 ** 9}
 WHOLE, PART = {"dollar", "dollars", "euro", "euros", "pound", "pounds"}, {"cent", "cents"}
 
@@ -103,18 +145,22 @@ PAUSE = "ʘ"          # a letter of no word in a film: it stands where a comma, 
 
 def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
-    text = aloud(text)
+    text = re.sub(r"\s*\bo['’]clock\b", "", _signs(text), flags=re.I)
+    text = re.sub(r"\b(?:one|an?|1)[ -](?=half\b)", "", text, flags=re.I)
+    text = re.sub(r"\ba (?=(?:third|quarter)\b)", "one ", text, flags=re.I)
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bper cent\b", "percent", re.sub(r"\bcan not\b", "cannot", text, flags=re.I), flags=re.I))
     t = re.sub(r"(?<![\w.,:)])[-−–](?=[$€£]?\d)", " minus ", t)
-    t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
+    t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: f" {PAUSE} " + m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
     t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
+    t = re.sub(r"(?<=\d)\s?%", " percent ", t)
     t = re.sub(r"[,;:.!?–—]+(?=\s|\d)|(?<=\s)-(?=\s)", f" {PAUSE} ", t)
     ordinals = {"hundredth": "hundred", "thousandth": "thousand", "millionth": "million", "billionth": "billion"}
     return [x for w in (ordinals.get(x, x) for w in voice.words(t) for x in _whole(w)) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
 
 
-def _amount(ws: list[str], i: int, big: bool = True) -> tuple[str, int]:
-    """The one number that starts at word i, in digits, and where it ends; "" when none starts there. In "three fifty" that is 3."""
+def _amount(ws: list[str], i: int, big: bool = True, gaps=()) -> tuple[str, int]:
+    """The one number that starts at word i, in digits, and where it ends; "" when none starts there. In
+    "three fifty" that is 3. gaps: the words with a pause before them: "forty, one" is not 41, but "two thousand, five hundred" is one."""
     at = lambda k: ws[k] if k < len(ws) else ""
     if at(i)[:1] in tuple("0123456789"):
         if big and at(i + 1) in {"hundred", *BIG}:
@@ -124,9 +170,9 @@ def _amount(ws: list[str], i: int, big: bool = True) -> tuple[str, int]:
         i += 1
     total, part, room, start = 0, 0, 1000, i           # room: a number to be added now must be smaller than this
     while True:
-        w = at(i)
+        w = at(i) if i == start or i not in gaps or ws[i - 1] in BIG else ""
         k = i + 1 if w == "and" and i > start and ws[i - 1] in {"hundred", *BIG} and at(i + 1) in SMALL else i
-        v = SMALL.get(at(k))
+        v = SMALL.get(at(k)) if w else None
         if v is not None and v < room and (v or i == start):
             part, room, i = part + v, 10 if v >= 20 else 0, k + 1
         elif big and w == "hundred" and part < 100:
@@ -141,7 +187,7 @@ def counted(text: str) -> list:
     """The words of a line, with each number (or numbers said in one breath) as the set of ways it can be written, so that
     three fifty, $3.50 and 3:50 are the same and $3 is not. A sign or a word for money or percent beside it is not
     compared. "<3 50" is said in parts, and "~350" written in one piece: three fifty may come back as 350, and three
-    hundred fifty is only 350. "|" is a pause: "room 3, 50 people" is not 350 people."""
+    hundred fifty is only 350. "|" is a pause: "room 3, 50 people" is not 350 people, nor 3.50."""
     ws, gaps, out, i = [], set(), [], 0             # gaps: the words with a pause before them
     for w in _split(text):
         if w == PAUSE:
@@ -150,49 +196,59 @@ def counted(text: str) -> list:
             ws.append(w)
     at = lambda k: ws[k] if k < len(ws) else ""
     while i < len(ws):
-        if at(i + (ws[i] in ("minus", "negative"))) == "point" and _amount(ws, i + 1 + (ws[i] != "point"), False)[0]:       # point five is 0.5
-            ws.insert(i + (ws[i] != "point"), "0")
-            gaps = {g + (g > i) for g in gaps}
-        sign = "-" if ws[i] in ("minus", "negative") and _amount(ws, i + 1)[0] else ""         # it stays with its number: -5 is not 5
-        n, k = _amount(ws, i + bool(sign))
+        k = i + (ws[i] in ("minus", "negative"))
+        if at(k) == "point" and k + 1 not in gaps and _amount(ws, k + 1, False, gaps)[0] and (not i or ws[i - 1] not in ("this", "that", "the", "one", "a", "some", "any", "no", "which", "what")):       # point five is 0.5, and "at this point five people" is five
+            ws.insert(k, "0")
+            gaps = {g + (g > k) for g in gaps}
+        sign = "-" if ws[i] in ("minus", "negative") and _amount(ws, i + 1, True, gaps)[0] else ""         # it stays with its number: -5 is not 5
+        n, k = _amount(ws, i + bool(sign), True, gaps)
         if not n:
-            out.append(ws[i])
+            part = ws[i].replace("halves", "half").rstrip("s")
+            out.append(frozenset({part}) if part in FRACTIONS.values() else ws[i])           # a half is an amount too
             i += 1
             continue
-        said, part, times, exact, first = [], set(), set(), False, i + bool(sign)        # exact: a point or a unit says where one number ends
-        pieces, digits = [], at(first)[0] in "0123456789"
+        said, part, times, pieces, first = [], set(), set(), [], i + bool(sign)        # part: a fraction or cents; times: minutes
+        digits = at(first)[0] in "0123456789"
         while n:
+            pause = len(said) > 0 and (first in gaps or at(first) in ORDINALS)
             said.append(n)
-            pieces.append("|" * (len(said) > 1 and first in gaps) + "~" * (at(first)[0] in "0123456789") + n)
-            i = k
-            if (dot := at(i)) in ("point", "colon") and (at(i + 1) in ("oh", "o") or _amount(ws, i + 1, False)[0]):
+            pieces.append("|" * pause + "~" * (at(first)[0] in "0123456789") + n)
+            i, ended = k, False                     # ended: a point or a unit says where one number ends
+            if (dot := at(i)) in ("point", "colon") and i + 1 not in gaps and (at(i + 1) in ("oh", "o") or _amount(ws, i + 1, False, gaps)[0]):
                 after, i = "", i + 1
-                while (more := ("0", i + 1) if at(i) in ("oh", "o") else _amount(ws, i, False))[0]:
+                while (more := ("0", i + 1) if at(i) in ("oh", "o") else _amount(ws, i, False, gaps))[0] and i not in gaps:
                     after, i = after + more[0], more[1]
-                said, exact = [*said, after], True
+                said, ended = [*said, after], True
                 (part if dot == "point" else times).add(len(said) - 1)
                 if at(i) in BIG and len(after) < 4:
                     said, i = [*said[:-2], str(int(said[-2] + after) * BIG[at(i)] // 10 ** len(after))], i + 1
                     part.discard(len(said))
                 i += at(i) in WHOLE
             elif at(i) in WHOLE:
-                exact, i = True, i + 1
-                rest, k = _amount(ws, i + (at(i) == "and"), False)
-                if rest and at(k) in PART:
-                    said, i = [*said, rest.zfill(2)], k + 1
+                ended, i = True, i + 1
+                j = i + (at(i) == "and")
+                rest, k = _amount(ws, j, False, gaps)
+                if rest and j not in gaps and (at(k) in PART or len(rest) == 2 and i == j and at(k) not in WHOLE and at(k) != "percent"):       # three pounds fifty
+                    said, i = [*said, rest.zfill(2)], k + (at(k) in PART)
                     part.add(len(said) - 1)
             elif at(i) in PART:
-                said, exact, i = [*said[:-1], "0", n.zfill(2)], True, i + 1
+                said, ended, i = [*said[:-1], "0", n.zfill(2)], True, i + 1
                 part.add(len(said) - 1)
             if at(i) == "percent":
-                i += 1
+                ended, i = True, i + 1
+            if ended:
+                break
             zero = at(i) in ("oh", "o") and at(i + 1) in SMALL
-            n, k = _amount(ws, i + zero, not zero)
+            n, k = _amount(ws, i + zero, not zero, gaps)
             n, first = "0" + n if zero else n, i
         if len(said) > 1 and said[-1] == "00" and len(said) - 1 in part | times:       # 7:00 is seven, and $3.00 is three
             said.pop()
         short = [x.rstrip("0") if j in part else x for j, x in enumerate(said)]       # 3.50 is 3.5 too
-        ways = {" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else set()) | ({"<" + " ".join(pieces)} if len(pieces) > 1 and not exact else set())
+        cut = part | times or ({len(said) - 1} if len(said) > 1 and pieces[-1][0] != "|" else set())          # three fifty may be 3.50 or 3:50 too
+        ways = {"".join((("." if j in at_ else " ") if j else "") + x for j, x in enumerate(xs) if x) for xs in (said, short) for at_ in ([cut] if part or times else [cut, ()])}
+        ways |= ({"~" + said[0]} if digits and len(said) == 1 else set()) | ({"<" + " ".join(pieces)} if len(pieces) > 1 and not part and not times else set())
+        if times and digits and len(said) == 2 and len(said[1]) == 2 and int(said[0]) < 25 and int(said[1]) < 60:       # 7:05 is written 705 too, and 3.50 never 350
+            ways.add("~" + "".join(said))
         out.append(frozenset(x + sign for x in ways))
     return out
 
