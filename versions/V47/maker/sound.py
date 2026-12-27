@@ -88,6 +88,7 @@ def _whole(w: str) -> list[str]:
 def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bper cent\b", "percent", re.sub(r"\bcan not\b", "cannot", text, flags=re.I), flags=re.I))
+    t = re.sub(r"(?<![\w.])\.(?=\d)", "0.", t)
     t = re.sub(r"(?<![\w.,:)])[-−–](?=[$€£]?\d)", " minus ", t)
     t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
     t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
@@ -127,6 +128,8 @@ def counted(text: str) -> list:
     ws, out, i = _split(text), [], 0
     at = lambda k: ws[k] if k < len(ws) else ""
     while i < len(ws):
+        if at(i + (ws[i] in ("minus", "negative"))) == "point" and _amount(ws, i + 1 + (ws[i] != "point"), False)[0]:       # point five is 0.5
+            ws.insert(i + (ws[i] != "point"), "0")
         sign = "-" if ws[i] in ("minus", "negative") and _amount(ws, i + 1)[0] else ""         # it stays with its number: -5 is not 5
         n, k = _amount(ws, i + bool(sign))
         if not n:
