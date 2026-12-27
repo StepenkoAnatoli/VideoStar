@@ -152,7 +152,7 @@ PAUSE = "ʘ"          # a letter of no word in a film: it stands where a comma, 
 
 
 def _split(text: str) -> list[str]:
-    """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
+    """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd loses its letters, and 7pm and X200 are two."""
     text = re.sub(r"\s*\bo['’]clock\b", "", re.sub(r"\b(\d{1,2}) o['’]clock\b", r"\1:00", _signs(text), flags=re.I), flags=re.I)
     text = re.sub(r"\b(?:one|an?|1)[ -](?=half\b)", "", text, flags=re.I)
     text = re.sub(r"\b(hundred|thousand)s\b", r"\1 s", text, flags=re.I)              # the two thousands are the 2000s
@@ -164,7 +164,7 @@ def _split(text: str) -> list[str]:
     t = re.sub(r"(?<=\d)\s?%", " percent ", t)
     t = re.sub(r"[,;:.!?–—]+(?=\s|\d)|(?<=\s)-(?=\s)", f" {PAUSE} ", t)
     ordinals = {"hundredth": "hundred", "thousandth": "thousand", "millionth": "million", "billionth": "billion"}
-    return [x for w in (ordinals.get(x, x) for w in voice.words(t) for x in _whole(w)) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
+    return [x for w in (ordinals.get(x, x) for w in voice.words(t) for x in _whole(w)) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if re.search("[0-9]", w) else [w])]          # the nineties are the 90s, and X200 is X and 200
 
 
 def _amount(ws: list[str], i: int, big: bool = True, gaps=()) -> tuple[str, int]:
