@@ -106,8 +106,7 @@ def make(spec: dict, out: str, hear=None, lufs: float = -14.0) -> dict:
         sound.write(os.path.join(folder, "stems", name + ".wav"), x / loudest)
     sound.write(raw, sum(parts.values()))
     mastering.master(raw, master, lufs=lufs)
-    hear = hear or voice.whisper()
-    lost = voice.listen(sound.read(master), script(spec), said["lines"], hear)
+    lost = voice.listen(sound.read(master), script(spec), said["lines"], hear or voice.whisper()) if spoken else []
     rep = {"made_for": made_for(spec), "master": master, "heard": file_hash(master), "duration": total, "loudness": loudness(master), "lines": said["lines"], "lost": lost}
     with open(report, "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1)
