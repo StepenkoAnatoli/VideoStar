@@ -60,6 +60,16 @@ class Script(unittest.TestCase):
     def test_the_name_has_to_be_there(self):
         self.assertIn("Lumo is never named", self.faults(with_lines(2, said("Good morning."), shown("In the making."))))
 
+    def test_a_range_of_things_counted_is_clear_and_a_telephone_number_is_not(self):
+        for good in ("We expect 5000-12001 people.", "Loans between 5000 and 12001 dollars.", "Orders range from 5000-12001 units.", "We expect 5001-6002 people.", "We sold 12001–15003 tickets.",
+                     "5000-12001 guests came.", "A crowd of 999-1001 fans.", "We ship 123456-234567 boxes a year.", "We expect 5,000-12,001 people.", "It costs $5000-$12001.", "It costs $999-1001 now.",
+                     "We walk 5001-9999 km.", "For 5000-12001 people, call 555-1234.", "Call 050-1234567 for 5000-12001 people."):
+            self.assertEqual(checks.doubtful(good), [], good)
+        for bad in ("Orders: 555-1234.", "Questions? 555-1234 operators wait.", "At 555-1234 lines are open.", "Reach us at 98765-98999 always.", "Find us, 98765-98999 is open.", "In 12-2026 orders open.", "Questions? 6231-6942 lines are open.", "We are here: 6231-6942 operators wait.", "Orders: 4455-31686 bakers wait.",
+                    
+                    "We expect 12001-5000 people.", "Our 555-1234 always works.", "We call 5000-12000 people a day.", "We call 5000-12001 people a day.", "Text 555-1234 people.", "It is 98765-98999, people say."):
+            self.assertTrue(checks.doubtful(bad), bad)
+
     def test_a_refused_line_does_not_come_back(self):
         self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("STILL SMALL!")))))
         self.assertFalse(any("refused" in f for f in self.faults(with_lines(0, said("A small cup, still warm.")))))
