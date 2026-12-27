@@ -339,6 +339,16 @@ class Captions(unittest.TestCase):
         self.assertEqual(" ".join(got), long)
         self.assertTrue(all(len(p.split()) <= 7 for p in got))
 
+    def test_the_phrases_of_a_fast_line_all_come_before_the_next_line_and_the_end_of_the_film(self):
+        fast = {"id": "a", "who": "t", "text": "We can do it if you let us. You can do it if we let you.", "at": 0.0}
+        for ev, stop in ((lettering.schedule([fast, {"id": "b", "who": "w", "text": "Go now.", "at": 2.4}], {"a": 2.3, "b": 0.5}), 2.4), (lettering.schedule([fast], {"a": 2.3}, 2.4), 2.4)):
+            self.assertEqual([e["text"] for e in ev[:4]], ["WE CAN DO IT", "IF YOU LET US.", "YOU CAN DO IT", "IF WE LET YOU."])
+            for e in ev[:4]:
+                self.assertGreater(min(e["to"], stop) - e["at"], 0.55, e)
+            for a, b in zip(ev, ev[1:]):
+                self.assertLessEqual(a["to"], b["at"])
+        self.assertEqual([e["at"] for e in lettering.schedule([fast], {"a": 2.3})], [0.0, 0.83, 1.66, 2.49])       # with time left each stays as long as before
+
     def test_each_phrase_stays_long_enough_to_read_and_none_overlap(self):
         ev = lettering.schedule([{"id": "a", "who": "t", "text": "I can't. It dies at dawn unless I cross.", "at": 2.0}, {"id": "b", "who": "w", "text": "No.", "at": 4.5}], {"a": 2.3, "b": 0.3})
         self.assertEqual([e["text"] for e in ev], ["I CAN'T.", "IT DIES AT DAWN UNLESS I CROSS.", "NO."])
