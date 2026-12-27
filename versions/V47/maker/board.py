@@ -7,6 +7,7 @@ review of the first painted film, which stayed at one distance for thirteen seco
 from __future__ import annotations
 import re
 from director import score
+from .shoot import NEAR
 
 SIZES = {"insert": "Extreme close-up of the object, which fills most of the picture",
          "close": "Close-up: the face is large and fills about half of the height of the picture, only the head and the shoulders are visible",
@@ -181,6 +182,28 @@ def faults(b, lines: list[dict]) -> list[str]:
     return errs
 
 
+def reused(b: dict) -> list[str]:
+    """What a shot wants of an earlier shot's painting that the camera cannot get out of it: it only comes closer. Asked
+    of a new list, and not of one that a film is made from already."""
+    errs = []
+    for s in (s for s in b["shots"] if s.get("same_as") is not None):
+        p, n = painting(b, s), f"{s['id']} uses the painting of {s['same_as']}"
+        if s["angle"] != p["angle"]:
+            errs.append(f"{n}, so its angle is {p['angle']} too: for another angle give it a picture of its own")
+        if NEAR[s["size"]] < NEAR[p["size"]]:
+            errs.append(f"{n}, which is {p['size']}: it can only be the same or closer, not {s['size']}")
+        errs += [f"{n}, and {x} is not in it" for x in s["who"] if x not in p["who"]]
+    return errs
+
+
+def changed(b: dict, s: dict, new: dict) -> dict:
+    """The list with a shot described anew. new: what is another, None for what is to go. The shots that use its painting
+    are seen from where it is seen."""
+    follow = {"angle": new["angle"]} if new.get("angle") else {}
+    said = lambda x: new if x is s else follow if x.get("same_as") == s["id"] and x["angle"] == s["angle"] else {}
+    return {**b, "shots": [{k: v for k, v in {**x, **said(x)}.items() if v is not None or k not in said(x)} for x in b["shots"]]}
+
+
 def shot_of(b: dict, sid: str) -> dict:
     return next(s for s in b["shots"] if s["id"] == sid)
 
@@ -234,7 +257,7 @@ RULES
 - Two shots in a row never have the same size and angle. Show at least one face close, and one object as an insert if an object matters.
 - The first shot is near, or shows something odd, within the first second. The place where the film turns is the closest or the widest shot.
 - A shot is 2 to {long:g} seconds: count {rate:g} spoken words a second.
-- A shot may use an earlier shot's painting again: "same_as": "its id", with another size, and then no "picture".
+- A shot may use an earlier shot's painting again: "same_as": "its id", with a closer size, the same angle and nobody who is not in it, and then no "picture".
 - No letters in the pictures: words on the screen are added later.
 - "music" follows the story: shots next to each other with the same word are one piece. "hit" is one blow, at most once. End with "resolve".
 """

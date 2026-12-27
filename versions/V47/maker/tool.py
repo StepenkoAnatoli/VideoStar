@@ -181,7 +181,7 @@ class Maker:
     def board(self, lines: list[dict]) -> dict:
         old = self.f.read("board.json") if self.f.has("board.json") else {}
         if old.get("lines") != digest(lines) or not board.faults(old["board"], lines) and times.crowded(old["board"], lines, *self.size):       # a list of an older version may hold too much
-            b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines) or times.crowded(a, lines, *self.size))
+            b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines) or board.reused(a) + times.crowded(a, lines, *self.size))
             self.f.write("board.json", {"lines": digest(lines), "board": b})
         b = self.f.read("board.json")["board"]
         bad = (board.faults(b, lines) or times.crowded(b, lines, *self.size)) + [f"the font has no letter {c!r}" for c in words.missing("".join(board.words(x) for x in lines if "see" not in x))]
@@ -252,7 +252,7 @@ class Maker:
                 was = old.get("said", "his last change")
                 if last.get("words") == said.strip() and last["shown"] != digest([old, n]):       # the same command once more
                     raise ValueError(f"that was taken back already. To take back the change before it too ({was}), say so in other words")
-                bad = board.faults({**b, "shots": [{k: v for k, v in {**x, **old["was"]}.items() if v is not None} if x is s else x for x in b["shots"]]}, lines)
+                bad = board.faults(board.changed(b, s, old["was"]), lines)
                 if bad:
                     raise ValueError(f"this change cannot be taken back alone ({was}): " + "; ".join(bad) + ". Take back the change of the other picture first, or ask for a new one")
                 self.f.answer("wish " + shot, [old, n], said)
@@ -294,9 +294,10 @@ class Maker:
 
     def _describe(self, b: dict, lines: list[dict], s: dict, w: dict) -> None:
         def check(a):
+            new = lambda: board.changed(b, s, {k: a[k] for k in ("picture", "size", "angle", "light")})
             return [f"{k} must be one of the allowed words" for k, ok in (("size", board.SIZES), ("angle", board.ANGLES), ("light", board.LIGHTS)) if a.get(k) not in tuple(ok)] + \
                 ([] if isinstance(a.get("picture"), str) and len(board.tokens(a["picture"])) >= 8 else ["picture must be one or two full sentences"]) or \
-                board.faults({**b, "shots": [{**x, **{k: a[k] for k in ("picture", "size", "angle", "light")}} if x is s else x for x in b["shots"]]}, lines)
+                board.faults(new(), lines) or [x for x in board.reused(new()) if x not in board.reused(b)]
         try:
             a = self._ask(self.brain, f"change-{s['id']}-{w['seed']}", board.ask_change(s, w["said"], b), check)
         except llm.GaveUp as e:
@@ -311,9 +312,9 @@ class Maker:
     def _redraw(self, b: dict, lines: list[dict], s: dict, new: dict) -> None:
         """Another description of a shot. The list stays the one he was shown, for he asked for this himself."""
         seen = self.f.read("board.json").get("shown") == digest(b)
-        s.update({k: v for k, v in new.items() if v is not None})
-        for k in [k for k, v in new.items() if v is None]:
-            s.pop(k, None)
+        for x, y in zip(b["shots"], board.changed(b, s, new)["shots"]):
+            x.clear()
+            x.update(y)
         self.f.write("board.json", {"lines": digest(lines), "board": b, **({"shown": digest(b)} if seen else {})})
 
     # ---- pictures

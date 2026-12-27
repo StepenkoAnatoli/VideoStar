@@ -636,6 +636,43 @@ class Film(unittest.TestCase):
             self.maker().wish("gone", 2, "that one")
         self.assertEqual(len(self.maker().f.read("wishes.json")), 1)
 
+    def test_a_painting_used_again_cannot_show_what_is_not_in_it(self):
+        def again(**k):
+            b = shots()
+            b["people"]["tom"] = b["people"]["mira"]
+            b["shots"][2]["size"] = "close"                                # one face has to be near
+            b["shots"][1] = {**{x: v for x, v in b["shots"][1].items() if x != "picture"}, "same_as": "oven", **k}
+            return b
+        lines = board.lines_of(SCRIPT)
+        for good in (again(), again(light="cold"), again(size="insert"), again(who=[]), shots()):
+            self.assertEqual(board.reused(good), [])
+        for bad, word in ((again(angle="low"), "angle"), (again(size="full"), "closer"), (again(size="wide"), "closer"), (again(who=["tom"]), "tom")):
+            self.assertEqual(len(board.reused(bad)), 1, word)
+            self.assertIn(word, board.reused(bad)[0])
+            asked = llm.Scripted({"shots": [json.dumps(bad), json.dumps(shots())]})                    # the brain is told, and mends it
+            m = tool.Maker(os.path.join(self.dir, word + bad["shots"][1]["size"]), self.tools, asked, asked, self.told.append, SIZE)
+            m.new(script=SCRIPT)
+            self.assertEqual(m.board(m.f.read("lines.json")), shots())
+            self.assertIn(board.reused(bad)[0], str(asked.requests[-1]))
+        m = self.maker()
+        m.new(script=SCRIPT)
+        m.f.write("board.json", {"lines": tool.digest(lines), "board": again(angle="low")})              # a list from before this rule is still filmed
+        self.assertEqual(m.board(lines)["shots"][1]["angle"], "low")
+
+    def test_a_shot_goes_with_the_painting_it_uses(self):
+        b = shots()
+        b["shots"][1] = {**{x: v for x, v in b["shots"][1].items() if x != "picture"}, "same_as": "oven"}
+        self.maker(b).new(script=SCRIPT)
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            self.maker(b).go()
+        was = self.maker().f.read("board.json")
+        m = self.maker()
+        m.brain = llm.Scripted({"change-oven-2": [json.dumps({**CHANGE, "size": "medium", "angle": "low"})]})
+        m.change(1, "from below")
+        self.assertEqual([s["angle"] for s in self.maker().f.read("board.json")["board"]["shots"]], ["low", "low", "side"])
+        self.maker().wish("oven", None, "leave it as it was")
+        self.assertEqual(self.maker().f.read("board.json"), was)
+
     def test_no_shot_takes_the_name_of_another_picture_file(self):
         """The painter would wait for ever for a picture that is made from itself."""
         lines = board.lines_of(SCRIPT)
