@@ -253,14 +253,13 @@ def heard_wrong(text: str, heard: str, names) -> bool:
     want, got = counted(_number_one(text, heard)), counted(_number_one(heard, text))
     names = [counted(n) for n in names]
     own = {w for n in names for w in n}
-    if all(w in own for w in want):
+    plain = [_without(x, names) for x in (want, got)]
+    if all(p == "~" for p in plain[0]):
         return not 0 < len(got) <= 3 * len(want)
-    word = [isinstance(w, str) and w in own for w in want]
-    named = [x or w in own and (i > 0 and word[i - 1] or i + 1 < len(want) and word[i + 1]) for i, (w, x) in enumerate(zip(want, word))]      # a number is a part of the name only beside its words
+    named = [p == "~" or isinstance(w, str) and w in own for w, p in zip(want, plain[0])]      # a word of a name may stand alone; a number is a part of it only in the whole name
     pair = _pairs([w for w in want if isinstance(w, frozenset)], [w for w in got if isinstance(w, frozenset)], [x for w, x in zip(want, named) if isinstance(w, frozenset)])
     a_, b_ = ([w if isinstance(w, str) else next(names) for w in x] for x, names in ((want, (f"#{k}" for k in itertools.count())), (got, (f"#{pair[k]}" if k in pair else "#" for k in itertools.count()))))      # each number of the line has a name of its own, and # is any other
     is_not = lambda w: w in voice.NOT or w.endswith("n't")
-    plain = [_without(x, names) for x in (want, got)]
     masked = [[p if p == "~" else w for w, p in zip(x, ps)] for x, ps in zip((a_, b_), plain)]
     if _turned(a_, b_, is_not) and _turned(*masked, is_not):        # a name with a "not" in it may be heard with it or without
         return True

@@ -1328,6 +1328,9 @@ class Sound(unittest.TestCase):
     def test_only_a_number_inside_a_name_is_excused(self):
         for said, heard, wrong in (("Lumo 2 is here.", "Lou Moe too is here.", False), ("We have 2 shops.", "We have 10 shops.", True), ("We have 2 shops.", "We have 2 old shops.", True), ("Lumo 2 has 3 lights.", "Loomo has 3 lights.", False), ("Lumo 2 has 3 lights.", "Loomo has 4 lights.", True)):
             self.assertEqual(sound.heard_wrong(said, heard, ["Lumo 2"]), wrong, (said, heard))
+        for said, heard, wrong in (("We sell five burgers every day.", "We sell fifty burgers every day.", True), ("Five burgers.", "Fifty burgers.", True), ("Burgers for five guys today.", "Burgers for nine guys today.", True), ("Five Guys Burgers sells five burgers a day.", "Five Guys Burgers sells nine burgers a day.", True),
+                                   ("Five Guys Burgers sells five burgers a day.", "Fife guys burgers sells 5 burgers a day.", False), ("Five Guys Burgers.", "Fife guys burgers.", False), ("Burgers.", "Burger.", False)):
+            self.assertEqual(sound.heard_wrong(said, heard, ["Five Guys Burgers"]), wrong, (said, heard))
 
     def test_a_number_of_the_line_is_not_taken_for_the_one_in_the_name(self):
         self.assertFalse(sound.heard_wrong("Studio 54 has 54 chairs.", "Studio has 54 chairs.", ["Studio 54"]))
