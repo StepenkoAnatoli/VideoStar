@@ -240,7 +240,7 @@ def counted(text: str) -> list:
             i += 1
             continue
         said, part, times, pieces, first = [], set(), set(), [], i + bool(sign)        # part: a fraction or cents; times: minutes
-        digits = at(first)[0] in "0123456789"
+        digits, zero = at(first)[0] in "0123456789", False
         while n:
             pause = len(said) > 0 and (first in gaps or at(first) in ORDINALS)
             said.append(n)
@@ -269,6 +269,8 @@ def counted(text: str) -> list:
             if at(i) == "percent":
                 ended, i = True, i + 1
             if ended:
+                break
+            if zero:                                    # seven oh five
                 break
             zero = at(i) in ("oh", "o") and (at(i + 1) in SMALL or at(i + 1) in tuple("123456789"))
             n, k = _amount(ws, i + zero, not zero, gaps)
@@ -325,6 +327,17 @@ def _pairs(want: list[frozenset], got: list[frozenset], own: list[bool]) -> dict
     return out
 
 
+def _telephones(line: str) -> list[re.Match]:
+    return [m for m in re.finditer(PHONE, line) if len(m[0]) > 7 and checks.phone(re.split("[-–—]", m[0]), line[:m.start()])]
+
+
+def _whole_numbers(line: str) -> str:
+    """The line with each telephone number in one piece."""
+    for m in reversed(_telephones(line)):
+        line = line[:m.start()] + re.sub(r"\D", "", m[0]) + line[m.end():]
+    return line
+
+
 def _as_said(heard: str, line: str) -> str:
     """What was heard, with the signs a recogniser chooses itself written as the line has them: "number one" may come back
     as No. 1 or #1, "one third" as 1/3, "nine out of ten" as 9/10, and "five times" as 5x."""
@@ -332,24 +345,26 @@ def _as_said(heard: str, line: str) -> str:
     heard = re.sub(r"#\s?(?=\d)", "number ", heard)
     if has(r"number (?:\d+|" + "|".join(SMALL) + ")") or "#" in line:
         heard = re.sub(r"\bno\.\s*(?=\d)", "number ", heard, flags=re.I)
-    long = {sum(map(len, p)) for m in re.finditer(PHONE, line) if len(m[0]) > 7 and checks.phone(p := re.split("[-–—]", m[0]), line[:m.start()])}
+    numbers = {re.sub(r"\D", "", m[0]) for m in _telephones(line)}
     one = {w: str(n) for w, n in SMALL.items() if n < 10 and w not in ORDINALS} | {"oh": "0", "o": "0"}
 
-    def joined(m):                                      # digits said one after another, as many as the line's telephone number has
-        out, rest = "", list(re.finditer(r"\w+", m[0]))
-        for k, x in enumerate(rest):
-            out += one.get(x[0].lower(), x[0])
-            if len(out) in long and (k + 1 == len(rest) or len(rest[k + 1][0]) > 1 and rest[k + 1][0].isdigit() or "," in m[0][x.end():rest[k + 1].start()]):      # and nothing more in the same breath
-                return out + m[0][x.end():]
-        return out if len(out) > min(long) else m[0]
-    if long:
+    def joined(m):                                      # the line's own telephone number, said one digit after another
+        text, ws = m[0], list(re.finditer(r"\w+", m[0]))
+        digit = [one.get(w[0].lower(), w[0]) for w in ws]
+        apart = lambda i: not 0 < i < len(ws) or "," in text[ws[i - 1].end():ws[i].start()] or len(digit[i - 1]) > 1 or len(digit[i]) > 1      # nothing more was said in the same breath
+        for i, j in itertools.combinations(range(len(ws) + 1), 2):
+            if "".join(digit[i:j]) in numbers and apart(i) and apart(j):
+                return text[:ws[i].start()] + "".join(digit[i:j]) + re.sub(said, joined, text[ws[j - 1].end():], flags=re.I)
+        return text
+    if numbers:
         piece = r"(?:\d+|" + "|".join(one) + ")"
-        heard = re.sub(rf"\b{piece}(?:[\s,.-]+{piece})+\b", joined, heard, flags=re.I)
+        said = rf"\b{piece}(?:[\s,.-]+{piece})+\b"
+        heard = re.sub(said, joined, heard, flags=re.I)
     tens = {str(SMALL[w]): w for w in "twenty thirty forty fifty sixty seventy eighty ninety".split()}
     if has("(?:" + "|".join(tens.values()) + ")[ -]second"):             # thirty second is 30-second here, and not the 32nd
         heard = re.sub(r"\b([2-9]0)(?=[ -]second)", lambda m: tens[m[1]], heard, flags=re.I)
     if has("out of"):
-        heard = re.sub(r"(\d)/(?=\d)", r"\1 out of ", heard)
+        heard = re.sub(r"(\d)/(?=\d)(?<!\b24/(?=7\b))", r"\1 out of ", heard)
     if has("half|halves|(?:third|quarter|fifth|eighth)s?"):
         def part(m):
             whole, a, b = m[1], int(m[2]), int(m[3])
@@ -389,7 +404,7 @@ def _turned(want: list[str], got: list[str], is_not: Callable) -> bool:
 def heard_wrong(text: str, heard: str, names) -> bool:
     """Whether a line alone was not understood. Every number in it must have been heard, and as that number, and no
     "not" may be lost, added or moved. What was heard in the place of a name does not count: a recogniser has never met it."""
-    want, got = counted(re.sub(r"#\s?(?=\d)", "number ", text)), counted(_as_said(heard, text))
+    want, got = counted(_whole_numbers(re.sub(r"#\s?(?=\d)", "number ", text))), counted(_as_said(heard, text))
     names = [counted(n) for n in names]
     own = {w for n in names for w in n}
     plain = [_without(x, names) for x in (want, got)]
