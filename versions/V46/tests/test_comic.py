@@ -107,6 +107,16 @@ class Layers(unittest.TestCase):
             Image.new("LA", (6, 4), (128, 255)).save(os.path.join(d, "la.png"))
             self.assertEqual(art.image(os.path.join(d, "la.png"))[2, 3].tolist(), [128, 128, 128, 255])
 
+    def test_a_picture_file_painted_over_is_read_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "a.png")
+            for value in (10, 200):
+                cv2.imwrite(f + ".new.png", np.full((4, 4, 3), value, np.uint8))
+                os.utime(f + ".new.png", (1, 1))                       # copied with its old date
+                os.replace(f + ".new.png", f)
+                self.assertEqual(art.paint("image", {"path": f})[0, 0, 0], value)
+            self.assertIs(art.paint("image", {"path": f}), art.paint("image", {"path": f}))
+
     def test_a_shot_is_stale_when_its_picture_file_is_another_one(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "a.png")

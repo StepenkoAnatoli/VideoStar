@@ -3,6 +3,7 @@
 does not change is drawn once."""
 from __future__ import annotations
 import json
+import os
 from collections import OrderedDict
 import cv2
 import numpy as np
@@ -38,6 +39,9 @@ def paint(name: str, args: dict) -> np.ndarray:
     if name not in PAINTERS:
         raise ValueError(f"no painter called {name!r}; there are: {', '.join(sorted(PAINTERS))}")
     key = name + json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in args.items()}, sort_keys=True, default=str)
+    if name == "image" and os.path.exists(args.get("path", "")):       # the file may have been painted over
+        f = os.stat(args["path"])
+        key += str((f.st_mtime_ns, f.st_ctime_ns, f.st_size, f.st_ino))
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]

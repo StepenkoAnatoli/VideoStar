@@ -70,6 +70,14 @@ class Script(unittest.TestCase):
                     "We expect 12001-5000 people.", "Our 555-1234 always works.", "We call 5000-12000 people a day.", "We call 5000-12001 people a day.", "Text 555-1234 people.", "It is 98765-98999, people say."):
             self.assertTrue(checks.doubtful(bad), bad)
 
+    def test_the_line_to_be_chosen_is_the_one_that_is_hidden(self):
+        s = {"beats": [{"picture": "A note says Good morning, Ada.", "lines": [{"say": "Good morning, Ada.", "by": "Ben"}]}, {"picture": "The door.", "lines": [{"say": "Good morning, Ada.", "by": "Cleo"}]}]}
+        for i, who in enumerate(("Ben", "Cleo")):
+            asked = prompts.choose(s, s["beats"][i]["lines"][0], ["Good morning, Ada.", "Hello."]).split("One line is missing")[0]
+            self.assertIn(f"A voice ({who}) says: “[ ... ]”", asked)
+            self.assertEqual(asked.count("[ ... ]"), 1)
+            self.assertIn("A note says Good morning, Ada.", asked)
+
     def test_a_refused_line_does_not_come_back(self):
         self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("STILL SMALL!")))))
         self.assertFalse(any("refused" in f for f in self.faults(with_lines(0, said("A small cup, still warm.")))))
