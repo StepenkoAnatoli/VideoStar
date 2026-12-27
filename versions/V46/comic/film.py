@@ -156,7 +156,7 @@ def captions(spec: dict, work: str | None = None) -> list[dict]:
         e["color"] = cast_[e["who"]].get("caption", "#ffffff")
         pic = lettering.caption(e["text"], e["loud"], e["color"], spec["size"][0])
         clear = [b for t in (e["at"], (e["at"] + e["to"]) / 2, e["to"] - 0.05) for b in keep_clear(spec, t)]
-        e["y"] = by[e["line"]].get("caption_y") or lettering.place(pic, clear, spec["size"][0])
+        e["y"] = by[e["line"]].get("caption_y") or lettering.place(pic, clear, spec["size"][0], height=spec["size"][1])
     return out
 
 
