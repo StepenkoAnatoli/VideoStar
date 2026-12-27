@@ -38,7 +38,7 @@ def phonemes(text: str, says: dict, to_ipa) -> str | None:
 NUMBER = r"[$€£]?\d+(?:[.,:]\d+)*(?:%|(?:k|m|bn|b)(?![\w&'’])| ?[ap]\.?m\b|st|nd|rd|th)?"
 
 
-PHONE = r"(?<![\w.,:-])\d+(?:[-–—]\d+)+(?![\w-])"        # if checks.phone says so
+PHONE = r"(?<![\w.,:$€£-])\d+(?:[-–—]\d+)+(?![\w-])"        # if checks.phone says so
 
 
 def _dashes(m) -> str:
@@ -82,7 +82,7 @@ def aloud(text: str) -> str:
     def digits(m):                                      # a telephone number is said one digit after another
         parts = re.split("[-–—]", m[0])
         return ", ".join(" ".join(p) for p in parts) if len(m[0]) > 7 and checks.phone(parts, m.string[:m.start()]) else m[0]
-    text = re.sub(PHONE, digits, text)
+    text = re.sub(r"\b(\d{1,2})\.(\d\d)(?= ?[ap]\.?m\b)", r"\1:\2", re.sub(PHONE, digits, text), flags=re.I)       # 7.30pm is no 7.3
     text = _signs(re.sub(r"#\s?(?=\d)", "number ", text))
     text = re.sub(r"((?<![a-z])an? )?(?<![a-z])([$€£])(\d+(?:,\d{3})*(?:\.\d+)?)(?!\w|\.\d)( (?:thousand|million|billion)\b)?", price, text, flags=re.I)
     text = re.sub(r"\b(\d{1,2}):00(?=\s?[ap]\.?m\b)", r"\1", text, flags=re.I)
@@ -404,6 +404,8 @@ def _turned(want: list[str], got: list[str], is_not: Callable) -> bool:
 def heard_wrong(text: str, heard: str, names) -> bool:
     """Whether a line alone was not understood. Every number in it must have been heard, and as that number, and no
     "not" may be lost, added or moved. What was heard in the place of a name does not count: a recogniser has never met it."""
+    if "24/7" in text:                                  # heard as 24-7, 247 or in words: here it is a number of its own
+        text, heard = (re.sub(r"\b(?:24[\s/-]*7|twenty[\s-]*four[\s-]*seven)\b", ", 2407, ", x, flags=re.I) for x in (text, heard))
     want, got = counted(_whole_numbers(re.sub(r"#\s?(?=\d)", "number ", text))), counted(_as_said(heard, text))
     names = [counted(n) for n in names]
     own = {w for n in names for w in n}

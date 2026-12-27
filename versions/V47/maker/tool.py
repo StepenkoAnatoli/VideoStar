@@ -69,7 +69,7 @@ class Maker:
         And a voice reads 3/4 or No. 5 as it happens: such a line is to be written in words."""
         for x in lines:
             if "say" in x and (signs := checks.doubtful(x["say"])):
-                raise ValueError(f"a voice can only guess how to read {', '.join(signs)} in this line: {x['say']} Write it in words, as it is to be said (three quarters, the third of April, number five, nine to five)")
+                raise ValueError(f"a voice can only guess how to read {', '.join(signs)} in this line: {x['say']} Write it in words, as it is to be said (three quarters, the third of April, number five, nine to five), and a telephone number after the word: Call 555-1234")
             if "see" not in x and (gone := words.missing(board.words(x))):
                 raise ValueError(f"the font has no letter {' '.join(gone)} for this line: {board.words(x)}. Write it without")
             if "show" in x and words.fit(x["show"], *self.size, words.LINE, False)[0] < words.LEAST * self.size[1]:
