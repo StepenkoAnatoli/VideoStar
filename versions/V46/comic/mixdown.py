@@ -78,9 +78,9 @@ def script(spec: dict) -> dict:
 
 
 def made_for(spec: dict) -> str:
-    """The digest of what the story gives the sound: its words, their moments, the music, the weather, the sounds and the length."""
+    """The digest of what the story gives the sound: its words, who says them and how, their moments, the music, the weather, the sounds and the length."""
     heard = [[s["start"], s["seconds"], s.get("rain"), s.get("sounds", [])] for s in timeline(spec)]
-    return digest([script(spec), film_lines(spec), spec.get("music"), spec.get("music_gain", 1.0), heard, duration(spec)])
+    return digest([script(spec), voices.made_for(spec), spec.get("music"), spec.get("music_gain", 1.0), heard, duration(spec)])
 
 
 def make(spec: dict, out: str, hear=None, lufs: float = -14.0) -> dict:
