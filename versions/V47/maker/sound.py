@@ -89,7 +89,7 @@ def aloud(text: str) -> str:
     text = re.sub(r"\b(\d{1,2}):00\b(?!:)", r"\1 o'clock", text)
     text = re.sub(r"\b(\d{1,2}):0(\d)\b(?!:)", r"\1 oh \2", text)
     said = {str(n): w for w, n in reversed(SMALL.items())}
-    text = re.sub(r"\b2000s\b", "two thousands", re.sub(r"\b(1\d)([1-9]0)s\b", lambda m: said[m[1]] + " " + said[m[2]][:-1] + "ies", text))
+    text = re.sub(r"\b2000s\b", "two thousands", re.sub(r"\b(1\d)(\d0)s\b", lambda m: said[m[1]] + " " + {"00": "hundreds", "10": "tens"}.get(m[2], said.get(m[2], "")[:-1] + "ies"), text))
     text = re.sub(r"(?:(?<!\w)['’]|\b(the|early|mid|late)([ -]))([2-9]0)s\b", lambda m: (m[1] + m[2] if m[1] else "") + said[m[3]][:-1] + "ies", text, flags=re.I)
     return re.sub(r"\band/or\b", "and or", text, flags=re.I)
 
@@ -127,7 +127,7 @@ def alone(x: np.ndarray) -> np.ndarray:
 SMALL = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 SMALL |= {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
 LONG = {"can't": "cannot", "won't": "will not", "shan't": "shall not", "let's": "let us", **{w + "'s": w + " is" for w in "it that this what there here he she who where how when everything nothing nobody somebody anybody everybody someone anyone everyone one".split()}}
-DECADES = {w[:-1] + "ies": w for w in SMALL if w.endswith("ty")}
+DECADES = {w[:-1] + "ies": w for w in SMALL if w.endswith("ty")} | {"tens": "ten"}
 SMALL |= {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(), 1)}
 SMALL |= {w + "th": SMALL[w] for w in list(SMALL) if w.endswith("teen")} | {w[:-1] + "ieth": SMALL[w] for w in list(SMALL) if w.endswith("ty")}
 FRACTIONS = {2: "half", 3: "third", 4: "quarter", 5: "fifth", 8: "eighth"}
@@ -155,7 +155,7 @@ def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
     text = re.sub(r"\s*\bo['’]clock\b", "", re.sub(r"\b(\d{1,2}) o['’]clock\b", r"\1:00", _signs(text), flags=re.I), flags=re.I)
     text = re.sub(r"\b(?:one|an?|1)[ -](?=half\b)", "", text, flags=re.I)
-    text = re.sub(r"\bthousands\b", "thousand s", text, flags=re.I)              # the two thousands are the 2000s
+    text = re.sub(r"\b(hundred|thousand)s\b", r"\1 s", text, flags=re.I)              # the two thousands are the 2000s
     text = re.sub(r"\ba (?=(?:third|quarter)\b)", "one ", text, flags=re.I)
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bper cent\b", "percent", re.sub(r"\bcan not\b", "cannot", text, flags=re.I), flags=re.I))
     t = re.sub(r"(?<![\w.,:)])[-−–](?=[$€£]?\d)", " minus ", t)
