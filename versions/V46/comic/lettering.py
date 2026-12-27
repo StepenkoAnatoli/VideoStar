@@ -97,7 +97,7 @@ def caption(text: str, loud: str = "say", color: str = "#ffffff", width: int = 1
     size, room = SIZE[loud] * k, (SAFE[2] - SAFE[0]) * k - 56 * k
     probe = Canvas(8, 8)
     lines = _wrap(probe, text, size, room, FONT)
-    while len(lines) > 2:                                      # a long shout: smaller, never a third line
+    while len(lines) > 2 or max(probe.c.text_extents(l).x_advance for l in lines) > room:       # a long shout, or one long word: smaller, never a third line or out of the picture
         size *= 0.92
         lines = _wrap(probe, text, size, room, FONT)
     probe.c.set_font_size(size)

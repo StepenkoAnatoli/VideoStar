@@ -349,6 +349,13 @@ class Captions(unittest.TestCase):
                 self.assertLessEqual(a["to"], b["at"])
         self.assertEqual([e["at"] for e in lettering.schedule([fast], {"a": 2.3})], [0.0, 0.83, 1.66, 2.49])       # with time left each stays as long as before
 
+    def test_a_long_word_is_drawn_smaller_and_whole(self):
+        for text in ("CONGRATULATIONS!", "WWW.A-VERY-LONG-ADDRESS-OF-A-SMALL-SHOP.EXAMPLE", "GO TO WWW.A-VERY-LONG-ADDRESS-OF-A-SMALL-SHOP.EXAMPLE NOW", "W" * 120):
+            for loud in lettering.SIZE:
+                for width in (1080, 540):
+                    x0, _, x1, _ = lettering.box(lettering.caption(text, loud, "#ffffff", width), 1000, width)
+                    self.assertTrue(x0 >= lettering.SAFE[0] * width / 1080 - 1 and x1 <= lettering.SAFE[2] * width / 1080 + 1, (text, loud, width, x0, x1))
+
     def test_each_phrase_stays_long_enough_to_read_and_none_overlap(self):
         ev = lettering.schedule([{"id": "a", "who": "t", "text": "I can't. It dies at dawn unless I cross.", "at": 2.0}, {"id": "b", "who": "w", "text": "No.", "at": 4.5}], {"a": 2.3, "b": 0.3})
         self.assertEqual([e["text"] for e in ev], ["I CAN'T.", "IT DIES AT DAWN UNLESS I CROSS.", "NO."])
