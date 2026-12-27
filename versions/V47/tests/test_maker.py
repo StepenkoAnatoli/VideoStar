@@ -863,7 +863,7 @@ class Film(unittest.TestCase):
 
     def test_a_script_with_a_range_of_things_counted_is_taken_and_spoken_as_a_range(self):
         m = self.maker()
-        with self.assertRaisesRegex(folder.Stop, "5000-12000"):
+        with self.assertRaisesRegex(ValueError, "guess how to read 5000-12000"):
             m.new(script="We call 5000-12000 people a day.")
         m.new(script="We expect 5000-12001 people.\nOrders range from 5000-12001 units.\nLoans between 5000 and 12001 dollars.")
         said = [x["say"] for x in m.f.read("lines.json") if "say" in x]
