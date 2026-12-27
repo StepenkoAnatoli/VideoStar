@@ -261,10 +261,11 @@ def counted(text: str) -> list:
                 j = i + (at(i) == "and")
                 rest, k = _amount(ws, j, False, gaps)
                 if rest and j not in gaps and (at(k) in PART or len(rest) == 2 and i == j and at(k) not in WHOLE and at(k) != "percent"):       # three pounds fifty
-                    said, i = [*said, rest.zfill(2)], k + (at(k) in PART)
+                    more, cents = divmod(int(rest), 100)
+                    said, i = [*said[:-1], str(int(said[-1]) + more) if more else said[-1], f"{cents:02}"], k + (at(k) in PART)
                     part.add(len(said) - 1)
             elif at(i) in PART:
-                said, ended, i = [*said[:-1], "0", n.zfill(2)], True, i + 1
+                said, ended, i = [*said[:-1], str(int(n) // 100), f"{int(n) % 100:02}"], True, i + 1         # 150 cents are 1.50
                 part.add(len(said) - 1)
             if at(i) == "percent":
                 ended, i = True, i + 1
