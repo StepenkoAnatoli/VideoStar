@@ -645,6 +645,17 @@ class Mixdown(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "run voice"):
                 mixdown.make(s, d, hear=lambda x: "")                   # some voices may be the new ones by now
 
+    def test_a_film_in_which_nobody_speaks_gets_its_sound_and_its_checks(self):
+        s = {"title": "Rain", "fps": 10, "size": [90, 160], "characters": {}, "panels": [], "shots": [{"id": "a", "seconds": 2.0, "rain": .6, "layers": []}, {"id": "b", "seconds": 2.0, "rain": .2, "layers": []}]}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(mixdown.voice, "whisper", side_effect=AssertionError("nobody has to listen")):
+            voices.make(s, d, speak=lambda t, o: self.fail("nobody speaks"))
+            rep = mixdown.make(s, d)
+            self.assertEqual((rep["lost"], review.lost(s, d)), ([], ([], None)))
+            for x in s["shots"]:
+                film.render_shot(s, x["id"], d)
+            film.assemble(s, d, rep["master"], os.path.join(d, "film.mp4"))
+            self.assertFalse([f for f in review.check(s, d)["faults"] if "sound" in f or "listened" in f or "say" in f])
+
     def test_a_kill_while_a_note_is_written_leaves_no_half_note(self):
         s = {"shots": [{"id": "a", "seconds": 1.0}], "fps": 24}
         with tempfile.TemporaryDirectory() as d:
