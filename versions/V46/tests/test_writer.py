@@ -83,7 +83,8 @@ class Script(unittest.TestCase):
     def test_a_dash_or_a_closing_sign_beside_a_number_is_no_part_of_it(self):
         for good in ("She slept until 9—nobody called.", "Save up to 50%—today.", "Since 1998—still here.", "Nobody—9 of them—came.", "‘It is 6,’ Ada says.", "“It is 6…”", "She said ‘come at 6…’ and left.", "“‘Come at 6.’”", "‘Come at 6’, she said.", "We open at 9pm—nobody knows.", "In the 1990s—when else?", "Save $5k—a lot.", "The 1st—again."):
             self.assertEqual(checks.doubtful(good), [], good)
-        for bad in ("Kids under 5’ ride free.", "Ada’s 5’ ride.", "She said ‘hello’ and carried a 6’ ladder.", "“The tree is 6’ tall,” she said.", "Rock ‘n’ roll on a 12” record.", "‘A 6’ ladder,’ she said.", "Two 12” pizzas.", "Sale ends 3/4—today."):
+        for bad in ("Kids under 5’ ride free.", "Ada’s 5’ ride.", "She said ‘hello’ and carried a 6’ ladder.", "“The tree is 6’ tall,” she said.", "Rock ‘n’ roll on a 12” record.", "‘A 6’ ladder,’ she said.", "‘The wall is 6’, no more,’ she said.", "Back in ‘98 the wall was 6’, no more.",
+                    "We are open 9am—noon.", "We are open 9—noon.", "It takes 5—ten years.", "Wait 20—thirty minutes.", "It takes five—6 days.", "Call 1-800—FLOWERS.", "Two 12” pizzas.", "Sale ends 3/4—today."):
             self.assertTrue(checks.doubtful(bad), bad)
 
     def test_the_brief_holds_every_time_a_line_is_said(self):
@@ -107,7 +108,7 @@ class Script(unittest.TestCase):
                     'The No 1 choice in town.', 'Come to No 5 Mill Lane.', 'Open 9 - 5.', '2 pizzas for $20 - 1 free drink.', 'Free for under 5s.', 'Ready in 30s.',
                     'The iPhone 6s.', 'It is 5x faster.', 'A 3 x 5 photo of 3x5.', 'Order w/o a card.', 'From $500-1k.', 'From $2-3M.', 'From $2-$3 million.',
                     'Watch our 30s ad.', 'Try the 30s challenge.', 'Two 12" pizzas for $20.', "Kids under 5' ride free.", 'Dec 24-Jan 2 we are closed.',
-                    'Call 1-800-FLOWERS.', 'Open 9 a.m.-5 p.m.', 'On 2026-12-27.', 'It costs 10,50 today.', 'Odds of 10:1.', 'In her 30s.', 'Rooms from $50 - $100.',
+                    'We have 5k followers.', 'Run 10K with us.', 'Over 2M sold.', 'A 3bn market.', 'Call 1-800-FLOWERS.', 'Open 9 a.m.-5 p.m.', 'On 2026-12-27.', 'It costs 10,50 today.', 'Odds of 10:1.', 'In her 30s.', 'Rooms from $50 - $100.',
                     'Chapter 3 - 20 years later.'):
             self.assertTrue(checks.doubtful(bad), bad)
         for good in ('Rent is $750-1250 a month.', 'Call now and save $200-1000 on a new sofa.', 'Call us for weddings of 100-1000 guests.',
@@ -118,7 +119,7 @@ class Script(unittest.TestCase):
                     'Call (555) 123-4567.', 'At 7:30, or 19:00.', 'At 6.30pm.', 'The 21st of May.', 'May 1st-7th, everything must go.', '$9.99/month.', 'We raised $2M.',
                     'We raised $2M-$3M.', 'Chapter 3. 20 years later.', 'The F-16 - all of it.', 'She said "meet me at 6".', '“Come at 6,” she said, “or 7.”',
                     'A 4-star hotel, 2-for-1.', 'A 5-10-day trip.', 'Pay $20-30 a month, or $20-a-month.', 'We expect 500-1000 people.', 'From 5,000-10,000 cups.',
-                    'Mix 200g flour, 2 eggs and 50ml milk.', 'A 1.5L bottle.', 'Size M-XL.', 'Rated 4.9 stars by 2,000+ customers.', '(3 left!)',
+                    'Mix 200g flour, 2 eggs and 50ml milk.', 'A 1.5L bottle.', 'In 4K, with 5G.', 'Swim 50m.', 'Size M-XL.', 'Rated 4.9 stars by 2,000+ customers.', '(3 left!)',
                     'The score was 3-2, 50-50.', 'The A$50 ticket for $20/hr.', 'Only 99¢ each.', 'At -10 degrees, 25°C.', "We're #1!", 'Use code BREAD15 on the M25.',
                     '7-9pm, 7:30-9:00, 10-2.', 'A 21st-century shop.', "5 stars... 10 of them; 3: that's it?", "It's 2026's best.", 'A 24-hour gym.',
                     'She is 9-year-old Mia.', 'Room 5.', 'no 2 days are alike.'):
