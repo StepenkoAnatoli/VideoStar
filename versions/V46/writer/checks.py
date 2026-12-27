@@ -53,9 +53,16 @@ def to_brief(script: dict) -> dict:
     V45 refuses orders in a film that shows a vision; a customer in the story may give one, so his is written as what he says."""
     def words(b: dict) -> str:
         ls = b.get("lines") or []
-        by = {text(x): x["by"] for x in ls if x.get("say") and x["by"] != "narrator" and v45.orders(text(x))} if script.get("intent") not in ("request", "joke") else {}
-        told = lambda t: f"{by[t]} says “" + re.sub(r"[.!?…:;]*\s*\n\s*|[.!?…:;]+(?=\s)", lambda m: ", " if "\n" in m[0] else ",", t) + "”"      # one sentence, that starts with him
-        return "\n".join(dict.fromkeys(told(t) if t in by else t for t in map(text, ls) if t))
+        by = {(text(x), x["by"]) for x in ls if x.get("say") and x["by"] != "narrator" and v45.orders(text(x))} if script.get("intent") not in ("request", "joke") else set()
+        told = lambda t, who: f"{who} says “" + re.sub(r"[.!?…:;]*\s*\n\s*|[.!?…:;]+(?=\s)", lambda m: ", " if "\n" in m[0] else ",", t) + "”"      # one sentence, that starts with him
+        aloud, seen, out = {text(x) for x in ls if x.get("say")}, set(), []
+        for x in ls:
+            t = text(x)
+            if not t or not x.get("say") and (t in aloud or t in seen):
+                continue
+            seen.add(t)
+            out.append(told(t, x["by"]) if x.get("say") and (t, x["by"]) in by else t)
+        return "\n".join(out)
     out = {k: v for k, v in script.items() if k != "beats"}
     out["beats"] = [{**{k: v for k, v in b.items() if k != "lines"}, "words": words(b)} for b in script["beats"]]
     return out
@@ -211,16 +218,21 @@ def _clear(w: str, before: str, after: str) -> bool:
 def doubtful(said: str) -> list[str]:
     """The numbers and signs in a spoken line that a voice, and code, can only guess at: 3/4 is a part, a day or a mark.
     They are to be written as they are said."""
-    said = re.sub(r"(?<=[\d%])—(?=[^\W\d_])|(?<=[^\W\d_])—(?=[$€£]?\d)", " — ", said)          # "until 9—nobody called"
+    said = re.sub(r"(?<=[\w%])—(?=[^\W\d_])", " — ", said)                      # "until 9—nobody called"
+    said = re.sub(r"(?<![^\s“‘\"(])([^\W\d_]+(?:['’][^\W\d_]+)?)—(?=[$€£]?\d)", r"\1 — ", said)
     out = [m[0].strip() for m in re.finditer(r"\b(?:No|Nos)\.? ?\d+|\bnos?\. ?\d+|(?<!\w)w/o?(?!\w)|[^\s\d]?[½¼¾⅓⅔]", said)]
     both = r"[ap]\.?m\.? [-–—] \d+(?:[:.]\d+)? ?[ap]\.?m\b"
     out += [m[0] for m in re.finditer(r"[^\s(]*\d[^\s]*(?: ?[ap]\.?m\.?)? [-–—] [^\s]?\d[\d.,:]*", said) if not re.search(both, said[m.start():], re.I)]       # 9 - 5, and "for $20 - 1 free drink"
     for m in re.finditer(r"\S*\d\S*", said):
         w, before = m[0], said[:m.start()]
-        quoted = before.count('"') % 2 or before.count("“") > before.count("”") or w[:1] in tuple('"“‘') or re.search(r"(?<!\w)‘[^‘]*$", before)
+        quoted = before.count('"') % 2 or before.count("“") > before.count("”") or w[:1] in tuple('"“')
+        inner = re.search(r"(?<!\w)‘(?:[^’]|’(?=\w))*$", before) or w[:1] == "‘" or w[:2] == "“‘"      # an open ‘: a ’ inside a word closes nothing
+        closed = inner and (re.search(r"[.,!?…;:]’|’[.,!?…;:]", w) or "’" in w and not said[m.end():].strip())      # else it is a 6’ ladder
         w = w.lstrip("([{\"“‘").rstrip(",;:!?)]}…*").rstrip(".").rstrip(",;:!?)]}…*")
         if quoted:
-            w = w.rstrip('"”’').rstrip(".,!?…").rstrip("’").rstrip(".,!?…")            # else it is a 12" pizza
+            w = w.rstrip('"”').rstrip(".,!?…")                         # else it is a 12" pizza
+        if closed:
+            w = w.rstrip("’").rstrip(".,!?…")
         w = re.sub(r"(?<=[1-9])(?:['’]s)$|[-–—]$", "", w)       # 2026's best, but the 80's
         years = re.fullmatch(r"[2-9]0s", w) and re.search(r"\b[Tt]he $", before) and re.match(r"[.,;!?]|$| (?:are|were|is|was|and|or|when|had|came|to)\b", said[m.start() + m[0].rfind("0s") + 2:])       # the 90s are back
         if re.match(r"[$€£].*[-–—]", w) and (big := re.match(r" (?:thousand|million|billion)\b", said[m.end():])):       # $2-$3 million

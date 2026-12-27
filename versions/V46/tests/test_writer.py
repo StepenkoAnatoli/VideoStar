@@ -81,10 +81,18 @@ class Script(unittest.TestCase):
             self.assertIn("A note says Good morning, Ada.", asked)
 
     def test_a_dash_or_a_closing_sign_beside_a_number_is_no_part_of_it(self):
-        for good in ("She slept until 9—nobody called.", "Save up to 50%—today.", "Since 1998—still here.", "Nobody—9 of them—came.", "‘It is 6,’ Ada says.", "“It is 6…”", "She said ‘come at 6…’ and left.", "“‘Come at 6.’”"):
+        for good in ("She slept until 9—nobody called.", "Save up to 50%—today.", "Since 1998—still here.", "Nobody—9 of them—came.", "‘It is 6,’ Ada says.", "“It is 6…”", "She said ‘come at 6…’ and left.", "“‘Come at 6.’”", "‘Come at 6’, she said.", "We open at 9pm—nobody knows.", "In the 1990s—when else?", "Save $5k—a lot.", "The 1st—again."):
             self.assertEqual(checks.doubtful(good), [], good)
-        for bad in ("Kids under 5’ ride free.", "Ada’s 5’ ride.", "Two 12” pizzas.", "Sale ends 3/4—today."):
+        for bad in ("Kids under 5’ ride free.", "Ada’s 5’ ride.", "She said ‘hello’ and carried a 6’ ladder.", "“The tree is 6’ tall,” she said.", "Rock ‘n’ roll on a 12” record.", "‘A 6’ ladder,’ she said.", "Two 12” pizzas.", "Sale ends 3/4—today."):
             self.assertTrue(checks.doubtful(bad), bad)
+
+    def test_the_brief_holds_every_time_a_line_is_said(self):
+        words = lambda *ls: checks.to_brief({**with_lines(0, *ls), "intent": "request"})["beats"][0]["words"]
+        self.assertEqual(words(said("Every day.", "Ada"), said("Every day.", "Bo")), "Every day.\nEvery day.")
+        self.assertEqual(words(shown("Every day."), said("Every day.", "Ada"), said("Every day.", "Bo"), shown("Every day.")), "Every day.\nEvery day.")       # what is written while it is said counts once
+        self.assertEqual(words(shown("Lumo"), shown("Lumo")), "Lumo")
+        two = checks.to_brief(with_lines(0, said("Make it 40.", "Ada"), said("Make it 40.", "Bo")))["beats"][0]["words"]
+        self.assertEqual(two, "Ada says “Make it 40.”\nBo says “Make it 40.”")
 
     def test_a_refused_line_does_not_come_back(self):
         self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("STILL SMALL!")))))

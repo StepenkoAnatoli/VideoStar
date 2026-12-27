@@ -366,6 +366,12 @@ class Captions(unittest.TestCase):
                     x0, _, x1, _ = lettering.box(lettering.caption(text, loud, "#ffffff", width), 1000, width)
                     self.assertTrue(x0 >= lettering.SAFE[0] * width / 1080 - 1 and x1 <= lettering.SAFE[2] * width / 1080 + 1, (text, loud, width, x0, x1))
 
+    def test_letters_made_smaller_to_fit_are_not_called_large(self):
+        s = lambda t: {"title": "T", "fps": 10, "size": [1080, 1920], "characters": {"ada": {"voice": 1}}, "shots": [{"id": "a", "seconds": 3.0, "lines": [{"who": "ada", "at": 0.0, "text": t}]}]}
+        for text, large in (("Good morning.", True), ("www.a-very-long-address-of-a-small-shop.example", False)):
+            with tempfile.TemporaryDirectory() as d:
+                self.assertEqual([t["large"] for t in cues.sheet(s(text), d)["texts"]], [large], text)
+
     def test_each_phrase_stays_long_enough_to_read_and_none_overlap(self):
         ev = lettering.schedule([{"id": "a", "who": "t", "text": "I can't. It dies at dawn unless I cross.", "at": 2.0}, {"id": "b", "who": "w", "text": "No.", "at": 4.5}], {"a": 2.3, "b": 0.3})
         self.assertEqual([e["text"] for e in ev], ["I CAN'T.", "IT DIES AT DAWN UNLESS I CROSS.", "NO."])
