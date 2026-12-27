@@ -24,7 +24,7 @@ import os
 import subprocess
 import sys
 from writer import llm, room
-from . import board, folder, tool, tools
+from . import board, folder, sound, tool, tools
 
 
 def model(spec: str, p):
@@ -89,14 +89,14 @@ def main(argv=None) -> int:
                 with open(a.script, encoding="utf-8-sig") as f:
                     script = f.read()
             m.new(a.sentence, script, subject, a.seconds, {"brain": brain, "eyes": eyes})
-            print("The film folder is ready." + ("\nI read the script like this:\n" + board.told(m.words()) if script else ""))
+            print("The film folder is ready." + ("\nI read the script like this:\n" + board.told(m.words()) + "".join(f"\n{x['id']} is spoken: {sound.aloud(x['say'])}" for x in m.words() if "say" in x and sound.aloud(x["say"]) != x["say"]) if script else ""))
         elif a.cmd == "yes":
             print(f"Written down: his yes to the {m.yes(a.words, a.choice)}.")
         elif a.cmd == "change":
             print(f"Picture {a.number} ({m.change(a.number, a.words)}) will be painted again.")
         elif a.cmd == "wish":
-            m.wish(a.shot, a.number, a.words)
-            print("Written down: " + (f"it is for picture {a.number} now." if a.number else "it is not needed any more."))
+            was = " / ".join(m.wish(a.shot, a.number, a.words).split("\n"))
+            print("Written down: " + (f"it is for picture {a.number} now ({was})." if a.number else f"taken back: {was}."))
         elif a.cmd == "answer":
             m.answer(a.words)
             print("Written down: his answer.")

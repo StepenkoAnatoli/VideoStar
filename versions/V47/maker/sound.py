@@ -34,10 +34,10 @@ def phonemes(text: str, says: dict, to_ipa) -> str | None:
     return re.sub(r"\s+([.,!?;:])", r"\1", " ".join(x for x in out if x))
 
 
-NUMBER = r"[$€£]?\d+(?:[.,:]\d+)*(?:%|(?:k|m|bn|b)(?![\w&'’-])| ?[ap]\.?m\b)?"
-RATED = r"rated|rating|scored?|gives? it|gave it|give this"
-OUT_OF = "stars?|people|customers?|users|guests|dentists|doctors|times|women|men|parents|kids"
+NUMBER = r"[$€£]?\d+(?:[.,:]\d+)*(?:%|(?:k|m|bn|b)(?![\w&'’])| ?[ap]\.?m\b)?"
+DATE = r"(?:ends?|until|till|by|on|from|to|before|after|since|starts?|starting|begins?|date|due|through|opens?|closes?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|next|this)"      # before a day such as 3/4
 PIECE_OF = "of|cups?|teaspoons?|tablespoons?|spoons?|hours?|miles?|inch|inches|pounds?|litres?|liters?|pints?|kilos?|full|empty|done|way|off|price|million"
+ANSWER = "said|says|say|answer(?:ed)?|repl(?:y|ied)|was|is|and|but|or|just|simply|a|clear|shouted|told|yelled"
 
 
 def _part(a: int, b: int, whole: str = "", price: bool = False) -> str:
@@ -56,13 +56,14 @@ def _dashes(m) -> str:
     if all(p.isdigit() for p in parts) and [len(p) for p in parts] == [3, 4] and (not (size[0] % 10 == 0 and size[1] % 100 == 0) or re.search(r"\b(?:call|phone|ring|text|tel)\W*$", m.string[:m.start()], re.I)):
         return " ".join(parts)
     first, last = parts
-    if first[0] in "$€£" and last[0].isdigit() and last[-1] != "%":
-        last = first[0] + last
-    scale = re.search(r"(?:k|m|bn|b)$", last, re.I)
-    if scale and first[-1].isdigit() and first[0] in "$€£":
-        first += scale[0]
-    elif first[0] in "$€£" and (word := re.match(r" (?:thousand|million|billion)\b", m.string[m.end():], re.I)):
-        first += word[0]
+    if first[0] in "$€£":
+        if last[0].isdigit() and last[-1] != "%":
+            last = first[0] + last
+        scale = re.search(r"(?:k|m|bn|b)$", last, re.I)
+        if scale and first[-1].isdigit() and size[0] < size[1]:         # and $500-1k is as it stands
+            first += scale[0]
+        elif not scale and (word := re.match(r" (?:thousand|million|billion)\b", m.string[m.end():], re.I)) and size[0] < size[1]:
+            first += word[0]
     return f"{first} to {last}"
 
 
@@ -71,27 +72,30 @@ def _signs(text: str) -> str:
     cup", and the No. 1 is "the number 1". What may mean two things is left as it stands: 3/4 may be a day, and a "No."
     an answer."""
     def fraction(m):
-        before, whole, a, b, after = m.string[:m.start()], m[1] or "", int(m[2]), int(m[3]), m.string[m.end():]
-        if (a, b) == (24, 7):
+        before, whole, over, b, after = m.string[:m.start()], m[1] or "", m[2], int(m[3]), m.string[m.end():]
+        a, more = float(over), re.match(r"\s(?=\w)", after)
+        if m[2] + "/" + m[3] == "24/7":
             return f"{whole} 24 7".strip()
-        if not whole and b in (5, 10, 100) and a <= b and (re.search(rf"\b(?:{RATED})\s$", before, re.I) or re.match(rf"\s(?:{OUT_OF})\b", after, re.I)):
-            return f"{a} out of {b}"
-        if b in FRACTIONS and 0 < a < b and (whole or re.match(rf"\s(?:{PIECE_OF})\b", after, re.I)):
-            return _part(a, b, whole, bool(re.match(r"\s(?:price|off)\b", after, re.I)))
+        day = not re.match(r"\sof\b", after) and (re.search(rf"\b{DATE}\s$", before, re.I) or re.match(r"\s(?:at|from)\b", after))
+        if whole or a.is_integer() and 0 < a < b and b in FRACTIONS and not day and more and (b != 5 or re.match(rf"\s(?:{PIECE_OF})\b", after, re.I)):
+            return _part(int(a), b, whole, bool(re.match(r"\s(?:price|off)\b", after, re.I))) if b in FRACTIONS and a.is_integer() and a < b else m[0].replace("/", " slash ")
+        if b in (5, 10, 100) and a <= b and not day:
+            return f"{over} out of {b}"
         return m[0].replace("/", " slash ")
+    text = re.sub(r"(?<![\w.,:)])[-−–](?=(?:\d+ )?\d+/\d|(?:\d+ ?)?[½¼¾⅓⅔])", "minus ", text)
     text = re.sub(r"(?:(\d+) ?)?([½¼¾⅓⅔])(?=(\s(?:price|off)\b)?)", lambda m: _part(*{"½": (1, 2), "¼": (1, 4), "¾": (3, 4), "⅓": (1, 3), "⅔": (2, 3)}[m[2]], m[1] or "", bool(m[3])), text, flags=re.I)
     text = re.sub(r"\bw/ (?=\w)", "with ", re.sub(r"\bw/o\b", "without", text))
-    text = re.sub(r"(?<=\d)/(month|mo|year|yr|week|day|hour|hr|night|person|kg|lb)\b", lambda m: " a " + {"mo": "month", "yr": "year", "hr": "hour"}.get(m[1], m[1]), text)
+    text = re.sub(r"(?<=\d)/(month|mo|year|yr|week|day|hour|hr|night|person|kg|lb)\b", lambda m: (" an " if m[1][0] == "h" else " a ") + {"mo": "month", "yr": "year", "hr": "hour"}.get(m[1], m[1]), text)
     text = re.sub(r"(?<![\w.])\.(?=\d)", "0.", text)
     text = re.sub(rf"(?<![\w.,:-]){NUMBER}(?:[-–—]{NUMBER})+(?!\w|[-–—]\d)", _dashes, text, flags=re.I)
-    text = re.sub(rf"(?<![\w.,:-]){NUMBER} - {NUMBER}(?![\w-])", _dashes, text, flags=re.I)
-    text = re.sub(r"(?<![\w./])(?:(\d+) )?(\d+)/(\d+)(?![\w/])", fraction, text)
+    text = re.sub(r"(?<![\w.,:-])\d+(?:[.:]\d+)? ?[ap]\.?m\.? [-–—] \d+(?:[.:]\d+)? ?[ap]\.?m\b", lambda m: re.sub(" [-–—] ", " to ", m[0]), text, flags=re.I)
+    text = re.sub(r"(?<![\w./])(?:(\d+) )?(\d+(?:\.\d+)?)/(\d+)(?![\w/])", fraction, text)
     text = re.sub(r"\b(\d+)x(?= (?:faster|more|better|cheaper|bigger|longer|less|higher|stronger|as|the)\b)", r"\1 times", text)
-    text = re.sub(r"((?:\b(?:the|early|mid|late|my|your|his|her|their|our)[ -])?)(?<![\w'’])(\d\d?)s(?=[.,;!?]|$)", lambda m: m[0] if m[1] else f"{m[2]} seconds", text, flags=re.I)       # and not "in her 30s"
+    text = re.sub(r"\b(in|for|under|within|after|every) (\d\d?)s(?=[.,;!?]|$)", r"\1 \2 seconds", text, flags=re.I)
     size = {"k": "thousand", "m": "million", "b": "billion", "bn": "billion"}
-    text = re.sub(r"([$€£]\d[\d.,]*)(k|m|bn|b)(?![\w&'’-])", lambda m: f"{m[1]} {size[m[2].lower()]}", text, flags=re.I)
-    text = re.sub(r"\b(the|our|your|my|a|town's|world's|country's|order|table|room|gate|platform|bus|item|page|rule|step|lesson|chapter|ticket) no\.\s?(?=\d)", r"\1 number ", text, flags=re.I)
-    return re.sub(r"(\b(?:are|is|be|as)|['’](?:re|s|m)) No\.\s?1(?=[.,!?]|$| (?:in|for)\b)", r"\1 number 1", text)
+    text = re.sub(r"([$€£]\d[\d.,]*)(k|m|bn|b)(?![\w&'’])", lambda m: f"{m[1]} {size[m[2].lower()]}", text, flags=re.I)
+    text = re.sub(r"\b(order|table|room|gate|platform|bus|item|page|rule|step|lesson|chapter|ticket) no\.\s?(?=\d)", r"\1 number ", text, flags=re.I)
+    return re.sub(r"(?<=[\w,'’)] )No\.\s?(?=(\d+)([.,!?]|$| (?:in|for|on|of)\b)?)", lambda m: m[0] if re.search(rf"\b(?:{ANSWER})\s$", m.string[:m.start()], re.I) and not (m[2] and (m[1] == "1" or m[2][0] == " ")) else "number ", text)
 
 
 def aloud(text: str) -> str:
@@ -112,9 +116,9 @@ def aloud(text: str) -> str:
             return f"{a}{cents}"
         return f"{a}{whole} {unit} {rest}" if rest > 9 and (a or small == "pence") else f"{a}{whole} {one if whole == '1' else many} and {cents}"
     text = _signs(re.sub(r"#\s?(?=\d)", "number ", text))
-    text = re.sub(r"((?<![a-z])an? )?([$€£])(\d+(?:,\d{3})*(?:\.\d+)?)(?!\w|\.\d)( (?:thousand|million|billion)\b)?", price, text, flags=re.I)
+    text = re.sub(r"((?<![a-z])an? )?(?<![a-z])([$€£])(\d+(?:,\d{3})*(?:\.\d+)?)(?!\w|\.\d)( (?:thousand|million|billion)\b)?", price, text, flags=re.I)
     text = re.sub(r"\b(\d{1,2}):00(?=\s?[ap]\.?m\b)", r"\1", text, flags=re.I)
-    text = re.sub(r"\b(\d|1[0-2]):00\b(?!:)", r"\1 o'clock", text)
+    text = re.sub(r"\b(\d{1,2}):00\b(?!:)", r"\1 o'clock", text)
     text = re.sub(r"\b(\d{1,2}):0(\d)\b(?!:)", r"\1 oh \2", text)
     said = {str(n): w for w, n in reversed(SMALL.items())}
     text = re.sub(r"\b2000s\b", "two thousands", re.sub(r"\b(1\d)([1-9]0)s\b", lambda m: said[m[1]] + " " + said[m[2]][:-1] + "ies", text))
@@ -357,6 +361,8 @@ def _as_said(heard: str, line: str) -> str:
     """What was heard, with the signs a recogniser chooses itself written as the line has them: "number one" may come back
     as No. 1 or #1, and "one third" as 1/3."""
     line, heard = _signs(re.sub(r"#\s?(?=\d)", "number ", line)), re.sub(r"#\s?(?=\d)", "number ", heard)
+    for a, b in re.findall(r"(\d[\d.,]*%?) [-–—] (\d[\d.,]*)", line):         # a pause in the line is no "to"
+        heard = re.sub(rf"\b{re.escape(a)}[-–—]{re.escape(b)}\b", f"{a} - {b}", heard)
     if re.search(r"\bnumber\s+(?:\d|(?:" + "|".join(SMALL) + r")\b)", line, re.I):
         heard = re.sub(r"\bno\.\s*(?=\d)", "number ", heard, flags=re.I)
     if re.search(r"\b(?:half|halves|(?:third|quarter|fifth|eighth)s?)\b", line, re.I):

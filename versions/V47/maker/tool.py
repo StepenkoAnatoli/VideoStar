@@ -234,9 +234,10 @@ class Maker:
         else:
             wishes[:] = [w for w in wishes if w not in there] + [{"shot": s["id"], "said": said, "last": said, "seed": seed + 1, "of": of}]
 
-    def wish(self, shot: str, n: int | None, said: str) -> None:
+    def wish(self, shot: str, n: int | None, said: str) -> str:
         """A wish for a picture the shot list no longer has: he says which picture it is for now. With n None he takes a
-        change back: one that is still waiting, or else the last one of this picture, which is then painted as it was."""
+        change back: one that is still waiting, or else the last one of this picture, which is then painted as it was.
+        Returns the wish in his words."""
         with self.f.alone():
             lines = self.words()
             b, wishes, of = self.board(lines), self._wishes(), digest(lines)
@@ -244,11 +245,17 @@ class Maker:
             w = next((w for w in wishes if w["shot"] == shot and (n is None or self._shot(w, b, of) is None)), None)
             old, s = self._before().get(shot), next((x for x in b["shots"] if x["id"] == shot), None)
             if w is None and n is None and s and old and old["of"] == of:
+                last = next((a for a in reversed(self.f.answers()) if a["what"] == "wish " + shot), {})
+                if last.get("words") == said.strip() and last["shown"] != digest([old, n]):       # the same command once more
+                    raise ValueError(f"that was taken back already. To take back the change before it too ({old['said']}), say so in other words")
+                bad = board.faults({**b, "shots": [{k: v for k, v in {**x, **old["was"]}.items() if v is not None} if x is s else x for x in b["shots"]]}, lines)
+                if bad:
+                    raise ValueError(f"this change cannot be taken back alone ({old['said']}): " + "; ".join(bad) + ". Take back the change of the other picture first, or ask for a new one")
                 self.f.answer("wish " + shot, [old, n], said)
                 self._redraw(b, lines, s, old["was"])
                 self.f.write("before.json", {k: v for k, v in self._before().items() if k != shot})
                 self.f.retire()
-                return
+                return old["said"]
             if w is None:
                 raise ValueError(f"no wish is waiting for a picture called {shot}, and no change of it to take back")
             if n is not None and not 1 <= n <= len(painted):
@@ -262,6 +269,7 @@ class Maker:
                 self._wish(wishes, painted[n - 1], w["said"] + "\n" + said.strip(), of)
             self.f.write("wishes.json", wishes)
             self.f.retire()
+            return w["said"]
 
     def _wishes(self) -> list[dict]:
         return self.f.read("wishes.json") if self.f.has("wishes.json") else []
@@ -290,7 +298,7 @@ class Maker:
         except llm.GaveUp as e:
             e.args = (f"{e}\nIf he takes the change back: python -m maker wish FOLDER {s['id']} none \"his words\"",)
             raise
-        self.f.write("before.json", {**self._before(), s["id"]: {"of": digest(lines), "was": {k: s.get(k) for k in LOOK}}})       # he may take it back
+        self.f.write("before.json", {**self._before(), s["id"]: {"of": digest(lines), "said": w["said"], "was": {k: s.get(k) for k in LOOK}}})       # he may take it back
         self._redraw(b, lines, s, {**{k: a[k] for k in LOOK if k != "seed"}, "seed": w["seed"]})
 
     def _before(self) -> dict:
