@@ -126,15 +126,18 @@ def box(pic: np.ndarray, y: float, width: int = 1080) -> tuple[int, int, int, in
     return int(cx - w / 2), int(y * k - h / 2), int(cx - w / 2) + w, int(y * k - h / 2) + h
 
 
-def place(pic: np.ndarray, keep_clear: list, width: int = 1080, tries=TRIES, margin: int = 16) -> float:
+def place(pic: np.ndarray, keep_clear: list, width: int = 1080, tries=TRIES, margin: int = 16, height: int | None = None) -> float:
     """The height (in 1080-wide pixels) for a caption's middle: the first liked place inside the safe area that
     touches none of the boxes to keep clear (eyes, mouths: left, top, right, bottom in frame pixels). If every
-    place touches one, the place that covers least."""
+    place touches one, the place that covers least. In a frame of another shape than 1080x1920 the places and the safe
+    area move with its height."""
     k = width / 1080
+    tall = height / (1920 * k) if height else 1.0
+    top, bottom = SAFE[1] * tall * k, SAFE[3] * tall * k
     best, least = None, None
-    for y in tries:
+    for y in (t * tall for t in tries):
         x0, y0, x1, y1 = box(pic, y, width)
-        if y0 < SAFE[1] * k or y1 > SAFE[3] * k:
+        if y0 < top or y1 > bottom:
             continue
         cover = sum(max(0, min(x1, b[2] + margin) - max(x0, b[0] - margin)) * max(0, min(y1, b[3] + margin) - max(y0, b[1] - margin)) for b in keep_clear)
         if cover == 0:

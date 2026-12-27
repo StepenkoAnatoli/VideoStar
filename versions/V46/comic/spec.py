@@ -81,6 +81,9 @@ def validate(spec: dict, painters=(), layers=(), posts=(), sounds=()) -> list[st
                 errs.append(f"shot {n}: a line needs text")
             if not isinstance(l.get("at"), (int, float)) or not 0 <= l["at"] < s["seconds"]:
                 errs.append(f"shot {n}: a line's at must be inside the shot")
+            y = l.get("caption_y")
+            if y is not None and (not isinstance(y, (int, float)) or not 0 < y < 1080 * spec["size"][1] / spec["size"][0]):
+                errs.append(f"shot {n}: a line's caption_y must be inside the picture, counted as if it were 1080 wide")
         for x in s.get("sounds", []):
             if sounds and x.get("sound") not in sounds:
                 errs.append(f"shot {n}: no sound called {x.get('sound')!r}")
