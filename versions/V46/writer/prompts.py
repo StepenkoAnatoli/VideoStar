@@ -16,12 +16,13 @@ def _facts(s: dict) -> str:
     return "What is known, from the owner. Use nothing about it that is not here.\n" + json.dumps(keep, ensure_ascii=False, indent=1)
 
 
-def film(script: dict) -> str:
-    """The film as a viewer meets it: seen, heard, read."""
+def film(script: dict, hide: dict | None = None) -> str:
+    """The film as a viewer meets it: seen, heard, read. hide: the one line of it that is left out."""
+    words = lambda x: "[ ... ]" if x is hide else text(x)
     out = []
     for b in script["beats"]:
         out.append(f"You see: {b['picture']}")
-        out += [f"A voice ({x['by']}) says: “{text(x)}”" if x.get("say") else f"Written {'in the picture' if x['as'] == 'in picture' else 'on the screen'}: “{text(x)}”" for x in b.get("lines") or []]
+        out += [f"A voice ({x['by']}) says: “{words(x)}”" if x.get("say") else f"Written {'in the picture' if x['as'] == 'in picture' else 'on the screen'}: “{words(x)}”" for x in b.get("lines") or []]
     return "\n".join(out)
 
 
@@ -154,8 +155,9 @@ At least three of five words or fewer, one that is a question, one with a number
 JSON: {{"lines": ["..."]}}"""
 
 
-def choose(script: dict, line: str, options: list[str]) -> str:
-    return f"""{film(script).replace(line, "[ ... ]", 1)}
+def choose(script: dict, line: dict, options: list[str]) -> str:
+    """line: the entry of the script itself, for the same words may stand elsewhere too."""
+    return f"""{film(script, line)}
 
 One line is missing. Which of these would you still say to someone tomorrow, and which could any company say?
 {chr(10).join(f"{i}. {x}" for i, x in enumerate(options, 1))}

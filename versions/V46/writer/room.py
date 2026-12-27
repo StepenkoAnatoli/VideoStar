@@ -178,7 +178,7 @@ class Room:
                 return not bad
             options = sorted({old, *(x.strip() for x in ten if fits(x.strip()))}, key=lambda x: digest([key, x]))
             if len(options) > 1:
-                a = self._ask(self.reader, key, prompts.choose(s, old, options), lambda a: [] if isinstance(a.get("best"), int) and 1 <= a["best"] <= len(options) and isinstance(a.get("any_company"), list) else [f"best must be a number from 1 to {len(options)}, any_company a list"])
+                a = self._ask(self.reader, key, prompts.choose(s, found, options), lambda a: [] if isinstance(a.get("best"), int) and 1 <= a["best"] <= len(options) and isinstance(a.get("any_company"), list) else [f"best must be a number from 1 to {len(options)}, any_company a list"])
                 if a["best"] not in a["any_company"]:
                     found["say"] = options[a["best"] - 1]
             swaps.append((old, found))
