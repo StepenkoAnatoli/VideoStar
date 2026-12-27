@@ -163,7 +163,7 @@ CLEAR = re.compile("|".join(rf"(?:{x})" for x in (
     r"[-−]?(?:(?:\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d+)?|\.\d+)(?:%|¢|\+|°[CF]?)?",     # 5, 1,000, .5, 20%, 2,000+
     r"\d+(?:st|nd|rd|th)", r"\d{1,2}:\d\d", CLOCK, r"\d{1,2}[:.]\d\d[ap]\.m", r"\d{1,2}[ap]\.m",
     rf"[A-Z]{{0,3}}{PRICE}{SCALE}?\+?(?:/(?:month|mo|year|yr|week|day|hour|hr|night|person|kg|lb))?",
-    rf"{N}(?![sSxX])[A-Za-zµ]{{1,3}}",                                              # 50ml, 5G, 100m; but 30s is years or seconds
+    rf"{N}(?!(?:[sSxXkKMB]|bn)$)[A-Za-zµ]{{1,3}}", "[248]K",                              # 50ml, 5G, 100m; but 30s is years or seconds, and 5k thousands or a run
     r"1[1-9]\d0s|2000s|['’][2-9]0s", r"24/7", r"#\d+", r"(?!No\d)[A-Za-z]+-?\d+[A-Za-z]*",      # A4, F-16, BREAD15
     rf"(?:{N}|\d+(?:st|nd|rd|th)|{PRICE}{SCALE}?)(?:-(?!{MONTH}\b)[A-Za-z][a-z]*)+(?:-\d+)?")))       # 4-star, 2-for-1, $20-a-month
 
@@ -215,18 +215,21 @@ def _clear(w: str, before: str, after: str) -> bool:
         (PRICE, rf"[$€£]?{N}"), (PRICE + SCALE, PRICE + SCALE), (r"\d+(?:st|nd|rd|th)", r"\d+(?:st|nd|rd|th)")))
 
 
+NUMBERS = """(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|thousand|million|billion|half|noon|midday|midnight|%s)""" % MONTH[4:-1]
+
+
 def doubtful(said: str) -> list[str]:
     """The numbers and signs in a spoken line that a voice, and code, can only guess at: 3/4 is a part, a day or a mark.
     They are to be written as they are said."""
-    said = re.sub(r"(?<=[\w%])—(?=[^\W\d_])", " — ", said)                      # "until 9—nobody called"
-    said = re.sub(r"(?<![^\s“‘\"(])([^\W\d_]+(?:['’][^\W\d_]+)?)—(?=[$€£]?\d)", r"\1 — ", said)
+    said = re.sub(rf"(?<!\S)([^\s—–-]*\d[^\s—–-]*)—(?!{NUMBERS}\b)(?=[^\W\d_])", r"\1 — ", said, flags=re.I)        # "until 9—nobody called", but 9—noon is a range
+    said = re.sub(rf"(?<![^\s“‘\"(])(?!{NUMBERS}—)([^\W\d_]+(?:['’][^\W\d_]+)?)—(?=[$€£]?\d)", r"\1 — ", said, flags=re.I)
     out = [m[0].strip() for m in re.finditer(r"\b(?:No|Nos)\.? ?\d+|\bnos?\. ?\d+|(?<!\w)w/o?(?!\w)|[^\s\d]?[½¼¾⅓⅔]", said)]
     both = r"[ap]\.?m\.? [-–—] \d+(?:[:.]\d+)? ?[ap]\.?m\b"
     out += [m[0] for m in re.finditer(r"[^\s(]*\d[^\s]*(?: ?[ap]\.?m\.?)? [-–—] [^\s]?\d[\d.,:]*", said) if not re.search(both, said[m.start():], re.I)]       # 9 - 5, and "for $20 - 1 free drink"
     for m in re.finditer(r"\S*\d\S*", said):
         w, before = m[0], said[:m.start()]
         quoted = before.count('"') % 2 or before.count("“") > before.count("”") or w[:1] in tuple('"“')
-        inner = re.search(r"(?<!\w)‘(?:[^’]|’(?=\w))*$", before) or w[:1] == "‘" or w[:2] == "“‘"      # an open ‘: a ’ inside a word closes nothing
+        inner = (re.search(r"(?<!\w)‘(?!\d)(?:[^’]|’(?=\w))*$", before) or w[:1] == "‘" or w[:2] == "“‘") and not re.search(r"’(?!\w)", said[m.end():])      # an open ‘: a ’ inside a word closes nothing, and the last ’ closes it
         closed = inner and (re.search(r"[.,!?…;:]’|’[.,!?…;:]", w) or "’" in w and not said[m.end():].strip())      # else it is a 6’ ladder
         w = w.lstrip("([{\"“‘").rstrip(",;:!?)]}…*").rstrip(".").rstrip(",;:!?)]}…*")
         if quoted:
