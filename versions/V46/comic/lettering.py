@@ -88,11 +88,8 @@ def _wrap(c: Canvas, text: str, size: float, width: float, font: str) -> list[st
 _made: dict = {}
 
 
-def caption(text: str, loud: str = "say", color: str = "#ffffff", width: int = 1080) -> np.ndarray:
-    """One caption as a premultiplied BGRA picture: at most two lines, no wider than the safe area."""
-    key = (text, loud, color, width)
-    if key in _made:
-        return _made[key]
+def fitted(text: str, loud: str = "say", width: int = 1080) -> tuple[float, list[str]]:
+    """The height of a caption's letters, counted as if the frame were 1080 wide, and its lines."""
     k = width / 1080
     size, room = SIZE[loud] * k, (SAFE[2] - SAFE[0]) * k - 56 * k
     probe = Canvas(8, 8)
@@ -100,6 +97,19 @@ def caption(text: str, loud: str = "say", color: str = "#ffffff", width: int = 1
     while len(lines) > 2 or max(probe.c.text_extents(l).x_advance for l in lines) > room:       # a long shout, or one long word: smaller, never a third line or out of the picture
         size *= 0.92
         lines = _wrap(probe, text, size, room, FONT)
+    return size / k, lines
+
+
+def caption(text: str, loud: str = "say", color: str = "#ffffff", width: int = 1080) -> np.ndarray:
+    """One caption as a premultiplied BGRA picture: at most two lines, no wider than the safe area."""
+    key = (text, loud, color, width)
+    if key in _made:
+        return _made[key]
+    k = width / 1080
+    size, lines = fitted(text, loud, width)
+    size *= k
+    probe = Canvas(8, 8)
+    probe.c.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
     probe.c.set_font_size(size)
     tw = max(probe.c.text_extents(l).x_advance for l in lines)
     w, h = int(tw + 56 * k), int(len(lines) * size * 1.18 + 30 * k)

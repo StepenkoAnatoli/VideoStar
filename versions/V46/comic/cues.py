@@ -38,7 +38,7 @@ def sheet(spec: dict, out: str) -> dict:
         lines.append({"id": l["id"], "text": l["text"], "from": l["at"], "to": round(l["at"] + said.get(l["id"], 0.075 * len(l["text"])), 3), **({"face": face} if face else {})})
     for e in film.captions(spec, out):
         b = lettering.box(lettering.caption(e["text"], e["loud"], e["color"], w), e["y"], w)
-        texts.append({"text": e["text"], "from": e["at"], "to": e["to"], "line": e["line"], "kind": "caption", "color": e["color"], "large": lettering.SIZE[e["loud"]] >= LARGE,
+        texts.append({"text": e["text"], "from": e["at"], "to": e["to"], "line": e["line"], "kind": "caption", "color": e["color"], "large": lettering.fitted(e["text"], e["loud"], w)[0] >= LARGE - 1e-6,
                       "box": [round(v, 4) for v in (b[0] / w, b[1] / h, (b[2] - b[0]) / w, (b[3] - b[1]) / h)]})
     keep = {k: spec[k] for k in ("title", "premise", "loud_at") if k in spec}
     qs = [{**q, "close": q.get("close")} for q in spec.get("questions", [])]
