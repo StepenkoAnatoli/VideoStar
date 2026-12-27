@@ -39,6 +39,8 @@ def validate(spec: dict, painters=(), layers=(), posts=(), sounds=()) -> list[st
             errs.append(f"the comic file needs {k!r}")
     if errs:
         return errs
+    if not spec["shots"]:
+        errs.append("a film needs at least one shot")
     who, ids = set(spec["characters"]), set()
     for name, c in spec["characters"].items():
         if not isinstance(c.get("look"), dict):
