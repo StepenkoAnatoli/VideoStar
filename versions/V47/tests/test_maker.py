@@ -861,6 +861,18 @@ class Film(unittest.TestCase):
         os.unlink(self.maker().f.at("film.json"))
         self.maker().new(script=SCRIPT + "\n(A phone with a 🙂 on it)")          # nobody writes that on the film
 
+    def test_a_script_with_a_range_of_things_counted_is_taken_and_spoken_as_a_range(self):
+        m = self.maker()
+        with self.assertRaisesRegex(folder.Stop, "5000-12000"):
+            m.new(script="We call 5000-12000 people a day.")
+        m.new(script="We expect 5000-12001 people.\nOrders range from 5000-12001 units.\nLoans between 5000 and 12001 dollars.")
+        said = [x["say"] for x in m.f.read("lines.json") if "say" in x]
+        self.assertEqual([sound.aloud(x) for x in said], ["We expect 5000 to 12001 people.", "Orders range from 5000 to 12001 units.", "Loans between 5000 and 12001 dollars."])
+        for x in said[:2]:
+            self.assertFalse(sound.heard_wrong(x, "We expect five thousand to twelve thousand and one people." if "expect" in x else "Orders range from five thousand to twelve thousand and one units.", []))
+            for other in ("500012001", "5000 to 12010", "5000"):
+                self.assertTrue(sound.heard_wrong(x, x.replace("5000-12001", other), []))
+
     def test_an_older_folder_with_a_doubtful_line_is_told(self):
         self.ready()
         m = self.maker()
