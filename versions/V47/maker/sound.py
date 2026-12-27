@@ -38,6 +38,9 @@ def phonemes(text: str, says: dict, to_ipa) -> str | None:
 NUMBER = r"[$€£]?\d+(?:[.,:]\d+)*(?:%|(?:k|m|bn|b)(?![\w&'’])| ?[ap]\.?m\b|st|nd|rd|th)?"
 
 
+PHONE = r"(?<![\w.,:-])\d+(?:[-–—]\d+)+(?![\w-])"        # if checks.phone says so
+
+
 def _dashes(m) -> str:
     """7-9pm is "7 to 9pm"; the dashes of a telephone number are not said, nor the one of 50-50."""
     parts = re.split("[-–—]", m[0])
@@ -79,7 +82,7 @@ def aloud(text: str) -> str:
     def digits(m):                                      # a telephone number is said one digit after another
         parts = re.split("[-–—]", m[0])
         return ", ".join(" ".join(p) for p in parts) if len(m[0]) > 7 and checks.phone(parts, m.string[:m.start()]) else m[0]
-    text = re.sub(r"(?<![\w.,:-])\d+(?:[-–—]\d+)+(?![\w-])", digits, text)
+    text = re.sub(PHONE, digits, text)
     text = _signs(re.sub(r"#\s?(?=\d)", "number ", text))
     text = re.sub(r"((?<![a-z])an? )?(?<![a-z])([$€£])(\d+(?:,\d{3})*(?:\.\d+)?)(?!\w|\.\d)( (?:thousand|million|billion)\b)?", price, text, flags=re.I)
     text = re.sub(r"\b(\d{1,2}):00(?=\s?[ap]\.?m\b)", r"\1", text, flags=re.I)
@@ -329,7 +332,19 @@ def _as_said(heard: str, line: str) -> str:
     heard = re.sub(r"#\s?(?=\d)", "number ", heard)
     if has(r"number (?:\d+|" + "|".join(SMALL) + ")") or "#" in line:
         heard = re.sub(r"\bno\.\s*(?=\d)", "number ", heard, flags=re.I)
-    heard = re.sub(r"\b\d(?:-\d){4,}\b", lambda m: m[0].replace("-", ""), heard)        # a telephone number
+    long = {sum(map(len, p)) for m in re.finditer(PHONE, line) if len(m[0]) > 7 and checks.phone(p := re.split("[-–—]", m[0]), line[:m.start()])}
+    one = {w: str(n) for w, n in SMALL.items() if n < 10 and w not in ORDINALS} | {"oh": "0", "o": "0"}
+
+    def joined(m):                                      # digits said one after another, as many as the line's telephone number has
+        out, rest = "", list(re.finditer(r"\w+", m[0]))
+        for k, x in enumerate(rest):
+            out += one.get(x[0].lower(), x[0])
+            if len(out) in long and (k + 1 == len(rest) or len(rest[k + 1][0]) > 1 and rest[k + 1][0].isdigit() or "," in m[0][x.end():rest[k + 1].start()]):      # and nothing more in the same breath
+                return out + m[0][x.end():]
+        return out if len(out) > min(long) else m[0]
+    if long:
+        piece = r"(?:\d+|" + "|".join(one) + ")"
+        heard = re.sub(rf"\b{piece}(?:[\s,.-]+{piece})+\b", joined, heard, flags=re.I)
     tens = {str(SMALL[w]): w for w in "twenty thirty forty fifty sixty seventy eighty ninety".split()}
     if has("(?:" + "|".join(tens.values()) + ")[ -]second"):             # thirty second is 30-second here, and not the 32nd
         heard = re.sub(r"\b([2-9]0)(?=[ -]second)", lambda m: tens[m[1]], heard, flags=re.I)
