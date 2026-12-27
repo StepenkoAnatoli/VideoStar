@@ -160,7 +160,7 @@ def _split(text: str) -> list[str]:
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bper cent\b", "percent", re.sub(r"\bcan not\b", "cannot", text, flags=re.I), flags=re.I))
     t = re.sub(r"(?<![\w.,:)])[-−–](?=[$€£]?\d)", " minus ", t)
     t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: f" {PAUSE} " + m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
-    t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
+    t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])(?:\. ?|(?<=\d [ap]) )m\b\.?", r"\1m", t, flags=re.I))
     t = re.sub(r"(?<=\d)\s?%", " percent ", t)
     t = re.sub(r"[,;:.!?–—]+(?=\s|\d)|(?<=\s)-(?=\s)", f" {PAUSE} ", t)
     ordinals = {"hundredth": "hundred", "thousandth": "thousand", "millionth": "million", "billionth": "billion"}
@@ -402,8 +402,8 @@ def _turned(want: list[str], got: list[str], is_not: Callable) -> bool:
 
 
 def heard_wrong(text: str, heard: str, names) -> bool:
-    """Whether a line alone was not understood. Every number in it must have been heard, and as that number, and no
-    "not" may be lost, added or moved. What was heard in the place of a name does not count: a recogniser has never met it."""
+    """Whether a line alone was not understood. Every number in it must have been heard, and as that number, with its am
+    or pm, and no "not" may be lost, added or moved. What was heard in the place of a name does not count: a recogniser has never met it."""
     if "24/7" in text:                                  # heard as 24-7, 247 or in words: here it is a number of its own
         text, heard = (re.sub(r"\b(?:24[\s/-]*7|twenty[\s-]*four[\s-]*seven)\b", ", 2407, ", x, flags=re.I) for x in (text, heard))
     want, got = counted(_whole_numbers(re.sub(r"#\s?(?=\d)", "number ", text))), counted(_as_said(heard, text))
@@ -413,7 +413,12 @@ def heard_wrong(text: str, heard: str, names) -> bool:
     if all(p == "~" for p in plain[0]):
         return not 0 < len(got) <= 3 * len(want)
     named = [p == "~" or isinstance(w, str) and w in own for w, p in zip(want, plain[0])]      # a word of a name may stand alone; a number is a part of it only in the whole name
-    pair = _pairs([w for w in want if isinstance(w, frozenset)], [w for w in got if isinstance(w, frozenset)], [x for w, x in zip(want, named) if isinstance(w, frozenset)])
+    called = [x for w, x in zip(want, named) if isinstance(w, frozenset)]
+    pair = _pairs([w for w in want if isinstance(w, frozenset)], [w for w in got if isinstance(w, frozenset)], called)
+    here, there = ([ws[i + 1] if ws[i + 1:i + 2] in (["am"], ["pm"]) else "" for i, w in enumerate(ws) if isinstance(w, frozenset)] for ws in (want, got))
+    for j, k in pair.items():                           # 9am is not 9pm, and the 7 of 7-9pm is no 7am
+        if not called[k] and (here[k] != there[j] if here[k] else there[j] and "".join(here[k + 1:k + 2]) not in ("", there[j])):
+            return True
     a_, b_ = ([w if isinstance(w, str) else next(names) for w in x] for x, names in ((want, (f"#{k}" for k in itertools.count())), (got, (f"#{pair[k]}" if k in pair else "#" for k in itertools.count()))))      # each number of the line has a name of its own, and # is any other
     is_not = lambda w: w in voice.NOT or w.endswith("n't")
     masked = [[p if p == "~" else w for w, p in zip(x, ps)] for x, ps in zip((a_, b_), plain)]
