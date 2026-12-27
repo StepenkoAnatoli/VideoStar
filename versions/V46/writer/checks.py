@@ -151,24 +151,21 @@ CLOCK = r"\d{1,2}(?:[:.]\d\d)?(?:am|pm|AM|PM)"
 MONTH = r"(?i:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)"
 # How a number may stand in a spoken line: each of these can be read in one way only. Whatever else has a digit in it is to be written in words.
 CLEAR = re.compile("|".join(rf"(?:{x})" for x in (
-    rf"[-−–]?(?:{N}|\.\d+)(?:%|¢|\+|°[CF]?)?",                                        # 5, 1,000, .5, 20%, 2,000+
+    r"[-−]?(?:(?:\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d+)?|\.\d+)(?:%|¢|\+|°[CF]?)?",     # 5, 1,000, .5, 20%, 2,000+
     r"\d+(?:st|nd|rd|th)", r"\d{1,2}:\d\d", CLOCK, r"\d{1,2}[:.]\d\d[ap]\.m", r"\d{1,2}[ap]\.m",
     rf"[A-Z]{{0,3}}{PRICE}{SCALE}?\+?(?:/(?:month|mo|year|yr|week|day|hour|hr|night|person|kg|lb))?",
     rf"{N}(?![sSxX])[A-Za-zµ]{{1,3}}",                                              # 50ml, 5G, 100m; but 30s is years or seconds
-    r"1\d\d0s|2000s|['’][2-9]0s", r"24/7", r"#\d+", r"(?!No\d)[A-Za-z]+-?\d+[A-Za-z]*",      # A4, F-16, BREAD15
+    r"1[1-9]\d0s|2000s|['’][2-9]0s", r"24/7", r"#\d+", r"(?!No\d)[A-Za-z]+-?\d+[A-Za-z]*",      # A4, F-16, BREAD15
     rf"(?:{N}|\d+(?:st|nd|rd|th)|{PRICE}{SCALE}?)(?:-(?!{MONTH}\b)[A-Za-z][a-z]*)+(?:-\d+)?")))       # 4-star, 2-for-1, $20-a-month
 
 
 def phone(parts: list[str], before: str) -> bool:
-    """Whether numbers with dashes between them are a telephone number. before: what stands before them in the line."""
-    if len(parts) > 2:
-        return True
-    a, b = parts
-    if len(a) > 1 and a[0] == "0":
-        return True
-    called = re.search(r"\b(?:call|phone|ring|text|tel|dial|whatsapp|number)\b[^.!?]*$", before, re.I)
-    round_ = a[-1] == "0" and b[-2:] == "00"
-    return (len(a), len(b)) == (3, 4) and bool(called or not round_) or len(b) > 4 and bool(called or not round_)
+    """Whether numbers with dashes between them are a telephone number for certain. before: what stands before them in the line."""
+    size = [len(p) for p in parts]
+    if before[-1:] in tuple("$€£") or sum(size) < 7 or len(parts) > 2 and max(size) == 4 and sorted(size)[-2] < 3:       # a price, or a day
+        return False
+    called = re.search(r"\b(?:call|phone|ring|text|tel|dial|whatsapp|number)\b(?:\W+(?:us|me|now|today|on|at|free|is))*\W*$|\(\d{3,4}\)\s*$|\d[-–—]\d{4,},?\s+(?:(?:or|and)\s+)?$", before, re.I)
+    return len(parts) > 2 or parts[0][0] == "0" or bool(called)
 
 
 def _clear(w: str, before: str) -> bool:
@@ -179,7 +176,12 @@ def _clear(w: str, before: str) -> bool:
     if len(parts) < 2 or not all(parts):
         return False
     if all(p.isdigit() for p in parts):
-        return len(parts) == 2 or not m[2] and all(len(p) < 5 for p in parts) and len(parts[0]) < 4
+        if phone(parts, before):
+            return not m[2]
+        a, b = parts[0], parts[-1]                          # 12-31 may be a day, and 555-1234 is a telephone number or none
+        day = re.search(r"\b(?:ends?|until|till|by|on|since|before|after|starts?|date)\W*$", before, re.I)
+        years = len(a) == len(b) == 4 and int(a) < int(b) <= 2100
+        return len(parts) == 2 and not day and (max(len(a), len(b)) < 4 or years or a[-1] == b[-1] == "0")
     return len(parts) == 2 and any(re.fullmatch(p + "-" + q, "-".join(parts)) for p, q in (
         (rf"{N}%?", rf"{N}%?"), (rf"(?:\d{{1,2}}(?:[:.]\d\d)?|{CLOCK})", rf"(?:\d{{1,2}}:\d\d|{CLOCK})"), (r"\d{1,2}:\d\d", r"\d{1,2}"),
         (PRICE, rf"[$€£]?{N}"), (PRICE + SCALE, PRICE + SCALE), (r"\d+(?:st|nd|rd|th)", r"\d+(?:st|nd|rd|th)")))
@@ -197,7 +199,7 @@ def doubtful(said: str) -> list[str]:
         w = w.lstrip("([{\"“‘").rstrip(",;:!?)]}…*").rstrip(".").rstrip(",;:!?)]}…*")
         if quoted:
             w = w.rstrip('"”').rstrip(".,!?")                          # else it is a 12" pizza
-        w = re.sub(r"(?<=\d)(?:['’]s)$|[-–—]$", "", w)
+        w = re.sub(r"(?<=[1-9])(?:['’]s)$|[-–—]$", "", w)       # 2026's best, but the 80's
         years = re.fullmatch(r"[2-9]0s", w) and re.search(r"\b[Tt]he $", before) and re.match(r"[.,;!?]|$| (?:are|were|is|was|and|or|when|had|came|to)\b", said[m.start() + m[0].rfind("0s") + 2:])       # the 90s are back
         if re.match(r"[$€£].*[-–—]", w) and (big := re.match(r" (?:thousand|million|billion)\b", said[m.end():])):       # $2-$3 million
             out.append(w + big[0])
