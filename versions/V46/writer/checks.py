@@ -144,30 +144,65 @@ def claims(s: dict, subject: dict) -> list[str]:
     return errs
 
 
-DOUBTFUL = [re.compile(p, re.I) for p in (
-    r"\d+(?:[.,]\d+)?(?:/\d+)+",                                        # 3/4: a part, a day, or a mark
-    r"(?:\d+ ?)?[½¼¾⅓⅔]",
-    r"\bno\.\s?\d+",                                                  # "No. 5 minutes later" and "the No. 5"
-    r"[$€£]?\d[\d.,:]*%?(?: ?[ap]\.?m\b\.?)? [-–—] [$€£]?\d[\d.,:]*(?: ?[ap]\.?m\b)?",      # 9 - 5, and "for $20 - 1 free drink"
-    r"\d{1,3}s\b",                                                     # 30s: seconds, years, or a size
-    r"\d+ ?x(?: ?\d+|\b)",
-    r"\bw/o?(?!\w)",
-    r"[$€£]\d[\d.,]*[-–—][$€£]?\d[\d.,]*(?:(?:k|m|bn|b)\b| (?:thousand|million|billion)\b)")]         # $500-1k
+N = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+PRICE = rf"[$€£](?:{N}|\.\d+)"
+SCALE = r"(?:k|K|m|M|bn|B)"
+CLOCK = r"\d{1,2}(?:[:.]\d\d)?(?:am|pm|AM|PM)"
+MONTH = r"(?i:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun)"
+# How a number may stand in a spoken line: each of these can be read in one way only. Whatever else has a digit in it is to be written in words.
+CLEAR = re.compile("|".join(rf"(?:{x})" for x in (
+    rf"[-−–]?(?:{N}|\.\d+)(?:%|¢|\+|°[CF]?)?",                                        # 5, 1,000, .5, 20%, 2,000+
+    r"\d+(?:st|nd|rd|th)", r"\d{1,2}:\d\d", CLOCK, r"\d{1,2}[:.]\d\d[ap]\.m", r"\d{1,2}[ap]\.m",
+    rf"[A-Z]{{0,3}}{PRICE}{SCALE}?\+?(?:/(?:month|mo|year|yr|week|day|hour|hr|night|person|kg|lb))?",
+    rf"{N}(?![sSxX])[A-Za-zµ]{{1,3}}",                                              # 50ml, 5G, 100m; but 30s is years or seconds
+    r"1\d\d0s|2000s|['’][2-9]0s", r"24/7", r"#\d+", r"(?!No\d)[A-Za-z]+-?\d+[A-Za-z]*",      # A4, F-16, BREAD15
+    rf"(?:{N}|\d+(?:st|nd|rd|th)|{PRICE}{SCALE}?)(?:-(?!{MONTH}\b)[A-Za-z][a-z]*)+(?:-\d+)?")))       # 4-star, 2-for-1, $20-a-month
+
+
+def phone(parts: list[str], before: str) -> bool:
+    """Whether numbers with dashes between them are a telephone number. before: what stands before them in the line."""
+    if len(parts) > 2:
+        return True
+    a, b = parts
+    if len(a) > 1 and a[0] == "0":
+        return True
+    called = re.search(r"\b(?:call|phone|ring|text|tel|dial|whatsapp|number)\b[^.!?]*$", before, re.I)
+    round_ = a[-1] == "0" and b[-2:] == "00"
+    return (len(a), len(b)) == (3, 4) and bool(called or not round_) or len(b) > 4 and bool(called or not round_)
+
+
+def _clear(w: str, before: str) -> bool:
+    if CLEAR.fullmatch(w):
+        return True
+    m = re.fullmatch(r"(.*?)((?:-[a-z]+)*)", w)
+    parts = re.split("[-–—]", m[1])                         # a range, or 5-10-day
+    if len(parts) < 2 or not all(parts):
+        return False
+    if all(p.isdigit() for p in parts):
+        return len(parts) == 2 or not m[2] and all(len(p) < 5 for p in parts) and len(parts[0]) < 4
+    return len(parts) == 2 and any(re.fullmatch(p + "-" + q, "-".join(parts)) for p, q in (
+        (rf"{N}%?", rf"{N}%?"), (rf"(?:\d{{1,2}}(?:[:.]\d\d)?|{CLOCK})", rf"(?:\d{{1,2}}:\d\d|{CLOCK})"), (r"\d{1,2}:\d\d", r"\d{1,2}"),
+        (PRICE, rf"[$€£]?{N}"), (PRICE + SCALE, PRICE + SCALE), (r"\d+(?:st|nd|rd|th)", r"\d+(?:st|nd|rd|th)")))
 
 
 def doubtful(said: str) -> list[str]:
-    """The signs in a spoken line that a voice, and code, can only guess at. They are to be written as they are said."""
-    out = []
-    for p in DOUBTFUL:
-        for m in p.finditer(said):
-            before = said[:m.start()]
-            if m[0] == "24/7" or before[-1:].isalnum() or before[-1:] in tuple("$€£") or re.search(r"\d[.,:]$", before):
-                continue
-            if re.fullmatch(r"[2-9]0s", m[0]) and re.search(r"(?:\b(?:the|early|mid|late|my|your|his|her|their|our)[ -]|['’])$", before, re.I):       # the 90s, in her 30s
-                continue
-            if re.fullmatch(r".*\d ?[ap]\.?m\.? [-–—] .*\d ?[ap]\.?m", m[0], re.I):       # 9am - 5pm
-                continue
-            out.append(m[0].strip())
+    """The numbers and signs in a spoken line that a voice, and code, can only guess at: 3/4 is a part, a day or a mark.
+    They are to be written as they are said."""
+    out = [m[0].strip() for m in re.finditer(r"\b(?:No|Nos)\.? ?\d+|\bnos?\. ?\d+|(?<!\w)w/o?(?!\w)|[^\s\d]?[½¼¾⅓⅔]", said)]
+    both = r"[ap]\.?m\.? [-–—] \d+(?:[:.]\d+)? ?[ap]\.?m\b"
+    out += [m[0] for m in re.finditer(r"[^\s(]*\d[^\s]*(?: ?[ap]\.?m\.?)? [-–—] [^\s]?\d[\d.,:]*", said) if not re.search(both, said[m.start():], re.I)]       # 9 - 5, and "for $20 - 1 free drink"
+    for m in re.finditer(r"\S*\d\S*", said):
+        w, before = m[0], said[:m.start()]
+        quoted = before.count('"') % 2 or before.count("“") > before.count("”") or w[:1] in tuple('"“')
+        w = w.lstrip("([{\"“‘").rstrip(",;:!?)]}…*").rstrip(".").rstrip(",;:!?)]}…*")
+        if quoted:
+            w = w.rstrip('"”').rstrip(".,!?")                          # else it is a 12" pizza
+        w = re.sub(r"(?<=\d)(?:['’]s)$|[-–—]$", "", w)
+        years = re.fullmatch(r"[2-9]0s", w) and re.search(r"\b[Tt]he $", before) and re.match(r"[.,;!?]|$| (?:are|were|is|was|and|or|when|had|came|to)\b", said[m.start() + m[0].rfind("0s") + 2:])       # the 90s are back
+        if re.match(r"[$€£].*[-–—]", w) and (big := re.match(r" (?:thousand|million|billion)\b", said[m.end():])):       # $2-$3 million
+            out.append(w + big[0])
+        if any(c.isdigit() for c in w) and not years and not _clear(w, before) and not any(w in x or x in w for x in out):
+            out.append(w)
     return list(dict.fromkeys(out))
 
 
