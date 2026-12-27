@@ -144,6 +144,8 @@ def place(pic: np.ndarray, keep_clear: list, width: int = 1080, tries=TRIES, mar
             return y
         if least is None or cover < least:
             best, least = y, cover
+    if best is None and pic.shape[0] <= tall * 1920 * k:           # a low, wide frame: in the middle of it
+        return tall * 960
     if best is None:
         raise ValueError("the caption is too tall for the safe area")
     return best

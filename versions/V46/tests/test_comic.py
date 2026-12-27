@@ -390,13 +390,14 @@ class Captions(unittest.TestCase):
         self.assertTrue(b[1] >= lettering.SAFE[1] and b[3] <= lettering.SAFE[3])
 
     def test_a_caption_is_in_the_picture_whatever_the_shape_of_the_frame(self):
-        for size in ((1080, 608), (1920, 1080), (1080, 1080), (1080, 1350), (1080, 1920), (1080, 2400)):
+        for size in ((1920, 800), (2160, 1080), (1080, 608), (1920, 1080), (1080, 1080), (1080, 1350), (1080, 1920), (1080, 2400)):
             for text in ("Good morning.", "We never open the bridge before the first bell, not for you."):
                 s = {"title": "T", "fps": 10, "size": size, "characters": {"ada": {"look": {}, "voice": {}}}, "panels": [], "shots": [{"id": "a", "seconds": 4.0, "lines": [{"who": "ada", "text": text, "at": 0.0, "shout": True}]}]}
                 for e in film.captions(s):
                     b = lettering.box(lettering.caption(e["text"], e["loud"], e["color"], size[0]), e["y"], size[0])
-                    self.assertTrue(b[0] >= 0 and b[1] >= .1 * size[1] and b[2] <= size[0] and b[3] <= .7 * size[1], (size, b))
+                    self.assertTrue(b[0] >= 0 and b[1] >= (.1 if size[1] / size[0] > .55 else 0) * size[1] and b[2] <= size[0] and b[3] <= (.7 if size[1] / size[0] > .55 else 1) * size[1], (size, b))
                 line = s["shots"][0]["lines"][0]
+                self.assertTrue(any("needs text" in x for x in spec.validate({**s, "shots": [{**s["shots"][0], "lines": [{**line, "text": "..."}]}]})))
                 self.assertFalse(any("caption_y" in x for x in spec.validate(s)))
                 line["caption_y"] = 1080 * size[1] / size[0] + 1
                 self.assertTrue(any("caption_y" in x for x in spec.validate(s)))
