@@ -766,6 +766,22 @@ class Film(unittest.TestCase):
             self.maker().new(script=SCRIPT + "\nSHOW: The lamp that wakes you 🙂.")
         self.maker().new(script=SCRIPT + "\n(A phone with a 🙂 on it)")          # nobody writes that on the film
 
+    def test_a_film_in_which_nobody_speaks_needs_no_voice_and_no_ear(self):
+        class Mute(type(self.tools)):
+            speak = hear = ipa = property(lambda t: self.fail("nobody speaks"))
+        self.tools.patch.stop()
+        self.tools = Mute()
+        self.tools.patch.start()
+        b = shots()
+        b["voices"] = {}
+        for s, lines in zip(b["shots"], (["L1", "L2"], ["L3"], ["L4"])):
+            s["lines"] = lines
+        self.maker().new(script="(An oven glows)\nSHOW: 5:40\n(She looks up)\nSHOW: Open at six")
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            self.maker(b).go()
+        self.maker(b).yes("yes")
+        self.assertTrue(os.path.isfile(self.maker(b).go()))
+
     def test_a_wish_belongs_to_the_shot_list_it_was_made_for(self):
         self.ready()
         m = self.maker()

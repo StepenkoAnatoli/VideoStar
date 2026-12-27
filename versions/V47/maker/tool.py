@@ -431,7 +431,7 @@ class Maker:
         fine = [x["id"] for x in t["spoken"] if self.f.yes("heard " + x["id"], self._sounds(x["id"]))]
 
         def check():
-            lost = sound.listen(t, voice, self.f.at("sound", "master.wav"), self.tools.hear, names, fine)
+            lost = sound.listen(t, voice, self.f.at("sound", "master.wav"), lambda x: self.tools.hear(x), names, fine)          # the ear is loaded when there is something to hear
             self.f.write("checks.json", cut.measure(self.f.at(rough), t, lost))
             cut.contact(self.f.at(rough), self.f.at("frames.jpg"))
         self.f.do("checks", [h, t["spoken"], fine, EARS], ["checks.json", "frames.jpg"], check)
