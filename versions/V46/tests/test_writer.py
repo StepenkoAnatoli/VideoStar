@@ -67,19 +67,23 @@ class Script(unittest.TestCase):
         self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("People who open doors.")), s)))
 
     def test_a_spoken_line_is_written_as_it_is_said(self):
-        for bad in ('Sale ends 3/4.', 'Now 1/2 price.', 'Add 2½ cups.', 'Rated 4.8/5.', 'On 12/05/2026.', 'A No. 1 hit.', 'She said No. 5 minutes later he left.',
-                    'Bus no. 42.', 'The No 1 choice in town.', 'Come to No 5 Mill Lane.', 'Open 9 - 5.', '2 pizzas for $20 - 1 free drink.', 'Free for under 5s.',
-                    'Ready in 30s.', 'The iPhone 6s.', 'It is 5x faster.', 'A 3 x 5 photo of 3x5.', 'Order w/o a card.', 'From $500-1k.', 'From $2-3M.',
-                    'From $2-$3 million.', 'Watch our 30s ad.', 'Try the 30s challenge.', 'Two 12" pizzas for $20.', "Kids under 5' ride free.",
-                    'Dec 24-Jan 2 we are closed.', 'Call 1-800-FLOWERS.', 'Open 9 a.m.-5 p.m.', 'On 2026-12-27.', 'It costs 10,50 today.', 'Odds of 10:1.',
-                    'In her 30s.', 'Rooms from $50 - $100.', 'Chapter 3 - 20 years later.'):
+        for bad in ('Sale ends 12-31-2026.', 'On 25-12-2026.', 'Sale ends 12-31-26.', 'Sale ends 12-31.', 'Call 5551234 today.', 'Call 8005550199.',
+                    '1000s of happy customers.', '100s of toys.', "The 80's are back.", "Our 1980's prices.", 'It is –5 outside.', 'Orders: 555-1234.', 'Sale ends 3/4.',
+                    'Now 1/2 price.', 'Add 2½ cups.', 'Rated 4.8/5.', 'On 12/05/2026.', 'A No. 1 hit.', 'She said No. 5 minutes later he left.', 'Bus no. 42.',
+                    'The No 1 choice in town.', 'Come to No 5 Mill Lane.', 'Open 9 - 5.', '2 pizzas for $20 - 1 free drink.', 'Free for under 5s.', 'Ready in 30s.',
+                    'The iPhone 6s.', 'It is 5x faster.', 'A 3 x 5 photo of 3x5.', 'Order w/o a card.', 'From $500-1k.', 'From $2-3M.', 'From $2-$3 million.',
+                    'Watch our 30s ad.', 'Try the 30s challenge.', 'Two 12" pizzas for $20.', "Kids under 5' ride free.", 'Dec 24-Jan 2 we are closed.',
+                    'Call 1-800-FLOWERS.', 'Open 9 a.m.-5 p.m.', 'On 2026-12-27.', 'It costs 10,50 today.', 'Odds of 10:1.', 'In her 30s.', 'Rooms from $50 - $100.',
+                    'Chapter 3 - 20 years later.'):
             self.assertTrue(checks.doubtful(bad), bad)
-        for good in ('Open 9-5, all week, 24/7.', 'It costs $5-$10, or 20% off.', 'The 90s are back.', 'Back in the 80s.', 'In the 1990s.', 'Open 9am - 5pm.',
-                    'Open 9 a.m. - 5 p.m. daily.', 'Two for $10 - today only!', 'No. We never close.', 'No, 5 minutes more.', 'Number 1 in town.', 'Call 555-1234.',
-                    'Call 050-1234567.', 'Call us at 250-4000.', 'Call 0800-123456 now.', 'Call 1-800-555-0199 now.', 'Call (555) 123-4567.', 'At 7:30, or 19:00.',
-                    'At 6.30pm.', 'The 21st of May.', 'May 1st-7th, everything must go.', '$9.99/month.', 'We raised $2M.', 'We raised $2M-$3M.',
-                    'Chapter 3. 20 years later.', 'The F-16 - all of it.', 'She said "meet me at 6".', '“Come at 6,” she said, “or 7.”', 'A 4-star hotel, 2-for-1.',
-                    'A 5-10-day trip.', 'Pay $20-30 a month, or $20-a-month.', 'We expect 500-1000 people.', 'From 5,000-10,000 cups.',
+        for good in ('Rent is $750-1250 a month.', 'Call now and save $200-1000 on a new sofa.', 'Call us for weddings of 100-1000 guests.',
+                    'Call today for loans of 5000-50000 dollars.', 'Flats of 750-1250 square feet.', 'Call 9123-4567 now.', 'Our number is 555-1234.', 'Call 555-1234 or 555-1235.',
+                    'Built in 1998-2003.', 'It is −5 outside.', 'Open 9-5, all week, 24/7.', 'It costs $5-$10, or 20% off.', 'The 90s are back.', 'Back in the 80s.',
+                    'In the 1990s.', 'Open 9am - 5pm.', 'Open 9 a.m. - 5 p.m. daily.', 'Two for $10 - today only!', 'No. We never close.', 'No, 5 minutes more.',
+                    'Number 1 in town.', 'Call 555-1234.', 'Call 050-1234567.', 'Call us at 250-4000.', 'Call 0800-123456 now.', 'Call 1-800-555-0199 now.',
+                    'Call (555) 123-4567.', 'At 7:30, or 19:00.', 'At 6.30pm.', 'The 21st of May.', 'May 1st-7th, everything must go.', '$9.99/month.', 'We raised $2M.',
+                    'We raised $2M-$3M.', 'Chapter 3. 20 years later.', 'The F-16 - all of it.', 'She said "meet me at 6".', '“Come at 6,” she said, “or 7.”',
+                    'A 4-star hotel, 2-for-1.', 'A 5-10-day trip.', 'Pay $20-30 a month, or $20-a-month.', 'We expect 500-1000 people.', 'From 5,000-10,000 cups.',
                     'Mix 200g flour, 2 eggs and 50ml milk.', 'A 1.5L bottle.', 'Size M-XL.', 'Rated 4.9 stars by 2,000+ customers.', '(3 left!)',
                     'The score was 3-2, 50-50.', 'The A$50 ticket for $20/hr.', 'Only 99¢ each.', 'At -10 degrees, 25°C.', "We're #1!", 'Use code BREAD15 on the M25.',
                     '7-9pm, 7:30-9:00, 10-2.', 'A 21st-century shop.', "5 stars... 10 of them; 3: that's it?", "It's 2026's best.", 'A 24-hour gym.',
