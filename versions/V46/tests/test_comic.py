@@ -651,6 +651,7 @@ class Mixdown(unittest.TestCase):
                            lambda x, l: x["characters"][l["who"]]["voice"].update(speed=1.3)):
                 with self.assertRaisesRegex(ValueError, "run voice again"):
                     mixdown.make(other(change), d, hear=lambda x: "")
+                self.assertNotEqual(mixdown.made_for(other(change)), mixdown.made_for(s))       # and with new voices, the old mix is not theirs
             mixdown.make(other(lambda x, l: x.update(title="Another", questions=[])), d, hear=lambda x: "")       # nothing that is heard
             with self.assertRaises(RuntimeError):
                 voices.make(other(lambda x, l: l.update(text="We leave at dawn.")), d, speak=mock.Mock(side_effect=RuntimeError("stopped")))
