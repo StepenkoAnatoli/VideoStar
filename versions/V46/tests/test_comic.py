@@ -577,7 +577,7 @@ class Mixdown(unittest.TestCase):
             for l in timed:
                 mixdown.sound.write(os.path.join(d, "voice", l["id"] + ".wav"), np.sin(np.arange(9600) / 20) * .3)
             with open(os.path.join(d, "voice", "lines.json"), "w", encoding="utf-8") as f:
-                json.dump({"problems": [], "lines": timed}, f)
+                json.dump({"made_for": voices.made_for(s), "problems": [], "lines": timed}, f)
             with mock.patch.object(mixdown.voice, "listen", return_value=[]):
                 mixdown.make(s, d, hear=lambda x: "")
             self.assertEqual(review.lost(s, d), ([], None))
@@ -589,6 +589,43 @@ class Mixdown(unittest.TestCase):
             other = copy.deepcopy(s)
             next(x for x in other["shots"] if x.get("lines"))["lines"][0]["say"] = "Something else entirely."
             self.assertIn("another version of the story", review.lost(other, d)[1])
+
+    def test_old_voices_are_not_mixed_into_a_changed_story(self):
+        """The recogniser lets one word in five pass, so it cannot be the one to notice."""
+        s = copy.deepcopy(spec.load(STORY))
+        s["shots"], s["panels"], s["music"] = [next(x for x in s["shots"] if x.get("lines"))], [], None
+        tone = lambda text, o: (np.sin(np.arange(9600) / 20) * .3, 24000)
+
+        def other(change):
+            x = copy.deepcopy(s)
+            change(x, x["shots"][0]["lines"][0])
+            return x
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(mixdown.voice, "listen", return_value=[]):
+            voices.make(s, d, speak=tone)
+            for change in (lambda x, l: l.update(text="We leave at dawn."), lambda x, l: l.update(say="At dawn."), lambda x, l: l.update(shout=not l.get("shout")), lambda x, l: l.update(place="near" if l.get("place") == "far" else "far"),
+                           lambda x, l: x["characters"][l["who"]]["voice"].update(speed=1.3)):
+                with self.assertRaisesRegex(ValueError, "run voice again"):
+                    mixdown.make(other(change), d, hear=lambda x: "")
+            mixdown.make(other(lambda x, l: x.update(title="Another", questions=[])), d, hear=lambda x: "")       # nothing that is heard
+            with self.assertRaises(RuntimeError):
+                voices.make(other(lambda x, l: l.update(text="We leave at dawn.")), d, speak=mock.Mock(side_effect=RuntimeError("stopped")))
+            with self.assertRaisesRegex(ValueError, "run voice"):
+                mixdown.make(s, d, hear=lambda x: "")                   # some voices may be the new ones by now
+
+    def test_a_kill_while_a_note_is_written_leaves_no_half_note(self):
+        s = {"shots": [{"id": "a", "seconds": 1.0}], "fps": 24}
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "shots"))
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1:r=24", "-pix_fmt", "yuv420p", os.path.join(d, "shots", "a.mp4")], check=True)
+            out = os.path.join(d, "film.mp4")
+
+            def cut(obj, f, **k):
+                f.write('{"film"')
+                f.flush()
+                raise KeyboardInterrupt
+            with mock.patch.object(film.json, "dump", cut), self.assertRaises(KeyboardInterrupt):
+                film.assemble(s, d, None, out)
+            self.assertEqual(film.made(out), {})
 
     def test_a_film_in_a_folder_with_an_apostrophe_is_joined(self):
         with tempfile.TemporaryDirectory() as d:

@@ -21,7 +21,7 @@ owner had asked what it does for people. The second handed his own sentence back
 | The page | code | Three scripts for a phone, and the other ideas in a sentence each |
 
 What is known about a product is a file in `subjects/`: the owner's words, what is true today and what is not yet, what
-he liked, and each line he refused with his reason. This repository is public: keep plans and private words in a file of your
+he liked, and each line he refused with his reason (what else he did not like may stand there in plain words). This repository is public: keep plans and private words in a file of your
 own elsewhere and give the writer its path; `subjects/aidal.json` holds only what the films themselves say. Every answer is kept, so a stopped run goes on where it stopped.
 
 ## Run

@@ -66,6 +66,12 @@ class Script(unittest.TestCase):
         s = {**SUBJECT, "rejected": [{"line": "For the people who open the door.", "why": "unclear"}]}
         self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("People who open doors.")), s)))
 
+    def test_what_he_did_not_like_may_be_written_in_plain_words(self):
+        """It goes to the writer as it is; only a line he refused can be looked for in a script."""
+        for said_ in ("They are all too sad.", ["They are all too sad."], [{"he said": "They are all too sad."}], {"why": "sad"}, [{"line": None}]):
+            self.assertEqual(self.faults(with_lines(0, said("A small cup, still warm.")), {**SUBJECT, "rejected": said_}), self.faults(with_lines(0, said("A small cup, still warm.")), {**SUBJECT, "rejected": []}), said_)
+        self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("Still small.")), {**SUBJECT, "rejected": ["too sad", {"line": "Still small."}]})))
+
     def test_a_claim_needs_its_frame_in_its_own_sentence(self):
         found = lambda x: [f for f in self.faults(with_lines(1, said(x))) if "today" in f]
         for bad in ("Imagine help. Lumo helps you up.", "Soon. Lumo helps you up.", "Helps you wake up."):

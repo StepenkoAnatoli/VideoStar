@@ -194,9 +194,15 @@ def render_shot(spec: dict, shot_id: str, work: str) -> str:
     if code:
         raise RuntimeError(f"{shot_id}: ffmpeg stopped with {code}")
     os.replace(tmp, path)
-    with open(path + ".json", "w", encoding="utf-8") as f:
-        json.dump({"film": file_hash(path), "drawn": drawn_from(spec, shot, talk, words)}, f)
+    _note(path, {"film": file_hash(path), "drawn": drawn_from(spec, shot, talk, words)})
     return path
+
+
+def _note(path: str, note: dict) -> None:
+    """Written whole or not at all."""
+    with open(path + ".json.part", "w", encoding="utf-8") as f:
+        json.dump(note, f)
+    os.replace(path + ".json.part", path + ".json")
 
 
 def made(path: str) -> dict:
@@ -229,7 +235,6 @@ def assemble(spec: dict, work: str, sound: str | None, out: str, crf: int = 20) 
     if os.path.exists(note):
         os.unlink(note)
     subprocess.run(cmd, check=True)
-    with open(note, "w", encoding="utf-8") as f:
-        json.dump({"film": file_hash(out), "sound": file_hash(sound) if sound else None,
-                   "drawn": {s["id"]: made(os.path.join(work, "shots", s["id"] + ".mp4")).get("drawn") for s in spec["shots"]}}, f)
+    _note(out, {"film": file_hash(out), "sound": file_hash(sound) if sound else None,
+                "drawn": {s["id"]: made(os.path.join(work, "shots", s["id"] + ".mp4")).get("drawn") for s in spec["shots"]}})
     return out

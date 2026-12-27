@@ -157,11 +157,13 @@ def script(s: dict, subject: dict) -> tuple[list[str], list[str]]:
     if not has(" / ".join(text(x) for _, x in ls), [subject["name"]]):
         faults.append(f"{subject['name']} is never named")
     faults += claims(s, subject)
+    refused = subject.get("rejected") if isinstance(subject.get("rejected"), list) else []
+    refused = [r for r in refused if isinstance(r, dict) and isinstance(r.get("line"), str)]       # what he said in other words is for the writer to read
     for _, x in ls:
         t = text(x)
-        for r in subject.get("rejected", []):
+        for r in refused:
             if tokens(t) == tokens(r["line"]) or (len(content(r["line"])) > 1 and alike(t, r["line"]) >= 0.99 and abs(len(tokens(t)) - len(tokens(r["line"]))) <= 2 * len(content(r["line"])) - 3):
-                faults.append(f"{t!r} is a line the owner refused: {r['why']}")
+                faults.append(f"{t!r} is a line the owner refused" + (f": {r['why']}" if r.get("why") else ""))
         for w in has(t, subject.get("avoid_words", [])):
             faults.append(f"{w!r} means nothing to {subject['for_whom']}")
         if x.get("say") and len(content(t)) > 1 and any(alike(t, o["words"]) >= 0.99 for o in subject.get("owner_said", []) if len(content(o["words"])) > 1 and len(tokens(o["words"])) < 15):
