@@ -66,6 +66,15 @@ class Script(unittest.TestCase):
         s = {**SUBJECT, "rejected": [{"line": "For the people who open the door.", "why": "unclear"}]}
         self.assertTrue(any("refused" in f for f in self.faults(with_lines(0, said("People who open doors.")), s)))
 
+    def test_a_spoken_line_is_written_as_it_is_said(self):
+        for bad, what in (("Sale ends 3/4.", "3/4"), ("Now 1/2 price.", "1/2"), ("Add 2½ cups.", "2½"), ("Rated 4.8/5.", "4.8/5"), ("On 12/05/2026.", "12/05/2026"), ("A No. 1 hit.", "No. 1"), ("She said No. 5 minutes later he left.", "No. 5"), ("Bus no. 42.", "no. 42"), ("Open 9 - 5.", "9 - 5."), ("2 pizzas for $20 - 1 free drink.", "$20 - 1"),
+                          ("Free for under 5s.", "5s"), ("Ready in 30s.", "30s"), ("The iPhone 6s.", "6s"), ("It is 5x faster.", "5x"), ("A 3 x 5 photo.", "3 x 5"), ("Order w/o a card.", "w/o"), ("From $500-1k.", "$500-1k"), ("From $2-$3 million.", "$2-$3 million")):
+            self.assertEqual(checks.doubtful(bad), [what], bad)
+        for good in ("Open 9-5, all week, 24/7.", "It costs $5-$10, or 20% off.", "The 90s are back.", "In her 30s, in the late 80s, in the 1990s.", "Open 9am - 5pm.", "Two for $10 - today only!", "No. We never close.", "No, 5 minutes more.", "Number 1 in town.", "Call 555-1234.", "At 7:30, or 19:00.", "The 21st of May.", "$9.99/month.", "We raised $2M.", "Chapter 3. 20 years later.", "The F-16 - all of it."):
+            self.assertEqual(checks.doubtful(good), [], good)
+        self.assertTrue(any("as it is said" in f for f in self.faults(with_lines(0, said("Now 1/2 price.")))))
+        self.assertFalse(any("as it is said" in f for f in self.faults(with_lines(0, shown("Now 1/2 price.")))))       # what is only written is read by eyes
+
     def test_what_he_did_not_like_may_be_written_in_plain_words(self):
         """It goes to the writer as it is; only a line he refused can be looked for in a script."""
         for said_ in ("They are all too sad.", ["They are all too sad."], [{"he said": "They are all too sad."}], {"why": "sad"}, [{"line": None}]):

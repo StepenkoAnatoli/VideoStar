@@ -144,6 +144,33 @@ def claims(s: dict, subject: dict) -> list[str]:
     return errs
 
 
+DOUBTFUL = [re.compile(p, re.I) for p in (
+    r"\d+(?:[.,]\d+)?(?:/\d+)+",                                        # 3/4: a part, a day, or a mark
+    r"(?:\d+ ?)?[½¼¾⅓⅔]",
+    r"\bno\.\s?\d+",                                                  # "No. 5 minutes later" and "the No. 5"
+    r"[$€£]?\d[\d.,:]*%?(?: ?[ap]\.?m\b\.?)? [-–—] [$€£]?\d[\d.,:]*(?: ?[ap]\.?m\b)?",      # 9 - 5, and "for $20 - 1 free drink"
+    r"\d{1,3}s\b",                                                     # 30s: seconds, years, or a size
+    r"\d+ ?x(?: ?\d+|\b)",
+    r"\bw/o?(?!\w)",
+    r"[$€£]\d[\d.,]*[-–—][$€£]?\d[\d.,]*(?:(?:k|m|bn|b)\b| (?:thousand|million|billion)\b)")]         # $500-1k
+
+
+def doubtful(said: str) -> list[str]:
+    """The signs in a spoken line that a voice, and code, can only guess at. They are to be written as they are said."""
+    out = []
+    for p in DOUBTFUL:
+        for m in p.finditer(said):
+            before = said[:m.start()]
+            if m[0] == "24/7" or before[-1:].isalnum() or before[-1:] in tuple("$€£") or re.search(r"\d[.,:]$", before):
+                continue
+            if re.fullmatch(r"[2-9]0s", m[0]) and re.search(r"(?:\b(?:the|early|mid|late|my|your|his|her|their|our)[ -]|['’])$", before, re.I):       # the 90s, in her 30s
+                continue
+            if re.fullmatch(r".*\d ?[ap]\.?m\.? [-–—] .*\d ?[ap]\.?m", m[0], re.I):       # 9am - 5pm
+                continue
+            out.append(m[0].strip())
+    return list(dict.fromkeys(out))
+
+
 def script(s: dict, subject: dict) -> tuple[list[str], list[str]]:
     """(faults, notes)."""
     faults = shape(s)
@@ -166,6 +193,8 @@ def script(s: dict, subject: dict) -> tuple[list[str], list[str]]:
                 faults.append(f"{t!r} is a line the owner refused" + (f": {r['why']}" if r.get("why") else ""))
         for w in has(t, subject.get("avoid_words", [])):
             faults.append(f"{w!r} means nothing to {subject['for_whom']}")
+        if x.get("say") and (d := doubtful(t)):
+            faults.append(f"{t!r}: a voice can only guess how to read {', '.join(d)}: write it as it is said")
         if x.get("say") and len(content(t)) > 1 and any(alike(t, o["words"]) >= 0.99 for o in subject.get("owner_said", []) if len(content(o["words"])) > 1 and len(tokens(o["words"])) < 15):
             faults.append(f"{t!r} is the owner's own sentence read back to him: it may stand once under the name, never be spoken")
     notes = [f"{p!r} is a stock phrase: say a specific thing in its place" for _, x in ls for p in has(text(x), STOCK)]
