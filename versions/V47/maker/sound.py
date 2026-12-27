@@ -34,13 +34,26 @@ def phonemes(text: str, says: dict, to_ipa) -> str | None:
     return re.sub(r"\s+([.,!?;:])", r"\1", " ".join(x for x in out if x))
 
 
+def aloud(text: str) -> str:
+    """The line with its signs in words, where the voice would read them wrong: 5-10 is "5 to 10", .5 is 0.5, and in the
+    middle of a sentence No. 1 is "number 1". The dashes of a telephone number are not said."""
+    number = r"[$€£]?\d+(?:[.,:]\d+)*%?"
+    def dashes(m):
+        parts = re.split("[-–—]", m[0])
+        return (" " if len(parts) > 2 or [len(p) for p in parts] == [3, 4] and m[0][:3].isdigit() else " to ").join(parts)
+    text = re.sub(r"(?<![\w.])\.(?=\d)", "0.", text)
+    text = re.sub(rf"(?<![\w.,:-]){number}(?:[-–—]{number})+(?!\w|[-–—]\d)", dashes, text)
+    return re.sub(r"(?<=[\w,] )No\.\s*(?=\d)", "number ", text)
+
+
 def speak(line: dict, b: dict, says: dict, names, tools, out: str) -> str:
     """Say one line into out (a wave file). A take that a recogniser does not understand is said again another way.
     Returns a note if no take was clear."""
     blend, pace, shift = CAST[role(b, line["by"])]
-    ipa, first, heard = phonemes(line["say"], says, tools.to_ipa), None, ""
+    say = aloud(line["say"])
+    ipa, first, heard = phonemes(say, says, tools.to_ipa), None, ""
     for speed, stop in TAKES:
-        text = ipa or line["say"]
+        text = ipa or say
         text = text if stop else text.rstrip(". ")
         x, rate = tools.speak(text, {"blend": blend, "speed": pace * speed, **({"phonemes": True, "say": text} if ipa else {})})
         x = voice.trim(np.asarray(x, float).reshape(-1))
@@ -85,13 +98,17 @@ def _whole(w: str) -> list[str]:
     return [w]
 
 
+PAUSE = "ʘ"          # a letter of no word in a film: it stands where a comma, a dash or a full stop was
+
+
 def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
+    text = aloud(text)
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bper cent\b", "percent", re.sub(r"\bcan not\b", "cannot", text, flags=re.I), flags=re.I))
-    t = re.sub(r"(?<![\w.])\.(?=\d)", "0.", t)
     t = re.sub(r"(?<![\w.,:)])[-−–](?=[$€£]?\d)", " minus ", t)
     t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
     t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
+    t = re.sub(r"[,;:.!?–—]+(?=\s|\d)|(?<=\s)-(?=\s)", f" {PAUSE} ", t)
     ordinals = {"hundredth": "hundred", "thousandth": "thousand", "millionth": "million", "billionth": "billion"}
     return [x for w in (ordinals.get(x, x) for w in voice.words(t) for x in _whole(w)) for x in ([DECADES[w], "s"] if w in DECADES else re.findall(r"[0-9]+|[^0-9]+", re.sub(r"^([0-9]+)(st|nd|rd|th)$", r"\1", w)) if w[0] in "0123456789" else [w])]          # the nineties are the 90s
 
@@ -124,12 +141,18 @@ def counted(text: str) -> list:
     """The words of a line, with each number (or numbers said in one breath) as the set of ways it can be written, so that
     three fifty, $3.50 and 3:50 are the same and $3 is not. A sign or a word for money or percent beside it is not
     compared. "<3 50" is said in parts, and "~350" written in one piece: three fifty may come back as 350, and three
-    hundred fifty is only 350."""
-    ws, out, i = _split(text), [], 0
+    hundred fifty is only 350. "|" is a pause: "room 3, 50 people" is not 350 people."""
+    ws, gaps, out, i = [], set(), [], 0             # gaps: the words with a pause before them
+    for w in _split(text):
+        if w == PAUSE:
+            gaps.add(len(ws))
+        else:
+            ws.append(w)
     at = lambda k: ws[k] if k < len(ws) else ""
     while i < len(ws):
         if at(i + (ws[i] in ("minus", "negative"))) == "point" and _amount(ws, i + 1 + (ws[i] != "point"), False)[0]:       # point five is 0.5
             ws.insert(i + (ws[i] != "point"), "0")
+            gaps = {g + (g > i) for g in gaps}
         sign = "-" if ws[i] in ("minus", "negative") and _amount(ws, i + 1)[0] else ""         # it stays with its number: -5 is not 5
         n, k = _amount(ws, i + bool(sign))
         if not n:
@@ -140,7 +163,7 @@ def counted(text: str) -> list:
         pieces, digits = [], at(first)[0] in "0123456789"
         while n:
             said.append(n)
-            pieces.append("~" * (at(first)[0] in "0123456789") + n)
+            pieces.append("|" * (len(said) > 1 and first in gaps) + "~" * (at(first)[0] in "0123456789") + n)
             i = k
             if (dot := at(i)) in ("point", "colon") and (at(i + 1) in ("oh", "o") or _amount(ws, i + 1, False)[0]):
                 after, i = "", i + 1
@@ -176,16 +199,16 @@ def counted(text: str) -> list:
 def _grouped(parts: list[str], whole: str) -> bool:
     """Whether the same digits were only written in longer pieces: 5 20 26 is 5 2026, and 0800 123 456 is 0800 123456.
     Beside other numbers, single digits are numbers of their own: 1 2 3 is not 12 3."""
-    parts = [p.lstrip("~") for p in parts]
+    apart, parts = [p[0] == "|" for p in parts], [p.lstrip("|~") for p in parts]
     if whole[0] == "~":
-        return "".join(parts) == whole[1:]
+        return "".join(parts) == whole[1:] and not any(apart)
     i = 0
-    for w in whole[1:].split():
+    for w in (w.lstrip("|") for w in whole[1:].split()):
         k = i + 1
         if w[0] == "~":
             while k < len(parts) and len("".join(parts[i:k])) < len(w) - 1:
                 k += 1
-        if "".join(parts[i:k]) != w.lstrip("~") or k > i + 1 and min(map(len, parts[i:k])) < 2:
+        if "".join(parts[i:k]) != w.lstrip("~") or k > i + 1 and (min(map(len, parts[i:k])) < 2 or any(apart[i + 1:k])):
             return False
         i = k
     return i == len(parts)

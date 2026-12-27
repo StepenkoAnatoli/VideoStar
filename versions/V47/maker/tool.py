@@ -374,7 +374,7 @@ class Maker:
         for x in lines:
             if "say" in x:
                 name = f"voice/{x['id']}.wav"
-                self.f.do("voice:" + x["id"], [x, sound.CAST[sound.role(b, x["by"])], says, sound.TAKES], [name], lambda: sound.speak(x, b, says, names, self.tools, self.f.at(name)))
+                self.f.do("voice:" + x["id"], [x, sound.CAST[sound.role(b, x["by"])], says, sound.TAKES] + [a for a in [sound.aloud(x["say"])] if a != x["say"]], [name], lambda: sound.speak(x, b, says, names, self.tools, self.f.at(name)))
                 a = sound.sound.read(self.f.at(name))
                 said[x["id"]] = round(len(a) / sound.SR, 3)
         return said
