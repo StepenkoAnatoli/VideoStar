@@ -183,13 +183,37 @@ def _amount(ws: list[str], i: int, big: bool = True, gaps=()) -> tuple[str, int]
             return (str(total + part) if i > start else ""), i
 
 
+def _decimals(ws: list[str]) -> list[str]:
+    """Halves and quarters as decimals, for a recogniser writes either: "two and half" is 2.5, and "three quarters" 0.75."""
+    out, i, one, three = [], 0, ("one", "1"), ("three", "3")
+    number = lambda w: w[:1] in tuple("0123456789") or w in SMALL or w == "hundred" or w in BIG
+    while i < len(ws):
+        rest, n = ws[i:], 0
+        if rest[0] == "half":
+            n, part = 1, "5"
+        elif rest[0] in one and rest[1:2] == ["quarter"] or rest[0] in three and rest[1:2] == ["quarters"]:
+            n, part = 2, "25" if rest[0] in one else "75"
+        if not n:
+            out.append(ws[i])
+            i += 1
+            continue
+        if len(out) > 1 and out[-1] == "and" and number(out[-2]):
+            out[-1:] = ["point", part]
+        else:
+            out += ["0", "point", part]
+        i += n
+        if ws[i:i + 1] == ["a"] and ws[i + 1:i + 2] and ws[i + 1] in BIG:       # half a million
+            i += 1
+    return out
+
+
 def counted(text: str) -> list:
     """The words of a line, with each number (or numbers said in one breath) as the set of ways it can be written, so that
     three fifty, $3.50 and 3:50 are the same and $3 is not. A sign or a word for money or percent beside it is not
     compared. "<3 50" is said in parts, and "~350" written in one piece: three fifty may come back as 350, and three
     hundred fifty is only 350. "|" is a pause: "room 3, 50 people" is not 350 people, nor 3.50."""
     ws, gaps, out, i = [], set(), [], 0             # gaps: the words with a pause before them
-    for w in _split(text):
+    for w in _decimals(_split(text)):
         if w == PAUSE:
             gaps.add(len(ws))
         else:
