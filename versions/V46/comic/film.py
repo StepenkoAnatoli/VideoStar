@@ -170,11 +170,20 @@ def encoder(path: str, size, fps: int, crf: int = 16) -> subprocess.Popen:
                             stdin=subprocess.PIPE)
 
 
+def _files(x) -> dict:
+    """The picture files that the layers in x are painted from, each with the digest of what is in it now."""
+    if isinstance(x, dict) and x.get("art") == "image":
+        path = x.get("args", {}).get("path", "")
+        return {path: file_hash(path) if os.path.isfile(path) else None} if isinstance(path, str) else {}
+    return {k: v for y in (x.values() if isinstance(x, dict) else x if isinstance(x, list) else ()) for k, v in _files(y).items()}
+
+
 def drawn_from(spec: dict, shot: dict, talk: dict, words: list[dict]) -> str:
     """The digest of everything a shot is drawn from: the story as frame() reads it, and the captions and the mouths of its time."""
     a, last = shot["start"], shot["start"] + (shot["frames"] - 1) / spec["fps"]
     within = lambda at, to, back=0.0: at <= last + 1e-6 and to > a - back           # as frame() and Clock.lip() look at them; a mouth is held for a twelfth of a second
-    return digest([{k: spec.get(k) for k in ("size", "fps", "fog", "post", "lights")}, {k: spec["sets"][k] for k in shot.get("sets", [])}, [[k, c.get("look")] for k, c in spec["characters"].items()],
+    sets = {k: spec["sets"][k] for k in shot.get("sets", [])}
+    return digest([{k: spec.get(k) for k in ("size", "fps", "fog", "post", "lights")}, sets, _files([sets, shot]), [[k, c.get("look")] for k, c in spec["characters"].items()],
                    {k: v for k, v in shot.items() if k not in ("sounds", "rain", "lines", "new")}, [e for e in words if within(e["at"], e["to"])],
                    {who: said for who, lines in talk.items() if (said := [x for x in lines if within(x["at"], x["at"] + len(x["open"]) / x["rate"], 1 / 12)])}])
 
