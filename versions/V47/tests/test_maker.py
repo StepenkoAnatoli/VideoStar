@@ -728,6 +728,26 @@ class Film(unittest.TestCase):
         seeds = [next(s for s in x["board.json"]["board"]["shots"] if s["id"] == "face")["seed"] for x in got]
         self.assertEqual(seeds, [2] * (len(got) - 3) + [3] * 3)         # after its very last file the change is over, and the same words are another one
 
+    def test_the_brain_is_told_when_too_much_is_written_on_one_picture(self):
+        n = 12
+        many = shots()
+        many["shots"] = [{**many["shots"][1], "lines": [f"L{k}" for k in range(1, n + 1)]}]
+        fewer = shots()
+        fewer["shots"] = [{**fewer["shots"][k % 3], "id": f"s{k}", "new": "closer", "lines": [f"L{j}" for j in range(3 * k + 1, 3 * k + 4)]} for k in range(4)]
+        for b in (many, fewer):
+            b["voices"] = {}
+        self.maker().new(script="\n".join(["SHOW: Hello there."] * n))
+        m = self.maker()
+        m.brain = llm.Scripted({"shots": [json.dumps(many), json.dumps(fewer)]})
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            m.go()
+        self.assertIn(f"face: {n} written lines", m.brain.requests[1].text())
+
+    def test_a_written_line_too_long_to_read_is_refused_at_once(self):
+        with self.assertRaisesRegex(ValueError, "too long"):
+            self.maker().new(script="SHOW: " + "word " * 60)
+        self.maker().new(script="SHOW: Nobody opens the door before the first bell of the morning rings, and not for you.\n" + "word " * 60)
+
     def test_he_may_take_a_change_back(self):
         """Also one that no description can grant: the only close face, wanted from far away."""
         self.ready()
@@ -1209,6 +1229,18 @@ class Times(unittest.TestCase):
             s = {"id": "a", "lines": [x["id"] for x in lines], "picture": "x", "size": "medium", "angle": "front", "who": [], "move": "push", "light": "warm", "music": "quiet"}
             shot = times.make({"shots": [s]}, lines, {x["id"]: 1.2 for x in lines if "say" in x}, 24)["shots"][0]
             self.assertEqual(sorted({x["id"] for x in times.lettering(shot, 1080, 1920, lambda t: []) if x["kind"] == "caption"}), captioned, script)
+
+    def test_written_lines_that_do_not_fit_on_one_picture_get_more_pictures(self):
+        lines = board.lines_of("\n".join(["SHOW: Hello there."] * 20))
+        s = lambda i, ids: {"id": i, "lines": ids, "picture": "The oven glows in the dark bakery before dawn", "size": "medium", "angle": "front", "who": [], "move": "push", "light": "warm", "music": "quiet", "new": "x"}
+        ids = [x["id"] for x in lines]
+        self.assertIn("a: 20 written lines", times.crowded({"shots": [s("a", ids)]}, lines, 1080, 1920)[0])
+        few = [s(f"s{k}", ids[k:k + 3]) for k in range(0, 20, 3)]
+        self.assertEqual(times.crowded({"shots": few}, lines, 1080, 1920), [])
+        for x in times.make({"shots": few}, lines, {}, 24)["shots"]:
+            for t in times.lettering(x, 1080, 1920, lambda t: []):
+                b = words.box(t["text"], t["y"], 1080, 1920, t["size"], t["bold"])
+                self.assertTrue(b[1] >= words.SAFE[0] - .001 and b[1] + b[3] <= words.SAFE[1] + .001, b)
 
     def test_a_long_shot_jumps_closer_and_a_short_one_does_not(self):
         self.assertIsNone(self.t["shots"][0]["closer_at"])

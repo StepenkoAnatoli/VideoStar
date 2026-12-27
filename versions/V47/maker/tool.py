@@ -64,12 +64,13 @@ class Maker:
             self.f.write("asks.json", asks)
         self.f.write("film.json", {"request": request.strip(), "subject": subject or {}, "seconds": seconds, "says": (subject or {}).get("say_as", {}), "by": "owner" if script.strip() else "writer"})       # last: with it, there is a film
 
-    @staticmethod
-    def _letters(lines: list[dict]) -> None:
-        """Everything said or shown is written on the film, and a letter the font lacks would be a box."""
+    def _letters(self, lines: list[dict]) -> None:
+        """Everything said or shown is written on the film: a letter the font lacks would be a box, and a long line too small."""
         for x in lines:
             if "see" not in x and (gone := words.missing(board.words(x))):
                 raise ValueError(f"the font has no letter {' '.join(gone)} for this line: {board.words(x)}. Write it without")
+            if "show" in x and words.fit(x["show"], *self.size, words.LINE, False)[0] < words.LEAST * self.size[1]:
+                raise ValueError(f"this is too long to be read on the screen: {x['show']}. Make it two lines, or let somebody say it")
 
     @functools.cached_property
     def film(self) -> dict:
@@ -176,10 +177,10 @@ class Maker:
 
     def board(self, lines: list[dict]) -> dict:
         if not self.f.has("board.json") or self.f.read("board.json")["lines"] != digest(lines):
-            b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines))
+            b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines) or times.crowded(a, lines, *self.size))
             self.f.write("board.json", {"lines": digest(lines), "board": b})
         b = self.f.read("board.json")["board"]
-        bad = board.faults(b, lines) + [f"the font has no letter {c!r}" for c in words.missing("".join(board.words(x) for x in lines if "see" not in x))]
+        bad = (board.faults(b, lines) or times.crowded(b, lines, *self.size)) + [f"the font has no letter {c!r}" for c in words.missing("".join(board.words(x) for x in lines if "see" not in x))]
         if bad:
             raise folder.Trouble("The shot list cannot be used:\n- " + "\n- ".join(bad))
         return b

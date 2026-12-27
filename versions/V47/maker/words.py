@@ -14,6 +14,7 @@ ROWS = (.60, .22, .50, .30)                         # where the middle of a capt
 MOST = 7                                            # words of a caption at once
 COLOR = (232, 244, 252)                             # warm white, as BGR
 CAPTION, HERO, LINE = .0345, .0875, .0260           # letter heights as shares of the picture's height
+LEAST = .0170                                       # and the smallest that can be read on a telephone: 33 of 1920
 
 
 @functools.lru_cache(None)
@@ -62,15 +63,20 @@ def rows(text: str, px: int, bold: bool, width: float) -> list[str]:
     return best
 
 
-@functools.lru_cache(maxsize=256)
-def strip(text: str, w: int, h: int, size: float, bold: bool = True) -> tuple[np.ndarray, np.ndarray]:
-    """The letters and the soft shade behind them, as two alpha strips the width of the picture."""
+def fit(text: str, w: int, h: int, size: float, bold: bool = True) -> tuple[int, list[str]]:
+    """The letters' height in pixels, smaller when the text would be too wide, and the rows."""
     px = max(4, round(size * h))
     while True:
         rs = rows(text, px, bold, WIDE * w)
         if px <= 4 or max(font(px, bold).getlength(r) for r in rs) <= WIDE * w:
-            break
+            return px, rs
         px = max(4, int(px * .94))
+
+
+@functools.lru_cache(maxsize=256)
+def strip(text: str, w: int, h: int, size: float, bold: bool = True) -> tuple[np.ndarray, np.ndarray]:
+    """The letters and the soft shade behind them, as two alpha strips the width of the picture."""
+    px, rs = fit(text, w, h, size, bold)
     step, pad = round(px * 1.32), round(px * 1.3)
     img = Image.new("L", (w, step * len(rs) + 2 * pad), 0)
     d = ImageDraw.Draw(img)
@@ -101,7 +107,7 @@ def place(text: str, size: float, w: int, h: int, faces: list[list[float]], bold
     def cost(y):
         b = box(text, y, w, h, size, bold)
         out = max(0, SAFE[0] - b[1]) + max(0, b[1] + b[3] - SAFE[1])
-        return 10 * out + 4 * sum(overlap(b, t) for t in taken) + sum(overlap(b, f) for f in faces)
+        return 10 * out + 12 * sum(overlap(b, t) for t in taken) + sum(overlap(b, f) for f in faces)
     best = min(cost(y) for y in ROWS)
     return next(y for y in ROWS if cost(y) <= best + .02)
 

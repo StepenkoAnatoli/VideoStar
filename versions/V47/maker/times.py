@@ -49,13 +49,37 @@ def make(b: dict, lines: list[dict], said: dict[str, float], fps: int) -> dict:
     return {"fps": fps, "frames": start, "seconds": start / fps, "shots": shots, "spoken": spoken}
 
 
+ROOM = words.SAFE[1] - words.SAFE[0] - .03          # for titles, between the rows an app covers
+
+
+def stack(texts: list[str], w: int, h: int) -> tuple[list[float], list[float], float, float]:
+    """Titles one under another: the size of each, its height, the gap between two, and the height of all. A short one is
+    big, unless there are too many for that."""
+    gap = .020
+    for big in (words.HERO, words.CAPTION):
+        sizes = [big if len(x) <= 14 else words.LINE if i else words.CAPTION for i, x in enumerate(texts)]
+        high = [words.box(x, .5, w, h, z, z != words.LINE)[3] for x, z in zip(texts, sizes)]
+        total = sum(high) + gap * (len(high) - 1)
+        if total <= ROOM:
+            break
+    return sizes, high, gap, total
+
+
+def crowded(b: dict, lines: list[dict], w: int, h: int) -> list[str]:
+    """The shots whose written lines do not fit between the rows an app covers."""
+    show, out = {x["id"]: x["show"] for x in lines if "show" in x}, []
+    for s in b["shots"]:
+        texts = [show[i] for i in s["lines"] if i in show]
+        if texts and stack(texts, w, h)[3] > ROOM:
+            out.append(f"{s['id']}: {len(texts)} written lines do not fit on one picture: give some of them another shot")
+    return out
+
+
 def lettering(shot: dict, w: int, h: int, faces) -> list[dict]:
     """The words on the screen of one shot, each with its place and its time. faces(t): where the faces are."""
     out, titles, end = [], shot["titles"], shot["seconds"]
     if titles:
-        sizes = [words.HERO if len(x["text"]) <= 14 else words.LINE if i else words.CAPTION for i, x in enumerate(titles)]
-        high = [words.box(x["text"], .5, w, h, z, z != words.LINE)[3] for x, z in zip(titles, sizes)]
-        gap, total = .020, sum(high) + .020 * (len(high) - 1)
+        sizes, high, gap, total = stack([x["text"] for x in titles], w, h)
         f = faces(titles[0]["at"])
 
         def cost(top):
