@@ -63,7 +63,7 @@ def something_new(sheet: dict, rep: Report) -> None:
     """A shot's "new" says what changed at its start; a longer shot may list more: [{"at": film seconds, "what": ...}]."""
     at, limit = [], rep.limits("R09")["gap_s"]
     for s in sheet["shots"]:
-        at += [s["from"]] if filled(s.get("new")) else [n["at"] for n in s.get("new") or [] if filled(n.get("what"))]
+        at += [s["from"]] if filled(s.get("new")) else [n["at"] for n in (s["new"] if isinstance(s.get("new"), list) else ()) if filled(n.get("what"))]
     marks = [0.0, *sorted(at), end(sheet)]
     gaps = [(a, b) for a, b in zip(marks, marks[1:]) if b - a > limit + 1e-6]
     for a, b in gaps:
