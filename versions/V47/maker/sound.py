@@ -136,7 +136,7 @@ def counted(text: str) -> list:
             out.append(ws[i])
             i += 1
             continue
-        said, part, exact, first = [], set(), False, i + bool(sign)        # exact: a point or a unit says where one number ends
+        said, part, times, exact, first = [], set(), set(), False, i + bool(sign)        # exact: a point or a unit says where one number ends
         pieces, digits = [], at(first)[0] in "0123456789"
         while n:
             said.append(n)
@@ -147,7 +147,7 @@ def counted(text: str) -> list:
                 while (more := ("0", i + 1) if at(i) in ("oh", "o") else _amount(ws, i, False))[0]:
                     after, i = after + more[0], more[1]
                 said, exact = [*said, after], True
-                part |= {len(said) - 1} if dot == "point" else set()
+                (part if dot == "point" else times).add(len(said) - 1)
                 if at(i) in BIG and len(after) < 4:
                     said, i = [*said[:-2], str(int(said[-2] + after) * BIG[at(i)] // 10 ** len(after))], i + 1
                     part.discard(len(said))
@@ -165,7 +165,7 @@ def counted(text: str) -> list:
             zero = at(i) in ("oh", "o") and at(i + 1) in SMALL
             n, k = _amount(ws, i + zero, not zero)
             n, first = "0" + n if zero else n, i
-        if len(said) > 1 and said[-1] == "00":                          # 7:00 is seven, and $3.00 is three
+        if len(said) > 1 and said[-1] == "00" and len(said) - 1 in part | times:       # 7:00 is seven, and $3.00 is three
             said.pop()
         short = [x.rstrip("0") if j in part else x for j, x in enumerate(said)]       # 3.50 is 3.5 too
         ways = {" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else set()) | ({"<" + " ".join(pieces)} if len(pieces) > 1 and not exact else set())
