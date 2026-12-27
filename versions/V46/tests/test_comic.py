@@ -720,6 +720,11 @@ class Mixdown(unittest.TestCase):
             film.assemble({"shots": [{"id": "a", "seconds": 1.0}], "fps": 24}, work, None, os.path.join(work, "out.mp4"))
             self.assertGreater(os.path.getsize(os.path.join(work, "out.mp4")), 500)
 
+    def test_the_rain_is_as_long_as_the_film(self):
+        for fps, seconds in ((24, (1.0, 1.1)), (24, (1.0,)), (30, (1.1, 0.7))):
+            rain, hits = mixdown.effects({"fps": fps, "shots": [{"seconds": x} for x in seconds]})
+            self.assertEqual(rain.shape, hits.shape, (fps, seconds))
+
     def test_the_parts_of_the_mix_add_up_to_v45s_mix(self):
         n, g = 3 * mixdown.SR, np.random.default_rng(1)
         music, weather, hits = (g.normal(0, s, (n, 2)) for s in (0.5, 0.05, 0.4))

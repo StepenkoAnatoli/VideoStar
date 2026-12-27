@@ -138,7 +138,7 @@ def krrk(seed: int = 8) -> np.ndarray:
 def weather(duration: float, level: np.ndarray, seed: int = 11) -> np.ndarray:
     """Rain on stone and wind in the gorge for the whole film, stereo. level: the rain's gain, one value per
     1/20 s (the shots set it: a held breath is a shot that turns the rain down)."""
-    n = int(duration * SR)
+    n = int(round(duration * SR))
     g = np.interp(np.arange(n) / SR, np.arange(len(level)) / 20, level)
     out = np.zeros((n, 2))
     for c in range(2):
