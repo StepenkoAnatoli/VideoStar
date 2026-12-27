@@ -68,7 +68,7 @@ def lettering(shot: dict, w: int, h: int, faces) -> list[dict]:
             top += k + gap
     taken = [words.box(x["text"], x["y"], w, h, x["size"], x["bold"]) for x in out]
     for i, x in enumerate(shot["talk"]):
-        if any(same(x["text"], t["text"]) for t in titles):
+        if any(same(x["text"], t["text"]) and t["at"] <= x["at"] + .1 for t in titles):       # it stands there while the line is said
             continue
         ps, at = words.phrases(x["text"]), x["at"] - .06
         stop = min(end, shot["talk"][i + 1]["at"] - .06) if i + 1 < len(shot["talk"]) else min(end, x["at"] + x["seconds"] + .32)

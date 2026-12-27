@@ -1203,6 +1203,13 @@ class Times(unittest.TestCase):
         self.assertGreater(end["titles"][1]["at"], end["titles"][0]["at"])
         self.assertGreater(end["seconds"] - end["titles"][1]["at"], 1.6)
 
+    def test_a_line_has_its_caption_unless_its_title_is_there_while_it_is_said(self):
+        for script, captioned in (("Hello there.\nWe are open today.\nSHOW: Hello there.", ["L1", "L2"]), ("Hello there.\nSHOW: Hello there.\nWe are open today.", ["L3"]), ("SHOW: Hello there.\nHello there.\nWe are open today.", ["L3"]), ("SHOW: Hello there.\nWe are open today.\nHello there.", ["L2"])):
+            lines = board.lines_of(script)
+            s = {"id": "a", "lines": [x["id"] for x in lines], "picture": "x", "size": "medium", "angle": "front", "who": [], "move": "push", "light": "warm", "music": "quiet"}
+            shot = times.make({"shots": [s]}, lines, {x["id"]: 1.2 for x in lines if "say" in x}, 24)["shots"][0]
+            self.assertEqual(sorted({x["id"] for x in times.lettering(shot, 1080, 1920, lambda t: []) if x["kind"] == "caption"}), captioned, script)
+
     def test_a_long_shot_jumps_closer_and_a_short_one_does_not(self):
         self.assertIsNone(self.t["shots"][0]["closer_at"])
         c = self.t["shots"][1]["closer_at"]
