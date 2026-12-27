@@ -37,7 +37,7 @@ def phonemes(text: str, says: dict, to_ipa) -> str | None:
 def _signs(text: str) -> str:
     """The signs that mean another number when they are lost, in words: 5-10 is "5 to 10", .5 is 0.5, 1/2 is "one half",
     and in the middle of a sentence No. 1 is "number 1". The dashes of a telephone number are not said."""
-    number = r"[$€£]?\d+(?:[.,:]\d+)*%?"
+    number = r"[$€£]?\d+(?:[.,:]\d+)*(?:%|(?:k|m|bn?)\b)?"
 
     def dashes(m):
         parts = re.split("[-–—]", m[0])
@@ -52,10 +52,11 @@ def _signs(text: str) -> str:
     for sign, plain in (("½", "1/2"), ("¼", "1/4"), ("¾", "3/4"), ("⅓", "1/3"), ("⅔", "2/3")):
         text = re.sub(rf"(?<=\d){sign}", " " + plain, text).replace(sign, plain)
     text = re.sub(r"(?<![\w.])\.(?=\d)", "0.", text)
-    text = re.sub(rf"(?<![\w.,:-]){number}(?:[-–—]{number})+(?!\w|[-–—]\d)", dashes, text)
+    text = re.sub(rf"(?<![\w.,:-]){number}(?:[-–—]{number})+(?!\w|[-–—]\d)", dashes, text, flags=re.I)
     text = re.sub(r"(?<![\w./])(?:(\d+) )?(\d+)/(\d+)(?![\w/])", fraction, text)
+    text = re.sub(r"\b(\d+)x\b", r"\1 times", text)
     size = {"k": "thousand", "m": "million", "b": "billion", "bn": "billion"}
-    text = re.sub(r"([$€£]\d[\d.,]*)\s?(k|m|bn?)\b", lambda m: f"{m[1]} {size[m[2].lower()]}", text, flags=re.I)
+    text = re.sub(r"([$€£]\d[\d.,]*(?: to \d[\d.,]*)?)\s?(k|m|bn?)\b", lambda m: f"{m[1]} {size[m[2].lower()]}", text, flags=re.I)
     return re.sub(r"(?<=[\w,] )No\.\s*(?=\d)", "number ", text)
 
 
@@ -73,16 +74,17 @@ def aloud(text: str) -> str:
         rest = int(rest.ljust(2, "0") or 0)
         if not rest:
             return f"{whole} {one if whole == '1' or after else many}{after}"
-        pence = f"{rest} {small[:-1] if rest == 1 else small}" if small else f"{rest}" if whole.strip("0") else f"{rest} pence"
-        return (f"{whole} {one if whole == '1' else many} " + ("and " if small else "") + pence if whole.strip("0") else pence) + after
+        pence = f"{rest} {small[:-1] if rest == 1 else small}" if small else f"{rest}" if whole.strip("0") and rest > 9 else f"{rest} pence"
+        return (f"{whole} {one if whole == '1' else many} " + ("and " if small or rest < 10 else "") + pence if whole.strip("0") else pence) + after
     text = _signs(re.sub(r"#\s?(?=\d)", "number ", text))
-    text = re.sub(r"([$€£])(\d[\d.,]*) to (?:\1)?(\d+(?:[.,]\d+)*)(?! (?:thousand|million|billion)\b)", lambda m: f"{m[2]} to {m[3]} " + {"$": "dollars", "€": "euros", "£": "pounds"}[m[1]], text, flags=re.I)
+    text = re.sub(r"([$€£])(\d[\d.,]*) to (?:\1)?(\d+(?:[.,]\d+)*( (?:thousand|million|billion)\b)?)", lambda m: f"{m[2]} to {m[3]} " + {"$": "dollars", "€": "euros", "£": "pounds"}[m[1]], text, flags=re.I)
     text = re.sub(r"([$€£])(\d+(?:,\d{3})*(?:\.\d+)?)( (?:thousand|million|billion)\b)?(-a-\w+| (?:prize|gift|bill|note|voucher|plan|discount|coupon|card)\b)?", price, text, flags=re.I)
     text = re.sub(r"\b(\d{1,2}):00(?=\s?[ap]\.?m\b)", r"\1", text, flags=re.I)
     text = re.sub(r"\b(\d{1,2}):00\b(?!:)", r"\1 o'clock", text)
     text = re.sub(r"\b(\d{1,2}):0(\d)\b(?!:)", r"\1 oh \2", text)
     said = {str(n): w for w, n in reversed(SMALL.items())}
     text = re.sub(r"(?:\b(1\d)|['’]|\b)([2-9]0)s\b", lambda m: (said[m[1]] + " " if m[1] else "") + said[m[2]][:-1] + "ies", text)
+    text = re.sub(r"\b2000s\b", "two thousands", text)
     return re.sub(r"(?<=[a-z])/(?=[a-z])", " ", text, flags=re.I)
 
 
@@ -125,7 +127,7 @@ SMALL |= {w + "th": SMALL[w] for w in list(SMALL) if w.endswith("teen")} | {w[:-
 FRACTIONS = {2: "half", 3: "third", 4: "quarter", 5: "fifth", 8: "eighth"}
 ORDINALS = {w for w in SMALL if w.endswith(("th", "first", "second", "third"))}
 BIG = {"thousand": 10 ** 3, "million": 10 ** 6, "billion": 10 ** 9}
-WHOLE, PART = {"dollar", "dollars", "euro", "euros", "pound", "pounds"}, {"cent", "cents"}
+WHOLE, PART = {"dollar", "dollars", "euro", "euros", "pound", "pounds"}, {"cent", "cents", "pence"}
 
 
 def _whole(w: str) -> list[str]:
@@ -147,6 +149,7 @@ def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
     text = re.sub(r"\s*\bo['’]clock\b", "", _signs(text), flags=re.I)
     text = re.sub(r"\b(?:one|an?|1)[ -](?=half\b)", "", text, flags=re.I)
+    text = re.sub(r"\bthousands\b", "thousand s", text, flags=re.I)              # the two thousands are the 2000s
     text = re.sub(r"\ba (?=(?:third|quarter)\b)", "one ", text, flags=re.I)
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bper cent\b", "percent", re.sub(r"\bcan not\b", "cannot", text, flags=re.I), flags=re.I))
     t = re.sub(r"(?<![\w.,:)])[-−–](?=[$€£]?\d)", " minus ", t)
@@ -162,19 +165,18 @@ def _amount(ws: list[str], i: int, big: bool = True, gaps=()) -> tuple[str, int]
     """The one number that starts at word i, in digits, and where it ends; "" when none starts there. In
     "three fifty" that is 3. gaps: the words with a pause before them: "forty, one" is not 41, but "two thousand, five hundred" is one."""
     at = lambda k: ws[k] if k < len(ws) else ""
-    if at(i)[:1] in tuple("0123456789"):
-        if big and at(i + 1) in {"hundred", *BIG}:
-            return str(int(ws[i]) * {"hundred": 100, **BIG}[ws[i + 1]]), i + 2
+    digit = lambda w: w[:1] in tuple("0123456789")
+    if digit(at(i)) and not (big and at(i + 1) in {"hundred", *BIG}):
         return ws[i], i + 1
     if big and at(i) == "a" and at(i + 1) in {"hundred", *BIG}:
         i += 1
     total, part, room, start = 0, 0, 1000, i           # room: a number to be added now must be smaller than this
     while True:
         w = at(i) if i == start or i not in gaps or ws[i - 1] in BIG else ""
-        k = i + 1 if w == "and" and i > start and ws[i - 1] in {"hundred", *BIG} and at(i + 1) in SMALL else i
-        v = SMALL.get(at(k)) if w else None
-        if v is not None and v < room and (v or i == start):
-            part, room, i = part + v, 10 if v >= 20 else 0, k + 1
+        k = i + 1 if w == "and" and i > start and ws[i - 1] in {"hundred", *BIG} and (at(i + 1) in SMALL or digit(at(i + 1))) else i
+        v = None if not w else int(at(k)) if digit(at(k)) and (i == start or ws[k - 1] in {"and", "hundred", *BIG}) else SMALL.get(at(k))       # 1 million 500 thousand
+        if v is not None and (v < room or i == start) and (v or i == start):
+            part, room, i = part + v, 10 if v >= 20 and not digit(at(k)) else 0, k + 1
         elif big and w == "hundred" and part < 100:
             part, room, i = (part or 1) * 100, 100, i + 1
         elif big and w in BIG and (not total or total % (BIG[w] * 1000) == 0):
@@ -262,7 +264,7 @@ def counted(text: str) -> list:
                 ended, i = True, i + 1
             if ended:
                 break
-            zero = at(i) in ("oh", "o") and at(i + 1) in SMALL
+            zero = at(i) in ("oh", "o") and (at(i + 1) in SMALL or at(i + 1) in tuple("123456789"))
             n, k = _amount(ws, i + zero, not zero, gaps)
             n, first = "0" + n if zero else n, i
         if len(said) > 1 and said[-1] == "00" and len(said) - 1 in part | times:       # 7:00 is seven, and $3.00 is three
