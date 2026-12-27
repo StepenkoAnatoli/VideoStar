@@ -16,6 +16,7 @@ V45 = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 if V45 not in sys.path:
     sys.path.append(V45)
 from director import sound, voice  # noqa: E402
+from director.files import digest  # noqa: E402
 
 SR = sound.SR
 MODELS = os.environ.get("VOICE_MODELS", "/home/claude/x/tts")
@@ -83,12 +84,19 @@ def mouth(x: np.ndarray) -> dict:
     return {"open": [round(float(v), 2) for v in open_], "wide": [round(float(v), 2) for v in np.clip(high * 2.5, 0, 1)]}
 
 
+def made_for(spec: dict) -> str:
+    """The digest of what the story gives the voices: every line, and the voice of whoever says it."""
+    return digest([[l, spec["characters"][l["who"]].get("voice")] for l in film_lines(spec)])
+
+
 def make(spec: dict, out: str, speak=None) -> dict:
     """Speak every line: out/voice/ID.wav (stereo, in its place), lines.json and mouths.json. Returns
     {"lines": {id: seconds}, "problems": [...]}: a line that runs past its shot, or into the next line."""
     speak = speak or voice.kokoro(MODELS)
     folder = os.path.join(out, "voice")
     os.makedirs(folder, exist_ok=True)
+    if os.path.exists(os.path.join(folder, "lines.json")):          # it speaks for the voices before these
+        os.unlink(os.path.join(folder, "lines.json"))
     got, mouths, problems, ends = {}, {}, [], []
     for l in film_lines(spec):
         v = spec["characters"][l["who"]]["voice"]
@@ -114,8 +122,8 @@ def make(spec: dict, out: str, speak=None) -> dict:
     for (a0, e0, i0), (a1, e1, i1) in zip(sorted(ends), sorted(ends)[1:]):
         if e0 + 0.08 > a1:
             problems.append(f"{i0}: ends at {e0:.2f} s, on top of {i1} at {a1:.2f} s")
-    rep = {"lines": got, "problems": problems}
-    for name, data in (("lines.json", rep), ("mouths.json", mouths)):
+    rep = {"made_for": made_for(spec), "lines": got, "problems": problems}
+    for name, data in (("mouths.json", mouths), ("lines.json", rep)):
         with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
     return rep

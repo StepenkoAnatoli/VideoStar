@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import numpy as np
-from . import soundfx
+from . import soundfx, voices
 from .anim import Clock, resolve
 from .film import file_hash
 from .spec import duration, lines as film_lines, timeline
@@ -86,8 +86,12 @@ def made_for(spec: dict) -> str:
 def make(spec: dict, out: str, hear=None, lufs: float = -14.0) -> dict:
     """Writes out/sound/master.wav, the mix's parts in out/sound/stems/ and out/sound/sound.json. Needs out/voice/ from the voice step."""
     folder, vdir = os.path.join(out, "sound"), os.path.join(out, "voice")
+    if not os.path.exists(os.path.join(vdir, "lines.json")):
+        raise ValueError("there are no voices yet: run voice first")
     with open(os.path.join(vdir, "lines.json"), encoding="utf-8") as f:
         said = json.load(f)
+    if said.get("made_for") != voices.made_for(spec):
+        raise ValueError("the voices were made for another version of the story: run voice again")
     if said["problems"]:
         raise ValueError("voice: " + "; ".join(said["problems"]))
     total = duration(spec)
