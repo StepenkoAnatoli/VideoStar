@@ -29,7 +29,7 @@ Four more, for when something stands in the way:
 
 ```bash
 python -m maker answer ~/films/shop "his words"                    # the writer asked something only he can say
-python -m maker wish ~/films/shop oven 2 "I meant this one"        # he wanted a picture changed that is gone: for picture 2 now (or none)
+python -m maker wish ~/films/shop oven 2 "I meant this one"        # he wanted a picture changed that is gone: for picture 2 now (none: he takes a change back)
 python -m maker heard ~/films/shop L3 "I listened, it is clear"     # the recogniser did not understand a line that is fine
 python -m maker look ~/films/shop "there are five fingers"          # the last look named a fault that is none
 ```
@@ -49,7 +49,7 @@ a name the voice would say wrong.
 
 **The brain and the eyes.** The writing, the shot list and the last look need a language model. `--brain` and `--eyes` take
 `hand` (questions appear as files in the film folder, for any chat to answer) or `NAME@URL` of a model on this machine.
-Addresses elsewhere are refused, so the tool cannot spend money. What `new` was started with is used until another one is named. The eyes should be somebody who did not make the film.
+Addresses elsewhere are refused, so the tool cannot spend money. What was named last, for `new` or for any later command, is used until another one is named. The eyes should be somebody who did not make the film.
 
 ## What it holds itself to
 

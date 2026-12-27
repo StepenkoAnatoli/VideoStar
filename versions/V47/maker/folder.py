@@ -108,8 +108,8 @@ class Folder:
         if not self.has(FILM):
             return
         k = max((int(m[1] or 1) for n in os.listdir(self.path) if (m := re.fullmatch(r"film \(older version(?: (\d+))?\)\.mp4", n))), default=0) + 1
-        if k > 1:
-            last = os.lstat(self.at(f"film (older version{f' {k - 1}' if k > 2 else ''}).mp4"))
+        if k > 1 and os.path.lexists(before := self.at(f"film (older version{f' {k - 1}' if k > 2 else ''}).mp4")):       # not when he gave a copy such a name himself
+            last = os.lstat(before)
             if stat.S_ISREG(last.st_mode) and not last.st_size:             # a name that was taken by a run that died before the film got it
                 k -= 1
                 return os.replace(self.at(FILM), self.at(f"film (older version{f' {k}' if k > 1 else ''}).mp4"))

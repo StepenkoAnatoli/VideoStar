@@ -639,13 +639,13 @@ class Film(unittest.TestCase):
     def test_no_shot_takes_the_name_of_another_picture_file(self):
         """The painter would wait for ever for a picture that is made from itself."""
         lines = board.lines_of(SCRIPT)
-        for name in ("person-mira", "given-face", "person-x"):
+        for name, clash in (("person-mira", True), ("given-oven", True), ("given-mira", True), ("person-x", False), ("given-up", False)):       # a list from before this rule stays good where nothing clashes
             b = shots()
             next(s for s in b["shots"] if s["id"] == "face")["id"] = name
             for s in b["shots"]:
                 if s.get("same_as") == "face":
                     s["same_as"] = name
-            self.assertTrue(any(name in e and "begin with" in e for e in board.faults(b, lines)), name)
+            self.assertEqual(any(name in e and "another picture" in e for e in board.faults(b, lines)), clash, name)
         b = shots()
         b["people"]["a/b"] = b["people"].pop("mira")
         for s in b["shots"]:
@@ -727,6 +727,44 @@ class Film(unittest.TestCase):
         self.assertEqual([x["wishes.json"] for x in got], [[]] * len(got))
         seeds = [next(s for s in x["board.json"]["board"]["shots"] if s["id"] == "face")["seed"] for x in got]
         self.assertEqual(seeds, [2] * (len(got) - 3) + [3] * 3)         # after its very last file the change is over, and the same words are another one
+
+    def test_he_may_take_a_change_back(self):
+        """Also one that no description can grant: the only close face, wanted from far away."""
+        self.ready()
+        far = json.dumps({**CHANGE, "size": "wide"})
+
+        def go(m=None):
+            m = m or self.maker()
+            m.brain = llm.Scripted({"change-face-2": [far] * 3})
+            m.go()
+        m = self.maker()
+        m.brain = llm.Scripted({"change-face-2": [far] * 3})
+        with self.assertRaisesRegex(llm.GaveUp, "(?s)face.*close.*maker wish FOLDER face none"):
+            m.change(2, "show all of her, from far away")
+        with self.assertRaisesRegex(llm.GaveUp, "maker wish FOLDER face none"):
+            go()
+        before = self.maker().f.read("board.json")
+        self.maker().wish("face", None, "no, leave it as it was")
+        self.assertEqual((self.maker().f.read("wishes.json"), self.maker().f.read("board.json")), ([], before))
+        self.maker().yes("yes")                                         # the pictures he saw are still the ones there
+        with self.assertRaisesRegex(ValueError, "no wish is waiting"):
+            self.maker().wish("face", None, "leave it")
+
+    def test_his_own_picture_grants_the_change_he_waits_for(self):
+        self.ready()
+        m = self.maker()
+        m.brain = tool.ByHand(os.path.join(self.dir, "ask"))
+        with self.assertRaises(room.Waiting):
+            m.change(2, "she looks too sad")
+        cv2.imwrite(os.path.join(self.dir, "pictures", "given-face.png"), np.random.default_rng(1).integers(0, 255, (512, 288, 3), np.uint8))
+        with self.assertRaisesRegex(folder.Stop, "pictures are ready"):
+            self.maker().go()
+        self.assertEqual(self.maker().f.read("wishes.json"), [])
+
+    def test_a_letter_the_font_lacks_is_named_before_there_is_a_film(self):
+        with self.assertRaisesRegex(ValueError, "(?s)🙂.*lamp that wakes you"):
+            self.maker().new(script=SCRIPT + "\nSHOW: The lamp that wakes you 🙂.")
+        self.maker().new(script=SCRIPT + "\n(A phone with a 🙂 on it)")          # nobody writes that on the film
 
     def test_a_wish_belongs_to_the_shot_list_it_was_made_for(self):
         self.ready()
@@ -1025,6 +1063,21 @@ class Steps(unittest.TestCase):
             with open(f.at("film (older version 2).mp4"), encoding="utf-8") as g:
                 self.assertEqual(g.read(), "A")
 
+    def test_a_name_he_gave_a_copy_himself_stops_nothing(self):
+        for his in ("film (older version 1).mp4", "film (older version 7).mp4", "film (older version 0).mp4"):
+            with tempfile.TemporaryDirectory() as d:
+                f = folder.Folder(d)
+                for name, text in ((his, "his"), ("film.mp4", "A")):
+                    with open(f.at(name), "w", encoding="utf-8") as g:
+                        g.write(text)
+                f.retire()
+                got = {}
+                for n in os.listdir(d):
+                    if n.startswith("film"):
+                        with open(f.at(n), encoding="utf-8") as g:
+                            got[g.read()] = n
+                self.assertEqual((got["his"], len(got), "film.mp4" in got.values()), (his, 2, False))
+
     def test_a_film_that_appears_at_the_last_moment_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as d:
             f = folder.Folder(d)
@@ -1252,11 +1305,16 @@ class Sound(unittest.TestCase):
                             ("One in ten of us.", "1 in 10 of us."), ("Budget $350 for delivery and three fifty for tea.", "Budget $350 for delivery and $3.50 for tea."), ("Budget three fifty for delivery and $350 for installation.", "Budget $3.50 for delivery and $350 for installation."),
                             ("Two and two and two is six.", "2 and 2 and 2 is 6."), ("We don't open on Sundays.", "We do not open on Sundays."), ("I cannot help you.", "I can't help you."), ("It will not stop.", "It won’t stop."), ("It's not late.", "It isn't late."),
                             ("It is late.", "It's late."), ("You'll see.", "You will see."), ("We're open.", "We are open."), ("I'm here.", "I am here."), ("They've gone.", "They have gone."), ("Let's go.", "Let us go."), ("That is Ada's shop.", "That's Ada's shop."), ("Our sale ends on the 15th of May.", "Our sale ends on the fifteenth of May."), ("The thirtieth.", "The 30th."), ("The forty first time.", "The 41st time."), ("The ninetieth day.", "The 90th day."),
-                            ("The hundredth order.", "The 100th order."), ("The two hundred and fifth order.", "The 205th order."), ("The thousandth order.", "The 1,000th order."), ("It costs five dollars and five cents.", "It costs $5 and 5 cents."), ("It made 1.5 million dollars.", "It made $1.5 million."), ("It costs 3.50 euros.", "It costs €3.50."), ("Studio 54 is open.", "Studio fifty four is open."), ("Three point two five metres.", "3.25 metres."), ("At seven oh five.", "At 7 05."), ("The cable is 3.50 metres long.", "The cable is three point five metres long."), ("It is three point five metres long.", "It is 3.50 metres long."), ("It costs $3.50.", "It costs $3.5."), ("Version two point oh.", "Version 2."), ("It weighs 0.250 grams.", "It weighs 0.25 grams."), ("The temperature is -5 degrees today.", "The temperature is minus five degrees today."), ("It is minus three point five outside.", "It is -3.5 outside."), ("Negative five.", "Minus 5."), ("Ten minus five is five.", "10 minus 5 is 5."), ("It lost -$20 today.", "It lost minus twenty dollars today."), ("From 5-10 people.", "From 5 10 people."), ("A twenty-one day trip.", "A 21-day trip."), ("A second look.", "A second look.")):
+                            ("The hundredth order.", "The 100th order."), ("The two hundred and fifth order.", "The 205th order."), ("The thousandth order.", "The 1,000th order."), ("It costs five dollars and five cents.", "It costs $5 and 5 cents."), ("It made 1.5 million dollars.", "It made $1.5 million."), ("It costs 3.50 euros.", "It costs €3.50."), ("Studio 54 is open.", "Studio fifty four is open."), ("Three point two five metres.", "3.25 metres."), ("At seven oh five.", "At 7 05."), ("The cable is 3.50 metres long.", "The cable is three point five metres long."), ("It is three point five metres long.", "It is 3.50 metres long."), ("It costs $3.50.", "It costs $3.5."), ("Version two point oh.", "Version 2."), ("It weighs 0.250 grams.", "It weighs 0.25 grams."), ("The temperature is -5 degrees today.", "The temperature is minus five degrees today."), ("It is minus three point five outside.", "It is -3.5 outside."), ("Negative five.", "Minus 5."), ("Ten minus five is five.", "10 minus 5 is 5."), ("It lost -$20 today.", "It lost minus twenty dollars today."), ("From 5-10 people.", "From 5 10 people."), ("A twenty-one day trip.", "A 21-day trip."), ("A second look.", "A second look."),
+                            ("We are the number one bakery in town.", "We are the No. 1 bakery in town."), ("We are the No. 1 bakery in town.", "We are the number one bakery in town."), ("We're number one!", "We're #1!"), ("Order no. 5 is ready.", "Order number 5 is ready."), ("Is it late? No. 5 minutes more.", "Is it late? No, 5 minutes more."),
+                            ("Nobody's going to answer the phone.", "Nobody is going to answer the phone."), ("This one is better.", "This one's better."), ("No one's here.", "No one is here."), ("Ten per cent off.", "10% off."),
+                            ("Come on May fifth, twenty twenty six.", "Come on May 5th, 2026."), ("Call 0800 123 456 today.", "Call 0800 123456 today."), ("Call 0800 123456 today.", "Call 0800 123 456 today.")):
             self.assertFalse(sound.heard_wrong(said, heard, []), (said, heard))
         for said, heard in (("It costs three dollars.", "It costs."), ("Forty cups by Friday.", "Cups by Friday."), ("We open at seven thirty.", "We are open."), ("It costs three dollars and five cents.", "It costs three dollars."), ("It costs three dollars and five cents.", "It costs $5."), ("Three and four make seven.", "Four make seven."),
                             ("Three and four make seven.", "Three make seven."), ("Nine thousand times.", "Nine times."), ("We open at seven thirty.", "We open at seven."), ("It takes 15 minutes.", "It takes 50 minutes."), ("It costs $3.50.", "It costs $350."), ("It costs three hundred fifty.", "It costs $3.50."), ("It costs three hundred fifty.", "It costs three fifty."), ("At seven oh five.", "At 7:50."), ("1.5 million cups.", "1.5 cups."), ("One, two, three, go.", "12, 3, go."), ("Twelve three.", "One twenty three."), ("Back in the nineties.", "Back in the 80s."), ("We are not open on Sunday morning.", "We are now open on Sunday morning."),
                             ("You will never lose an order again.", "You will lose an order again."), ("We are not open on Sunday, but open on Monday.", "We are open on Sunday, but not open on Monday."),
+                            ("Is it late? No. 5 minutes more and we are all on our way home.", "Is it late? 5 minutes more and we are all on our way home."), ("What number do you want today? No. 5 minutes more and I am ready.", "What number do you want today? 5 minutes more and I am ready."), ("We are the number one bakery.", "We are the number two bakery."),
+                            ("Come on May fifth, twenty twenty six.", "Come on May 5th, 2062."), ("Come on May fifth, twenty twenty six.", "Come on May 5th, 2020."), ("Call 0800 123 456 today.", "Call 0800 123465 today."), ("Room one, twenty three.", "Room 12, 3."), ("Shops one, two and three.", "Shops 1 and 23."),
                             ("In the summer when it is hot and everybody is at the beach we are not open but open all evening long for you.", "In the summer when it is hot and everybody is at the beach we are open but not open all evening long for you."), ("It is not very very late.", "It is very not very late."),
                             ("We never sleep and you do.", "We sleep and you never do."), ("We are not open on Sundays but we work all week.", "We are closed not on Sundays but we work all week."),
                             ("We are open not on Sundays but we work all week.", "We are not closed on Sundays but we work all week."), ("We are not really open on Sundays but we work all week long now.", "We are closed not down on Sundays but we work all week long now."), ("I can't say it was him today.", "I can say it wasn't him today."), ("You will lose an order again today.", "You will not lose an order again today."), ("3.05 metres.", "3.5 metres."), ("3.50 metres.", "3.05 metres."), ("3.50 metres.", "35 metres."), ("Come at 7:50.", "Come at 7:05."), ("Budget three fifty for delivery and $350 for installation.", "Budget three fifty for delivery and $3.50 for installation."),
@@ -1269,6 +1327,16 @@ class Sound(unittest.TestCase):
     def test_only_a_number_inside_a_name_is_excused(self):
         for said, heard, wrong in (("Lumo 2 is here.", "Lou Moe too is here.", False), ("We have 2 shops.", "We have 10 shops.", True), ("We have 2 shops.", "We have 2 old shops.", True), ("Lumo 2 has 3 lights.", "Loomo has 3 lights.", False), ("Lumo 2 has 3 lights.", "Loomo has 4 lights.", True)):
             self.assertEqual(sound.heard_wrong(said, heard, ["Lumo 2"]), wrong, (said, heard))
+
+    def test_a_number_of_the_line_is_not_taken_for_the_one_in_the_name(self):
+        self.assertFalse(sound.heard_wrong("Studio 54 has 54 chairs.", "Studio has 54 chairs.", ["Studio 54"]))
+        self.assertTrue(sound.heard_wrong("Studio 54 has 54 chairs.", "Studio 54 has chairs.", ["Studio 54"]))
+
+    def test_a_not_is_excused_only_inside_the_name_itself(self):
+        for said, heard, wrong in (("We offer no refunds after your first visit.", "We offer refunds after your first visit.", True), ("We offer refunds after your first visit.", "We offer no refunds after your first visit.", True), ("No Limits offers no refunds after your visit.", "No limits offers refunds after your visit.", True),
+                                   ("No Limits offers no refunds after your visit.", "Know limits offers refunds after your visit.", True), ("No Limits offers no refunds after your visit.", "Know limits offers no refunds after your visit.", False), ("No Limits offers no refunds after your visit.", "No limit offers no refunds after your visit.", False),
+                                   ("Come to No Limits today.", "Come to know limits today.", False)):
+            self.assertEqual(sound.heard_wrong(said, heard, ["No Limits"]), wrong, (said, heard))
 
     def test_an_unclear_line_is_said_another_way(self):
         t = Tools()
@@ -1316,7 +1384,8 @@ class Command(unittest.TestCase):
                 command.main(["go", f])
                 command.main(["go", f, "--eyes", "other@http://localhost:8081/v1"])
                 command.main(["go", f, "--brain", "hand"])
-            self.assertEqual(seen, [("small", "somebody else, by hand"), ("small", "other"), ("by hand", "somebody else, by hand")])
+                command.main(["go", f])
+            self.assertEqual(seen, [("small", "somebody else, by hand"), ("small", "other"), ("by hand", "other"), ("by hand", "other")])      # until another one is named: a finished film would be looked at again by somebody else
 
     def test_a_script_saved_with_a_mark_at_its_start_is_read_right(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:

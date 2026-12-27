@@ -54,6 +54,7 @@ class Maker:
         if bool(request.strip()) == bool(script.strip()):
             raise ValueError("give a sentence or a script, one of the two")
         lines = board.lines_of(script) if script.strip() else None      # a script that cannot be read leaves the folder free
+        self._letters(lines or [])
         for left in ("lines.json", "asks.json"):        # from a start that was killed before there was a film
             if self.f.has(left):
                 os.unlink(self.f.at(left))
@@ -62,6 +63,13 @@ class Maker:
         if asks:
             self.f.write("asks.json", asks)
         self.f.write("film.json", {"request": request.strip(), "subject": subject or {}, "seconds": seconds, "says": (subject or {}).get("say_as", {}), "by": "owner" if script.strip() else "writer"})       # last: with it, there is a film
+
+    @staticmethod
+    def _letters(lines: list[dict]) -> None:
+        """Everything said or shown is written on the film, and a letter the font lacks would be a box."""
+        for x in lines:
+            if "see" not in x and (gone := words.missing(board.words(x))):
+                raise ValueError(f"the font has no letter {' '.join(gone)} for this line: {board.words(x)}. Write it without")
 
     @functools.cached_property
     def film(self) -> dict:
@@ -145,6 +153,7 @@ class Maker:
                 raise ValueError(NOT_SHOWN)
             if not choice or not 1 <= choice <= len(scripts):
                 raise ValueError("which script does he want: 1, 2 or 3?")
+            self._letters(board.lines_from(scripts[choice - 1]))
             self.f.answer("words", scripts, said, choice=choice)
             return "words"
         if choice is not None:
@@ -224,12 +233,13 @@ class Maker:
             wishes[:] = [w for w in wishes if w not in there] + [{"shot": s["id"], "said": said, "last": said, "seed": seed + 1, "of": of}]
 
     def wish(self, shot: str, n: int | None, said: str) -> None:
-        """A wish for a picture the shot list no longer has: he says which picture it is for now, or (n None) that it is not needed."""
+        """A wish for a picture the shot list no longer has: he says which picture it is for now. Any wish that is still
+        waiting he may take back (n None)."""
         with self.f.alone():
             lines = self.words()
             b, wishes, of = self.board(lines), self._wishes(), digest(lines)
             painted = [s for s in b["shots"] if s.get("same_as") is None]
-            w = next((w for w in wishes if w["shot"] == shot and self._shot(w, b, of) is None), None)
+            w = next((w for w in wishes if w["shot"] == shot and (n is None or self._shot(w, b, of) is None)), None)
             if w is None:
                 raise ValueError(f"no wish is waiting for a picture called {shot}")
             if n is not None and not 1 <= n <= len(painted):
@@ -256,7 +266,7 @@ class Maker:
             if s is None:
                 gone.append(w)
                 continue
-            if int(s.get("seed", 1)) < w["seed"]:
+            if int(s.get("seed", 1)) < w["seed"] and not self._given(s["id"]):       # a picture he gave himself since is what he wanted
                 self._describe(b, lines, s, w)
             self.f.write("wishes.json", [x for x in self._wishes() if x != w])
         return gone
@@ -266,7 +276,11 @@ class Maker:
             return [f"{k} must be one of the allowed words" for k, ok in (("size", board.SIZES), ("angle", board.ANGLES), ("light", board.LIGHTS)) if a.get(k) not in tuple(ok)] + \
                 ([] if isinstance(a.get("picture"), str) and len(board.tokens(a["picture"])) >= 8 else ["picture must be one or two full sentences"]) or \
                 board.faults({**b, "shots": [{**x, **{k: a[k] for k in ("picture", "size", "angle", "light")}} if x is s else x for x in b["shots"]]}, lines)
-        a = self._ask(self.brain, f"change-{s['id']}-{w['seed']}", board.ask_change(s, w["said"], b), check)
+        try:
+            a = self._ask(self.brain, f"change-{s['id']}-{w['seed']}", board.ask_change(s, w["said"], b), check)
+        except llm.GaveUp as e:
+            e.args = (f"{e}\nIf he takes the change back: python -m maker wish FOLDER {s['id']} none \"his words\"",)
+            raise
         seen = self.f.read("board.json").get("shown") == digest(b)
         s.update({k: a[k] for k in ("picture", "size", "angle", "light")}, seed=w["seed"])
         self.f.write("board.json", {"lines": digest(lines), "board": b, **({"shown": digest(b)} if seen else {})})

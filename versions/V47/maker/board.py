@@ -129,13 +129,14 @@ def faults(b, lines: list[dict]) -> list[str]:
     else:
         errs += [f"voices: {w} speaks and has no voice" for w in who if w not in voices and w.lower() != "narrator"]
     seen, shots = [], b["shots"]
+    files = {f"person-{p}" for p in people} | {f"given-{x}" for x in [*people, *(s.get("id") for s in shots)]}
     for i, s in enumerate(shots, 1):
         n = s.get("id") if isinstance(s.get("id"), str) and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,20}", s["id"]) else None
         if not n:
             errs.append(f"shot {i}: id must be short, in lower-case letters, digits, - or _")
             n = f"shot {i}"
-        elif n.startswith(("person-", "given-")):
-            errs.append(f"{n}: a shot's id cannot begin with person- or given-: those are other pictures")
+        elif n in files:
+            errs.append(f"{n}: another picture has this file name: give the shot another id")
         elif n in [x.get("id") for x in shots[:i - 1]]:
             errs.append(f"{n}: used twice")
         if not isinstance(s.get("lines"), list) or not all(isinstance(x, str) for x in s["lines"]):

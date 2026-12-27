@@ -65,7 +65,7 @@ def alone(x: np.ndarray) -> np.ndarray:
 
 SMALL = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 SMALL |= {w: 10 * n for n, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
-LONG = {"can't": "cannot", "won't": "will not", "shan't": "shall not", "let's": "let us", **{w + "'s": w + " is" for w in "it that this what there here he she who where how when everything nothing".split()}}
+LONG = {"can't": "cannot", "won't": "will not", "shan't": "shall not", "let's": "let us", **{w + "'s": w + " is" for w in "it that this what there here he she who where how when everything nothing nobody somebody anybody everybody someone anyone everyone one".split()}}
 DECADES = {w[:-1] + "ies": w for w in SMALL if w.endswith("ty")}
 SMALL |= {w: n for n, w in enumerate("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(), 1)}
 SMALL |= {w + "th": SMALL[w] for w in list(SMALL) if w.endswith("teen")} | {w[:-1] + "ieth": SMALL[w] for w in list(SMALL) if w.endswith("ty")}
@@ -87,7 +87,7 @@ def _whole(w: str) -> list[str]:
 
 def _split(text: str) -> list[str]:
     """The words, with every number written in digits standing alone: 9,000 is one, 3.50 and 7:30 are two with a point between, 3rd and 7pm lose their letters."""
-    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bcan not\b", "cannot", text, flags=re.I))
+    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", re.sub(r"\bper cent\b", "percent", re.sub(r"\bcan not\b", "cannot", text, flags=re.I), flags=re.I))
     t = re.sub(r"(?<![\w.,:)])[-−–](?=[$€£]?\d)", " minus ", t)
     t = re.sub(r"([$€£])(\d+(?:\.\d+)?(?: (?:thousand|million|billion)\b)?)", lambda m: m[2] + {"$": " dollars ", "€": " euros ", "£": " pounds "}[m[1]], t, flags=re.I)
     t = re.sub(r"(?<=\d)[.:](?=\d)", lambda m: {".": " point ", ":": " colon "}[m[0]], re.sub(r"\b([ap])\.m\b\.?", r"\1m", t, flags=re.I))
@@ -122,7 +122,7 @@ def _amount(ws: list[str], i: int, big: bool = True) -> tuple[str, int]:
 def counted(text: str) -> list:
     """The words of a line, with each number (or numbers said in one breath) as the set of ways it can be written, so that
     three fifty, $3.50 and 3:50 are the same and $3 is not. A sign or a word for money or percent beside it is not
-    compared. "<350" is said in parts, and "~350" written in one piece: three fifty may come back as 350, and three
+    compared. "<3 50" is said in parts, and "~350" written in one piece: three fifty may come back as 350, and three
     hundred fifty is only 350."""
     ws, out, i = _split(text), [], 0
     at = lambda k: ws[k] if k < len(ws) else ""
@@ -133,9 +133,11 @@ def counted(text: str) -> list:
             out.append(ws[i])
             i += 1
             continue
-        said, part, exact, digits = [], set(), False, at(i + bool(sign))[0] in "0123456789"        # exact: a point or a unit says where one number ends
+        said, part, exact, first = [], set(), False, i + bool(sign)        # exact: a point or a unit says where one number ends
+        pieces, digits = [], at(first)[0] in "0123456789"
         while n:
             said.append(n)
+            pieces.append("~" * (at(first)[0] in "0123456789") + n)
             i = k
             if (dot := at(i)) in ("point", "colon") and (at(i + 1) in ("oh", "o") or _amount(ws, i + 1, False)[0]):
                 after, i = "", i + 1
@@ -159,32 +161,71 @@ def counted(text: str) -> list:
                 i += 1
             zero = at(i) in ("oh", "o") and at(i + 1) in SMALL
             n, k = _amount(ws, i + zero, not zero)
-            n = "0" + n if zero else n
+            n, first = "0" + n if zero else n, i
         if len(said) > 1 and said[-1] == "00":                          # 7:00 is seven, and $3.00 is three
             said.pop()
+            pieces.pop()
         short = [x.rstrip("0") if j in part else x for j, x in enumerate(said)]       # 3.50 is 3.5 too
-        ways = {" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else {"<" + "".join(said)} if len(said) > 1 and not exact else set())
+        ways = {" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else {"<" + " ".join(pieces)} if len(said) > 1 and not exact else set())
         out.append(frozenset(x + sign for x in ways))
     return out
 
 
+def _grouped(parts: list[str], whole: str) -> bool:
+    """Whether the same digits were only written in longer pieces: 5 20 26 is 5 2026, and 0800 123 456 is 0800 123456.
+    Beside other numbers, single digits are numbers of their own: 1 2 3 is not 12 3."""
+    parts = [p.lstrip("~") for p in parts]
+    if whole[0] == "~":
+        return "".join(parts) == whole[1:]
+    i = 0
+    for w in whole[1:].split():
+        k = i + 1
+        if w[0] == "~":
+            while k < len(parts) and len("".join(parts[i:k])) < len(w) - 1:
+                k += 1
+        if "".join(parts[i:k]) != w.lstrip("~") or k > i + 1 and min(map(len, parts[i:k])) < 2:
+            return False
+        i = k
+    return i == len(parts)
+
+
 def _same(a: frozenset, b: frozenset) -> bool:
-    return any(x[0] != "<" for x in a & b) or any(x[0] == "<" and "~" + x[1:] in q for p, q in ((a, b), (b, a)) for x in p)
+    return any(x[0] != "<" for x in a & b) or any(x[0] == "<" and y[0] in "<~" and _grouped(x[1:].split(), y) for p, q in ((a, b), (b, a)) for x in p for y in q)
 
 
-def _pairs(want: list[frozenset], got: list[frozenset]) -> dict[int, int]:
-    """Which number heard is which number of the line: as many as can be, one for one and in their order."""
+def _pairs(want: list[frozenset], got: list[frozenset], own: list[bool]) -> dict[int, int]:
+    """Which number heard is which number of the line: as many as can be, one for one and in their order, and of two
+    ways the one that leaves out a number of a name (own)."""
+    worth = [1000 - x for x in own]
     best = [[0] * (len(got) + 1) for _ in range(len(want) + 1)]
     for i, j in itertools.product(reversed(range(len(want))), reversed(range(len(got)))):
-        best[i][j] = max(best[i + 1][j], best[i][j + 1], best[i + 1][j + 1] + 1 if _same(want[i], got[j]) else 0)
+        best[i][j] = max(best[i + 1][j], best[i][j + 1], best[i + 1][j + 1] + worth[i] if _same(want[i], got[j]) else 0)
     out, i, j = {}, 0, 0
     while i < len(want) and j < len(got):
-        if _same(want[i], got[j]) and best[i][j] == best[i + 1][j + 1] + 1:
+        if _same(want[i], got[j]) and best[i][j] == best[i + 1][j + 1] + worth[i]:
             out[j], i, j = i, i + 1, j + 1
         elif best[i][j] == best[i + 1][j]:
             i += 1
         else:
             j += 1
+    return out
+
+
+def _number_one(text: str, other: str) -> str:
+    """No. 1 and #1 are "number 1", when that is what the other one says. Else "No." may be an answer, and is a "not"."""
+    says = r"\bnumber\s+(?:\d|(?:" + "|".join(SMALL) + r")\b)"
+    hash_ = lambda t: re.sub(r"#\s?(?=\d)", "number ", t)
+    text, other = hash_(text), hash_(other)
+    return re.sub(r"\bno\.\s*(?=\d)", "number ", text, flags=re.I) if re.search(says, other, re.I) and not re.search(r"\bno\.\s*\d", other, re.I) else text
+
+
+def _without(ws: list, names: list[list]) -> list:
+    """The words, with every whole name in them made of words that mean nothing: the "No" of No Limits is no "not"."""
+    out = list(ws)
+    for n in names:
+        for i in range(len(ws) - len(n) + 1) if n else ():
+            if ws[i:i + len(n)] == n:
+                out[i:i + len(n)] = ["~"] * len(n)
     return out
 
 
@@ -207,15 +248,19 @@ def _turned(want: list[str], got: list[str], is_not: Callable) -> bool:
 def heard_wrong(text: str, heard: str, names) -> bool:
     """Whether a line alone was not understood. Every number in it must have been heard, and as that number, and no
     "not" may be lost, added or moved. What was heard in the place of a name does not count: a recogniser has never met it."""
-    want, got = counted(text), counted(heard)
-    own = {w for n in names for w in counted(n)}
+    want, got = counted(_number_one(text, heard)), counted(_number_one(heard, text))
+    names = [counted(n) for n in names]
+    own = {w for n in names for w in n}
     if all(w in own for w in want):
         return not 0 < len(got) <= 3 * len(want)
     word = [isinstance(w, str) and w in own for w in want]
     named = [x or w in own and (i > 0 and word[i - 1] or i + 1 < len(want) and word[i + 1]) for i, (w, x) in enumerate(zip(want, word))]      # a number is a part of the name only beside its words
-    pair = _pairs([w for w in want if isinstance(w, frozenset)], [w for w in got if isinstance(w, frozenset)])
+    pair = _pairs([w for w in want if isinstance(w, frozenset)], [w for w in got if isinstance(w, frozenset)], [x for w, x in zip(want, named) if isinstance(w, frozenset)])
     a_, b_ = ([w if isinstance(w, str) else next(names) for w in x] for x, names in ((want, (f"#{k}" for k in itertools.count())), (got, (f"#{pair[k]}" if k in pair else "#" for k in itertools.count()))))      # each number of the line has a name of its own, and # is any other
-    if _turned(a_, b_, lambda w: w not in own and (w in voice.NOT or w.endswith("n't"))):
+    is_not = lambda w: w in voice.NOT or w.endswith("n't")
+    plain = [_without(x, names) for x in (want, got)]
+    masked = [[p if p == "~" else w for w, p in zip(x, ps)] for x, ps in zip((a_, b_), plain)]
+    if _turned(a_, b_, is_not) and _turned(*masked, is_not):        # a name with a "not" in it may be heard with it or without
         return True
     wrong = 0
     for tag, a, b, c, d in difflib.SequenceMatcher(None, a_, b_, autojunk=False).get_opcodes():

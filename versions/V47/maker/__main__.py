@@ -5,7 +5,7 @@
   go FOLDER                                         go on until the next stop, or to the end
   yes FOLDER "his words" [--choice N]               he said yes to what he was shown (N: the script he chose)
   change FOLDER N "what is wrong"                   picture N is painted again
-  wish FOLDER SHOT N|none "his words"               a change he wanted, of a picture that is gone: it is for picture N now, or not needed
+  wish FOLDER SHOT N|none "his words"               a change he wanted, of a picture that is gone: it is for picture N now; none: he takes a change back
   answer FOLDER "his words"                         his answer to a question of the writer
   heard FOLDER LINE "who listened"                  a spoken line is clear, though the recogniser did not understand it
   look FOLDER "why"                                 the last look named a fault that is none: look again
@@ -13,7 +13,7 @@
   doctor                                            what is missing on this machine
 
 --brain and --eyes: hand (questions appear as files in FOLDER/ask and FOLDER/ask-somebody-else), or NAME@URL of a
-model on this machine that speaks the OpenAI format. The film remembers what new was started with. The eyes must be somebody who did not make the film.
+model on this machine that speaks the OpenAI format. The film remembers what it was last given. The eyes must be somebody who did not make the film.
 
 Exit code: 0 done, 1 trouble, 2 wrong command, 3 waiting for the owner or for an answer.
 """
@@ -78,6 +78,8 @@ def main(argv=None) -> int:
                 kept = json.load(f)
         brain, eyes = a.brain or kept.get("brain", "hand"), a.eyes or kept.get("eyes", "hand")
         m = tool.Maker(a.folder, tools.Tools(), model(brain, p), model(eyes, p), tell=lambda t: print(t, flush=True))
+        if (a.brain or a.eyes) and a.cmd != "new" and m.f.has("film.json"):
+            m.f.write("asks.json", {"brain": brain, "eyes": eyes})
         if a.cmd == "new":
             subject = room.subject(a.subject) if a.subject else None
             if a.sentence and not subject:
