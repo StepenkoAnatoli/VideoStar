@@ -176,7 +176,8 @@ class Maker:
         return "\n".join(x for x in (r and f"He asked for: {r}", s.get("name") and f"{s['name']}: {s.get('one_line', '')} For {s.get('for_whom', '')}", "The script is the owner's own: every line stays as it is." if self.film["by"] == "owner" else "") if x) or "The script says it."
 
     def board(self, lines: list[dict]) -> dict:
-        if not self.f.has("board.json") or self.f.read("board.json")["lines"] != digest(lines):
+        old = self.f.read("board.json") if self.f.has("board.json") else {}
+        if old.get("lines") != digest(lines) or not board.faults(old["board"], lines) and times.crowded(old["board"], lines, *self.size):       # a list of an older version may hold too much
             b = self._ask(self.brain, "shots", board.ask(lines, self.about(), self.film["seconds"]), lambda a: board.faults(a, lines) or times.crowded(a, lines, *self.size))
             self.f.write("board.json", {"lines": digest(lines), "board": b})
         b = self.f.read("board.json")["board"]
@@ -234,15 +235,22 @@ class Maker:
             wishes[:] = [w for w in wishes if w not in there] + [{"shot": s["id"], "said": said, "last": said, "seed": seed + 1, "of": of}]
 
     def wish(self, shot: str, n: int | None, said: str) -> None:
-        """A wish for a picture the shot list no longer has: he says which picture it is for now. Any wish that is still
-        waiting he may take back (n None)."""
+        """A wish for a picture the shot list no longer has: he says which picture it is for now. With n None he takes a
+        change back: one that is still waiting, or else the last one of this picture, which is then painted as it was."""
         with self.f.alone():
             lines = self.words()
             b, wishes, of = self.board(lines), self._wishes(), digest(lines)
             painted = [s for s in b["shots"] if s.get("same_as") is None]
             w = next((w for w in wishes if w["shot"] == shot and (n is None or self._shot(w, b, of) is None)), None)
+            old, s = self._before().get(shot), next((x for x in b["shots"] if x["id"] == shot), None)
+            if w is None and n is None and s and old and old["of"] == of:
+                self.f.answer("wish " + shot, [old, n], said)
+                self._redraw(b, lines, s, old["was"])
+                self.f.write("before.json", {k: v for k, v in self._before().items() if k != shot})
+                self.f.retire()
+                return
             if w is None:
-                raise ValueError(f"no wish is waiting for a picture called {shot}")
+                raise ValueError(f"no wish is waiting for a picture called {shot}, and no change of it to take back")
             if n is not None and not 1 <= n <= len(painted):
                 raise ValueError(f"give a number from 1 to {len(painted)}, or none")
             if n is not None:
@@ -282,8 +290,18 @@ class Maker:
         except llm.GaveUp as e:
             e.args = (f"{e}\nIf he takes the change back: python -m maker wish FOLDER {s['id']} none \"his words\"",)
             raise
+        self.f.write("before.json", {**self._before(), s["id"]: {"of": digest(lines), "was": {k: s.get(k) for k in LOOK}}})       # he may take it back
+        self._redraw(b, lines, s, {**{k: a[k] for k in LOOK if k != "seed"}, "seed": w["seed"]})
+
+    def _before(self) -> dict:
+        return self.f.read("before.json") if self.f.has("before.json") else {}
+
+    def _redraw(self, b: dict, lines: list[dict], s: dict, new: dict) -> None:
+        """Another description of a shot. The list stays the one he was shown, for he asked for this himself."""
         seen = self.f.read("board.json").get("shown") == digest(b)
-        s.update({k: a[k] for k in ("picture", "size", "angle", "light")}, seed=w["seed"])
+        s.update({k: v for k, v in new.items() if v is not None})
+        for k in [k for k, v in new.items() if v is None]:
+            s.pop(k, None)
         self.f.write("board.json", {"lines": digest(lines), "board": b, **({"shown": digest(b)} if seen else {})})
 
     # ---- pictures
@@ -512,5 +530,6 @@ def _code() -> str:
     return digest([folder.file_hash(m.__file__) for m in (shoot, words, times)] + [cut.QUALITY])
 
 
+LOOK = ("picture", "size", "angle", "light", "seed")           # what a change he asks for may change of a shot
 CAMERA = _code()
 EARS = digest([folder.file_hash(m.__file__) for m in (sound, sound.voice, cut)])          # better checks check every film again
