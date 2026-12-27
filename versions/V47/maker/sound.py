@@ -164,9 +164,8 @@ def counted(text: str) -> list:
             n, first = "0" + n if zero else n, i
         if len(said) > 1 and said[-1] == "00":                          # 7:00 is seven, and $3.00 is three
             said.pop()
-            pieces.pop()
         short = [x.rstrip("0") if j in part else x for j, x in enumerate(said)]       # 3.50 is 3.5 too
-        ways = {" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else {"<" + " ".join(pieces)} if len(said) > 1 and not exact else set())
+        ways = {" ".join(said), " ".join(x for x in short if x)} | ({"~" + said[0]} if digits and len(said) == 1 else set()) | ({"<" + " ".join(pieces)} if len(pieces) > 1 and not exact else set())
         out.append(frozenset(x + sign for x in ways))
     return out
 
