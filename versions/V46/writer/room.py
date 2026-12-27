@@ -120,8 +120,8 @@ class Room:
 
         def ok(a):
             p = a.get("picks")
-            good = isinstance(p, list) and len(p) == 3 and all(isinstance(x, dict) and isinstance(x.get("number"), int) and 1 <= x["number"] <= n and x.get("why") and x.get("weak") for x in p)
-            return [] if good and len({x["number"] for x in p}) == 3 else [f'picks must be three different {{"number" from 1 to {n}, "why", "weak"}}']
+            good = isinstance(p, list) and len(p) == 3 and all(isinstance(x, dict) and isinstance(x.get("number"), int) and 1 <= x["number"] <= n and all(isinstance(x.get(k), str) and x[k].strip() for k in ("why", "weak")) for x in p)
+            return [] if good and len({x["number"] for x in p}) == 3 else [f'picks must be three different {{"number" from 1 to {n}, "why" and "weak" in words}}']
         for chair in prompts.CHAIRS:
             p = self._ask(self.reader, f"5-pick-{chair}", prompts.pick(chair, u, xs), ok)["picks"]
             first.append(p[0]["number"])

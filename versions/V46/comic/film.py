@@ -193,6 +193,7 @@ def render_shot(spec: dict, shot_id: str, work: str) -> str:
     shot = next(s for s in timeline(spec) if s["id"] == shot_id)
     path, tmp = os.path.join(work, "shots", shot_id + ".mp4"), os.path.join(work, "shots", shot_id + ".part.mp4")
     talk, fps, words = mouths(work), spec["fps"], captions(spec, work)
+    drawn = drawn_from(spec, shot, talk, words)             # before the first frame: a picture may be saved while the shot is drawn
     enc = encoder(tmp, spec["size"], fps)
     try:
         for i in range(shot["frames"]):
@@ -203,7 +204,7 @@ def render_shot(spec: dict, shot_id: str, work: str) -> str:
     if code:
         raise RuntimeError(f"{shot_id}: ffmpeg stopped with {code}")
     os.replace(tmp, path)
-    _note(path, {"film": file_hash(path), "drawn": drawn_from(spec, shot, talk, words)})
+    _note(path, {"film": file_hash(path), "drawn": drawn})
     return path
 
 

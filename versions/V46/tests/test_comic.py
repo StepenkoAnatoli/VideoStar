@@ -697,6 +697,26 @@ class Mixdown(unittest.TestCase):
             film.assemble(s, d, rep["master"], os.path.join(d, "film.mp4"))
             self.assertFalse([f for f in review.check(s, d)["faults"] if "sound" in f or "listened" in f or "say" in f])
 
+    def test_a_picture_saved_while_its_shot_is_drawn_leaves_the_shot_stale(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "a.png")
+            paint = lambda v: cv2.imwrite(f, np.full((160, 90, 3), v, np.uint8))
+            paint(20)
+            s = {"title": "T", "fps": 10, "size": [90, 160], "characters": {}, "panels": [], "shots": [{"id": "a", "seconds": 0.5, "layers": [{"art": "image", "args": {"path": f}, "at": [0, 0, 5], "width": 8}]}]}
+            drawn, count = film.frame, []
+
+            def frame(*a, **k):
+                count.append(1)
+                if len(count) == 3:
+                    paint(200)
+                return drawn(*a, **k)
+            with mock.patch.object(film, "frame", frame):
+                film.render_shot(s, "a", d)
+            now = lambda: film.drawn_from(s, spec.timeline(s)[0], film.mouths(d), film.captions(s, d))
+            self.assertNotEqual(film.made(os.path.join(d, "shots", "a.mp4"))["drawn"], now())
+            film.render_shot(s, "a", d)
+            self.assertEqual(film.made(os.path.join(d, "shots", "a.mp4"))["drawn"], now())
+
     def test_the_sheet_shows_a_film_of_any_number_of_shots(self):
         for n in (1, 2, 3):
             s = {"title": "T", "fps": 10, "size": [90, 160], "characters": {}, "panels": [], "shots": [{"id": f"s{i}", "seconds": 0.5} for i in range(n)]}
