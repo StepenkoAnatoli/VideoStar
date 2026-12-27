@@ -22,8 +22,10 @@ def image(path: str = "", **_) -> np.ndarray:
     a = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     if a is None:
         raise ValueError(f"{path}: not a picture")
-    if a.shape[2] == 3:
-        a = cv2.cvtColor(a, cv2.COLOR_BGR2BGRA)
+    if a.dtype == np.uint16:
+        a = (a // 257).astype(np.uint8)
+    if a.ndim == 2 or a.shape[2] == 3:
+        a = cv2.cvtColor(a, cv2.COLOR_GRAY2BGRA if a.ndim == 2 else cv2.COLOR_BGR2BGRA)
     a[..., :3] = (a[..., :3].astype(np.uint16) * a[..., 3:] // 255).astype(np.uint8)
     return a
 

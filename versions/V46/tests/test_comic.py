@@ -11,7 +11,9 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import cv2
 import numpy as np
+from PIL import Image
 from attention import rules
 from comic import anim, art, cast, cues, film, fx, lettering, mixdown, page, review, rig, scenery, soundfx, spec, stage, voices  # noqa: F401
 from comic import __main__ as command
@@ -87,6 +89,37 @@ class Story(unittest.TestCase):
         bad = copy.deepcopy(story())
         del bad["characters"]["wick"]["voice"]
         self.assertTrue(any("wick speaks but has no voice" in e for e in spec.validate(bad, **KNOWN)))
+
+
+class Layers(unittest.TestCase):
+    def test_a_picture_file_of_any_common_kind_becomes_a_layer(self):
+        """Black and white, with and without transparency, in colour, and with 16 bits a channel: all of one middle grey."""
+        g = np.full((4, 6), 128, np.uint8)
+        clear = np.dstack([g, g, g, np.full_like(g, 255)])
+        clear[0] = (128, 128, 128, 0)
+        with tempfile.TemporaryDirectory() as d:
+            for name, pixels in (("grey", g), ("colour", np.dstack([g] * 3)), ("clear", clear), ("grey16", g.astype(np.uint16) * 257), ("clear16", clear.astype(np.uint16) * 257)):
+                path = os.path.join(d, name + ".png")
+                cv2.imwrite(path, pixels)
+                a = art.image(path)
+                self.assertEqual((a.shape, a.dtype, a[2, 3].tolist()), ((4, 6, 4), np.uint8, [128, 128, 128, 255]), name)
+                self.assertEqual(a[0, 0].tolist(), [0, 0, 0, 0] if name.startswith("clear") else [128, 128, 128, 255], name)
+            Image.new("LA", (6, 4), (128, 255)).save(os.path.join(d, "la.png"))
+            self.assertEqual(art.image(os.path.join(d, "la.png"))[2, 3].tolist(), [128, 128, 128, 255])
+
+    def test_a_shot_is_stale_when_its_picture_file_is_another_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "a.png")
+            layer = {"art": "image", "args": {"path": path}}
+            for s in ({"fps": 10, "size": [64, 64], "characters": {}, "shots": [{"id": "a", "seconds": 1.0, "layers": [layer]}]},
+                      {"fps": 10, "size": [64, 64], "characters": {}, "sets": {"room": [layer]}, "shots": [{"id": "a", "seconds": 1.0, "sets": ["room"]}]}):
+                got = []
+                for grey in (10, 200, 10):
+                    cv2.imwrite(path, np.full((8, 8, 3), grey, np.uint8))
+                    got.append(film.drawn_from(s, spec.timeline(s)[0], {}, []))
+                self.assertEqual((got[0] == got[2], got[0] == got[1]), (True, False))
+                os.unlink(path)
+                self.assertNotEqual(film.drawn_from(s, spec.timeline(s)[0], {}, []), got[0])
 
 
 class Moving(unittest.TestCase):
