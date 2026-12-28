@@ -2,15 +2,20 @@
 import math, os, subprocess, tempfile
 import cv2
 import numpy as np
-from . import look, plan, sound
+from . import look, make, plan, sound
 
 W, H = 1920, 1080
 
 
+def finished(film, k, folder):
+    """The enlarged clip is there, and was made for this very part of this very take."""
+    return make.fresh(plan.jobs(film, "finish", make.name(film))[k], folder, make.notes(folder))
+
+
 def clip(film, k, folder):
-    """The pictures of one entry of the cut. The enlarged clip if it is there, or else the take itself: a free preview."""
+    """The pictures of one entry of the cut: the enlarged clip, or else the take itself, a free preview."""
     c = film["cut"][k]; n = plan.length(c); p = f"{folder}/cut{k + 1}.mp4"
-    if os.path.exists(p):
+    if finished(film, k, folder):
         F = look.frames(p)
         if len(F) != n: raise ValueError(f"cut{k + 1}.mp4 has {len(F)} pictures, the plan says {n}: run finish again")
         return F
@@ -41,7 +46,7 @@ class Finish:
 def film(film, folder, out, size=(W, H)):
     """Writes the film and says how long it is, when each part begins and how much moves."""
     if not film.get("cut"): raise ValueError("the plan has no cut yet")
-    hits = [(at, sound.WHAT[what][3]) for at, what, *_ in sound.cues(film) if sound.WHAT[what][3]]; T = plan.starts(film); half = out + ".part.mp4"
+    hits = [(at, sound.WHAT[what][3]) for at, what, *_ in sound.cues(film) if sound.WHAT[what][3]]; T = plan.starts(film); rough = [k + 1 for k in range(len(film["cut"])) if not finished(film, k, folder)]; half = out + ".part.mp4"
     with tempfile.TemporaryDirectory() as d:
         L = sound.mix(film, d + "/s.wav"); N = round(L * plan.OUT); fin = Finish(size); n = 0
         p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{size[0]}x{size[1]}", "-r", str(plan.OUT), "-i", "-", "-i", d + "/s.wav", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", half], stdin=subprocess.PIPE)
@@ -51,4 +56,4 @@ def film(film, folder, out, size=(W, H)):
             for _ in range(N - n): p.stdin.write(bytes(size[0] * size[1] * 3))
         finally: p.stdin.close(); bad = p.wait()
     if bad: raise RuntimeError("ffmpeg failed")
-    os.replace(half, out); return dict(seconds=round(N / plan.OUT, 2), starts=[round(x, 2) for x in T[:-1]], **look.moving(out))
+    os.replace(half, out); return dict(seconds=round(N / plan.OUT, 2), starts=[round(x, 2) for x in T[:-1]], **{"not finished": rough}, **look.moving(out))

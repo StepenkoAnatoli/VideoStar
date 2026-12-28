@@ -21,7 +21,7 @@ python -m film takes  film/films/the_winner.json DIR --spend 3.20    # every sho
 python -m film look   film/films/the_winner.json DIR                 # DIR/takes.jpg, numbered frames: write "cut"
 python -m film cut    film/films/the_winner.json DIR preview.mp4     # free: plays the takes as they are
 python -m film finish film/films/the_winner.json DIR --spend 0.20    # enlarges the chosen parts to 1920x1080, 24 a second
-python -m film cut    film/films/the_winner.json DIR film.mp4
+python -m film cut    film/films/the_winner.json DIR film.mp4        # "not finished" lists the parts that still play as takes
 python -m unittest -v                                                # no model, no network
 ```
 
@@ -31,7 +31,7 @@ The plan's format is described at the top of `film/plan.py`. `film/films/the_win
 
 - `start`, `takes` and `finish` rent a card. Without `--spend` they only say what they would cost; above it they start nothing.
 - A plan has a `budget`; one that would cost more is a fault. The owner names the sums.
-- What is in `DIR` is not made again unless its words, seed or start picture changed. Every clip is saved as soon as it is paid for.
+- What is in `DIR` is not made again unless its words, its seed or a picture or clip it was made from changed (`DIR/made.json` keeps the fingerprints). A file you put there yourself stays. Every clip is saved as soon as it is paid for.
 - `cost` is an estimate, from times measured on 28 December 2026. Nothing here reads the real bill: set a budget in the Modal workspace too.
 - Modal's Starter plan includes 30 dollars of computing a month and needs a payment card.
 

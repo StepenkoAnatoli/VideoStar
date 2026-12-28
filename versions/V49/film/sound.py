@@ -90,6 +90,7 @@ def cues(film):
     R = []
     for t, c in zip(plan.starts(film), film["cut"]):
         for q in c.get("sound", []):
+            if "at" not in q and not c["from"] <= q["frame"] <= c["to"]: continue                      # its picture was cut away, and it goes with it
             at = t + (q["at"] if "at" in q else (q["frame"] - c["from"]) / c.get("fps", plan.FPS))
             R.append((max(0, at), q["what"], q.get("db", -6), q.get("pan", 0), {k: v for k, v in q.items() if k not in ("what", "at", "frame", "db", "pan")}))
     return R

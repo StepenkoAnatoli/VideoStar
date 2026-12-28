@@ -61,7 +61,8 @@ class Pretend:
     def do(s, part, job):
         if job["out"] == s.fail: raise RuntimeError("card lost")
         s.did.append(job["out"])
-    def get(s, path, folder): open(os.path.join(folder, os.path.basename(path)), "w").close()
+    def get(s, path, folder):
+        with open(os.path.join(folder, os.path.basename(path)), "w") as f: f.write(f"{path} {id(s)}")            # every making gives another file
 
 
 class Money(unittest.TestCase):
@@ -83,6 +84,17 @@ class Money(unittest.TestCase):
             open(d + "/run_2.png", "w").close(); c = Pretend(fail="t-1/run.6.mp4")
             with self.assertRaises(RuntimeError): quiet(make.run, small(), "takes", d, 1, c)
             c = Pretend(); quiet(make.run, small(), "takes", d, 1, c); self.assertEqual(c.did, ["t-1/run.6.mp4"])
+
+    def test_a_picture_painted_again_under_its_name_makes_what_follows_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = small(); go = lambda part: (lambda c: (quiet(make.run, f, part, d, 1, c), c.did)[1])(Pretend())
+            self.assertEqual([len(go(q)) for q in ("start", "takes", "finish", "start", "takes", "finish")], [3, 2, 2, 0, 0, 0])
+            f["people"]["ann"]["sheet"] = "Another portrait of {ann}."; self.assertEqual(go("start"), ["t-1/ann.png", "t-1/run_1.png", "t-1/run_2.png"])      # the portrait, and all that was painted from it
+            self.assertEqual([len(go(q)) for q in ("takes", "finish", "start", "takes", "finish")], [2, 2, 0, 0, 0])
+
+    def test_a_picture_put_there_by_hand_stays(self):
+        with tempfile.TemporaryDirectory() as d:
+            open(d + "/run_2.png", "w").close(); c = Pretend(); quiet(make.run, small(), "start", d, 1, c); self.assertEqual(c.did, ["t-1/ann.png", "t-1/run_1.png"])
 
     def test_a_missing_start_picture_stops_before_the_card_is_rented(self):
         with tempfile.TemporaryDirectory() as d: c = Pretend(); r, o = quiet(make.run, small(), "takes", d, 1, c); self.assertEqual((r, c.did), (1, [])); self.assertIn("run_2.png", o)
@@ -107,6 +119,7 @@ class Sound(unittest.TestCase):
 
     def test_a_sound_stays_on_its_picture_when_the_cut_moves(self):
         f = small(); self.assertAlmostEqual(sound.cues(f)[0][0], 4 / 16); f["cut"][0]["from"] = 4; self.assertAlmostEqual(sound.cues(f)[0][0], 2 / 16); f["cut"][0]["fps"] = 8; self.assertAlmostEqual(sound.cues(f)[0][0], 2 / 8)
+        f = small(); f["cut"][0]["from"] = 7; self.assertEqual(sound.cues(f), []); f["cut"][0].update({"from": 2, "to": 5}); self.assertEqual(sound.cues(f), [])       # its picture was cut away
         g = small(); g["cut"].reverse(); self.assertAlmostEqual(sound.cues(g)[0][0], plan.length(g["cut"][0]) / 24 + 4 / 16)
 
 
@@ -118,7 +131,19 @@ class Cut(unittest.TestCase):
             r = cut.film(f, d, d + "/o.mp4", (256, 144)); n = plan.length(f["cut"][0]) + plan.length(f["cut"][1]); self.assertEqual((plan.length(f["cut"][0]), plan.length(f["cut"][1])), (13, 25)); self.assertEqual(r["starts"], [0, .54])
             s = {x["codec_type"]: x for x in json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", d + "/o.mp4"], capture_output=True, text=True).stdout)["streams"]}
             self.assertEqual(set(s), {"audio", "video"}); self.assertEqual(int(s["video"]["nb_frames"]), n + 12); F = look.frames(d + "/o.mp4"); self.assertGreater(F[n - 1].mean(), 40); self.assertLess(F[n + 1].mean(), 3)
-            write(d + "/cut1.mp4", [big[:, :256].copy()] * 5, 24)
+
+    def test_a_finished_clip_is_used_only_for_the_cut_it_was_made_for(self):
+        f = small(); black, white = np.zeros((144, 256, 3), np.uint8), np.full((144, 256, 3), 255, np.uint8)
+
+        class Card(Pretend):
+            def get(s, path, folder): write(os.path.join(folder, os.path.basename(path)), [white] * (13 if "cut1" in path else 25), 24)
+        with tempfile.TemporaryDirectory() as d:
+            for q in (5, 6): write(f"{d}/run.{q}.mp4", [black] * 17)
+            quiet(make.run, f, "finish", d, 1, Card()); of = lambda k: cut.clip(f, k, d)[0].mean()
+            self.assertGreater(of(0), 250); self.assertGreater(of(1), 250); f["cut"][0].update({"from": 4, "to": 12}); self.assertLess(of(0), 5); self.assertGreater(of(1), 250)      # as long as before, but another part
+            f["cut"][0].update({"from": 2, "to": 10}); self.assertGreater(of(0), 250); write(f"{d}/run.5.mp4", [black + 9] * 17); self.assertLess(of(0), 20)                          # the take was made again
+            r = cut.film(f, d, d + "/o.mp4", (256, 144)); self.assertEqual(r["not finished"], [1])
+            write(f"{d}/cut2.mp4", [white] * 5, 24)
             with self.assertRaisesRegex(ValueError, "run finish again"): cut.film(f, d, d + "/p.mp4", (256, 144))
             self.assertFalse(os.path.exists(d + "/p.mp4"))
 
