@@ -71,7 +71,7 @@ def measure(path: str, times: dict, lost: list[str]) -> dict:
         faults.append(f"the file is {size:.0f} MB: too big for its length")
     for s in times["shots"]:
         part = grey[s["frame"]:s["frame"] + s["frames"]]
-        if part and max(float(p.mean()) for p in part) < 12:
+        if part and max(float(p.mean()) for p in part) < 12 and max(float(np.percentile(p, 99.5)) for p in part) < 70:       # small lights in the dark are a picture
             faults.append(f"shot {s['id']} is black")
     move = [float(np.abs(b - a).mean()) for a, b in zip(grey, grey[1:])]
     k, still = max(1, fps // 4), []

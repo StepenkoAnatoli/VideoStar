@@ -1,6 +1,7 @@
 """python -m maker COMMAND FOLDER ...   (run in versions/V47). FOLDER is the film's own folder, anywhere.
 
-  new FOLDER "a sentence" --subject SUBJECT.json    a film from one sentence: the writer makes three scripts
+  new FOLDER "a sentence"                           a film from one sentence: three stories to choose from
+  new FOLDER "a sentence" --subject SUBJECT.json    a film about a product: the subject file says what it is and for whom
   new FOLDER --script FILE.txt [--subject ...]      a film from the owner's own script, which is not changed
   go FOLDER                                         go on until the next stop, or to the end
   yes FOLDER "his words" [--choice N]               he said yes to what he was shown (N: the script he chose)
@@ -82,8 +83,6 @@ def main(argv=None) -> int:
             m.f.write("asks.json", {"brain": brain, "eyes": eyes})
         if a.cmd == "new":
             subject = room.subject(a.subject) if a.subject else None
-            if a.sentence and not subject:
-                p.error("a film from a sentence needs --subject: what the thing is, for whom, and what must not be said (see V46/writer/subjects)")
             script = ""
             if a.script:
                 with open(a.script, encoding="utf-8-sig") as f:

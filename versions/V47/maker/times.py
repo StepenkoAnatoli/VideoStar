@@ -38,7 +38,7 @@ def make(b: dict, lines: list[dict], said: dict[str, float], fps: int) -> dict:
                 elif "say" in after and same(after["say"], x["show"]):
                     at = t + (0 if last is None else GAP if last == after["by"] else OTHER)
                 else:
-                    at = t + (.15 if last is not None or titles else 0)
+                    at = t + (.15 if last is not None or titles else 0) + (1.3 if "black" in s.get("effects", []) and not titles else 0)      # first the light goes out, in silence
                     t = at + .75
                 titles.append({"id": x["id"], "text": x["show"], "at": at})
         end = max([t + TAIL, LEAST] + [x["at"] + max(1.6, len(board.tokens(x["text"])) / 3) + .3 for x in titles])
@@ -50,7 +50,7 @@ def make(b: dict, lines: list[dict], said: dict[str, float], fps: int) -> dict:
             turn = [x["at"] - .06 for x in talk[1:] if .28 * seconds < x["at"] < .8 * seconds]
             closer = round((min(turn, key=lambda v: abs(v - seconds * .5)) if turn else seconds * .5) * fps) / fps
         shots.append({"id": s["id"], "frame": start, "frames": n, "start": start / fps, "seconds": seconds, "fps": fps, "move": s["move"], "light": s["light"], "music": s["music"],
-                      "size": s["size"], "painted_size": board.painting(b, s)["size"], "picture": board.painting(b, s)["id"], "closer_at": closer, "talk": talk, "titles": titles, "who": s["who"]})
+                      "size": s["size"], "painted_size": board.painting(b, s)["size"], "picture": board.painting(b, s)["id"], "closer_at": closer, "talk": talk, "titles": titles, "who": s["who"], **{k: s[k] for k in ("effects", "sounds") if s.get(k)}})
         spoken += [{**x, "at": round(start / fps + x["at"], 4)} for x in talk]
         start += n
     return {"fps": fps, "frames": start, "seconds": start / fps, "shots": shots, "spoken": spoken}

@@ -18,6 +18,9 @@ CLOSE = .36                                         # how high a face is in a cl
 NEAR = {"wide": .7, "full": 1.0, "medium": 1.35, "close": 2.1, "insert": 2.6}
 
 
+DIM = (60.0, 30.0)                                  # a painting under the first is a dark one, and all of one at the second
+
+
 def ss(t: float, a: float, b: float) -> float:
     u = max(0.0, min(1.0, (t - a) / (b - a)))
     return u * u * (3 - 2 * u)
@@ -60,6 +63,7 @@ class Painting:
         iz = np.clip(iz, 1 / 6, 1 / 1.05).astype(np.float32)
         iz = np.minimum(iz, 1 / MAN + .24 * np.clip((row - .79) / .21, 0, 1) ** 1.3)      # the very front would tear
         self.iz = cv2.GaussianBlur(cv2.dilate(iz, np.ones((5, 5))), (0, 0), 4)
+        self.dark = darkness(img)
         self.near = cv2.GaussianBlur(cv2.dilate(mm.astype(np.float32), np.ones((9, 9))), (0, 0), 5)
         gy, gx = np.mgrid[0:qh, 0:qw].astype(np.float32)
         self.gx, self.gy = gx * 4 + 1.5, gy * 4 + 1.5
@@ -124,12 +128,64 @@ def dust(o: np.ndarray, t: float, amount: float) -> np.ndarray:
     return o + (d * np.clip(lit - 35, 0, 150) * amount * .79)[..., None] * np.float32([.72, .92, 1.0])
 
 
-def grade(o: np.ndarray, light: str, t: float) -> np.ndarray:
+def darkness(img: np.ndarray) -> float:
+    """0: a painting with light in it, 1: a very dark one, which is not to be made darker by the light of its shot."""
+    return float(np.clip((DIM[0] - _lum(img.astype(np.float32)).mean()) / (DIM[0] - DIM[1]), 0, 1))
+
+
+def grade(o: np.ndarray, light: str, t: float, dark: float = 0) -> np.ndarray:
     tint, gain, sat, contrast, _ = LIGHT[light]
     o = o.astype(np.float32)
-    grey = _lum(o)[..., None]
+    grey, gain, sat, middle = _lum(o)[..., None], gain + (1.3 - gain) * dark, sat + (1 - sat) * dark, 95 * (1 - dark)      # in the dark, contrast must not press the rest to black
     o = (grey + (o - grey) * sat) * np.float32(tint) * gain * (1 + .012 * math.sin(t * 1.7))
-    return (o - 95) * contrast + 95
+    return (o - middle) * contrast + middle
+
+
+def sparks(o: np.ndarray, t: float, film_t: float) -> np.ndarray:
+    """Glowing sparks that fly up through the picture, near ones big and fast."""
+    h, w = o.shape[:2]
+    d, r0 = np.zeros((h // 2, w // 2), np.float32), w / 1080
+    for a, b, c, e, f, g in _motes()[:90]:
+        v = .12 + .38 * c
+        y = (b - v * film_t) % 1.1 - .05
+        x = (a + .05 * math.sin(film_t * (1 + f) + g * 6) + .04 * film_t * (e - .4)) % 1
+        dx, dy = .05 * (1 + f) * math.cos(film_t * (1 + f) + g * 6) * .045, v * .045
+        lit = (.35 + .65 * e) * (.55 + .45 * math.sin(film_t * (6 + 9 * f) + g * 6))
+        cv2.line(d, (int(x * w * 4), int(y * h * 4)), (int((x - dx) * w * 4), int((y + dy) * h * 4)), lit, max(1, round((1 + 3 * c * c) * r0)), cv2.LINE_AA, 3)
+    d = cv2.resize(cv2.GaussianBlur(d, (0, 0), .7 * r0 + .1) + .8 * cv2.GaussianBlur(d, (0, 0), 6 * r0 + .1), (w, h))
+    return o + d[..., None] * np.float32([60, 150, 255])
+
+
+@functools.lru_cache(maxsize=2)
+def _cloud(n: int = 256) -> np.ndarray:
+    """Smoke that can be laid side by side without a seam."""
+    g, out = np.random.default_rng(4), np.zeros((n, n), np.float32)
+    for k in (4, 8, 16, 32):
+        small = g.random((k, k)).astype(np.float32)
+        big = cv2.resize(np.tile(small, (3, 3)), (3 * n, 3 * n), interpolation=cv2.INTER_CUBIC)[n:2 * n, n:2 * n]
+        out += big * 4 / k
+    return np.clip((out - out.mean()) / out.std() * .25 + .35, 0, 1)
+
+
+def smoke(o: np.ndarray, t: float, film_t: float) -> np.ndarray:
+    """Smoke that drifts over the lower part of the picture and takes the colour of the light near it."""
+    h, w = o.shape[:2]
+    qh, qw, c = h // 8, w // 8, _cloud()
+    y, x = np.mgrid[0:qh, 0:qw].astype(np.float32)
+    k = 256 / qw
+    part = lambda s, vx, vy: cv2.remap(c, ((x * k * s + film_t * vx) % 256).astype(np.float32), ((y * k * s + film_t * vy) % 256).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+    a = part(.7, 9, 14) * part(1.3, -13, 21) * np.clip((y / qh - .25) / .6, 0, 1)
+    near = cv2.GaussianBlur(cv2.resize(np.clip(o, 0, 255), (qw, qh), interpolation=cv2.INTER_AREA), (0, 0), qw / 9)
+    return o + cv2.resize(a[..., None] * (near * .9 + 26) * 1.5, (w, h), interpolation=cv2.INTER_CUBIC)
+
+
+def lightning(o: np.ndarray, t: float, film_t: float) -> np.ndarray:
+    """The light of the bright places jumps up and dies away: once at the start and then every 1.4 seconds, so slowly that it hurts nobody."""
+    k = max(math.exp(-(t - at) / .16) if t >= at else 0 for at in (.12, 1.52, 2.92, 4.32, 5.72))
+    return o * (1 + .22 * k) + np.clip(o - 90, 0, None) * .9 * k
+
+
+OVER = {"sparks": sparks, "smoke": smoke, "lightning": lightning}      # what is laid over the picture; shake, burn and black are in frame()
 
 
 def glow(o: np.ndarray, at: float = 170, much: float = .42) -> np.ndarray:
@@ -159,8 +215,9 @@ def seen(p: Painting, shot: dict, t: float) -> tuple[float, float, float]:
     """The part of the painting in the frame: its left and top edge and its zoom. t: seconds into the shot."""
     z = 1.02 * zoom(shot, t, p.faces[0][3] if p.faces else 0)
     w, h = p.ow / z, p.oh / z
-    fx, fy = p.at if z > 1.1 else (.5, .5)
-    return min(max(fx * p.w - w / 2, 0), p.w - w), min(max(fy * p.h - h * (.36 if z > 1.1 else .5), 0), p.h - h), z
+    to = z > 1.1 and shot.get("who", True)                    # with nobody named there may be many in the picture: then to the middle of it
+    fx, fy = p.at if to else (.5, .5)
+    return min(max(fx * p.w - w / 2, 0), p.w - w), min(max(fy * p.h - h * (.36 if to else .5), 0), p.h - h), z
 
 
 def face_boxes(p: Painting, shot: dict, t: float) -> list[list[float]]:
@@ -173,11 +230,15 @@ def frame(p: Painting, shot: dict, t: float, n: int, total: int) -> np.ndarray:
     """One finished frame. t: seconds into the shot; n: the frame's number in the film; total: the film's frames."""
     u, film_t, fps = t / shot["seconds"], n / shot["fps"], shot["fps"]
     dz, dx, dy = path(shot["move"], u, shot["seconds"])
+    fx = shot.get("effects") or []
     hand = lambda a: (math.sin(film_t * .71 + a) * .6 + math.sin(film_t * 1.33 + a * 2) * .4) * .004
     o = p.through(dz, dx + hand(0), dy + .7 * hand(2), film_t)
     x0, y0, z = seen(p, shot, t)
+    if "shake" in fx:
+        a = p.ow * .022 * math.exp(-t * 3.2) / z
+        x0, y0 = x0 + a * math.sin(t * 47), y0 + a * math.sin(t * 39 + 1)
     o = cv2.warpAffine(o, np.float32([[z, 0, -x0 * z], [0, z, -y0 * z]]), (p.ow, p.oh), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
-    o = grade(o, shot["light"], film_t)
+    o = grade(o, shot["light"], film_t, p.dark)
     if z > 1.3:                                     # a painting looked at from near is soft
         o += .5 * (o - cv2.GaussianBlur(o, (0, 0), 2.0 * p.ow / 1080 + .1))
     if shot["light"] in ("morning", "warm", "day"):         # a slow light crosses the room
@@ -185,8 +246,12 @@ def frame(p: Painting, shot: dict, t: float, n: int, total: int) -> np.ndarray:
         gy, gx = np.mgrid[0:h, 0:w].astype(np.float32)
         band = np.exp(-((gx / w * .8 + gy / h * .5 - (-.1 + 1.3 * u)) / .22) ** 2)
         o += cv2.resize(band, (p.ow, p.oh))[..., None] * np.float32([6, 15, 24])
-    o = glow(dust(o, film_t, LIGHT[shot["light"]][4]))
-    dim = max([0.0] + [ss(t, x["at"] - .1, x["at"] + .5) * .30 for x in shot["texts"] if x["kind"] == "title"])
+    o = dust(o, film_t, LIGHT[shot["light"]][4])
+    for e in fx:
+        if e in OVER:
+            o = OVER[e](o, t, film_t)
+    o = glow(o, much=.42 * (1.5 + .9 * math.sin(film_t * 5.1) * math.sin(film_t * 3.3 + 1)) if "burn" in fx else .42)
+    dim = max([0.0] + [ss(t, x["at"] - (.7 if "black" in fx else .1), x["at"] + (.1 if "black" in fx else .5)) * (1 if "black" in fx else .30) for x in shot["texts"] if x["kind"] == "title"])
     o = o * _corners(p.ow, p.oh, .34) * (1 - dim)
     for x in shot["texts"]:
         words.draw(o, x["text"], x["y"], x["size"], ss(t, x["at"], x["at"] + .22) * (1 - ss(t, x["to"] - .18, x["to"])), x["bold"])
