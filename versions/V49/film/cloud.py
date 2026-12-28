@@ -1,0 +1,111 @@
+"""The engines, on a graphics card rented by the second in the owner's own Modal account:
+Start (FLUX.2 klein 4B) paints the start pictures, Take (Wan 2.2 I2V-A14B at full strength) makes them move,
+Finish (Real-ESRGAN x2plus and RIFE) enlarges the chosen parts and brings 16 pictures a second to 24.
+
+`modal run film/cloud.py::fetch` once (it stores the models), then `modal deploy film/cloud.py`.
+VIDEOSTAR_IMAGE, VIDEOSTAR_FINISH: ids of images built from the two Dockerfiles beside this file (none: they are built)."""
+import modal, os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def image(var, name):
+    if not modal.is_local(): return modal.Image.debian_slim()
+    i = os.environ.get(var); return modal.Image.from_id(i) if i else modal.Image.from_dockerfile(os.path.join(HERE, name))
+
+
+IMAGE, FINISH = image("VIDEOSTAR_IMAGE", "Dockerfile"), image("VIDEOSTAR_FINISH", "Dockerfile.finish")
+app = modal.App("videostar-film")
+M = modal.Volume.from_name("videostar-models", create_if_missing=True); V = modal.Volume.from_name("videostar", create_if_missing=True)
+MODELS = (("Wan-AI/Wan2.2-I2V-A14B-Diffusers", None, "wan22"), ("black-forest-labs/FLUX.2-klein-4B", ["*.json", "*/*", "LICENSE*"], "klein"))
+kw = dict(volumes={"/m": M, "/v": V}, restrict_modal_access=True, scaledown_window=30, max_containers=1, retries=0)
+
+
+@app.function(image=IMAGE, volumes={"/m": M}, cpu=4, memory=8192, timeout=7200, restrict_modal_access=True)
+def fetch():
+    from huggingface_hub import snapshot_download
+    for repo, allow, to in MODELS: snapshot_download(repo, allow_patterns=allow, local_dir="/m/" + to); M.commit()
+
+
+@app.cls(image=IMAGE, gpu="L40S", cpu=4, memory=32768, timeout=900, **kw)
+class Start:
+    @modal.enter()
+    def up(s):
+        import torch
+        from diffusers import Flux2KleinPipeline
+        s.p = Flux2KleinPipeline.from_pretrained("/m/klein", torch_dtype=torch.bfloat16).to("cuda")
+
+    @modal.method()
+    def go(s, jobs):
+        import torch
+        from PIL import Image
+        V.reload()
+        for j in jobs:
+            refs = [Image.open("/v/" + r).convert("RGB") for r in j["refs"]]
+            i = s.p(prompt=j["prompt"], image=refs or None, width=1280, height=720, num_inference_steps=4, guidance_scale=1.0, generator=torch.Generator("cuda").manual_seed(j["seed"])).images[0]
+            os.makedirs(os.path.dirname("/v/" + j["out"]), exist_ok=True); i.save("/v/" + j["out"])
+        V.commit(); return [j["out"] for j in jobs]
+
+
+@app.cls(image=IMAGE, gpu="H100", cpu=4, memory=81920, timeout=5400, **kw)
+class Take:
+    @modal.enter()
+    def up(s):
+        import torch
+        from diffusers import WanImageToVideoPipeline, AutoencoderKLWan, UniPCMultistepScheduler
+        v = AutoencoderKLWan.from_pretrained("/m/wan22", subfolder="vae", torch_dtype=torch.float32)
+        s.p = WanImageToVideoPipeline.from_pretrained("/m/wan22", vae=v, torch_dtype=torch.bfloat16)
+        s.p.scheduler = UniPCMultistepScheduler.from_config(s.p.scheduler.config, flow_shift=5.0); v.enable_tiling()
+        s.p.enable_model_cpu_offload()                       # the reader of the words and both painters do not fit on the card together
+
+    @modal.method()
+    def go(s, jobs):
+        """24 steps with guidance on both halves: the quick four-step way loses the movement."""
+        import torch, imageio, numpy as np
+        from PIL import Image
+        V.reload(); w, h = 832, 480
+        for j in jobs:
+            first = Image.open("/v/" + j["first"]).convert("RGB"); k = max(w / first.width, h / first.height); q = first.resize((round(first.width * k), round(first.height * k)), Image.LANCZOS)
+            x, y = (q.width - w) // 2, (q.height - h) // 2; q = q.crop((x, y, x + w, y + h))
+            f = s.p(image=q, prompt=j["prompt"], negative_prompt=j["no"], width=w, height=h, num_frames=j["frames"], guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=24, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
+            with imageio.get_writer("/v/" + j["out"], fps=16, codec="libx264", output_params=["-crf", "10"], macro_block_size=None) as wr:
+                for x in f: wr.append_data((np.clip(x, 0, 1) * 255).astype(np.uint8))
+            V.commit(); torch.cuda.empty_cache()             # each take is kept as soon as it is there
+        return [j["out"] for j in jobs]
+
+
+@app.cls(image=FINISH, gpu="L40S", cpu=4, memory=16384, timeout=1800, **kw)
+class Finish:
+    @modal.enter()
+    def up(s):
+        import torch, ccvfi, ccrestoration as R
+        os.makedirs("/m/finish", exist_ok=True); d = torch.device("cuda"); k = dict(device=d, fp16=True, model_dir="/m/finish")
+        s.big = R.AutoModel.from_pretrained(R.ConfigType.RealESRGAN_RealESRGAN_x2plus_2x, tile=None, **k); s.mid = ccvfi.AutoModel.from_pretrained(ccvfi.ConfigType.RIFE_IFNet_v426_heavy, **k); M.commit()
+
+    def between(s, a, b, u):
+        import torch, numpy as np
+        t = lambda x: torch.from_numpy(x[:, :, ::-1].copy()).permute(2, 0, 1).cuda().half() / 255
+        I = torch.stack([t(a), t(b)]); h, w = I.shape[-2:]; I = torch.nn.functional.pad(I, (0, -w % 64, 0, -h % 64))[None]
+        with torch.inference_mode(): z = s.mid.inference(I, u, 1.0)[0, :, :h, :w]
+        return np.ascontiguousarray((z.float().permute(1, 2, 0).clamp(0, 1) * 255).round().byte().cpu().numpy()[:, :, ::-1])
+
+    @modal.method()
+    def go(s, jobs):
+        import cv2, subprocess
+        V.reload()
+        for j in jobs:
+            c = cv2.VideoCapture("/v/" + j["clip"]); F = []
+            while True:
+                ok, x = c.read()
+                if not ok: break
+                F.append(x)
+            B = []
+            for x in F[j["a"]:j["b"] + 1]:                   # a third of the plain enlargement stays in: the skin keeps its grain
+                y = s.big.inference_image(x); B.append(cv2.addWeighted(y, .62, cv2.resize(x, (y.shape[1], y.shape[0]), interpolation=cv2.INTER_LANCZOS4), .38, 0))
+            p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p", "/v/" + j["out"]], stdin=subprocess.PIPE)
+            for n in range(j["frames"]):
+                q = n * j["fps"] / 24; i = min(int(q + 1e-9), len(B) - 1); u = q - i; y = s.between(B[i], B[i + 1], u) if u > 1e-3 and i + 1 < len(B) else B[i]
+                h, w = y.shape[:2]; g = min(h, round(w * 9 / 16)); o = (h - g) // 2; p.stdin.write(cv2.resize(y[o:o + g], (1920, 1080), interpolation=cv2.INTER_LANCZOS4).tobytes())
+            p.stdin.close()
+            if p.wait(): raise RuntimeError("ffmpeg failed on " + j["out"])
+        V.commit(); return [j["out"] for j in jobs]
