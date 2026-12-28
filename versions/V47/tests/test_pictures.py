@@ -194,3 +194,15 @@ class Paints(unittest.TestCase):
         with self.assertRaises(folder.Stop):
             self.maker().go()
         self.assertTrue(np.array_equal(cv2.imread(os.path.join(self.dir, "pictures", "face.png")), first))
+
+    def test_a_mending_is_no_change_of_his(self):
+        _, go = self.eyes([{"picture": 1, "what": "there are six women"}], [])
+        go([("oven", 2, "medium", "front")])
+        with self.assertRaisesRegex(ValueError, "no change of it to take back"):
+            self.maker().wish("oven", None, "as it was")
+
+    def test_his_own_words_make_a_mending_that_waits_his_change(self):
+        m, w = self.maker(), []
+        m._wish(w, {"id": "oven"}, "six women", "x", mend=True)
+        m._wish(w, {"id": "oven"}, "a red scarf", "x")
+        self.assertEqual([(x["said"], x.get("mend")) for x in w], [("six women\na red scarf", None)])

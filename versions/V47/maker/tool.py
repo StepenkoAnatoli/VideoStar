@@ -259,6 +259,8 @@ class Maker:
         if old:
             if old.get("last") != said:                             # the same again, before it was painted, is the same wish
                 old["said"], old["last"] = old["said"] + "\n" + said, said
+                if not more:
+                    old.pop("mend", None)
         else:
             wishes[:] = [w for w in wishes if w not in there] + [{"shot": s["id"], "said": said, "last": said, "seed": seed + 1, "of": of, **more}]
 
@@ -334,8 +336,7 @@ class Maker:
         small = bool(a.get("edit")) and self.f.has(now)
         if small:
             self.f.copy(self.f.at(now), kept)
-        old = self._before().get(s["id"])
-        if not (w.get("mend") and old and old["of"] == digest(lines)):         # taken back, a change of his takes the mending of it with it
+        if not w.get("mend"):                           # a mending is no change of his: taken back, his change takes the mending of it with it
             self.f.write("before.json", {**self._before(), s["id"]: {"of": digest(lines), "said": w["said"], "answers": len(self.f.answers()), "was": {k: s.get(k) for k in LOOK},
                                                                            "uses": {x["id"]: {k: x[k] for k in ("size", "angle", "light")} for x in b["shots"] if x.get("same_as") == s["id"]}}})       # he may take it back
         self._redraw(b, lines, s, {**{k: a[k] for k in ("picture", "size", "angle", "light")}, "seed": w["seed"], "from": kept if small else None, "edit": a["edit"].strip() if small else None})
