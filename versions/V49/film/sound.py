@@ -88,6 +88,12 @@ WHAT = {"punch": (punch, set(), 0, 1.0), "body": (lambda s: punch(s, 1), set(), 
 RANGE = {"frame": (0, 81), "at": (-1, 60), "db": (-60, 12), "pan": (-1, 1), "d": (.05, 10), "n": (1, 200), "size": (.2, 5), "f": (40, 600), "f0": (20, 300), "big": (0, 1), "out": (0, 1)}
 
 
+def put(track, x, at, db, pan):
+    """P.place, with sounds of two channels moved to a side too."""
+    if np.ndim(x) == 2: x = x * [min(1, 1 - pan), min(1, 1 + pan)]
+    P.place(track, x, at, db, pan)
+
+
 def cues(film):
     """Every sound of the film with its time: [(seconds, what, db, pan, settings)]."""
     from . import plan
@@ -105,7 +111,7 @@ def mix(film, path):
     from . import plan
     end = plan.starts(film)[-1]; L = end + film.get("tail", 1.25); n = round(L * SR); t = np.arange(n) / SR; fx = np.zeros((n, 2)); mus = np.zeros((n, 2)); duck = np.ones(n)
     for i, (at, what, db, pan, k) in enumerate(cues(film)):
-        make, _, music, hit = WHAT[what]; x = make(i + 11, **k); P.place(mus if music else fx, x, at, db, pan)
+        make, _, music, hit = WHAT[what]; x = make(i + 11, **k); put(mus if music else fx, x, at, db, pan)
         if hit: duck *= 1 - .55 * np.exp(-np.maximum(t - at, 0) / .11) * (t >= at)
     fx = P.in_room(fx, STREET, -11)[:n]
     if film.get("score"):
@@ -120,4 +126,4 @@ def mix(film, path):
     m = (P.in_room(mus, P.HALL, -16)[:n]) * duck[:, None] + fx
     if film.get("rain") is not None: m += rain(n) * lin(film["rain"]) * (duck * np.interp(t, [0, end, end + .1, L], [1, 1, .42, 0]))[:, None]
     m *= np.interp(t, [0, .05, L - .35, L], [0, 1, 1, 0])[:, None]; m = signal.sosfiltfilt(signal.butter(2, 30, "hp", fs=SR, output="sos"), m, axis=0)
-    P.write(path, P.limit(m / (np.abs(m).max() + 1e-9) * lin(4), -1.5)); return L
+    P.write(path, P.limit(m * min(lin(4) / (np.abs(m).max() + 1e-9), lin(8)), -1.5)); return L

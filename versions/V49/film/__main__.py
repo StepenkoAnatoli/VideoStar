@@ -15,6 +15,9 @@ def main(a):
     if not a or a[0] not in need or len(a) != need[a[0]]: print(__doc__); return 2
     try: return do(a, spend)
     except (ValueError, OSError) as e: print(e); return 1                  # what a person can put right is said in a sentence
+    except Exception as e:
+        if not type(e).__module__.startswith("modal"): raise
+        print(f"Modal: {e}"); return 1
 
 
 def do(a, spend):
@@ -31,4 +34,6 @@ def do(a, spend):
     print(json.dumps(cut.film(film, a[2], a[3]))); return 0
 
 
-if __name__ == "__main__": sys.exit(main(sys.argv[1:]))
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"): sys.stdout.reconfigure(errors="backslashreplace")      # a folder's name must not hide the message
+    sys.exit(main(sys.argv[1:]))

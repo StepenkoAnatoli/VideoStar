@@ -5,7 +5,7 @@ and the very bytes of the pictures and clips behind it. In the cloud it lies und
 and nothing that was paid for is paid for again: not after a lost connection, not after a change that is taken back. In the
 film's own folder, `made.json` keeps the mark and a print of every file brought here. A file whose print is another one was
 put there by hand, and stays. What is replaced goes to `old/` and comes back when the plan wants it again."""
-import contextlib, hashlib, json, math, os, re, time
+import contextlib, errno, hashlib, json, math, os, time
 from . import look, plan
 
 NOTE = "made.json"
@@ -23,7 +23,9 @@ def needs(job): return job["refs"] if "refs" in job else [job.get("first") or jo
 
 
 def notes(folder):
-    p = os.path.join(folder, NOTE); N = plan.load(p) if os.path.exists(p) else {}
+    p = os.path.join(folder, NOTE)
+    try: N = plan.load(p) if os.path.exists(p) else {}
+    except ValueError as e: raise ValueError(f"{p} cannot be read: {e}") from None
     if not isinstance(N, dict) or not all(isinstance(v, dict) and {"mark", "print"} <= set(v) for v in N.values()): raise ValueError(f"{p} is not a list of what was made here")
     return N
 
@@ -37,7 +39,7 @@ def mark(job, folder, data=None):
     """What the result is made from, in one word; none while something it needs is missing. data: {name: bytes}, if read before."""
     P = {n: os.path.join(folder, n) for n in needs(job)}
     if data is None and not all(map(os.path.exists, P.values())): return None
-    return digest(json.dumps([ENGINE, {k: v for k, v in job.items() if k != "out"}, [digest(data[n] if data else read(P[n])) for n in needs(job)]], sort_keys=True).encode())[:24]
+    return digest(json.dumps([ENGINE, {k: v for k, v in job.items() if k not in ("out", "refs", "first", "clip")}, [digest(data[n] if data else read(P[n])) for n in needs(job)]], sort_keys=True).encode())[:24]
 
 
 def there(job, folder, made):
@@ -49,7 +51,7 @@ def behind(film, folder):
     """Pictures and takes that lie here but were made for other words, or from something that was: {name}."""
     made = notes(folder); B = set()
     for j in plan.jobs(film, "start") + plan.jobs(film, "takes"):
-        if os.path.exists(os.path.join(folder, j["out"])) and not by_hand(j["out"], folder, made) and (B & set(needs(j)) or all(os.path.exists(os.path.join(folder, n)) for n in needs(j)) and not there(j, folder, made)): B.add(j["out"])
+        if os.path.exists(os.path.join(folder, j["out"])) and not by_hand(j["out"], folder, made) and (B & set(needs(j)) or not there(j, folder, made)): B.add(j["out"])
     return B
 
 
@@ -78,12 +80,14 @@ def place(new, name, m, folder, made):
 
 @contextlib.contextmanager
 def alone(folder):
-    """One run at a time in a folder. The system lets go of the lock when the run ends, however it ends."""
+    """One run at a time in a folder. The system lets go of the lock when the run ends, however it ends. Some drives have no locks."""
     with open(os.path.join(folder, "busy"), "a+") as f:
         try:
             if os.name == "nt": import msvcrt; f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
             else: import fcntl; fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError: raise ValueError(f"another run is at work in {folder}") from None
+        except OSError as e:
+            if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES, errno.EDEADLK): raise ValueError(f"another run is at work in {folder}") from None
+            print(f"{folder}: this drive has no locks. Take care that one run is at work at a time")
         yield
 
 
@@ -92,39 +96,46 @@ def run(film, part, folder, spend, cloud=None, clock=time.monotonic):
     J = plan.jobs(film, part)
     if not J: raise ValueError("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part))
     os.makedirs(folder, exist_ok=True)
-    if part == "finish":
-        for n in sorted(behind(film, folder) & {j["clip"] for j in J}): print(f"{n} was made for an earlier plan. It is used as it is; `takes` makes it anew")
+    if part != "start":
+        for n in sorted(behind(film, folder) & {n for j in J for n in needs(j)}): print(f"{n} was made for an earlier plan. It is used as it is; `{'start' if part == 'takes' else 'takes'}` makes it anew")
     with alone(folder): return work(J, part, folder, spend, cloud, clock)
 
 
 def work(J, part, folder, spend, cloud, clock):
-    made = notes(folder); todo = []; here = lambda n: os.path.join(folder, n)
+    made = notes(folder); todo = []; here = lambda n: os.path.join(folder, n); hand = 0
     for j in J:
-        if by_hand(j["out"], folder, made): continue
+        if by_hand(j["out"], folder, made): hand += 1; continue
         if {q["out"] for q in todo} & set(needs(j)): todo.append(j); continue                          # what it is made from will be another
         m = mark(j, folder)
         if m and os.path.exists(here(j["out"])) and made[j["out"]]["mark"] == m: continue
         if m and os.path.exists(stored(folder, j["out"], m)): place(stored(folder, j["out"], m), j["out"], m, folder, made); print(f'{j["out"]}: the earlier one is back'); continue
         todo.append(j)
-    if not todo: print(f"all {len(J)} are there"); return 0
+    if not todo: print(f"all {len(J)} are there" + (f", {hand} of them put there by hand" if hand else "")); return 0
     new = {j["out"] for j in todo}; W = []                                                             # nothing that cannot work is sent to a card
     for j in todo:
         for n in set(needs(j)) - new:
             why = "is not there" if not os.path.exists(here(n)) else broken(here(n), j.get("b", -1) + 1); W += [f"{n} {why}"] if why else []
     if W: raise ValueError(f"{folder}: " + "; ".join(sorted(set(W))))
-    c = plan.price(part, todo)
-    if spend is None: print(f'"{part}": {len(todo)} to make, about {c:.2f} dollars. Say --spend {math.ceil(c * 150) / 100:.2f} to do it.'); return 1
+    if spend is not None:                                                                              # what lies in the store is only fetched
+        cloud = cloud or Modal(); far = lambda j: f"film/{mark(j, folder)}{os.path.splitext(j['out'])[1]}"; pay = [j for j in todo if set(needs(j)) & new or not cloud.has(far(j))]
+    else: pay = todo
+    c = plan.price(part, pay)
+    if spend is None: print(f'"{part}": {len(todo)} to make, about {c:.2f} dollars; what the store has already is free. Say --spend {math.ceil(c * 150) / 100:.2f} to do it.'); return 1
     if c > spend: print(f'"{part}" would cost about {c:.2f} dollars, more than --spend {spend:.2f}. Nothing was started.'); return 1
-    cloud = cloud or Modal(); t0 = None
+    t0 = None
     for k, j in enumerate(todo):                                                                      # one at a time: what is paid for is kept
+        if by_hand(j["out"], folder, made): continue                                                  # it came while the others were made
         B = {n: read(here(n)) for n in needs(j)}; m = mark(j, folder, B); a, b = os.path.splitext(j["out"]); far = f"film/{m}{b}"; at = {n: f"film/in/{digest(x)[:24]}{os.path.splitext(n)[1]}" for n, x in B.items()}
         if not cloud.has(far):
             used = 0 if t0 is None else (clock() - t0) * plan.RATE[part]                              # as if the card had run all this time
             if used and used + plan.price(part, [j], loaded=True) > spend: print(f"stopped: about {used:.2f} dollars are used, and one more would pass --spend {spend:.2f}. {len(todo) - k} are left; run again to go on."); return 1
             t0 = clock() if t0 is None else t0; cloud.put({at[n]: x for n, x in B.items()})
             q = dict(j, out=far); q.update({"refs": [at[n] for n in j["refs"]]} if "refs" in j else {"first": at[j["first"]]} if "first" in j else {"clip": at[j["clip"]]}); cloud.do(part, q)
-        p = here(a + ".part" + b); cloud.get(far, p); why = broken(p, j.get("frames", 0))
-        if why: cloud.drop(far); os.remove(p); raise ValueError(f'{j["out"]} came back and {why}. It was thrown away; run again')
+        p = here(a + ".part" + b)
+        for _ in range(2):                                                                            # the cloud gives a name only to what is whole, so the way here is at fault
+            cloud.get(far, p); why = broken(p, j.get("frames", 0))
+            if not why: break
+        else: os.remove(p); raise ValueError(f'{j["out"]} was made, but the copy that came here {why}. It is safe in the store as {far}, and running again fetches it unpaid')
         place(p, j["out"], m, folder, made); print(j["out"], flush=True)
     return 0
 
@@ -132,7 +143,8 @@ def work(J, part, folder, spend, cloud, clock):
 class Modal:
     """The three engines of cloud.py, deployed in the owner's own account."""
     def __init__(s):
-        import modal
+        try: import modal
+        except ImportError: raise ValueError("this step needs Modal: pip install modal, then modal setup (README, \"Setting it up\")") from None
         s.m = modal; s.v = modal.Volume.from_name("videostar"); s.on = {}
 
     def has(s, path):
@@ -148,8 +160,6 @@ class Modal:
         with open(to, "wb") as f:
             for x in s.v.read_file(path): f.write(x)
 
-    def drop(s, path): s.v.remove_file(path)
-
     def do(s, part, job):
         if part not in s.on: s.on[part] = s.m.Cls.from_name("videostar-film", {"start": "Start", "takes": "Take", "finish": "Finish"}[part])()
-        s.on[part].go.remote([job])
+        s.on[part].go.spawn([job]).get()                    # sent off by itself: it goes on when this end is lost, and is not done twice

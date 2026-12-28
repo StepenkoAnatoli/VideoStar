@@ -8,11 +8,12 @@
     "move": what happens, "frames": 4n+1 at 16 a second, "takes": [seeds, one clip each]}],
  "cut": [{"shot", "take", "from", "to": frames of the take, both shown, "fps": 16 (less: slower),
     "sound": [{"what": see sound.WHAT, "frame": of the take, or "at": seconds after the cut, "db", "pan", ...}]}],
+ "db" and "rain" are loudness beside the other sounds: the whole film is then brought to one level.
  "score": [[seconds, strength 0..1.2], ...], "high": the same for the held high note, "rain": dB or none, "tail": black seconds at the end}
 
 {man} in any text stands for people.man.is, so that a person is described by the same words in every shot.
 "is" must say all that is worn, also what a coat hides: the model that moves the picture is told, or it invents it."""
-import json, math, re
+import json, re
 
 SIZE = (832, 480)                                   # what the model is good at; the finish enlarges to 1920x1080
 FPS, OUT = 16, 24
@@ -30,7 +31,7 @@ def load(path):
 
 
 def num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e15
 
 
 def whole(v, low=0):
@@ -161,6 +162,8 @@ def faults(film):
         for p in ("start", "takes", "finish"):
             N = [j["out"] for j in jobs(film, p)]
             for n in sorted({n for n in N if N.count(n) > 1}): add(f"{n} would be made twice: give the person or the shot another name")
+        for j in take_jobs(film):
+            if len(j["prompt"].split()) > 300: add(f'{j["out"]}: {len(j["prompt"].split())} words for one movement, with who is seen; the model reads the first 300 or so'); break
         c = sum(cost(film).values())
         if c > film["budget"]: add(f"it would cost about {c:.2f} dollars, more than the budget of {film['budget']:.2f}")
         if cut and starts(film)[-1] > 60: add("longer than a minute")
@@ -194,7 +197,7 @@ def take_jobs(film):
 
 def finish_job(c):
     """Named by what it shows, not by its place: a part that moves in the cut is not made again."""
-    fps = c.get("fps", FPS); return dict(out=f'{c["shot"]}.{c["take"]}.{c["from"]}-{c["to"]}.{fps:g}.mp4', clip=take(c["shot"], c["take"]), a=c["from"], b=c["to"], fps=fps, frames=length(c))
+    fps = float(c.get("fps", FPS)); return dict(out=f'{c["shot"]}.{c["take"]}.{c["from"]}-{c["to"]}.{fps:g}.mp4', clip=take(c["shot"], c["take"]), a=c["from"], b=c["to"], fps=fps, frames=length(c))
 
 
 def finish_jobs(film):

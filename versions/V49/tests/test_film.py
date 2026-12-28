@@ -1,5 +1,6 @@
 """The realistic film section: a plan's faults, its price, the spending guard, the look, the sound and the cut. No model, no network."""
-import contextlib, copy, functools, hashlib, io, json, os, subprocess, sys, tempfile, unittest
+import contextlib, copy, errno, functools, importlib.util, io, json, os, subprocess, sys, tempfile, types, unittest
+from unittest import mock
 import cv2
 import numpy as np
 
@@ -49,7 +50,7 @@ class Plan(unittest.TestCase):
         s = lambda x: x["shots"][0]; c = lambda x: x["cut"][0]; q = lambda **k: lambda x: c(x)["sound"].append(k)
         for name, f in {"a seed the card refuses": lambda x: s(x).update(takes=[2 ** 64, 5, 6]), "avoid": lambda x: x.update(avoid=5), "sees": lambda x: s(x)["first"].update(sees=["ann"], see=[]), "a brace": lambda x: s(x).update(move="{ ann } runs"), "a name in avoid": lambda x: x.update(avoid="{bob}"), "a name in is": lambda x: x["people"]["ann"].update({"is": "like {ann}"}),
                         "use 2.0": lambda x: s(x)["first"].update(use=2.0), "take true": lambda x: (s(x).update(takes=[1, 5, 6]), c(x).update(take=True)), "a person's wish": lambda x: x["people"]["ann"].update(hat=1), "one file for two": lambda x: x["people"].update(run_1={"is": "a man", "sheet": "P"}), "a name Windows keeps": lambda x: s(x).update(id="con"), "fps": lambda x: c(x).update(fps=8.1),
-                        "d 0": q(what="grunt", at=0, d=0), "size 0": q(what="wood", at=0, size=0), "db": q(what="punch", at=0, db=1e5), "n": q(what="crash", at=0, n=-1), "out": q(what="breath", at=0, out=1), "tail": lambda x: x.update(tail=3600), "tail below": lambda x: x.update(tail=-5), "rain": lambda x: x.update(rain=1e5)}.items(): x = small(); f(x); self.assertTrue(plan.faults(x), name)
+                        "d 0": q(what="grunt", at=0, d=0), "size 0": q(what="wood", at=0, size=0), "db": q(what="punch", at=0, db=1e5), "n": q(what="crash", at=0, n=-1), "out": q(what="breath", at=0, out=1), "too many words": lambda x: s(x).update(move="she runs " * 170), "a sum without end": lambda x: x.update(budget=10 ** 400), "tail": lambda x: x.update(tail=3600), "tail below": lambda x: x.update(tail=-5), "rain": lambda x: x.update(rain=1e5)}.items(): x = small(); f(x); self.assertTrue(plan.faults(x), name)
         x = small(); x["rain"] = None; self.assertEqual(plan.faults(x), [])
 
     def test_a_film_above_its_budget_is_refused(self):
@@ -80,7 +81,6 @@ class Pretend:
     def __init__(s, store=None): s.did = []; s.far = {} if store is None else store
     def has(s, path): return path in s.far
     def put(s, files): s.far.update(files)
-    def drop(s, path): del s.far[path]
     def result(s, job): Pretend.made += 1; return some(os.path.splitext(job["out"])[1], job.get("frames", 0), Pretend.made * 7 % 250)
 
     def do(s, part, job):
@@ -139,13 +139,33 @@ class Money(unittest.TestCase):
         finally: make.write = real
         self.assertEqual(len(c.did), 0); self.assertEqual(go(f, "takes", d, Pretend(store)), 1); self.assertEqual(go(f, "takes", d, Pretend(store)), 0)
 
-    def test_what_comes_back_broken_is_said_and_made_again(self):
-        f, d, store = small(), self.d, {}; go(f, "start", d, Pretend(store)); go(f, "takes", d, Pretend(store))
+    def test_a_result_that_cannot_be_read_here_is_never_thrown_away(self):
+        f, d, store = small(), self.d, {}; go(f, "start", d, Pretend(store)); c = Pretend(store)
+        with mock.patch.object(look, "count", lambda p: 0), self.assertRaisesRegex(ValueError, "is safe in the store"): go(f, "takes", d, c)
+        self.assertEqual(len(c.did), 1); self.assertEqual([n for n in os.listdir(d) if "part" in n or n.endswith("mp4")], []); self.assertEqual(go(f, "takes", d, Pretend(store)), 1)
 
-        class Short(Pretend):
-            def result(s, job): return some(".mp4", 5, 9)
-        with self.assertRaisesRegex(ValueError, "5 pictures, 13 are needed"): go(f, "finish", d, Short(store))
-        self.assertEqual(go(f, "finish", d, Pretend(store)), 2)
+    def test_a_folder_with_a_colon_in_its_name(self):
+        if os.name == "nt": self.skipTest("Windows has no such names")
+        old = os.getcwd(); self.addCleanup(os.chdir, old); os.chdir(self.d); put("x.mp4", some(".mp4", 9, 40)); os.mkdir("14:30"); os.rename("x.mp4", "14:30/x.mp4"); self.assertEqual((look.count("14:30/x.mp4"), len(look.frames("14:30/x.mp4"))), (9, 9))
+
+    def test_takes_from_pictures_of_an_earlier_plan_are_named_before_they_are_paid_for(self):
+        f, d = small(), self.d; go(f, "start", d); f["people"]["ann"]["is"] = "a tall woman in a red coat"; r, o = quiet(make.run, f, "takes", d, None); self.assertEqual(r, 1); self.assertIn("run_2.png was made for an earlier plan", o); self.assertNotIn("run_1.png", o)
+        go(f, "takes", d); f["shots"][0]["first"].update(seeds=[1, 2, 3], use=3); self.assertEqual(make.behind(f, d) & {"run.5.mp4"}, {"run.5.mp4"})
+
+    def test_a_new_name_for_the_same_thing_costs_nothing(self):
+        f, d, store = small(), self.d, {}; [go(f, q, d, Pretend(store)) for q in ("start", "takes", "finish")]; f["shots"][0]["id"] = "dash"
+        for c in f["cut"]: c["shot"] = "dash"
+        f["cut"][0]["fps"] = 16.0; self.assertEqual([go(f, q, d, Pretend(store)) for q in ("start", "takes", "finish")], [0, 0, 0])
+
+    def test_what_the_store_has_is_not_priced(self):
+        f, d, store = small(), self.d, {}; go(f, "start", d, Pretend(store)); go(f, "takes", d, Pretend(store)); e = d + "/new"; os.mkdir(e); put(e + "/run_2.png", data(d + "/run_2.png")); self.assertEqual(go(f, "takes", e, Pretend(store), spend=.01), 0)
+
+    def test_a_file_that_comes_by_hand_while_it_works_saves_its_job(self):
+        f, d = small(), self.d; go(f, "start", d)
+
+        class Slow(Pretend):
+            def do(s, part, job): super().do(part, job); [put(f"{d}/run.{q}.mp4", some(".mp4", 17, 77)) for q in (5, 6)]
+        self.assertEqual(go(f, "takes", d, Slow()), 1); self.assertEqual([data(f"{d}/run.{q}.mp4") for q in (5, 6)], [some(".mp4", 17, 77)] * 2); self.assertEqual(len(os.listdir(d + "/old")), 1); r, o = quiet(make.run, f, "takes", d, None); self.assertIn("2 of them put there by hand", o)
 
     def test_two_films_in_one_folder_or_one_store_do_not_take_each_others_clips(self):
         a, b, d, store = small(), small(), self.d, {}; b["title"] = "Other"; b["shots"][0]["move"] = "{ann} sleeps"; go(a, "start", d, Pretend(store)); go(a, "takes", d, Pretend(store)); go(a, "finish", d, Pretend(store)); mine = data(d + "/run.5.mp4")
@@ -191,12 +211,22 @@ class Money(unittest.TestCase):
                 super().do(part, job)
         c = Twice(); c.t = self; self.assertEqual(go(f, "takes", d, c), 2)
 
+    def test_a_drive_without_locks_still_works(self):
+        if os.name == "nt": self.skipTest("another lock")
+        import fcntl
+        with mock.patch.object(fcntl, "flock", side_effect=OSError(errno.ENOTSUP, "no locks")): self.assertEqual(go(small(), "start", self.d), 3)
+
     def test_a_slowed_part_costs_more_and_a_long_take_more_than_its_length(self):
         p = lambda **k: plan.price("finish", [dict(a=0, b=10, **k)]); self.assertGreater(p(fps=6, frames=41), p(fps=24, frames=11)); t = lambda n: plan.price("takes", [dict(frames=n)], loaded=True); self.assertGreater(t(81) / t(41), 81 / 41)
 
     def test_what_a_person_can_put_right_is_said_in_a_sentence(self):
         with open(self.d + "/f.json", "w") as q: json.dump(small(), q)
         r, o = quiet(cli.main, ["takes", self.d + "/f.json", self.d + "/x", "--spend", "2"]); self.assertEqual(r, 1); self.assertIn("run_2.png is not there", o); self.assertEqual(quiet(cli.main, ["look", self.d + "/f.json", self.d + "/none"])[0], 1); put(self.d + "/f.json", b"{"); self.assertEqual(quiet(cli.main, ["faults", self.d + "/f.json"])[0], 1)
+        with mock.patch.dict(sys.modules, {"modal": None}), self.assertRaisesRegex(ValueError, "pip install modal"): make.Modal()
+        put(self.d + "/made.json", b"")
+        with self.assertRaisesRegex(ValueError, "made.json"): make.notes(self.d)
+        T = type("NotFoundError", (Exception,), {"__module__": "modal.exception"})
+        with mock.patch.object(cli, "do", side_effect=T("no such app")): self.assertEqual(quiet(cli.main, ["start", "x", "y"]), (1, "Modal: no such app\n"))
 
 
 class Look(unittest.TestCase):
@@ -212,7 +242,10 @@ class Look(unittest.TestCase):
 
     def test_one_clip_that_cannot_be_read_does_not_hide_the_others(self):
         with tempfile.TemporaryDirectory() as t:
-            d = t + "/Фильм"; os.mkdir(d); put(d + "/run.5.mp4", b"no clip"); put(d + "/run.6.mp4", some(".mp4", 17, 90)); T = look.takes(small(), d, d + "/takes.jpg"); self.assertEqual(T["run.5"], "cannot be read"); self.assertEqual(T["run.6"]["still"], 1); look.starts(small(), d, d + "/starts.jpg"); self.assertEqual(look.picture(d + "/starts.jpg").shape[1], 960); self.assertIsNotNone(look.picture(d + "/takes.jpg"))
+            d = t + "/Фильм"
+            try: os.mkdir(d)
+            except UnicodeEncodeError: d = t + "/film"; os.mkdir(d)        # a machine that knows no such letters
+            put(d + "/run.5.mp4", b"no clip"); put(d + "/run.6.mp4", some(".mp4", 17, 90)); T = look.takes(small(), d, d + "/takes.jpg"); self.assertEqual(T["run.5"], "cannot be read"); self.assertEqual(T["run.6"]["still"], 1); look.starts(small(), d, d + "/starts.jpg"); self.assertEqual(look.picture(d + "/starts.jpg").shape[1], 960); self.assertIsNotNone(look.picture(d + "/takes.jpg"))
 
 
 class Sound(unittest.TestCase):
@@ -226,6 +259,42 @@ class Sound(unittest.TestCase):
         f = small(); self.assertAlmostEqual(sound.cues(f)[0][0], 4 / 16); f["cut"][0]["from"] = 4; self.assertAlmostEqual(sound.cues(f)[0][0], 2 / 16); f["cut"][0]["fps"] = 8; self.assertAlmostEqual(sound.cues(f)[0][0], 2 / 8)
         f = small(); f["cut"][0]["from"] = 7; self.assertEqual(sound.cues(f), []); f["cut"][0].update({"from": 2, "to": 5}); self.assertEqual(sound.cues(f), [])       # its picture was cut away
         g = small(); g["cut"].reverse(); self.assertAlmostEqual(sound.cues(g)[0][0], plan.length(g["cut"][0]) / 24 + 4 / 16)
+
+
+    def test_every_sound_can_be_put_to_a_side(self):
+        for n, (f, *_) in sound.WHAT.items():
+            x = f(3); a, b = (np.zeros((len(x) + 9, 2)) for _ in range(2)); sound.put(a, x, 0, 0, -1); sound.put(b, x, 0, 0, 1); self.assertLess(np.abs(a[:, 1]).max(), .1 * np.abs(a[:, 0]).max(), n); self.assertLess(np.abs(b[:, 0]).max(), .1 * np.abs(b[:, 1]).max(), n)
+
+    def test_a_quiet_film_stays_quiet(self):
+        f = small(); f["cut"][0]["sound"] = []; f["rain"] = -60
+        with tempfile.TemporaryDirectory() as d: sound.mix(f, d + "/s.wav"); q = np.abs(sound.P.read(d + "/s.wav")).max(); f["rain"] = -40; sound.mix(f, d + "/s.wav"); self.assertAlmostEqual(np.abs(sound.P.read(d + "/s.wav")).max() / q, 10, delta=1)
+
+
+class Card(unittest.TestCase):
+    """cloud.py itself, with a card that only copies."""
+    def setUp(self):
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); self.v = t.name; same = lambda *a, **k: lambda c: c; m = types.ModuleType("modal"); m.is_local = lambda: False
+        m.Image = types.SimpleNamespace(debian_slim=lambda: None); m.App = lambda n: types.SimpleNamespace(function=same, cls=same); m.enter = m.method = same; m.Volume = types.SimpleNamespace(from_name=lambda *a, **k: types.SimpleNamespace(reload=lambda: None, commit=lambda: None))
+        spec = importlib.util.spec_from_file_location("cloud", os.path.join(HERE, "film", "cloud.py")); self.c = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, {"modal": m}): spec.loader.exec_module(self.c)
+        self.c.STORE = self.v; self.f = self.c.Finish(); self.asked = 0
+
+        class Big:
+            def inference_image(s, x): self.asked += 1; return cv2.resize(x, None, fx=2, fy=2)
+        self.f.big = Big(); self.f.between = lambda a, b, u: cv2.addWeighted(a, 1 - u, b, u, 0); write(self.v + "/t.mp4", [np.full((48, 84, 3), 10 * k, np.uint8) for k in range(17)])
+
+    def test_the_parts_have_the_pictures_the_plan_counts(self):
+        for fps in (6, 11, 16, 24, 32):
+            c = {"shot": "run", "take": 5, "from": 3, "to": 13, "fps": fps}; j = dict(plan.finish_job(c), clip="t.mp4"); self.f.go([j]); F = look.frames(f"{self.v}/{j['out']}"); self.assertEqual((len(F), F[0].shape), (plan.length(c), (1080, 1920, 3))); q = 3 + (len(F) - 1) * fps / 24; T = [x.mean() for x in look.frames(self.v + "/t.mp4")]; self.assertLess(abs(F[0].mean() - T[3]), 5); self.assertLess(abs(F[-1].mean() - np.interp(q, range(17), T)), 5)      # a picture is ten brighter than the one before: half of that
+
+    def test_a_job_that_is_asked_for_twice_is_done_once(self):
+        j = dict(plan.finish_job({"shot": "run", "take": 5, "from": 3, "to": 13}), clip="t.mp4"); self.f.go([j]); n = self.asked; self.assertEqual(n, 11); self.f.go([j]); self.assertEqual(self.asked, n)
+        for engine in (self.c.Start, self.c.Take): engine().go([dict(out=j["out"], refs=[], first="none")])            # it is there: not even the models are asked
+
+    def test_a_clip_that_is_not_whole_gets_no_name(self):
+        with self.assertRaisesRegex(ValueError, "17 pictures"): self.f.go([dict(out="x.mp4", clip="t.mp4", a=0, b=40, fps=16, frames=61)])
+        with self.assertRaisesRegex(RuntimeError, "not whole"): self.c.keep(self.v + "/t.mp4", "y.mp4", 18)
+        self.assertEqual([n for n in os.listdir(self.v) if n in ("x.mp4", "y.mp4")], [])
 
 
 class Cut(unittest.TestCase):
@@ -256,6 +325,8 @@ class Cut(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             for q in (5, 6): put(f"{d}/run.{q}.mp4", some(".mp4", 17, 90))
             with self.assertRaisesRegex(ValueError, "a file of the plan"): cut.film(small(), d, d + "/run.5.mp4", (256, 144))
+            for out, why in ((d + "/f.json", "mp4"), (d + "/none/f.mp4", "no folder")):
+                with self.assertRaisesRegex(ValueError, why): cut.film(small(), d, out, (256, 144))
             self.assertEqual(data(d + "/run.5.mp4"), some(".mp4", 17, 90))
 
 

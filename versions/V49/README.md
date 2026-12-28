@@ -36,7 +36,8 @@ The plan's format is described at the top of `film/plan.py`. `film/films/the_win
 
 ## What is kept
 
-- Everything is known by what it was made from: the words, the seed, and the very pictures and clips behind it. In the cloud it lies under that mark. So nothing is paid for twice: not after a lost connection, not in a new folder, not when a change is taken back.
+- Everything is known by what it was made from: the words, the seed, and the very pictures and clips behind it. In the cloud it lies under that mark. So what lies there is not paid for again: not in a new folder, not under another name, not when a change is taken back. A job whose connection breaks goes on by itself in the cloud: run the same command again, and it fetches the result or waits for it.
+- Changed words make the old pictures and takes out of date. `takes`, `finish` and `cut` name them, already when they only say the price, and use them as they are: whether to pay for new ones is your choice.
 - What is replaced goes to `DIR/old` and comes back when the plan wants it again.
 - A file you put into `DIR` yourself stays, and is used.
 - One run at a time in a folder. Two films may share a folder, but each then puts its own pictures in place of the other's: a folder for each film is better.
@@ -44,7 +45,7 @@ The plan's format is described at the top of `film/plan.py`. `film/films/the_win
 
 ## Setting it up, once
 
-In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B and FLUX.2 klein
+`python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B and FLUX.2 klein
 4B, both Apache 2.0), then `modal deploy film/cloud.py`. Real-ESRGAN and RIFE are fetched by the first `finish`.
 
 ## Why a video model

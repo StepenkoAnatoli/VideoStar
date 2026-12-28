@@ -46,6 +46,8 @@ class Finish:
 def film(film, folder, out, size=(W, H)):
     """Writes the film and says how long it is, when each part begins and how much moves."""
     if not film.get("cut"): raise ValueError("the plan has no cut yet")
+    if not out.lower().endswith(".mp4"): raise ValueError(f"{out}: the film's name ends in .mp4")
+    if not os.path.isdir(os.path.dirname(out) or "."): raise ValueError(f"{out}: there is no folder {os.path.dirname(out)}")
     own = {j["out"] for q in ("start", "takes", "finish") for j in plan.jobs(film, q)} | {make.NOTE}
     if os.path.basename(out).lower() in own and os.path.realpath(os.path.dirname(out) or ".") == os.path.realpath(folder): raise ValueError(f"{out} is a file of the plan: give the film another name")
     hits = [(at, sound.WHAT[what][3]) for at, what, *_ in sound.cues(film) if sound.WHAT[what][3]]; T = plan.starts(film); rough = [k + 1 for k in range(len(film["cut"])) if not finished(film, k, folder)]; late = make.behind(film, folder); old = [k + 1 for k, c in enumerate(film["cut"]) if plan.take(c["shot"], c["take"]) in late]; half = out + ".part.mp4"

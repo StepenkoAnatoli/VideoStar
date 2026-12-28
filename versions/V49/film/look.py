@@ -18,13 +18,13 @@ def save(path, im):
 
 def count(path):
     """How many pictures of a clip can really be read."""
-    c = cv2.VideoCapture(path); n = 0
+    c = cv2.VideoCapture(os.path.abspath(path)); n = 0
     while c.read()[0]: n += 1
     return n
 
 
 def frames(path, width=None):
-    c = cv2.VideoCapture(path); F = []
+    c = cv2.VideoCapture(os.path.abspath(path)); F = []
     while True:
         ok, x = c.read()
         if not ok: return F
@@ -35,7 +35,7 @@ def moving(path):
     """{"moves": share of the picture that moves on its own, "still": share of the time in which almost nothing does}.
 
     What the camera does (slide, turn, zoom) is taken out first. Pictures 1/12 s apart are compared; a cut is left out."""
-    c = cv2.VideoCapture(path); gap = max(1, round(c.get(cv2.CAP_PROP_FPS) / 12)); F = frames(path, 320)[::gap]; flow = cv2.DISOpticalFlow_create(1); M = []
+    c = cv2.VideoCapture(os.path.abspath(path)); gap = max(1, round(c.get(cv2.CAP_PROP_FPS) / 12)); F = frames(path, 320)[::gap]; flow = cv2.DISOpticalFlow_create(1); M = []
     for a, b in zip(F, F[1:]):
         a, b = (cv2.cvtColor(q, cv2.COLOR_BGR2GRAY) for q in (a, b))
         if np.abs(a.astype(int) - b).mean() > 32: continue

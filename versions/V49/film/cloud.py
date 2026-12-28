@@ -21,6 +21,28 @@ MODELS = (("Wan-AI/Wan2.2-I2V-A14B-Diffusers", None, "wan22"), ("black-forest-la
 kw = dict(volumes={"/m": M, "/v": V}, restrict_modal_access=True, scaledown_window=30, max_containers=1, retries=0)
 
 
+STORE = "/v"
+
+
+def open_jobs(jobs):
+    """The jobs whose result is not there yet: one that was asked for twice is done once."""
+    V.reload(); return [j for j in jobs if not os.path.exists(f"{STORE}/{j['out']}")]
+
+
+def half(out):
+    p = f"{STORE}/{out}.part{os.path.splitext(out)[1]}"; os.makedirs(os.path.dirname(p), exist_ok=True); return p
+
+
+def keep(path, out, n=0):
+    """Gives a result its name, once every picture of it can be read. What has a name here is whole."""
+    if n:
+        import cv2
+        c = cv2.VideoCapture(path); k = 0
+        while c.read()[0]: k += 1
+        if k != n: raise RuntimeError(f"{out} is not whole: {k} pictures of {n}")
+    os.replace(path, f"{STORE}/{out}"); V.commit()
+
+
 @app.function(image=IMAGE, volumes={"/m": M}, cpu=4, memory=8192, timeout=7200, restrict_modal_access=True)
 def fetch():
     from huggingface_hub import snapshot_download
@@ -37,14 +59,13 @@ class Start:
 
     @modal.method()
     def go(s, jobs):
-        import torch
-        from PIL import Image
-        V.reload()
-        for j in jobs:
-            refs = [Image.open("/v/" + r).convert("RGB") for r in j["refs"]]
+        todo = open_jobs(jobs)
+        if todo: import torch; from PIL import Image
+        for j in todo:
+            refs = [Image.open(f"{STORE}/{r}").convert("RGB") for r in j["refs"]]
             i = s.p(prompt=j["prompt"], image=refs or None, width=1280, height=720, num_inference_steps=4, guidance_scale=1.0, generator=torch.Generator("cuda").manual_seed(j["seed"])).images[0]
-            half = "/v/" + j["out"] + ".part"; os.makedirs(os.path.dirname(half), exist_ok=True); i.save(half, format="PNG"); os.replace(half, "/v/" + j["out"])      # under its name it is whole
-        V.commit(); return [j["out"] for j in jobs]
+            p = half(j["out"]); i.save(p); keep(p, j["out"])
+        return [j["out"] for j in jobs]
 
 
 @app.cls(image=IMAGE, gpu="H100", cpu=4, memory=81920, timeout=1500, **kw)
@@ -61,17 +82,16 @@ class Take:
     @modal.method()
     def go(s, jobs):
         """24 steps with guidance on both halves: the quick four-step way loses the movement."""
-        import torch, imageio, numpy as np
-        from PIL import Image
-        V.reload(); w, h = 832, 480
-        for j in jobs:
-            first = Image.open("/v/" + j["first"]).convert("RGB"); k = max(w / first.width, h / first.height); q = first.resize((round(first.width * k), round(first.height * k)), Image.LANCZOS)
+        todo = open_jobs(jobs); w, h = 832, 480
+        if todo: import torch, imageio, numpy as np; from PIL import Image
+        for j in todo:
+            first = Image.open(f"{STORE}/{j['first']}").convert("RGB"); k = max(w / first.width, h / first.height); q = first.resize((round(first.width * k), round(first.height * k)), Image.LANCZOS)
             x, y = (q.width - w) // 2, (q.height - h) // 2; q = q.crop((x, y, x + w, y + h))
             f = s.p(image=q, prompt=j["prompt"], negative_prompt=j["no"], width=w, height=h, num_frames=j["frames"], guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=24, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
-            half = "/v/" + j["out"] + ".part.mp4"; os.makedirs(os.path.dirname(half), exist_ok=True)
-            with imageio.get_writer(half, fps=16, codec="libx264", output_params=["-crf", "10"], macro_block_size=None) as wr:
+            p = half(j["out"])
+            with imageio.get_writer(p, fps=16, codec="libx264", output_params=["-crf", "10"], macro_block_size=None) as wr:
                 for x in f: wr.append_data((np.clip(x, 0, 1) * 255).astype(np.uint8))
-            os.replace(half, "/v/" + j["out"]); V.commit(); torch.cuda.empty_cache()             # each take is kept as soon as it is there
+            keep(p, j["out"], j["frames"]); torch.cuda.empty_cache()             # each take is kept as soon as it is there
         return [j["out"] for j in jobs]
 
 
@@ -93,22 +113,21 @@ class Finish:
     @modal.method()
     def go(s, jobs):
         import cv2, subprocess
-        V.reload()
-        for j in jobs:
-            c = cv2.VideoCapture("/v/" + j["clip"]); F = []
+        for j in open_jobs(jobs):
+            c = cv2.VideoCapture(f"{STORE}/{j['clip']}"); F = []
             while True:
                 ok, x = c.read()
                 if not ok: break
                 F.append(x)
-            B = []; half = "/v/" + j["out"] + ".part.mp4"; os.makedirs(os.path.dirname(half), exist_ok=True)
+            B = []; to = half(j["out"])
             if len(F) <= j["b"]: raise ValueError(f'{j["clip"]} has {len(F)} pictures')
             for x in F[j["a"]:j["b"] + 1]:                   # a third of the plain enlargement stays in: the skin keeps its grain
                 y = s.big.inference_image(x); B.append(cv2.addWeighted(y, .62, cv2.resize(x, (y.shape[1], y.shape[0]), interpolation=cv2.INTER_LANCZOS4), .38, 0))
-            p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p", half], stdin=subprocess.PIPE)
+            p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p", to], stdin=subprocess.PIPE)
             for n in range(j["frames"]):
                 q = n * j["fps"] / 24; i = min(int(q + 1e-9), len(B) - 1); u = q - i; y = s.between(B[i], B[i + 1], u) if u > 1e-3 and i + 1 < len(B) else B[i]
                 h, w = y.shape[:2]; g = min(h, round(w * 9 / 16)); o = (h - g) // 2; p.stdin.write(cv2.resize(y[o:o + g], (1920, 1080), interpolation=cv2.INTER_LANCZOS4).tobytes())
             p.stdin.close()
             if p.wait(): raise RuntimeError("ffmpeg failed on " + j["out"])
-            os.replace(half, "/v/" + j["out"])
-        V.commit(); return [j["out"] for j in jobs]
+            keep(to, j["out"], j["frames"])
+        return [j["out"] for j in jobs]
