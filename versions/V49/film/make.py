@@ -1,55 +1,131 @@
-"""Sends one part of the work to the rented card, and brings back what came of it. Only with --spend, and never above it."""
-import hashlib, json, os, re
-from . import plan
+"""Sends one part of the work to the rented card, and brings back what came of it.
 
-NOTE = "made.json"                                  # {result: {"job": what was asked, "of": {file it was made from: its fingerprint}}}
+Everything is known by what it was made from, never by its name alone. A result's `mark` is made of the words, the numbers
+and the very bytes of the pictures and clips behind it. In the cloud it lies under that mark, so that two films never meet
+and nothing that was paid for is paid for again: not after a lost connection, not after a change that is taken back. In the
+film's own folder, `made.json` keeps the mark and a print of every file brought here. A file whose print is another one was
+put there by hand, and stays. What is replaced goes to `old/` and comes back when the plan wants it again."""
+import contextlib, hashlib, json, math, os, re, time
+from . import look, plan
+
+NOTE = "made.json"
+ENGINE = 1                                          # goes up when cloud.py makes other pictures from the same job
 
 
-def name(film): return re.sub("[^a-z0-9]+", "-", film["title"].lower()).strip("-") or "film"
+def digest(b): return hashlib.sha256(b).hexdigest()
+
+
+def read(path):
+    with open(path, "rb") as f: return f.read()
 
 
 def needs(job): return job["refs"] if "refs" in job else [job.get("first") or job["clip"]]
 
 
-def here(folder, path): return os.path.join(folder, os.path.basename(path))
-
-
 def notes(folder):
-    p = os.path.join(folder, NOTE); return plan.load(p) if os.path.exists(p) else {}
+    p = os.path.join(folder, NOTE); N = plan.load(p) if os.path.exists(p) else {}
+    if not isinstance(N, dict) or not all(isinstance(v, dict) and {"mark", "print"} <= set(v) for v in N.values()): raise ValueError(f"{p} is not a list of what was made here")
+    return N
 
 
-def prints(job, folder):
-    """The fingerprints of the files a job is made from."""
-    R = {}
-    for p in needs(job):
-        if os.path.exists(here(folder, p)):
-            with open(here(folder, p), "rb") as f: R[os.path.basename(p)] = hashlib.sha256(f.read()).hexdigest()[:16]
-    return R
+def by_hand(name, folder, made):
+    """The file is there, and it is not the one that was brought here."""
+    p = os.path.join(folder, name); return os.path.exists(p) and (name not in made or made[name]["print"] != digest(read(p)))
 
 
-def fresh(job, folder, made):
-    """The result is there, and was made by these very words and numbers from these very files."""
-    return os.path.exists(here(folder, job["out"])) and made.get(job["out"]) == {"job": job, "of": prints(job, folder)}
+def mark(job, folder, data=None):
+    """What the result is made from, in one word; none while something it needs is missing. data: {name: bytes}, if read before."""
+    P = {n: os.path.join(folder, n) for n in needs(job)}
+    if data is None and not all(map(os.path.exists, P.values())): return None
+    return digest(json.dumps([ENGINE, {k: v for k, v in job.items() if k != "out"}, [digest(data[n] if data else read(P[n])) for n in needs(job)]], sort_keys=True).encode())[:24]
 
 
-def run(film, part, folder, spend, cloud=None):
-    J = plan.jobs(film, part, name(film))
-    if not J: print("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part)); return 1
-    made = notes(folder); todo = []
-    for j in J:                                                                                       # a file with no note was put there by hand: it stays
-        by_hand = part != "finish" and j["out"] not in made and os.path.exists(here(folder, j["out"]))
-        if not by_hand and (any(p in {q["out"] for q in todo} for p in needs(j)) or not fresh(j, folder, made)): todo.append(j)
-    c = plan.price(part, todo); new = {j["out"] for j in todo}
-    if not todo: print(f"all {len(J)} are there already"); return 0
-    if spend is None: print(f'"{part}": {len(todo)} to make, about {c:.2f} dollars. Say --spend {c * 1.3:.2f} to do it.'); return 1
+def there(job, folder, made):
+    """The result is here: put here by hand, or made from exactly this."""
+    n = job["out"]; return by_hand(n, folder, made) or (os.path.exists(os.path.join(folder, n)) and made[n]["mark"] == mark(job, folder))
+
+
+def behind(film, folder):
+    """Pictures and takes that lie here but were made for other words, or from something that was: {name}."""
+    made = notes(folder); B = set()
+    for j in plan.jobs(film, "start") + plan.jobs(film, "takes"):
+        if os.path.exists(os.path.join(folder, j["out"])) and not by_hand(j["out"], folder, made) and (B & set(needs(j)) or all(os.path.exists(os.path.join(folder, n)) for n in needs(j)) and not there(j, folder, made)): B.add(j["out"])
+    return B
+
+
+def broken(path, frames=0):
+    """Why this file cannot be used, or none. frames: how many pictures the clip needs at least."""
+    if path.endswith(".png"): return None if look.picture(path) is not None else "is not a picture"
+    n = look.count(path); return None if n >= max(frames, 1) else f"has {n} pictures, {frames} are needed"
+
+
+def stored(folder, name, m): a, b = os.path.splitext(name); return os.path.join(folder, "old", f"{a}-{m}{b}")
+
+
+def write(folder, made):
+    p = os.path.join(folder, NOTE)
+    with open(p + ".part", "w", encoding="utf-8") as f: json.dump(made, f, indent=1)
+    os.replace(p + ".part", p)
+
+
+def place(new, name, m, folder, made):
+    """Puts a file under its name. The one that was there is kept; the note is written first, so that it never lies."""
+    p = os.path.join(folder, name); os.makedirs(os.path.join(folder, "old"), exist_ok=True)
+    if by_hand(name, folder, made): os.replace(new, stored(folder, name, m)); print(f"{name}: yours stays, the made one is in old"); return
+    if os.path.exists(p): os.replace(p, stored(folder, name, made[name]["mark"]))
+    made[name] = {"mark": m, "print": digest(read(new))}; write(folder, made); os.replace(new, p)
+
+
+@contextlib.contextmanager
+def alone(folder):
+    """One run at a time in a folder. The system lets go of the lock when the run ends, however it ends."""
+    with open(os.path.join(folder, "busy"), "a+") as f:
+        try:
+            if os.name == "nt": import msvcrt; f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else: import fcntl; fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError: raise ValueError(f"another run is at work in {folder}") from None
+        yield
+
+
+def run(film, part, folder, spend, cloud=None, clock=time.monotonic):
+    if spend is not None and not (plan.num(spend) and spend > 0): raise ValueError("--spend needs a sum above 0")
+    J = plan.jobs(film, part)
+    if not J: raise ValueError("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part))
+    os.makedirs(folder, exist_ok=True)
+    if part == "finish":
+        for n in sorted(behind(film, folder) & {j["clip"] for j in J}): print(f"{n} was made for an earlier plan. It is used as it is; `takes` makes it anew")
+    with alone(folder): return work(J, part, folder, spend, cloud, clock)
+
+
+def work(J, part, folder, spend, cloud, clock):
+    made = notes(folder); todo = []; here = lambda n: os.path.join(folder, n)
+    for j in J:
+        if by_hand(j["out"], folder, made): continue
+        if {q["out"] for q in todo} & set(needs(j)): todo.append(j); continue                          # what it is made from will be another
+        m = mark(j, folder)
+        if m and os.path.exists(here(j["out"])) and made[j["out"]]["mark"] == m: continue
+        if m and os.path.exists(stored(folder, j["out"], m)): place(stored(folder, j["out"], m), j["out"], m, folder, made); print(f'{j["out"]}: the earlier one is back'); continue
+        todo.append(j)
+    if not todo: print(f"all {len(J)} are there"); return 0
+    new = {j["out"] for j in todo}; W = []                                                             # nothing that cannot work is sent to a card
+    for j in todo:
+        for n in set(needs(j)) - new:
+            why = "is not there" if not os.path.exists(here(n)) else broken(here(n), j.get("b", -1) + 1); W += [f"{n} {why}"] if why else []
+    if W: raise ValueError(f"{folder}: " + "; ".join(sorted(set(W))))
+    c = plan.price(part, todo)
+    if spend is None: print(f'"{part}": {len(todo)} to make, about {c:.2f} dollars. Say --spend {math.ceil(c * 150) / 100:.2f} to do it.'); return 1
     if c > spend: print(f'"{part}" would cost about {c:.2f} dollars, more than --spend {spend:.2f}. Nothing was started.'); return 1
-    first = sorted({p for j in todo for p in needs(j)} - new); lost = [os.path.basename(p) for p in first if not os.path.exists(here(folder, p))]
-    if lost: print("not in " + folder + ": " + ", ".join(lost)); return 1
-    os.makedirs(folder, exist_ok=True); cloud = cloud or Modal(); cloud.put(first, folder)              # what was chosen here is what is used there
-    for j in todo:                                                                                    # one at a time: what is paid for is kept
-        cloud.do(part, j); cloud.get(j["out"], folder); made[j["out"]] = {"job": j, "of": prints(j, folder)}; note = os.path.join(folder, NOTE)
-        with open(note + ".part", "w", encoding="utf-8") as f: json.dump(made, f, indent=1)
-        os.replace(note + ".part", note); print(os.path.basename(j["out"]), flush=True)
+    cloud = cloud or Modal(); t0 = None
+    for k, j in enumerate(todo):                                                                      # one at a time: what is paid for is kept
+        B = {n: read(here(n)) for n in needs(j)}; m = mark(j, folder, B); a, b = os.path.splitext(j["out"]); far = f"film/{m}{b}"; at = {n: f"film/in/{digest(x)[:24]}{os.path.splitext(n)[1]}" for n, x in B.items()}
+        if not cloud.has(far):
+            used = 0 if t0 is None else (clock() - t0) * plan.RATE[part]                              # as if the card had run all this time
+            if used and used + plan.price(part, [j], loaded=True) > spend: print(f"stopped: about {used:.2f} dollars are used, and one more would pass --spend {spend:.2f}. {len(todo) - k} are left; run again to go on."); return 1
+            t0 = clock() if t0 is None else t0; cloud.put({at[n]: x for n, x in B.items()})
+            q = dict(j, out=far); q.update({"refs": [at[n] for n in j["refs"]]} if "refs" in j else {"first": at[j["first"]]} if "first" in j else {"clip": at[j["clip"]]}); cloud.do(part, q)
+        p = here(a + ".part" + b); cloud.get(far, p); why = broken(p, j.get("frames", 0))
+        if why: cloud.drop(far); os.remove(p); raise ValueError(f'{j["out"]} came back and {why}. It was thrown away; run again')
+        place(p, j["out"], m, folder, made); print(j["out"], flush=True)
     return 0
 
 
@@ -59,16 +135,20 @@ class Modal:
         import modal
         s.m = modal; s.v = modal.Volume.from_name("videostar"); s.on = {}
 
-    def put(s, paths, folder):
-        if paths:
-            with s.v.batch_upload(force=True) as b:
-                for p in paths: b.put_file(os.path.join(folder, os.path.basename(p)), "/" + p)
+    def has(s, path):
+        try: return any(e.path.strip("/") == path for e in s.v.listdir(path))
+        except (FileNotFoundError, s.m.exception.NotFoundError): return False
 
-    def get(s, path, folder):
-        to = os.path.join(folder, os.path.basename(path))
-        with open(to + ".part", "wb") as f:
+    def put(s, files):
+        import io
+        with s.v.batch_upload(force=True) as b:
+            for path, x in files.items(): b.put_file(io.BytesIO(x), "/" + path)
+
+    def get(s, path, to):
+        with open(to, "wb") as f:
             for x in s.v.read_file(path): f.write(x)
-        os.replace(to + ".part", to)
+
+    def drop(s, path): s.v.remove_file(path)
 
     def do(s, part, job):
         if part not in s.on: s.on[part] = s.m.Cls.from_name("videostar-film", {"start": "Start", "takes": "Take", "finish": "Finish"}[part])()

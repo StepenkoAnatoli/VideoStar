@@ -17,11 +17,11 @@ python -m film faults film/films/the_winner.json                     # what is w
 python -m film cost   film/films/the_winner.json                     # an estimate in dollars, step by step
 python -m film start  film/films/the_winner.json DIR --spend 0.20    # the people, then the start pictures
 python -m film look   film/films/the_winner.json DIR                 # DIR/starts.jpg: choose "use" in every shot
-python -m film takes  film/films/the_winner.json DIR --spend 3.20    # every shot, one clip for each seed in "takes"
+python -m film takes  film/films/the_winner.json DIR --spend 5.00    # every shot, one clip for each seed in "takes"
 python -m film look   film/films/the_winner.json DIR                 # DIR/takes.jpg, numbered frames: write "cut"
 python -m film cut    film/films/the_winner.json DIR preview.mp4     # free: plays the takes as they are
 python -m film finish film/films/the_winner.json DIR --spend 0.20    # enlarges the chosen parts to 1920x1080, 24 a second
-python -m film cut    film/films/the_winner.json DIR film.mp4        # "not finished" lists the parts that still play as takes
+python -m film cut    film/films/the_winner.json DIR film.mp4        # it says which parts are not finished, or from an earlier plan
 python -m unittest -v                                                # no model, no network
 ```
 
@@ -29,11 +29,18 @@ The plan's format is described at the top of `film/plan.py`. `film/films/the_win
 
 ## Money
 
-- `start`, `takes` and `finish` rent a card. Without `--spend` they only say what they would cost; above it they start nothing.
+- `start`, `takes` and `finish` rent a card. Without `--spend` they only say what they would cost; above it they start nothing. While they work, the time used is counted as if the card had run all along, and no further job is begun that would pass the sum.
 - A plan has a `budget`; one that would cost more is a fault. The owner names the sums.
-- What is in `DIR` is not made again unless its words, its seed or a picture or clip it was made from changed (`DIR/made.json` keeps the fingerprints). A file you put there yourself stays. Every clip is saved as soon as it is paid for.
-- `cost` is an estimate, from times measured on 28 December 2026. Nothing here reads the real bill: set a budget in the Modal workspace too.
+- Every price is an estimate, from times measured on 28 December 2026 and the prices on modal.com/pricing that day. One job that hangs is cut off by its time limit in `cloud.py`: 25 minutes for a take, about 2.10 dollars. Nothing here reads the real bill: set a budget in the Modal workspace too.
 - Modal's Starter plan includes 30 dollars of computing a month and needs a payment card.
+
+## What is kept
+
+- Everything is known by what it was made from: the words, the seed, and the very pictures and clips behind it. In the cloud it lies under that mark. So nothing is paid for twice: not after a lost connection, not in a new folder, not when a change is taken back.
+- What is replaced goes to `DIR/old` and comes back when the plan wants it again.
+- A file you put into `DIR` yourself stays, and is used.
+- One run at a time in a folder. Two films may share a folder, but each then puts its own pictures in place of the other's: a folder for each film is better.
+- The store in the cloud only grows. Empty its `film` folder when a film is done.
 
 ## Setting it up, once
 
@@ -48,7 +55,7 @@ simulated clothes, a path tracer). The owner chose this one.
 | | Wan 2.2 | Code only |
 |---|---|---|
 | Looks like | a film with real people | a scene from a video game |
-| Final pictures | about 2.50 dollars for twelve takes (estimate) | about 9 dollars for 333 pictures |
+| Final pictures | about 3 dollars for twelve takes (estimate) | about 9 dollars for 333 pictures |
 | What is exact | nothing: choose among takes | every blow, camera and light |
 
 ## What was learned
@@ -67,4 +74,4 @@ simulated clothes, a path tracer). The owner chose this one.
 - No speech and no written words.
 - The sound models were measured, never heard by the one who made them. A person must listen.
 - The plan in the folder has the shots, seeds and cut of the film the owner saw. Its words were changed since: the portraits are described anew (their first words were not kept), the clothes are said in full, and every start picture has "No weapons, empty hands". Run again it gives other pictures, and the cut has to be chosen again.
-- What was run on the rented card in this form: a trial of one shot through `start`, `takes` and `finish`, three takes of 33 frames. The call for `takes` was sent by hand, because the machine used for it stops after 90 seconds. `fetch`, and building the two images from the Dockerfiles in one go with `modal deploy`, were not run; the images were given by their ids.
+- What was run on the rented card in this form: a trial of one shot, with the commands above from `start` to the finished `cut`, and again into an empty folder, which took all five files from the store unpaid. `fetch`, and building the two images from the Dockerfiles in one go with `modal deploy`, were not run; the images were given by their ids.

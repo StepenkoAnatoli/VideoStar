@@ -43,11 +43,11 @@ class Start:
         for j in jobs:
             refs = [Image.open("/v/" + r).convert("RGB") for r in j["refs"]]
             i = s.p(prompt=j["prompt"], image=refs or None, width=1280, height=720, num_inference_steps=4, guidance_scale=1.0, generator=torch.Generator("cuda").manual_seed(j["seed"])).images[0]
-            os.makedirs(os.path.dirname("/v/" + j["out"]), exist_ok=True); i.save("/v/" + j["out"])
+            half = "/v/" + j["out"] + ".part"; os.makedirs(os.path.dirname(half), exist_ok=True); i.save(half, format="PNG"); os.replace(half, "/v/" + j["out"])      # under its name it is whole
         V.commit(); return [j["out"] for j in jobs]
 
 
-@app.cls(image=IMAGE, gpu="H100", cpu=4, memory=81920, timeout=5400, **kw)
+@app.cls(image=IMAGE, gpu="H100", cpu=4, memory=81920, timeout=1500, **kw)
 class Take:
     @modal.enter()
     def up(s):
@@ -68,9 +68,10 @@ class Take:
             first = Image.open("/v/" + j["first"]).convert("RGB"); k = max(w / first.width, h / first.height); q = first.resize((round(first.width * k), round(first.height * k)), Image.LANCZOS)
             x, y = (q.width - w) // 2, (q.height - h) // 2; q = q.crop((x, y, x + w, y + h))
             f = s.p(image=q, prompt=j["prompt"], negative_prompt=j["no"], width=w, height=h, num_frames=j["frames"], guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=24, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
-            with imageio.get_writer("/v/" + j["out"], fps=16, codec="libx264", output_params=["-crf", "10"], macro_block_size=None) as wr:
+            half = "/v/" + j["out"] + ".part.mp4"; os.makedirs(os.path.dirname(half), exist_ok=True)
+            with imageio.get_writer(half, fps=16, codec="libx264", output_params=["-crf", "10"], macro_block_size=None) as wr:
                 for x in f: wr.append_data((np.clip(x, 0, 1) * 255).astype(np.uint8))
-            V.commit(); torch.cuda.empty_cache()             # each take is kept as soon as it is there
+            os.replace(half, "/v/" + j["out"]); V.commit(); torch.cuda.empty_cache()             # each take is kept as soon as it is there
         return [j["out"] for j in jobs]
 
 
@@ -99,13 +100,15 @@ class Finish:
                 ok, x = c.read()
                 if not ok: break
                 F.append(x)
-            B = []
+            B = []; half = "/v/" + j["out"] + ".part.mp4"; os.makedirs(os.path.dirname(half), exist_ok=True)
+            if len(F) <= j["b"]: raise ValueError(f'{j["clip"]} has {len(F)} pictures')
             for x in F[j["a"]:j["b"] + 1]:                   # a third of the plain enlargement stays in: the skin keeps its grain
                 y = s.big.inference_image(x); B.append(cv2.addWeighted(y, .62, cv2.resize(x, (y.shape[1], y.shape[0]), interpolation=cv2.INTER_LANCZOS4), .38, 0))
-            p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p", "/v/" + j["out"]], stdin=subprocess.PIPE)
+            p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p", half], stdin=subprocess.PIPE)
             for n in range(j["frames"]):
                 q = n * j["fps"] / 24; i = min(int(q + 1e-9), len(B) - 1); u = q - i; y = s.between(B[i], B[i + 1], u) if u > 1e-3 and i + 1 < len(B) else B[i]
                 h, w = y.shape[:2]; g = min(h, round(w * 9 / 16)); o = (h - g) // 2; p.stdin.write(cv2.resize(y[o:o + g], (1920, 1080), interpolation=cv2.INTER_LANCZOS4).tobytes())
             p.stdin.close()
             if p.wait(): raise RuntimeError("ffmpeg failed on " + j["out"])
+            os.replace(half, "/v/" + j["out"])
         V.commit(); return [j["out"] for j in jobs]

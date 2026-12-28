@@ -4,6 +4,25 @@ import cv2
 import numpy as np
 
 
+def picture(path):
+    """A picture, or none if the file is missing or is no picture. Any name of a folder will do."""
+    try: b = np.fromfile(path, np.uint8)
+    except OSError: return None
+    return cv2.imdecode(b, cv2.IMREAD_COLOR) if b.size else None
+
+
+def save(path, im):
+    ok, b = cv2.imencode(os.path.splitext(path)[1], im)
+    with open(path, "wb") as f: f.write(b.tobytes())
+
+
+def count(path):
+    """How many pictures of a clip can really be read."""
+    c = cv2.VideoCapture(path); n = 0
+    while c.read()[0]: n += 1
+    return n
+
+
 def frames(path, width=None):
     c = cv2.VideoCapture(path); F = []
     while True:
@@ -42,9 +61,9 @@ def starts(film, folder, out):
     R = []; cols = max(len(s["first"]["seeds"]) for s in film["shots"])
     for s in film["shots"]:
         for q in range(cols):
-            S = s["first"]["seeds"]; p = f'{folder}/{s["id"]}_{S[q]}.png' if q < len(S) else ""; im = cv2.imread(p) if p and os.path.exists(p) else None
+            S = s["first"]["seeds"]; p = f'{folder}/{s["id"]}_{S[q]}.png' if q < len(S) else ""; im = picture(p) if p else None
             im = np.zeros((270, 480, 3), np.uint8) if im is None else cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA); R.append(tag(im, os.path.basename(p)))
-    cv2.imwrite(out, grid(R, cols))
+    save(out, grid(R, cols))
 
 
 def takes(film, folder, out, n=16):
@@ -54,7 +73,9 @@ def takes(film, folder, out, n=16):
         for q in s["takes"]:
             p = f'{folder}/{s["id"]}.{q}.mp4'
             if not os.path.exists(p): continue
-            T[f'{s["id"]}.{q}'] = moving(p); F = frames(p, 240); ids = np.linspace(0, len(F) - 1, n).round().astype(int)
+            F = frames(p, 240)
+            if not F: T[f'{s["id"]}.{q}'] = "cannot be read"; continue
+            T[f'{s["id"]}.{q}'] = moving(p); ids = np.linspace(0, len(F) - 1, n).round().astype(int)
             R += [tag(F[i], f'{s["id"]}.{q}' if k == 0 else str(i)) for k, i in enumerate(ids)]
-    if R: cv2.imwrite(out, grid(R, n // 2))
+    if R: save(out, grid(R, n // 2))
     return T

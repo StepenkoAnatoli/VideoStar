@@ -8,12 +8,18 @@ def main(a):
     if "--spend" in a:
         i = a.index("--spend")
         try: spend = float(a[i + 1])
-        except (IndexError, ValueError): print("--spend needs a number of dollars"); return 2
+        except (IndexError, ValueError): spend = 0
+        if not (plan.num(spend) and spend > 0): print("--spend needs a sum of dollars above 0"); return 2
         a = a[:i] + a[i + 2:]
     need = {"faults": 2, "cost": 2, "start": 3, "takes": 3, "finish": 3, "look": 3, "cut": 4}
     if not a or a[0] not in need or len(a) != need[a[0]]: print(__doc__); return 2
+    try: return do(a, spend)
+    except (ValueError, OSError) as e: print(e); return 1                  # what a person can put right is said in a sentence
+
+
+def do(a, spend):
     film = plan.load(a[1]); F = plan.faults(film)
-    if a[0] == "faults" or F: print("\n".join(F) or "no faults"); return bool(F)
+    if a[0] == "faults" or F: print("\n".join(F) or "no faults"); return int(bool(F))
     if a[0] == "cost": print(json.dumps({k: round(v, 2) for k, v in plan.cost(film).items()} | {"budget": film["budget"]})); return 0
     if a[0] in ("start", "takes", "finish"):
         from . import make

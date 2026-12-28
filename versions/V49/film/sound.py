@@ -84,6 +84,10 @@ WHAT = {"punch": (punch, set(), 0, 1.0), "body": (lambda s: punch(s, 1), set(), 
         "breath": (lambda s, d=.5, out=True: P.breath(s, out, d), {"d", "out"}, 0, 0), "whoosh": (lambda s, d=.26: P.norm(P.whoosh(np.random.default_rng(s), d, 300, 3000)), {"d"}, 0, 0), "drum": (drum, {"f0"}, 1, 0)}
 
 
+# What a number may be: so far the sounds are sounds.
+RANGE = {"frame": (0, 81), "at": (-1, 60), "db": (-60, 12), "pan": (-1, 1), "d": (.05, 10), "n": (1, 200), "size": (.2, 5), "f": (40, 600), "f0": (20, 300), "big": (0, 1), "out": (0, 1)}
+
+
 def cues(film):
     """Every sound of the film with its time: [(seconds, what, db, pan, settings)]."""
     from . import plan

@@ -8,18 +8,18 @@ W, H = 1920, 1080
 
 
 def finished(film, k, folder):
-    """The enlarged clip is there, and was made for this very part of this very take."""
-    return make.fresh(plan.jobs(film, "finish", make.name(film))[k], folder, make.notes(folder))
+    """The enlarged clip is there: made for this very part of this very take, or put there by hand."""
+    return make.there(plan.finish_job(film["cut"][k]), folder, make.notes(folder))
 
 
 def clip(film, k, folder):
     """The pictures of one entry of the cut: the enlarged clip, or else the take itself, a free preview."""
-    c = film["cut"][k]; n = plan.length(c); p = f"{folder}/cut{k + 1}.mp4"
+    c = film["cut"][k]; n = plan.length(c); name = plan.finish_job(c)["out"]; p = os.path.join(folder, name)
     if finished(film, k, folder):
         F = look.frames(p)
-        if len(F) != n: raise ValueError(f"cut{k + 1}.mp4 has {len(F)} pictures, the plan says {n}: run finish again")
+        if len(F) != n: raise ValueError(f"{name} was put there by hand and has {len(F)} pictures, the plan needs {n}")
         return F
-    p = f'{folder}/{c["shot"]}.{c["take"]}.mp4'; F = look.frames(p)
+    p = os.path.join(folder, plan.take(c["shot"], c["take"])); F = look.frames(p) if os.path.exists(p) else []
     if len(F) <= c["to"]: raise ValueError(f"{p}: {len(F)} pictures, the cut needs {c['to'] + 1}")
     return [F[c["from"] + min(int(i * c.get("fps", plan.FPS) / plan.OUT + 1e-9), c["to"] - c["from"])] for i in range(n)]
 
@@ -46,7 +46,16 @@ class Finish:
 def film(film, folder, out, size=(W, H)):
     """Writes the film and says how long it is, when each part begins and how much moves."""
     if not film.get("cut"): raise ValueError("the plan has no cut yet")
-    hits = [(at, sound.WHAT[what][3]) for at, what, *_ in sound.cues(film) if sound.WHAT[what][3]]; T = plan.starts(film); rough = [k + 1 for k in range(len(film["cut"])) if not finished(film, k, folder)]; half = out + ".part.mp4"
+    own = {j["out"] for q in ("start", "takes", "finish") for j in plan.jobs(film, q)} | {make.NOTE}
+    if os.path.basename(out).lower() in own and os.path.realpath(os.path.dirname(out) or ".") == os.path.realpath(folder): raise ValueError(f"{out} is a file of the plan: give the film another name")
+    hits = [(at, sound.WHAT[what][3]) for at, what, *_ in sound.cues(film) if sound.WHAT[what][3]]; T = plan.starts(film); rough = [k + 1 for k in range(len(film["cut"])) if not finished(film, k, folder)]; late = make.behind(film, folder); old = [k + 1 for k, c in enumerate(film["cut"]) if plan.take(c["shot"], c["take"]) in late]; half = out + ".part.mp4"
+    try: N = render(film, folder, half, size, hits); os.replace(half, out)
+    finally:
+        if os.path.exists(half): os.remove(half)
+    return dict(seconds=round(N / plan.OUT, 2), starts=[round(x, 2) for x in T[:-1]], **{"not finished": rough, "from an earlier plan": old}, **look.moving(out))
+
+
+def render(film, folder, half, size, hits):
     with tempfile.TemporaryDirectory() as d:
         L = sound.mix(film, d + "/s.wav"); N = round(L * plan.OUT); fin = Finish(size); n = 0
         p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{size[0]}x{size[1]}", "-r", str(plan.OUT), "-i", "-", "-i", d + "/s.wav", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", half], stdin=subprocess.PIPE)
@@ -55,5 +64,5 @@ def film(film, folder, out, size=(W, H)):
                 for im in clip(film, k, folder): p.stdin.write(fin(im, n, hits).tobytes()); n += 1
             for _ in range(N - n): p.stdin.write(bytes(size[0] * size[1] * 3))
         finally: p.stdin.close(); bad = p.wait()
-    if bad: raise RuntimeError("ffmpeg failed")
-    os.replace(half, out); return dict(seconds=round(N / plan.OUT, 2), starts=[round(x, 2) for x in T[:-1]], **{"not finished": rough}, **look.moving(out))
+    if bad: raise ValueError("ffmpeg failed")
+    return N
