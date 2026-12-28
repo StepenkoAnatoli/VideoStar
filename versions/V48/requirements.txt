@@ -1,0 +1,4 @@
+numpy
+scipy
+opencv-python-headless
+# only to draw and to move, on a rented graphics card: modal (see anime/Dockerfile for what is installed there)
