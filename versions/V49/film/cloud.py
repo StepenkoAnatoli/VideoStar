@@ -88,10 +88,12 @@ class Take:
         """24 steps with guidance on both halves: the quick four-step way loses the movement."""
         todo = open_jobs(jobs); w, h = 832, 480
         if todo: import torch, imageio, numpy as np; from PIL import Image
+
+        def fit(name):
+            i = Image.open(f"{STORE}/{name}").convert("RGB"); k = max(w / i.width, h / i.height); q = i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
+            x, y = (q.width - w) // 2, (q.height - h) // 2; return q.crop((x, y, x + w, y + h))
         for j in todo:
-            first = Image.open(f"{STORE}/{j['first']}").convert("RGB"); k = max(w / first.width, h / first.height); q = first.resize((round(first.width * k), round(first.height * k)), Image.LANCZOS)
-            x, y = (q.width - w) // 2, (q.height - h) // 2; q = q.crop((x, y, x + w, y + h))
-            f = s.p(image=q, prompt=j["prompt"], negative_prompt=j["no"], width=w, height=h, num_frames=j["frames"], guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=24, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
+            f = s.p(image=fit(j["first"]), **({"last_image": fit(j["last"])} if "last" in j else {}), prompt=j["prompt"], negative_prompt=j["no"], width=w, height=h, num_frames=j["frames"], guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=24, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
             p = half(j["out"])
             with imageio.get_writer(p, fps=16, codec="libx264", output_params=["-crf", "10"], macro_block_size=None) as wr:
                 for x in f: wr.append_data((np.clip(x, 0, 1) * 255).astype(np.uint8))

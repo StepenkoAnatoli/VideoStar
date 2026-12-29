@@ -29,6 +29,9 @@ def do(a, spend, on="modal"):
     if a[0] == "faults" or F: print("\n".join(F) or "no faults"); return int(bool(F))
     if a[0] == "cost": print(json.dumps({k: round(v, 2) for k, v in plan.cost(film).items()} | {"budget": film["budget"]})); return 0
     if a[0] in ("start", "takes", "finish"):
+        if a[0] == "takes" and plan.anime(film):
+            W = [s["id"] for s in film["shots"] if "checked" not in s]
+            if W: print(f'look at {os.path.join(a[2], "board.jpg")} first (`look` makes it), and say in "checked" of every shot what you see: what touches what, how tall they are beside a door, how it follows from the shot before. Still to do: {", ".join(W)}'); return 1
         if on == "kaggle":
             from . import kaggle
             return kaggle.run(film, a[0], a[2])
@@ -39,7 +42,7 @@ def do(a, spend, on="modal"):
         return make.run(film, a[0], a[2], spend)
     if a[0] == "look":
         from . import look
-        look.starts(film, a[2], os.path.join(a[2], "starts.jpg")); print(json.dumps(look.takes(film, a[2], os.path.join(a[2], "takes.jpg")), indent=1)); return 0
+        look.starts(film, a[2], os.path.join(a[2], "starts.jpg")); look.board(film, a[2], os.path.join(a[2], "board.jpg")); print("\n".join(look.story(film))); print(json.dumps(look.takes(film, a[2], os.path.join(a[2], "takes.jpg")), indent=1)); return 0
     from . import cut
     print(json.dumps(cut.film(film, a[2], a[3]))); return 0
 
