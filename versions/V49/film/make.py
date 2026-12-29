@@ -97,7 +97,7 @@ def run(film, part, folder, spend, cloud=None, clock=time.monotonic):
     if not J: raise ValueError("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part))
     os.makedirs(folder, exist_ok=True)
     if part != "start":
-        for n in sorted(behind(film, folder) & {n for j in J for n in needs(j)}): print(f"{n} was made for an earlier plan. It is used as it is; `{'start' if part == 'takes' else 'takes'}` makes it anew")
+        for n in sorted(behind(film, folder) & {n for j in J for n in needs(j)}): print(f"{n} was made for an earlier plan, or from a picture that is gone. It is used as it is; `{'start' if part == 'takes' else 'takes'}` makes it anew")
     with alone(folder): return work(J, part, folder, spend, cloud, clock)
 
 
@@ -145,11 +145,14 @@ class Modal:
     def __init__(s):
         try: import modal
         except ImportError: raise ValueError("this step needs Modal: pip install modal, then modal setup (README, \"Setting it up\")") from None
-        s.m = modal; s.v = modal.Volume.from_name("videostar"); s.on = {}
+        s.m = modal; s.v = modal.Volume.from_name("videostar"); s.on = {}; s.names = None
 
     def has(s, path):
-        try: return any(e.path.strip("/") == path for e in s.v.listdir(path))
-        except (FileNotFoundError, s.m.exception.NotFoundError): return False
+        """The names are asked for once: Modal refuses who asks for every file by itself. What came since is not made twice, cloud.py looks again."""
+        if s.names is None:
+            try: s.names = {e.path.strip("/") for e in s.v.listdir("film")}
+            except (FileNotFoundError, s.m.exception.NotFoundError): s.names = set()
+        return path in s.names
 
     def put(s, files):
         import io
@@ -161,5 +164,6 @@ class Modal:
             for x in s.v.read_file(path): f.write(x)
 
     def do(s, part, job):
-        if part not in s.on: s.on[part] = s.m.Cls.from_name("videostar-film", {"start": "Start", "takes": "Take", "finish": "Finish"}[part])()
-        s.on[part].go.spawn([job]).get()                    # sent off by itself: it goes on when this end is lost, and is not done twice
+        k = part, job.get("model")
+        if k not in s.on: s.on[k] = s.m.Cls.from_name("videostar-film", {"start": "Start", "takes": "Take", "finish": "Finish"}[part])(**({"model": k[1]} if k[1] else {}))
+        s.on[k].go.spawn([job]).get(); s.names = (s.names or set()) | {job["out"]}      # sent off by itself: it goes on when this end is lost, and is not done twice

@@ -1,13 +1,19 @@
-"""A realistic film is one JSON file. This module says what is wrong with it, what it will cost, and turns it into jobs.
+"""A film is one JSON file. This module says what is wrong with it, what it will cost, and turns it into jobs.
 
-{"title", "style": words that end every start picture, "motion": words that end every movement, "avoid": what must not appear,
+{"title", "kind": "real" (people who look real) or "anime",
+ "style": words that end every start picture, "motion": words that end every movement, "avoid": what must not appear,
  "budget": dollars the whole film may cost,
  "people": {name: {"is": the words that stand for this person everywhere, "sheet": the reference picture, "seed"}},
  "shots": [{"id", "why": what the shot is for,
     "first": {"draw": the start picture, "see": [people to keep to], "seeds": [one picture each], "use": the chosen seed},
     "move": what happens, "frames": 4n+1 at 16 a second, "takes": [seeds, one clip each]}],
  "cut": [{"shot", "take", "from", "to": frames of the take, both shown, "fps": 16 (less: slower),
-    "sound": [{"what": see sound.WHAT, "frame": of the take, or "at": seconds after the cut, "db", "pan", ...}]}],
+    "sound": [{"what": see sound.WHAT, "frame": of the take, or "at": seconds after the cut, "db", "pan", ...}],
+    and in an anime film "step": frames each drawing is held at least, 1, 2 (as a rule) or 3 (a slowed part holds them longer), "blow": [{"frame", "at": [x, y]}], where a blow lands,
+    "lines": {"at": [x, y], "from", "to"}, speed lines towards a point; x and y are parts of the picture.
+    Held drawings skip pictures of the take: a blow, a sound or "to" that names a skipped one means the next or the last that stands}],
+ An anime film is staged first: every start picture is painted as a photo, with "photo" as its last words, and then redrawn
+ in the film's "style". Bodies, space and light come out truer than when the drawing is asked for at once.
  "db" and "rain" are loudness beside the other sounds: the whole film is then brought to one level.
  "score": [[seconds, strength 0..1.2], ...], "high": the same for the held high note, "rain": dB or none, "tail": black seconds at the end}
 
@@ -18,11 +24,12 @@ import json, re
 SIZE = (832, 480)                                   # what the model is good at; the finish enlarges to 1920x1080
 FPS, OUT = 16, 24
 SHOT = {"id", "why", "first", "move", "frames", "takes"}
-CUT = {"shot", "take", "from", "to", "fps", "sound"}
+CUT, ANIME = {"shot", "take", "from", "to", "fps", "sound"}, {"step", "blow", "lines"}
+KINDS = ("real", "anime")
 FIRST, PERSON = {"draw", "see", "seeds", "use"}, {"is", "sheet", "seed"}
 SEED = 2 ** 31 - 1
 TAKEN = {"con", "prn", "aux", "nul", *(a + str(i) for a in ("com", "lpt") for i in range(10))}         # names that Windows keeps for itself
-TOP = {"title", "style", "motion", "avoid", "budget", "people", "shots", "cut", "score", "high", "rain", "tail", "beat"}
+TOP = {"title", "kind", "photo", "style", "motion", "avoid", "budget", "people", "shots", "cut", "score", "high", "rain", "tail", "beat"}
 
 
 def load(path):
@@ -52,6 +59,21 @@ def length(c):
     return int((c["to"] - c["from"]) * OUT / c.get("fps", FPS) + 1e-9) + 1
 
 
+def anime(film): return (film or {}).get("kind") == "anime"
+
+
+def held(c):
+    """Which picture of the take stands in each finished frame of an anime film: a drawing is held, and never slid into the next."""
+    s = c.get("step", 2); f = c.get("fps", FPS); return [min(c["to"], c["from"] + int(k // s * s * f / OUT + 1e-9)) for k in range(length(c))]
+
+
+def moment(film, k, frame):
+    """When a picture of a take is seen, in seconds of the film. In an anime film it is the first frame on which its drawing stands."""
+    c = film["cut"][k]; t = starts(film)[k]
+    if not anime(film): return t + (frame - c["from"]) / c.get("fps", FPS)
+    P = held(c); return t + next((i for i, p in enumerate(P) if p >= frame), P.index(P[-1])) / OUT
+
+
 def starts(film):
     """When each entry of the cut begins, in seconds, and when the last one ends."""
     t = [0]
@@ -64,6 +86,9 @@ def starts(film):
 RATE = {"start": .000553 + 4 * .0000131 + 32 * .00000222, "takes": .001192 + 4 * .0000131 + 80 * .00000222, "finish": .000553 + 4 * .0000131 + 16 * .00000222}
 
 
+DRAWN = .6                                          # seconds to enlarge one drawing of an anime film
+
+
 def price(part, jobs, loaded=False):
     """About what these jobs cost, in dollars: the measured times, the loading of the models and the wait before the card is given back.
 
@@ -71,7 +96,7 @@ def price(part, jobs, loaded=False):
     if not jobs: return 0
     if part == "start": t = 4 * len(jobs); up = 90
     elif part == "takes": t = sum(24 * 6.4 * (j["frames"] / 57) ** 1.5 + 20 for j in jobs); up = 270
-    else: t = sum(.07 * (j["b"] - j["a"] + 1) + .17 * j["frames"] for j in jobs); up = 90
+    else: t = sum(DRAWN * len(set(j["picks"])) if "picks" in j else .07 * (j["b"] - j["a"] + 1) + .17 * j["frames"] for j in jobs); up = 90
     return (t + (0 if loaded else up)) * RATE[part]
 
 
@@ -85,12 +110,13 @@ def cost(film):
 
 def faults(film):
     """Everything that stops the film, before a cent is spent."""
-    from . import sound
+    from . import hand, sound
     if not isinstance(film, dict):
         return ["the film is not an object"]
     F = []; add = F.append
     for k in sorted(set(film) - TOP): add(f'"{k}" is not known')
     if not text(film.get("title")): add("title: missing")
+    if film.get("kind", "real") not in KINDS: add('kind: "real" or "anime"')
     if not num(film.get("budget")) or not 0 < film["budget"] <= 30: add("budget: dollars, above 0 and up to 30")
     people = film.get("people", {})
     if not isinstance(people, dict): add("people is not an object"); people = {}
@@ -108,6 +134,8 @@ def faults(film):
         if not isinstance(p, dict): add(f"{n} is not an object"); continue
         keys(n, p, PERSON); words(f"{n}, is", p.get("is"), False); words(f"{n}, sheet", p.get("sheet"))
         if not whole(p.get("seed", 1)) or p.get("seed", 1) > SEED: add(f"{n}: seed is a whole number up to {SEED}")
+    if film.get("kind") == "anime": words("photo", film.get("photo"))
+    elif "photo" in film: add("photo: only an anime film is staged first")
     words("style", film.get("style")); words("motion", film.get("motion"))
     if "avoid" in film: words("avoid", film["avoid"], False)
     shots = film.get("shots"); good = {}
@@ -138,7 +166,15 @@ def faults(film):
         w = f"cut {k + 1}"
         if not isinstance(c, dict) or not isinstance(c.get("shot"), str) or c["shot"] not in good: add(f"{w}: no such shot"); continue
         s = good[c["shot"]]
-        keys(w, c, CUT)
+        keys(w, c, CUT | ANIME if film.get("kind") == "anime" else CUT); point = lambda v: isinstance(v, list) and len(v) == 2 and all(num(x) and 0 <= x <= 1 for x in v)
+        if not whole(c.get("step", 2), 1) or c.get("step", 2) > 3: add(f"{w}: step 1, 2 or 3")
+        if not isinstance(c.get("blow", []), list): add(f"{w}: blow is not a list")
+        else:
+            for b in c.get("blow", []):
+                if not isinstance(b, dict) or set(b) != {"frame", "at"} or not num(b["frame"]) or not 0 <= b["frame"] <= 81 or not point(b["at"]): add(f'{w}: a blow is {{"frame", "at": [x, y]}}, x and y from 0 to 1')
+        if "lines" in c:
+            l = c["lines"]
+            if not isinstance(l, dict) or not {"at"} <= set(l) <= {"at", "from", "to"} or not point(l["at"]) or not all(num(l.get(e, 0)) and 0 <= l.get(e, 0) <= 81 for e in ("from", "to")): add(f'{w}: lines are {{"at": [x, y], "from", "to"}}')
         if not isinstance(s.get("takes"), list) or not whole(c.get("take")) or c["take"] not in s["takes"]: add(f"{w}: no such take")
         if not whole(c.get("from")) or not whole(c.get("to")) or c["from"] >= c["to"] or (whole(s.get("frames")) and c["to"] >= s["frames"]): add(f'{w}: "from" and "to" lie inside the take, in this order')
         if not num(c.get("fps", FPS)) or not 6 <= c.get("fps", FPS) <= 32 or c.get("fps", FPS) % .5: add(f"{w}: fps from 6 to 32, in halves")
@@ -167,16 +203,33 @@ def faults(film):
         c = sum(cost(film).values())
         if c > film["budget"]: add(f"it would cost about {c:.2f} dollars, more than the budget of {film['budget']:.2f}")
         if cut and starts(film)[-1] > 60: add("longer than a minute")
+        for k, c in enumerate(cut):
+            for b in c.get("blow", []):
+                if not c["from"] <= b["frame"] <= c["to"]: add(f'cut {k + 1}: the blow at frame {b["frame"]} lies outside its part')
+                elif round((moment(film, k, b["frame"]) - starts(film)[k]) * OUT) + hand.BLOW > length(c): add(f'cut {k + 1}: ends before its blow at frame {b["frame"]} does; it takes {hand.BLOW} finished frames')
+            l = c.get("lines")
+            if l and not any(l.get("from", 0) <= p <= l.get("to", 81) for p in held(c)): add(f"cut {k + 1}: no drawing for the lines stands between their \"from\" and \"to\"")
+        B = [round(t * OUT) for t, _ in blows(film)]
+        if any(b - a < OUT for a, b in zip(B, B[1:])): add("two blows within a second: the flashes would harm people with epilepsy")
     return F
 
 
+def blows(film):
+    """[(seconds, [x, y])] of every blow, in the order of time."""
+    return sorted((moment(film, k, b["frame"]), b["at"]) for k, c in enumerate(film.get("cut", [])) for b in c.get("blow", []))
+
+
+REDRAW = "Change the style of the whole image to a 2D anime illustration: flat cel colours, black ink outlines on every object, on the walls, the ground and the things as well as the people. "
+
+
 def start_jobs(film):
-    """The people first, then every start picture, each with the people it must keep to."""
-    st = " " + say(film, film["style"].strip())
+    """The people first, then every start picture, each with the people it must keep to. An anime film: photos, and then their drawings."""
+    drawn = anime(film); st = " " + say(film, film["photo" if drawn else "style"].strip())
     J = [dict(out=f"{n}.png", prompt=say(film, p["sheet"].strip()) + st, seed=p.get("seed", 1), refs=[]) for n, p in film.get("people", {}).items()]
     for s in film["shots"]:
         d = s["first"]
-        J += [dict(out=f'{s["id"]}_{q}.png', prompt=say(film, d["draw"].strip()) + st, seed=q, refs=[f"{r}.png" for r in d.get("see", [])]) for q in d["seeds"]]
+        J += [dict(out=f'{s["id"]}_{q}{".photo" if drawn else ""}.png', prompt=say(film, d["draw"].strip()) + st, seed=q, refs=[f"{r}.png" for r in d.get("see", [])]) for q in d["seeds"]]
+        if drawn: J += [dict(out=f'{s["id"]}_{q}.png', prompt=REDRAW + say(film, film["style"].strip()) + seen(film, s) + " Keep the composition, the poses, the hair, its colour and the light.", seed=q, refs=[f'{s["id"]}_{q}.photo.png']) for q in d["seeds"]]
     return J
 
 
@@ -191,16 +244,17 @@ def take(shot, seed): return f"{shot}.{seed}.mp4"
 
 def take_jobs(film):
     mo = " " + say(film, film["motion"].strip()); no = film.get("avoid", "")
-    return [dict(out=take(s["id"], q), first=f'{s["id"]}_{s["first"].get("use", s["first"]["seeds"][0])}.png', prompt=say(film, s["move"].strip()) + mo + seen(film, s), no=no, frames=s["frames"], seed=q)
+    return [dict(out=take(s["id"], q), first=f'{s["id"]}_{s["first"].get("use", s["first"]["seeds"][0])}.png', prompt=("Japanese anime style, " if anime(film) else "") + say(film, s["move"].strip()) + mo + seen(film, s), no=no, frames=s["frames"], seed=q, **({"model": "anime"} if anime(film) else {}))
             for s in film["shots"] for q in s["takes"]]
 
 
-def finish_job(c):
+def finish_job(c, film=None):
     """Named by what it shows, not by its place: a part that moves in the cut is not made again."""
-    fps = float(c.get("fps", FPS)); return dict(out=f'{c["shot"]}.{c["take"]}.{c["from"]}-{c["to"]}.{fps:g}.mp4', clip=take(c["shot"], c["take"]), a=c["from"], b=c["to"], fps=fps, frames=length(c))
+    fps = float(c.get("fps", FPS)); how = dict(picks=held(c)) if anime(film) else {}; name = f'{fps:g}' + (f'.on{c.get("step", 2)}' if how else "")
+    return dict(how, out=f'{c["shot"]}.{c["take"]}.{c["from"]}-{c["to"]}.{name}.mp4', clip=take(c["shot"], c["take"]), a=c["from"], b=c["to"], fps=fps, frames=length(c))
 
 
 def finish_jobs(film):
     J = {}
-    for c in film.get("cut", []): j = finish_job(c); J.setdefault(j["out"], j)
+    for c in film.get("cut", []): j = finish_job(c, film); J.setdefault(j["out"], j)
     return list(J.values())
