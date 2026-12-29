@@ -25,6 +25,8 @@ python -m film cut    film/films/the_winner.json DIR film.mp4        # it says w
 python -m unittest -v                                                # no model, no network
 ```
 
+`start`, `takes` and `finish` need a graphics card: rented on Modal as above, or free, see "Without Modal".
+
 The plan's format is described at the top of `film/plan.py`. `film/films/the_winner.json` is a whole realistic film to start from, `the_winner_anime.json` a whole anime film.
 
 ## Anime
@@ -41,9 +43,37 @@ A blow and its sound name the same frame of the take, and come together with its
 `the_winner_anime.json` is the film as it was made on 29 December 2026: six shots of one take each, 12.8 s, 1920x1080. The estimates of this
 tool for it: 0.16 dollars for the start pictures, 1.60 for the takes, 0.11 for the finish; trying out how to draw came on top.
 
+## Without Modal
+
+The three steps that need a graphics card also run without Modal and without paying. The plan, the folder and the results are the same, and
+what was made in one way is not made again in another.
+
+| | Where | What it needs |
+|---|---|---|
+| `--on kaggle` | a free notebook with two cards of 16 GB | a Kaggle account whose phone number is confirmed. No payment card |
+| `--on here` | this machine | an NVIDIA card of 16 GB or more, about 30 GB of memory and 50 GB of disk |
+| (neither) | Modal | an account with a payment card; `--spend` |
+
+An agent with a computer of its own, but without a graphics card, uses `--on kaggle`:
+
+```bash
+python -m pip install kaggle
+kaggle auth login                                                    # once: the owner signs in on Kaggle's own page. Never paste a key into a chat
+python -m film start  film.json DIR --on kaggle                      # sends the work and comes back: exit code 3
+python -m film start  film.json DIR --on kaggle                      # the same again, later: 3 while it works, 0 when everything is in DIR
+python -m film takes  film.json DIR --on kaggle                      # and so on, with `look` and the free `cut` in between
+```
+
+- **It is slow.** By the times on Modal's cards, a take of 49 pictures (3 seconds) is guessed at an hour, so about 25 takes a week. Kaggle gives about 30 hours a week. Choose shots with care, and one take of each first.
+- The notebook and the pictures it gets are private in the owner's account. Delete them there when a film is done.
+- A notebook stops by itself after 11 hours; Kaggle's limit is 12. The next call sends what is left. If something breaks in it, what was finished is kept, the reason is shown, and nothing is sent again until you call once more.
+- The two video models come compressed to four bits ([Wan 2.2](https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF), [AnimeGen](https://huggingface.co/NullpoLab/AnimeGen-I2V-GGUF), both Apache 2.0), so the pictures are a little less fine than Modal's.
+- `--on here` needs `pip install torch "diffusers>=0.38" "transformers>=4.57,<6" accelerate gguf ftfy sentencepiece imageio imageio-ffmpeg`, and for `finish` also `ccvfi ccrestoration`. The models (16 GB for the pictures, 31 GB for each kind of film) go to `~/videostar-models`, or where `VIDEOSTAR_MODELS` says.
+- **Not yet run on Kaggle or on such a card.** What was checked, on 29 December 2026: all 1095 parts of the compressed models have the names and the shapes the library expects (four files), a miniature in the same format runs through this very code, and the whole way to Kaggle and back runs in the tests against a pretend Kaggle that answers in the words of its program 2.2.6. The first real run may still find something: a missing library, too little memory.
+
 ## Money
 
-- `start`, `takes` and `finish` rent a card. Without `--spend` they only say what they would cost; above it they start nothing. While they work, the time used is counted as if the card had run all along, and no further job is begun that would pass the sum.
+- On Modal, `start`, `takes` and `finish` rent a card. Without `--spend` they only say what they would cost; above it they start nothing. While they work, the time used is counted as if the card had run all along, and no further job is begun that would pass the sum.
 - A plan has a `budget`; one that would cost more is a fault. The owner names the sums.
 - Every price is an estimate, from times measured on 28 December 2026 and the prices on modal.com/pricing that day. One job that hangs is cut off by its time limit in `cloud.py`: 25 minutes for a take, about 2.10 dollars. Nothing here reads the real bill: set a budget in the Modal workspace too.
 - Modal's Starter plan includes 30 dollars of computing a month and needs a payment card.
@@ -58,7 +88,7 @@ tool for it: 0.16 dollars for the start pictures, 1.60 for the takes, 0.11 for t
 - One run at a time in a folder. Two films may share a folder, but each then puts its own pictures in place of the other's: a folder for each film is better.
 - The store in the cloud only grows. Empty its `film` folder when a film is done.
 
-## Setting it up, once
+## Setting Modal up, once
 
 `python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B, AnimeGen I2V and FLUX.2 klein
 4B, all Apache 2.0), then `modal deploy film/cloud.py`. Whoever set V49 up before it made anime runs both once more. Real-ESRGAN and RIFE are fetched by the first `finish`.

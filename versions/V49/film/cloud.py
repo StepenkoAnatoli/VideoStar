@@ -22,7 +22,7 @@ MODELS = (("Wan-AI/Wan2.2-I2V-A14B-Diffusers", None, "wan22"), ("black-forest-la
 kw = dict(volumes={"/m": M, "/v": V}, restrict_modal_access=True, scaledown_window=30, max_containers=1, retries=0)
 
 
-STORE = "/v"
+STORE, SHELF = "/v", "/m"                          # here.py puts its own folders in their place
 
 
 def open_jobs(jobs):
@@ -104,7 +104,7 @@ class Finish:
     @modal.enter()
     def up(s):
         import torch, ccvfi, ccrestoration as R
-        os.makedirs("/m/finish", exist_ok=True); d = torch.device("cuda"); k = dict(device=d, fp16=True, model_dir="/m/finish")
+        os.makedirs(SHELF + "/finish", exist_ok=True); d = torch.device("cuda"); k = dict(device=d, fp16=True, model_dir=SHELF + "/finish")
         s.big = R.AutoModel.from_pretrained(R.ConfigType.RealESRGAN_RealESRGAN_x2plus_2x, tile=None, **k); s.R, s.k = R, k; s.mid = ccvfi.AutoModel.from_pretrained(ccvfi.ConfigType.RIFE_IFNet_v426_heavy, **k); M.commit()
 
     def draw(s, x):

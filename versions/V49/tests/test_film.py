@@ -1,11 +1,11 @@
 """The realistic film section: a plan's faults, its price, the spending guard, the look, the sound and the cut. No model, no network."""
-import contextlib, copy, errno, functools, importlib.util, io, json, os, subprocess, sys, tempfile, types, unittest
+import contextlib, copy, errno, functools, importlib.util, io, json, os, shutil, subprocess, sys, tempfile, types, unittest
 from unittest import mock
 import cv2
 import numpy as np
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE)
-from film import __main__ as cli, cut, hand, look, make, plan, sound
+from film import __main__ as cli, cut, hand, here, kaggle, look, make, plan, sound
 
 MARKS = ["966f7147f805abe8f9b12c64", "fb90782da7f2d2145deacc11", "70c33cb748738776edce0365", "dff73d697d0948c4dbb9adb6"]
 FILM = plan.load(os.path.join(HERE, "film", "films", "the_winner.json"))
@@ -249,6 +249,117 @@ class Store(unittest.TestCase):
         c.do("takes", {"out": "film/4.mp4", "model": "anime"}); self.assertEqual([k for k, _ in sent], [{}, {"model": "anime"}])
         t.names = []
         with mock.patch.dict(sys.modules, {"modal": m}): self.assertFalse(make.Modal().has("film/a.png"))              # a store that is still empty
+
+
+class Notebook:
+    """A pretend Kaggle. It answers in the words of Kaggle's program 2.2.6, and runs the script that was sent, with a pretend card. breaks: at which job the card fails."""
+    def __init__(s, root, breaks=None): s.root = root; s.breaks = breaks; s.said = []; s.data = {}; s.state = None; s.meta = None; s.slow = 0
+
+    def __call__(s, *a):
+        s.said.append(a[:2]); at = a[a.index("-p") + 1] if "-p" in a else None
+        if a[0] == "config": return "Configuration values from x\n- username: me\n- auth_method: OAUTH"
+        if a[:2] == ("datasets", "create"):
+            m = plan.load(at + "/dataset-metadata.json"); s.data[m["id"]] = {n: data(f"{at}/{n}") for n in os.listdir(at) if n != "dataset-metadata.json"}; s.slow = 2; return "Your private Dataset is being created. Please check progress at x"
+        if a[:2] == ("datasets", "status"):
+            s.slow -= 1
+            if s.slow == 1: raise ValueError("Kaggle: 403")
+            return "pending" if s.slow == 0 else "ready"
+        if a[:2] == ("kernels", "push"): s.meta = plan.load(at + "/kernel-metadata.json"); s.script = data(at + "/run.py").decode(); s.state = "RUNNING"; return "Kernel version 1 successfully pushed.  Please check progress at x"
+        if a[:2] == ("kernels", "status"): return f'{a[2]} has status "KernelWorkerStatus.{s.state}"'
+        if a[:2] == ("kernels", "output"): [shutil.copy(os.path.join(s.root, "kaggle/working", n), at) for n in os.listdir(s.root + "/kaggle/working")]; return "Output file downloaded"
+        raise AssertionError(a)
+
+    def work(s, hours=None):
+        """The notebook runs, somewhere else."""
+        k = s.root + "/kaggle"; shutil.rmtree(k, ignore_errors=True); os.makedirs(k + "/working"); card = Pretend(); card.free = True; do = card.do; t = [0]
+        for i in s.meta["dataset_sources"]:
+            os.makedirs(f"{k}/input/{i}")
+            for n, x in s.data[i].items(): put(f"{k}/input/{i}/{n}", x)
+
+        def worker(part, job):
+            if s.breaks == len(card.did): raise RuntimeError("out of memory")
+            do(part, job); t[0] += 3600
+        card.do = worker; clock = types.SimpleNamespace(time=lambda: t[0], monotonic=lambda: t[0])
+        with mock.patch.object(here, "Here", lambda store: card), mock.patch.object(subprocess, "run", side_effect=lambda c, **q: s.pip(c)), mock.patch.dict(os.environ), mock.patch.object(sys, "path", list(sys.path)), mock.patch.dict(sys.modules, {"time": clock}), contextlib.redirect_stderr(io.StringIO()): quiet(exec, s.script.replace("/kaggle", k), {})
+        s.state = "COMPLETE"; return [j["prompt"] if "prompt" in j else j["frames"] for j in card.did]
+
+    def pip(s, c): assert c[1:5] == ["-m", "pip", "install", "-q"] and "torch" not in c, c
+
+
+class Free(unittest.TestCase):
+    """Without Modal: Kaggle's notebook, and a card of one's own."""
+    def setUp(self): t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup); self.d = t.name + "/film"; self.k = Notebook(t.name)
+    def go(self, f, part, now=0): return quiet(kaggle.run, f, part, self.d, self.k, lambda s: None, lambda: now)
+
+    def test_a_film_is_made_in_notebooks(self):
+        f = drawn(); r, o = self.go(f, "start"); self.assertEqual(r, 3); self.assertIn("sent: 5 to make", o); m = self.k.meta
+        self.assertEqual((m["is_private"], m["enable_gpu"], m["enable_internet"], m["machine_shape"], m["dataset_sources"]), (True, True, True, "NvidiaTeslaT4", [])); self.assertEqual(m["id"].split("/")[1], m["title"].replace(" ", "-"))
+        r, o = self.go(f, "start", 7200); self.assertEqual(r, 3); self.assertIn("for 2.0 hours", o); self.assertEqual(len(self.k.work()), 5); r, o = self.go(f, "start"); self.assertEqual(r, 0, o); self.assertIsNotNone(look.picture(self.d + "/run_2.png"))
+        self.assertEqual(self.go(f, "takes")[0], 3); self.assertEqual(sorted(sum((list(x) for x in self.k.data.values()), [])), ["run_2.png"]); self.assertEqual(len(self.k.work()), 2); self.assertEqual(self.go(f, "takes")[0], 0)
+        self.assertEqual(self.go(f, "finish")[0], 3); self.k.work(); self.assertEqual(self.go(f, "finish")[0], 0); self.assertTrue(all(cut.finished(f, q, self.d) for q in (0, 1))); n = self.k.said.count(("kernels", "push")); self.assertEqual(n, 3)
+        self.assertEqual([self.go(f, q)[0] for q in ("start", "takes", "finish")], [0, 0, 0]); self.assertEqual([go(f, q, self.d) for q in ("start", "takes", "finish")], [0, 0, 0]); self.assertEqual(self.k.said.count(("kernels", "push")), n)          # Modal would not be paid for them either
+
+    def test_what_was_made_before_it_broke_is_kept_and_the_rest_is_not_sent_unasked(self):
+        f = drawn(); self.k.breaks = 3; self.go(f, "start"); self.k.work(); r, o = self.go(f, "start"); self.assertEqual(r, 1); self.assertIn("2 are left", o); self.assertIn("out of memory", o); self.assertTrue(os.path.exists(self.d + "/run_1.photo.png"))
+        self.k.breaks = None; r, o = self.go(f, "start"); self.assertEqual(r, 3); self.assertIn("sent: 2 to make", o); self.assertEqual(len(self.k.work()), 2); self.assertEqual(self.go(f, "start")[0], 0)
+
+    def test_a_notebook_that_died_is_told(self):
+        f = small(); self.go(f, "start"); os.makedirs(self.k.root + "/kaggle/working"); self.k.state = "ERROR"; r, o = self.go(f, "start"); self.assertEqual(r, 1); self.assertIn("error", o); self.assertIn("3 are left", o)
+
+    def test_a_notebook_stops_before_kaggle_stops_it(self):
+        f = small(); f["shots"][0]["takes"] = list(range(5, 25)); f["budget"] = 30
+        for n, q in (("ann.png", 1), ("run_1.png", 2), ("run_2.png", 3)): os.makedirs(self.d, exist_ok=True); put(f"{self.d}/{n}", some(".png", 0, q))
+        self.go(f, "takes"); self.assertEqual(len(self.k.work()), 10); r, o = self.go(f, "takes"); self.assertEqual(r, 3); self.assertIn("sent: 10 to make", o); self.k.work(); self.assertEqual(self.go(f, "takes")[0], 0)
+
+    def test_another_part_while_the_notebook_is_done_loses_nothing(self):
+        f = small(); self.go(f, "start"); self.k.work(); self.assertEqual(self.go(f, "takes")[0], 3); self.assertTrue(os.path.exists(self.d + "/run_1.png")); self.assertEqual(self.k.meta["title"].split()[1], "takes")
+
+    def test_what_cannot_work_is_not_sent(self):
+        with self.assertRaisesRegex(ValueError, "run_2.png is not there"): self.go(small(), "takes")
+        self.assertEqual([q for q in self.k.said if q[0] != "config"], [])
+
+    def test_kaggle_says_no(self):
+        say = lambda out, code: mock.patch.object(subprocess, "run", return_value=types.SimpleNamespace(stdout=out, stderr="", returncode=code))
+        for out, code, word in (("Authentication required to call the Kaggle API.\nmore", 1, "kaggle auth login"), ("x: No module named kaggle", 1, "pip install kaggle"), ("trace\n403 Client Error", 1, "403 Client Error")):
+            with say(out, code), self.assertRaisesRegex(ValueError, word): kaggle.ask("config", "view")
+        k = self.k; self.k = lambda *a: "Kernel push error: no phone number" if a[:2] == ("kernels", "push") else k(*a)
+        with self.assertRaisesRegex(ValueError, "no phone number"): self.go(small(), "start")
+        self.assertFalse(os.path.exists(self.d + "/kaggle.json"))
+
+    def test_nothing_but_results_is_taken_from_a_notebook(self):
+        import tarfile
+        self.go(small(), "start"); w = self.k.root + "/kaggle/working"; os.makedirs(w); put(w + "/x", b"x")
+        with tarfile.open(w + "/made.tar", "w") as t: [t.add(w + "/x", n) for n in ("../../bad.png", "a" * 24 + ".sh", "b" * 24 + ".png")]
+        self.k.state = "COMPLETE"; self.assertEqual(self.go(small(), "start")[0], 3); self.assertEqual(os.listdir(self.d + "/store"), ["b" * 24 + ".png"]); self.assertFalse(os.path.exists(self.k.root + "/bad.png"))
+
+    def test_the_command(self):
+        os.makedirs(self.d); f = small(); f["budget"] = .01
+        with open(self.d + "/f.json", "w") as q: json.dump(f, q)
+        for w in (["--on"], ["--on", "moon"], ["--on", "kaggle", "--spend", "2"]): self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d] + w)[0], 2)
+        with mock.patch.object(kaggle, "run", return_value=3) as r: self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d, "--on", "kaggle"])[0], 3); self.assertEqual(r.call_args[0][1:], ("start", self.d))          # the budget is Modal's
+        self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d])[0], 1)
+        c = Pretend(); c.free = True
+        with mock.patch.object(here, "Here", return_value=c): self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d, "--on", "here"])[0], 0); self.assertEqual(len(c.did), 3)
+
+    def test_a_machine_without_a_card_says_so(self):
+        card = lambda *gb: types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: bool(gb), device_count=lambda: len(gb), get_device_properties=lambda k: types.SimpleNamespace(total_memory=gb[k] * 1e9)))
+        for gb, word in ((), "no NVIDIA card"), ((8,), "8 GB"):
+            with mock.patch.dict(sys.modules, {"torch": card(*gb)}), self.assertRaisesRegex(ValueError, word): here.cards()
+        with mock.patch.dict(sys.modules, {"torch": None}), self.assertRaisesRegex(ValueError, "torch"): here.cards()
+        for gb, n in ((16, 16), 2), ((24,), 1), ((16, 4), 1):
+            with mock.patch.dict(sys.modules, {"torch": card(*gb)}): self.assertEqual(here.cards(), n)
+
+    def test_the_own_card_does_the_work_of_cloud_py(self):
+        os.makedirs(self.d); put(self.d + "/ann.png", some(".png", 0, 9)); got = []; before = sys.modules.get("modal")
+
+        class Engine:
+            def __call__(s, **k): return types.SimpleNamespace(images=[types.SimpleNamespace(save=lambda p: put(p, some(".png", 0, len(got) * 9)))]) if got.append(k) is None else 0
+        torch = mock.MagicMock()
+        with mock.patch.object(here, "cards", return_value=2), mock.patch.dict(sys.modules, {"torch": torch, "PIL": mock.MagicMock()}):
+            h = here.Here(self.d + "/store", self.d + "/shelf"); self.assertIs(sys.modules.get("modal"), before); self.assertEqual((h.c.STORE, h.c.SHELF), (self.d + "/store", self.d + "/shelf")); went = []
+            h.fetch = lambda kind: went.append(kind); make_engine = h.c.Start(); make_engine.p = Engine(); h.engine = lambda part, kind: make_engine
+            r, o = quiet(make.run, small(), "start", self.d, None, h); self.assertEqual(r, 0, o); self.assertEqual((len(got), went), (2, ["start"]))
+            for part, job, kind in (("takes", {"model": "anime"}, "anime"), ("takes", {"model": "anime"}, None), ("takes", {}, "real"), ("finish", {}, "finish")): went.clear(); h.engine = lambda *a: mock.MagicMock(); h.do(part, job); self.assertEqual(went, [kind] if kind else [])
 
 
 class Look(unittest.TestCase):

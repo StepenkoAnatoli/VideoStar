@@ -108,8 +108,8 @@ def cost(film):
     return {p: price(p, jobs(film, p)) for p in ("start", "takes", "finish")}
 
 
-def faults(film):
-    """Everything that stops the film, before a cent is spent."""
+def faults(film, paid=True):
+    """Everything that stops the film, before a cent is spent. paid: the work is done on Modal, and the budget counts."""
     from . import hand, sound
     if not isinstance(film, dict):
         return ["the film is not an object"]
@@ -201,7 +201,7 @@ def faults(film):
         for j in take_jobs(film):
             if len(j["prompt"].split()) > 300: add(f'{j["out"]}: {len(j["prompt"].split())} words for one movement, with who is seen; the model reads the first 300 or so'); break
         c = sum(cost(film).values())
-        if c > film["budget"]: add(f"it would cost about {c:.2f} dollars, more than the budget of {film['budget']:.2f}")
+        if paid and c > film["budget"]: add(f"it would cost about {c:.2f} dollars, more than the budget of {film['budget']:.2f}")
         if cut and starts(film)[-1] > 60: add("longer than a minute")
         for k, c in enumerate(cut):
             for b in c.get("blow", []):

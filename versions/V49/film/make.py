@@ -96,9 +96,21 @@ def run(film, part, folder, spend, cloud=None, clock=time.monotonic):
     J = plan.jobs(film, part)
     if not J: raise ValueError("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part))
     os.makedirs(folder, exist_ok=True)
-    if part != "start":
-        for n in sorted(behind(film, folder) & {n for j in J for n in needs(j)}): print(f"{n} was made for an earlier plan, or from a picture that is gone. It is used as it is; `{'start' if part == 'takes' else 'takes'}` makes it anew")
+    if part != "start": warn(film, part, J, folder)
     with alone(folder): return work(J, part, folder, spend, cloud, clock)
+
+
+def warn(film, part, J, folder):
+    for n in sorted(behind(film, folder) & {n for j in J for n in needs(j)}): print(f"{n} was made for an earlier plan, or from a picture that is gone. It is used as it is; `{'start' if part == 'takes' else 'takes'}` makes it anew")
+
+
+def unfit(todo, folder):
+    """What these jobs need and cannot use: a file that is not there, or is not what it should be."""
+    new = {j["out"] for j in todo}; W = []
+    for j in todo:
+        for n in set(needs(j)) - new:
+            p = os.path.join(folder, n); why = "is not there" if not os.path.exists(p) else broken(p, j.get("b", -1) + 1); W += [f"{n} {why}"] if why else []
+    return sorted(set(W))
 
 
 def work(J, part, folder, spend, cloud, clock):
@@ -111,24 +123,22 @@ def work(J, part, folder, spend, cloud, clock):
         if m and os.path.exists(stored(folder, j["out"], m)): place(stored(folder, j["out"], m), j["out"], m, folder, made); print(f'{j["out"]}: the earlier one is back'); continue
         todo.append(j)
     if not todo: print(f"all {len(J)} are there" + (f", {hand} of them put there by hand" if hand else "")); return 0
-    new = {j["out"] for j in todo}; W = []                                                             # nothing that cannot work is sent to a card
-    for j in todo:
-        for n in set(needs(j)) - new:
-            why = "is not there" if not os.path.exists(here(n)) else broken(here(n), j.get("b", -1) + 1); W += [f"{n} {why}"] if why else []
-    if W: raise ValueError(f"{folder}: " + "; ".join(sorted(set(W))))
-    if spend is not None:                                                                              # what lies in the store is only fetched
+    new = {j["out"] for j in todo}; W = unfit(todo, folder); free = getattr(cloud, "free", False)         # nothing that cannot work is sent to a card
+    if W: raise ValueError(f"{folder}: " + "; ".join(W))
+    if free: pay = []
+    elif spend is not None:                                                                              # what lies in the store is only fetched
         cloud = cloud or Modal(); far = lambda j: f"film/{mark(j, folder)}{os.path.splitext(j['out'])[1]}"; pay = [j for j in todo if set(needs(j)) & new or not cloud.has(far(j))]
     else: pay = todo
     c = plan.price(part, pay)
-    if spend is None: print(f'"{part}": {len(todo)} to make, about {c:.2f} dollars; what the store has already is free. Say --spend {math.ceil(c * 150) / 100:.2f} to do it.'); return 1
-    if c > spend: print(f'"{part}" would cost about {c:.2f} dollars, more than --spend {spend:.2f}. Nothing was started.'); return 1
+    if spend is None and not free: print(f'"{part}": {len(todo)} to make, about {c:.2f} dollars on Modal; what the store has already is free. Say --spend {math.ceil(c * 150) / 100:.2f} to do it. Without Modal and without paying: --on kaggle, or --on here'); return 1
+    if not free and c > spend: print(f'"{part}" would cost about {c:.2f} dollars, more than --spend {spend:.2f}. Nothing was started.'); return 1
     t0 = None
     for k, j in enumerate(todo):                                                                      # one at a time: what is paid for is kept
         if by_hand(j["out"], folder, made): continue                                                  # it came while the others were made
         B = {n: read(here(n)) for n in needs(j)}; m = mark(j, folder, B); a, b = os.path.splitext(j["out"]); far = f"film/{m}{b}"; at = {n: f"film/in/{digest(x)[:24]}{os.path.splitext(n)[1]}" for n, x in B.items()}
         if not cloud.has(far):
             used = 0 if t0 is None else (clock() - t0) * plan.RATE[part]                              # as if the card had run all this time
-            if used and used + plan.price(part, [j], loaded=True) > spend: print(f"stopped: about {used:.2f} dollars are used, and one more would pass --spend {spend:.2f}. {len(todo) - k} are left; run again to go on."); return 1
+            if used and not free and used + plan.price(part, [j], loaded=True) > spend: print(f"stopped: about {used:.2f} dollars are used, and one more would pass --spend {spend:.2f}. {len(todo) - k} are left; run again to go on."); return 1
             t0 = clock() if t0 is None else t0; cloud.put({at[n]: x for n, x in B.items()})
             q = dict(j, out=far); q.update({"refs": [at[n] for n in j["refs"]]} if "refs" in j else {"first": at[j["first"]]} if "first" in j else {"clip": at[j["clip"]]}); cloud.do(part, q)
         p = here(a + ".part" + b)
@@ -144,7 +154,7 @@ class Modal:
     """The three engines of cloud.py, deployed in the owner's own account."""
     def __init__(s):
         try: import modal
-        except ImportError: raise ValueError("this step needs Modal: pip install modal, then modal setup (README, \"Setting it up\")") from None
+        except ImportError: raise ValueError("this step needs Modal: pip install modal, then modal setup (README, \"Setting Modal up\"). Without it, and free: --on kaggle") from None
         s.m = modal; s.v = modal.Volume.from_name("videostar"); s.on = {}; s.names = None
 
     def has(s, path):
