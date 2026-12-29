@@ -15,7 +15,7 @@ HOURS = 11                                          # Kaggle stops a notebook af
 PIP = {"takes": "diffusers>=0.38 transformers>=4.57,<6 accelerate gguf ftfy sentencepiece imageio imageio-ffmpeg", "finish": "ccvfi ccrestoration"}; PIP["start"] = PIP["takes"]
 
 # Runs in the notebook. Every finished piece goes into made.tar at once, and what goes wrong into problem.txt: the notebook itself always ends well, so that Kaggle keeps both.
-SCRIPT = '''import base64, io, json, os, shutil, subprocess, sys, tarfile, time, traceback, zipfile
+SCRIPT = '''import base64, io, json, os, re, shutil, subprocess, sys, tarfile, time, traceback, zipfile
 T0 = time.time(); W = json.loads(base64.b64decode("%s")); OUT = "/kaggle/working"; D = "/kaggle/tmp/film"
 try:
     os.makedirs(D + "/work", exist_ok=True)
@@ -33,7 +33,7 @@ try:
     for k, j in enumerate(W["jobs"]):
         t = time.time()
         if set(make.needs(j)) & set(bad): bad[j["out"]] = "it is made from one that failed"; continue
-        like = json.dumps({q: v for q, v in j.items() if q not in ("out", "seed")}, sort_keys=True)          # the same but for the seed: another take of the same shot
+        like = re.sub("(_(end)?|[.])[0-9]+(?=([.]photo)?[.](png|mp4)$)", "", j["out"])                     # the same but for the seed: another picture or take of the same shot
         if failed.count(like) > 1: bad[j["out"]] = "two others of this shot failed, so it was not tried"; continue
         if t - T0 + 1.2 * slow * W["guess"][k] > W["hours"] * 3600: print(len(W["jobs"]) - k, "are left for another notebook"); break
         try: make.work([j], W["part"], D + "/work", None, card, time.monotonic); row = ""

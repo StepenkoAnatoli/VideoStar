@@ -112,6 +112,7 @@ def figures(film, folder, out, w=800):
             if "bodies" in d: r = plan.stands(film, d); im = cv2.resize(stage.draw(picture(os.path.join(folder, plan.empty(film, r))), d["bodies"], film["people"], film["places"][r], d.get("view")), (w, h), interpolation=cv2.INTER_AREA)
             elif e in s: words = ", no bodies"
             R.append(tag(im, f'{k + 1} {s["id"]}: {e}{words}'))
+    if not R: raise ValueError("nothing to show yet: no place has its measures (ground, horizon, metre), and there are no shots")
     save(out, grid(R, 2))
 
 

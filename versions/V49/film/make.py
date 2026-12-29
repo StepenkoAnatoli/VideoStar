@@ -72,7 +72,8 @@ def away(folder):
     """The note of the notebook that works for this folder, or none."""
     p = os.path.join(folder, AWAY)
     if not os.path.exists(p): return None
-    note = plan.load(p)
+    try: note = plan.load(p)
+    except ValueError as e: raise ValueError(f"{p} cannot be read: {e}") from None
     if not (isinstance(note, dict) and {"notebook", "part", "sent", "sure"} <= set(note)): raise ValueError(f"{p} is not the note of a notebook. This tool needs that name: move the file elsewhere")
     return note
 

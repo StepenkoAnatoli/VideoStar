@@ -399,6 +399,18 @@ class Free(unittest.TestCase):
         f = drawn(); k = self.k; k.never = "a tall woman"; f["people"]["cat"] = {"is": "a grey cat", "sheet": "Portrait of {cat}.", "seed": 4}; self.go(f, "start"); k.work(); r, o = self.go(f, "start"); self.assertEqual(r, 1); self.assertIn("ann.png", o); self.assertIn("out of memory", o); self.assertTrue(os.path.exists(self.d + "/cat.png"))
         k.never = None; self.go(f, "start"); k.work(); self.assertEqual(self.go(f, "start")[0], 0)
 
+    def test_the_drawings_of_a_shot_that_always_fail_do_not_keep_back_the_others(self):
+        f = drawn(); f["shots"][0].pop("last", None); f["cut"] = []; f["shots"] = [dict(copy.deepcopy(f["shots"][0]), id=i) for i in "abc"]
+        for s in f["shots"]: s["first"].update(seeds=[1, 2, 3], use=1, draw="{ann} runs " + s["id"])
+        do = Pretend.do
+
+        def bad(s, part, job):
+            if job["refs"] and job["prompt"].startswith(plan.REDRAW) and job["seed"] and len([j for j in s.did if j["prompt"].startswith(plan.REDRAW)]) == 0 and bad.n < 2: bad.n += 1; raise RuntimeError("out of memory")
+            do(s, part, job)
+        bad.n = 0; self.k.took = lambda j: 60; self.go(f, "start")
+        with mock.patch.object(Pretend, "do", bad): self.k.work()
+        r, o = self.go(f, "start"); self.assertEqual(r, 1); self.assertTrue(o.count("a_3.png") and "\n3 are left" in o, o); self.assertTrue(all(os.path.exists(f"{self.d}/{i}_{n}.png") for i in "bc" for n in (1, 2, 3)))
+
     def test_a_card_that_cannot_do_it_at_all_is_not_asked_for_every_job(self):
         f = small(); f["shots"][0]["takes"] = list(range(5, 15)); f["budget"] = 30; os.makedirs(self.d); [put(f"{self.d}/{n}", some(".png", 0, 1)) for n in ("run_1.png", "run_2.png")]; self.go(f, "takes"); n = []
         with mock.patch.object(Pretend, "do", lambda s, part, job: (n.append(job), (_ for _ in ()).throw(RuntimeError("out of memory")))): self.k.work()
@@ -421,6 +433,8 @@ class Free(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "kaggle.json") as e: self.go(small(), "start")
         self.assertNotIn("SECRET", str(e.exception))
         with self.assertRaisesRegex(ValueError, "move the file") as e: go(small(), "start", self.d)
+        put(self.d + "/kaggle.json", b'{"notebook": "me')
+        with self.assertRaisesRegex(ValueError, "film/kaggle.json"): go(small(), "start", self.d)
         self.assertNotIn("delete", str(e.exception))
 
     def test_a_card_that_gives_up_is_said_in_a_sentence(self):
@@ -492,6 +506,8 @@ class Free(unittest.TestCase):
     def test_a_machine_without_a_card_says_so(self):
         card = lambda *gb: types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: bool(gb), device_count=lambda: len(gb), get_device_properties=lambda k: types.SimpleNamespace(total_memory=gb[k] * 1e9)))
         for gb, word in ((), "no NVIDIA card"), ((8,), "8 GB"), ((8, 24), "CUDA_VISIBLE_DEVICES=1"):
+            if "CUDA" in word:
+                with mock.patch.dict(sys.modules, {"torch": card(*gb)}), mock.patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "2,3"}), self.assertRaisesRegex(ValueError, "DEVICES=3"): here.beside()
             with mock.patch.dict(sys.modules, {"torch": card(*gb)}), self.assertRaisesRegex(ValueError, word): here.beside()
         with mock.patch.dict(sys.modules, {"torch": None}), self.assertRaisesRegex(ValueError, "torch"): here.beside()
         for gb, n in ((16, 16), "cuda:1"), ((24,), None), ((16, 4), None), ((16, 4, 16), "cuda:2"):
@@ -779,8 +795,9 @@ class Stage(unittest.TestCase):
         self.assertEqual(plan.faults(x), []); p = plan.take_jobs(x)[0]["prompt"]; self.assertIn("a tall woman; a small man in a red coat", p); x["shots"][0]["last"]["see"] = ["yard", "ann"]; self.assertEqual(plan.take_jobs(x)[0]["prompt"], before)
 
     def test_the_place_can_be_measured_before_there_are_shots(self):
-        x = staged(); x.update(shots=[], cut=[])
-        with tempfile.TemporaryDirectory() as t: put(t + "/f.json", json.dumps(x).encode()); r, o = quiet(cli.main, ["stage", t + "/f.json", t]); self.assertEqual(r, 0, o); self.assertIsNotNone(look.picture(t + "/stage.jpg"))
+        x = staged(); x.update(shots=[], cut=[]); y = dict(x); del y["shots"]; z = drawn(); z.update(shots=[], cut=[])
+        for f, want in ((x, 0), (y, 0), (dict(x, shots=None), 0), (z, 1)):
+            with tempfile.TemporaryDirectory() as t: put(t + "/f.json", json.dumps(f).encode()); r, o = quiet(cli.main, ["stage", t + "/f.json", t]); self.assertEqual(r, want, o); self.assertIn("measures" if want else "stage.jpg", o); self.assertEqual(look.picture(t + "/stage.jpg") is None, bool(want))
 
     def test_a_hidden_hand_is_a_fault(self):
         """The painter gives a third one to whom he sees with one."""
@@ -805,6 +822,7 @@ class Stage(unittest.TestCase):
         J, _ = stage.joints(d["bodies"], P); see = stage.camera(x["places"]["yard"], None, (1, 1)); at = {(n, q): (*map(float, see(J[n]["hand_" + q])), .8) for n in J for q in stage.SIDES}; gone = stage.covered(d["bodies"], P, x["places"]["yard"]); self.assertEqual(gone, {("ann", "far")})
         for F, wrong in (([v for k, v in at.items() if k not in gone], 0), (list(at.values()), 0), ([v for k, v in at.items() if k != ("bob", "far")], 1)):
             with mock.patch.object(hands, "find", return_value=F): self.assertEqual(len(hands.odd(None, d["bodies"], P, x["places"]["yard"])), wrong)
+        f = plan.load(os.path.join(HERE, "film", "films", "the_winner_anime.json")); s = next(s for s in f["shots"] if s["id"] == "body")["last"]; self.assertEqual(stage.covered(s["bodies"], f["people"], f["places"][plan.stands(f, s)], s.get("view")), set())      # a third of that hand is seen: an empty sleeve there is wrong
 
     def test_without_the_finder_the_way_out_is_named(self):
         from film import hands
@@ -860,7 +878,7 @@ class Moves(unittest.TestCase):
         x = staged(); s = x["shots"][0]; s["last"]["bodies"] = copy.deepcopy(s["first"]["bodies"]); x["cut"][0].pop("blow"); a = s["first"]["bodies"]["ann"]; b = s["last"]["bodies"]["ann"]
 
         def by(m): b["hip"] = [a["hip"][0] - m, .9]; b["hands"] = [[p[0] - m, p[1]] for p in a["hands"]]; b["feet"] = [[p[0] - m, 0] for p in a["feet"]]; return plan.faults(x)
-        self.assertEqual(by(1), []); F = by(1.45); self.assertEqual(len(F), 1, F); self.assertIn("step", F[0]); s["guide"] = False; self.assertEqual(by(1.45), [])
+        self.assertEqual(by(1), []); b["back"] = 5; self.assertIn("step", by(0)[0]); del b["back"]; F = by(1.45); self.assertEqual(len(F), 1, F); self.assertIn("step", F[0]); s["guide"] = False; self.assertEqual(by(1.45), [])
 
     A = plan.load(os.path.join(HERE, "film", "films", "the_winner_anime.json"))
     def shot(self, i): s = next(s for s in self.A["shots"] if s["id"] == i); return s, plan.lead(self.A, s)["guide"]

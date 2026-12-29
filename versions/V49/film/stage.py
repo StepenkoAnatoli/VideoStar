@@ -267,19 +267,19 @@ SEEN = .5                                           # so much of a hand has to b
 
 
 def unseen(q, m, B, size, S=SEEN):
-    """[(person, 0 near or 1 far)] of the hands of which more than half is behind a body. q, m, B: from pieces."""
+    """[(person, 0 near or 1 far)] of the hands of which less than the part S is seen. q, m, B: from pieces."""
     M = fill(np.zeros(size, np.uint8), q, m); H = [(n, k, 16 * i + (6 if (B[n].side == "L") == (k == 0) else 7)) for i, n in enumerate(sorted(B)) for k in (0, 1)]
     return [(n, k) for n, k, own in H if (M == own).sum() < S * (fill(np.zeros(size, np.uint8), q[m == own], m[m == own]) > 0).sum()]
 
 
 def covered(bodies, people, place, view=None, size=(640, 360)):
-    """{(person, "near" or "far")} of the hands that this very picture hides, as it may when they touch somebody or their owner stands further back."""
-    q, _, m, B = pieces(bodies, people, camera(place, view, size)); return {(n, SIDES[k]) for n, k in unseen(q, m, B, size[::-1])}
+    """{(person, "near" or "far")} of the hands that this very picture hides but for a quarter, as it may when they touch somebody or their owner stands further back."""
+    q, _, m, B = pieces(bodies, people, camera(place, view, size)); return {(n, SIDES[k]) for n, k in unseen(q, m, B, size[::-1], .25)}
 
 
 def strides(s):
     """A led body has one step in a shot; who goes further would slide."""
-    A, B = s["first"]["bodies"], s["last"]["bodies"]; return [f'shot {s["id"]}: {n} goes {far:.1f} metres, and one step carries a person 1.4 at most. Make two shots of it, or let the model guess: "guide": false' for n in sorted(A) for far in [abs(B[n]["hip"][0] - A[n]["hip"][0])] if far > 1.4]
+    A, B = s["first"]["bodies"], s["last"]["bodies"]; return [f'shot {s["id"]}: {n} goes {far:.2f} metres, and one step carries a person 1.4 at most. Make two shots of it, or let the model guess: "guide": false' for n in sorted(A) for far in [np.hypot(B[n]["hip"][0] - A[n]["hip"][0], B[n].get("back", 0) - A[n].get("back", 0))] if far > 1.4]
 
 
 def hidden(bodies, people):
