@@ -15,6 +15,7 @@ cd versions/V49
 python -m pip install -r requirements.txt                            # and FFmpeg
 python -m film faults film/films/the_winner.json                     # what is wrong with a plan
 python -m film cost   film/films/the_winner.json                     # an estimate in dollars, step by step
+python -m film stage  film/films/the_winner_anime.json DIR           # free: the storyboard with figures (anime), before anything is painted
 python -m film start  film/films/the_winner.json DIR --spend 0.20    # the people, then the start pictures
 python -m film look   film/films/the_winner.json DIR                 # DIR/starts.jpg: choose "use" in every shot
 python -m film takes  film/films/the_winner.json DIR --spend 5.00    # every shot, one clip for each seed in "takes"
@@ -47,11 +48,34 @@ every shot, and a flash covered the hits that never came. So now:
 - **One action for a shot.** More than 30 words in `move` is a fault in an anime film. What comes after the hit is the next shot.
 - **The ending is drawn too.** `last` is painted from the chosen first picture, and the movement arrives there. A fist that is to land on a jaw lies on it in `last`. A `blow` is allowed only there.
 - **One place.** `places` works like `people`: one picture of it, seen by every shot, and its measures in words. The painter is told that people have their natural size in it and that nobody else is there.
+- **The bodies are placed by code, not by words.** `bodies` says in metres where hips, hands and feet are, or what they touch (`"boy.stomach"`), and
+  `film/stage.py` draws jointed figures with true sizes into the place. The painter only turns them into the people. Told in words, he did not land one
+  of the hits in the first real storyboard; painted over figures, they are where the plan says. See "Placing the bodies".
 - **`begins` and `ends`** say of every shot who is where. `look` prints them one after the other: each shot has to begin where the last one ended. Keep everybody on his side of the picture.
 - **The storyboard before the takes.** `look` lays the first and last picture of every shot into `board.jpg`. What is wrong there will be wrong in the film, and there it costs nearly nothing. `takes` of an anime film does not start before every shot says in `"checked"` what is seen: what touches what, how tall they are beside a door, how it follows from the shot before. Paint again with other seeds or other words until it is right.
 - **After the takes** look at every frame around a hit and at both sides of every cut. A face that melts, a hand that passes through, a stranger in the back, water from nowhere: another take, or cut before it. Never put a flash or a sound over a hit that is not there.
 
-`the_winner_anime.json` is the same story told by these rules: nine shots, one action each, one alley. **Nothing has been made from it yet**, so the pictures and takes have still to be looked at and the cut to be written.
+`the_winner_anime.json` is the same story told by these rules: nine shots, one action each, one alley, every body placed. Its storyboard was painted on Kaggle on 29 December 2026.
+
+### Placing the bodies
+
+```bash
+python -m film start film.json DIR --on kaggle --cast                # first only the people and the places
+python -m film stage film.json DIR                                   # free, at once: DIR/stage.jpg, the storyboard with figures
+```
+
+1. Paint the cast. Then measure the place: `ground` (how far down the picture they stand), `horizon` (how far down the lines of the street meet) and `metre` (its length
+   where they stand, as a part of the picture's height; a door is about 2). `stage.jpg` begins with the place, a mark for each metre and three people of 1.80: if a door beside them looks wrong, `metre` is wrong.
+2. Give every person a `body`: how tall, and the colours by which the painter tells the figures apart.
+3. Write `bodies` for the `first` and `last` picture of every shot (all fields: top of `film/stage.py`), and `view` where the camera goes nearer.
+   Look at `stage.jpg` until the fight can be read without words. This costs nothing.
+4. `start` paints it: about a minute a picture on Kaggle. Give several `seeds` to the difficult ones, and choose `use`.
+
+What cannot be is a fault: a hand that does not reach what it should touch, a body in the ground, a head outside the picture, somebody who is more than 0.6 metres from where the last shot
+left him, two who have changed sides. In the cut, `"blow": "boy.stomach"` flashes where the hand or foot is drawn, and only if one is drawn there.
+
+What was learned from 47 trial pictures: **keep every arm in the open.** Where one is hidden behind a body the painter adds a third. Keep the two heads apart. Portraits are shown to him before an empty wall: with a street behind them he mixed the
+streets, changed the two men over and added strangers. Bodies stand side by side in one line, seen from the side or (`"us"`) from the front; a fight that goes away from the camera cannot be placed yet.
 
 ## Without Modal
 
@@ -80,7 +104,8 @@ python -m film takes  film.json DIR --on kaggle                      # and so on
 - A notebook starts nothing that would end after 11 hours; Kaggle's limit is 12. The next call sends what is left. If something breaks in it, what was finished is kept, the reason is shown, and nothing is sent again until you call once more.
 - The two video models come compressed to four bits ([Wan 2.2](https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF), [AnimeGen](https://huggingface.co/NullpoLab/AnimeGen-I2V-GGUF), both Apache 2.0), so the pictures are a little less fine than Modal's.
 - `--on here` needs `pip install torch "diffusers>=0.38" "transformers>=4.57,<6" accelerate gguf ftfy sentencepiece imageio imageio-ffmpeg`, and for `finish` also `ccvfi ccrestoration`. The models (16 GB for the pictures, 31 GB for each kind of film) go to `~/videostar-models`, or where `VIDEOSTAR_MODELS` says.
-- **Not yet run on Kaggle or on such a card.** What was checked, on 29 December 2026: all 1095 parts of the compressed models have the names and the shapes the library expects (four files), a miniature in the same format runs through this very code, and the whole way to Kaggle and back runs in the tests against a pretend Kaggle that answers in the words of its program 2.2.6. The first real run may still find something: a missing library, too little memory, a slow fetching of the models, which Hugging Face limits for those who come without an account.
+- **Run on Kaggle on 29 December 2026:** `start`, three times. 39 pictures by the older way took 0.7 hours, 21 over figures about 0.5, both with the fetching of the models (one minute).
+- **Not yet run:** `finish`. What was checked before: all 1095 parts of the compressed models have the names and the shapes the library expects (four files), a miniature in the same format runs through this very code, and the whole way to Kaggle and back runs in the tests against a pretend Kaggle that answers in the words of its program 2.2.6. Hugging Face limits those who come without an account; it did not slow these runs.
 
 ## Money
 
@@ -102,7 +127,7 @@ python -m film takes  film.json DIR --on kaggle                      # and so on
 ## Setting Modal up, once
 
 `python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B, AnimeGen I2V and FLUX.2 klein
-4B, all Apache 2.0), then `modal deploy film/cloud.py`. Whoever set V49 up before it made anime runs both once more. Real-ESRGAN and RIFE are fetched by the first `finish`.
+4B, all Apache 2.0), then `modal deploy film/cloud.py`. Whoever set V49 up before it made anime runs both once more, and whoever did so before bodies were placed runs `modal deploy` again: the older one leaves the figures out. This last step has not been tried on Modal. Real-ESRGAN and RIFE are fetched by the first `finish`.
 
 ## Why a video model
 

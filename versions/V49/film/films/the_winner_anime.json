@@ -109,7 +109,7 @@
     }
    },
    "last": {
-    "draw": "{man} draws his right fist back to punch {boy}, who holds both fists up before his chest.",
+    "draw": "{man} swings his right arm far back, the fist behind him at the height of his shoulder, to punch {boy}, who holds both fists up before his chest.",
     "see": [
      "man",
      "boy",
@@ -131,8 +131,8 @@
       "lean": 10,
       "hands": [
        [
-        1.52,
-        1.46
+        1.28,
+        1.5
        ],
        [
         2.3,
@@ -197,7 +197,7 @@
    "begins": "{man} is one step from {boy}, his right fist drawn back.",
    "ends": "{boy} is bent low under the stretched arm of {man}; the fist is over his back.",
    "first": {
-    "draw": "{man} has his right fist drawn back; {boy} looks at the fist.",
+    "draw": "{man} swings his right arm far back, the fist behind him at the height of his shoulder; {boy}, both fists up, looks at the fist.",
     "see": [
      "man",
      "boy",
@@ -219,8 +219,8 @@
       "lean": 10,
       "hands": [
        [
-        1.57,
-        1.46
+        1.33,
+        1.5
        ],
        [
         2.35,
@@ -372,7 +372,7 @@
    "begins": "{boy} is bent down before {man}, his right fist at his hip; the stomach of {man} is open.",
    "ends": "The fist of {boy} is in the stomach of {man}, who bends over it.",
    "first": {
-    "draw": "{boy}, bent low, holds his fist back beside his hip, ready to punch; {man} has missed, his arm still stretched out in the air.",
+    "draw": "{boy}, bent low, holds his fist back beside his hip, ready to punch, the other fist before him; {man} has missed, his arm still stretched out in the air.",
     "see": [
      "man",
      "boy",
@@ -423,11 +423,11 @@
       "nod": -20,
       "hands": [
        [
-        3.1,
-        0.98
+        3.2,
+        1.0
        ],
        [
-        2.4,
+        2.36,
         1.0
        ]
       ],
@@ -506,8 +506,8 @@
       "hands": [
        "man.stomach",
        [
-        2.75,
-        1.0
+        3.04,
+        1.24
        ]
       ],
       "feet": [
@@ -544,7 +544,7 @@
    "begins": "{man} holds {boy} by the hood and lifts his knee between them.",
    "ends": "The sole of {man} is on the chest of {boy}, whose feet leave the ground.",
    "first": {
-    "draw": "{man} holds {boy} by the hood at the neck with one hand and lifts his right knee high between them.",
+    "draw": "{man} holds {boy} by the collar with one stretched arm and lifts his right knee high between them; {boy} grips that hand with both of his.",
     "see": [
      "man",
      "boy",
@@ -591,10 +591,7 @@
       ],
       "lean": 10,
       "hands": [
-       [
-        2.2,
-        1.0
-       ],
+       "man.hand_far",
        "man.hand_far"
       ],
       "feet": [
@@ -1355,9 +1352,9 @@
     "view": {
      "at": [
       1.9,
-      1.62
+      1.68
      ],
-     "wide": 1.7
+     "wide": 1.15
     }
    },
    "last": {
@@ -1404,9 +1401,9 @@
     "view": {
      "at": [
       1.9,
-      1.62
+      1.68
      ],
-     "wide": 1.7
+     "wide": 1.15
     }
    },
    "move": "{man} opens his eyes slowly, and they shine blue.",

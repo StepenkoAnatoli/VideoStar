@@ -7,16 +7,17 @@
  "places": {name: the same for a place; "is" says its measures and what stands where. A shot that sees it keeps to it},
  "shots": [{"id", "why": what the shot is for, "begins", "ends": who is where and holds what at its first and its last moment,
     "first": {"draw": the start picture, "see": [people and the place to keep to], "seeds": [one picture each], "use": the chosen seed},
-    "last": the same for the picture it ends on; it is painted from the chosen first one, and the movement arrives there,
+             and in an anime film "bodies", "view": where everybody stands and what he touches, see stage.py. The picture is then painted over these figures},
+    "last": the same for the picture it ends on; without bodies it is painted from the chosen first one, and the movement arrives there,
     "move": what happens, "frames": 4n+1 at 16 a second, "takes": [seeds, one clip each],
     "checked": after looking at board.jpg: what touches what, how tall they are beside a door, how it follows from the shot before}],
  "cut": [{"shot", "take", "from", "to": frames of the take, both shown, "fps": 16 (less: slower),
     "sound": [{"what": see sound.WHAT, "frame": of the take, or "at": seconds after the cut, "db", "pan", ...}],
-    and in an anime film "step": frames each drawing is held, 1, 2 (as a rule) or 3, "blow": [x, y], where a blow lands in the "last" picture:
+    and in an anime film "step": frames each drawing is held, 1, 2 (as a rule) or 3, "blow": where a blow lands in the "last" picture, [x, y] or with bodies "person.part":
     the part then ends on it, and it stands there for a moment in ink; "lines": {"at": [x, y], "from", "to"}, speed lines towards a point;
     x and y are parts of the picture. Held drawings skip pictures of the take: a sound or "to" that names a skipped one means the next or the last that stands}],
  An anime film is staged first: every start picture is painted as a photo, with "photo" as its last words, and then redrawn
- in the film's "style". Bodies, space and light come out truer than when the drawing is asked for at once.
+ in the film's "style"; over figures it is drawn at once. "people" may have "body" and "places" "ground", "horizon", "metre", see stage.py. Bodies, space and light come out truer than when the drawing is asked for at once.
  "db" and "rain" are loudness beside the other sounds: the whole film is then brought to one level.
  "score": [[seconds, strength 0..1.2], ...], "high": the same for the held high note, "rain": dB or none, "tail": black seconds at the end}
 
