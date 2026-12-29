@@ -75,8 +75,10 @@ What cannot be is a fault: a hand that does not reach what it should touch, a bo
 left him, two who have changed sides. In the cut, `"blow": "boy.stomach"` flashes where the hand or foot is drawn, and only if one is drawn there.
 
 **The human body.** `film/human.py` holds a whole one: skin, 104 bones, joints that bend the way joints do, and two hands with five fingers each. `looks` turns it to any side: `right`, `left`,
-`us`, `away`, or degrees (45: half towards us). Elbows, knees, wrists, thumbs and soles follow from where hands and feet are. What it does not have yet: a spine that bends in itself, a head that
-turns sideways, a wrist that bends, a camera that looks from above or below, hair and clothes that move. The shape is that of [Anny](https://github.com/naver/anny) (NAVER, Apache 2.0), which comes from
+`us`, `away`, or degrees (45: half towards us); `chest` and `face` may look elsewhere, in the same words; `curl` bends the back, `wrists` the hands. Elbows, knees, thumbs and soles follow from where hands
+and feet are. A pose that no human joint allows is a fault, by the ranges that NASA holds for normal: it found nine shoulders in this very film that nobody has. A fist is wound up with the chest: turn it, and
+the arm gets there. What the body does not have yet: a head or trunk that tilts to the side, shoulders that rise, muscles that swell, a camera that looks from above or below, hair and clothes that move, and a
+check of its balance. The shape is that of [Anny](https://github.com/naver/anny) (NAVER, Apache 2.0), which comes from
 MakeHuman (CC0); `film/human.npz` (1 MB) is baked from it by `python film/human.py`. To use it nothing has to be installed.
 
 **No third hand.** Three things keep it out: a plan in which more than half of a hand is covered is a fault, counted in the drawing itself; the painter counts the hands of every picture painted over figures and paints a wrong one again, up to

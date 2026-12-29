@@ -566,6 +566,27 @@ class Stage(unittest.TestCase):
                 v = b.skin(); self.assertTrue(np.isfinite(v).all()); self.assertGreater(v[:, 1].min(), -.04); self.assertLess(v[:, 1].min(), .02); self.assertLess(np.linalg.norm(v.max(0) - v.min(0)), 2.2)
             v, _ = human.shape(kind); self.assertAlmostEqual(np.ptp(v[:, 1]), 1, 6)
 
+    def test_back_chest_head_and_wrists_bend(self):
+        b = lambda **k: human.Body(1.8).trunk((0, .95, 0), **k); ahead = lambda q, n: q.W(n)[:, 2]; a, c = b(), b(curl=50); self.assertGreater(c.to("head")[0], a.to("head")[0] + .1); self.assertLess(c.to("head")[1], a.to("head")[1]); self.assertTrue(np.allclose(a.to("upperleg01.L"), c.to("upperleg01.L")))
+        t = b(twist=40, turn=60)
+        for n, deg in (("root", 0), ("spine01", 40), ("head", 100)): self.assertTrue(np.allclose(ahead(t, n), (np.cos(np.radians(deg)), 0, np.sin(np.radians(deg))), atol=1e-6), n)                # towards us, like the degrees of "looks"
+        self.assertLess(np.linalg.norm(np.diff([ahead(t, n) for n in human.SPINE], axis=0), axis=1).max(), .2)                      # no single joint does it alone
+        for x in "LR":
+            for deg in (-60, 0, 60):
+                b = human.Body(1.8).trunk((0, .95, 0)); end = b.to("upperarm01." + x) + (.45, -.1, 0); self.assertLess(b.arm(x, end, "open", wrist=deg), .01); k, n = b.palm(x); w = b.to("wrist." + x); hand = b.W("wrist." + x) @ k; fore = w - b.to("lowerarm01." + x); self.assertLess(np.linalg.norm(w + hand - end), .02)
+                self.assertAlmostEqual(np.degrees(np.arccos(human.unit(hand) @ human.unit(fore))), abs(deg), delta=2); self.assertGreaterEqual((human.unit(b.W("wrist." + x) @ n) @ human.unit(fore)) * -np.sign(deg), 0)
+
+    def test_what_no_human_joint_does_is_a_fault(self):
+        def said(f): x = staged(); x["cut"] = []; f(x["shots"][0]["last"]["bodies"]["ann"]); return " ".join(plan.faults(x))
+        self.assertEqual(said(lambda a: 0), ""); self.assertEqual(said(lambda a: a.update(chest=15, face="right", curl=10, wrists=[0, 20])), "")
+        self.assertIn("the chest looks 90 degrees away from the hips", said(lambda a: a.update(chest="us"))); self.assertIn("the face looks 180 degrees away from the chest", said(lambda a: a.update(face="left"))); self.assertNotIn("the face looks", said(lambda a: a.update(looks=345, chest=20, face=60)))        # over the zero
+        self.assertIn("far elbow would bend", said(lambda a: a.update(hands=["bob.jaw", [1.62, 1.38]]))); self.assertIn("near knee would bend", said(lambda a: a.update(hip=[1.5, .3], feet=[[1.5, .2], [1.7, 0]])))
+        for k, v in (("curl", 90), ("curl", "a"), ("chest", "up"), ("face", 400), ("face", None), ("wrists", [0, 99]), ("wrists", 5), ("wrists", [0])): self.assertTrue(said(lambda a: a.update({k: v})), (k, v))
+
+    def test_an_arm_behind_the_body_goes_out_to_the_side(self):
+        for angle in (0, 180):
+            b = human.Body(1.8, angle=angle).trunk((0, .95, 0)); q = b.side; S = b.to("upperarm01." + q); self.assertLess(b.arm(q, S - .42 * b.B[:, 2] - (0, .2, 0), "fist"), .01); self.assertEqual([j for j in b.strain() if j[0] == "shoulder"], []); self.assertGreater((b.to("lowerarm01." + q) - S) @ b.B[:, 0] * human.SIDE[q], -.02)
+
     def test_a_hand_has_five_fingers_and_closes_into_a_fist(self):
         tips = {}
         for how in human.FINGERS:

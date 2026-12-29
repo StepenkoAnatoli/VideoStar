@@ -8,6 +8,8 @@ A shot's "first" or "last" may have
  "bodies": {person: {"looks": "right", "left", "us", "away" or degrees (0 right, 45 half towards us, 90 us, 180 left, 270 away), "hip": [x, y], "lean": degrees to where he looks (below 0: back; 90: lies on
     his face, -90: on his back), "nod": the same for the head alone, "hands": [near, far], "feet": [near, far], each [x, y] or
     "person.part", or [x, y, metres towards us]; near is the side towards us (of one who looks at us or away: the left of the picture);
+    "curl": degrees by which the back itself is bent, from the hips to the shoulders (below 0: hollow); "chest" and "face": where these look, in the words of "looks", if not where the hips do
+    (of one who leans: as if he stood); "wrists": [near, far], degrees to the side of the palm, below 0 to the back of the hand;
     "fingers": [near, far], each "fist", "grip", "loose" or "open"; "elbows", "knees": [1 or -1, 1 or -1], -1 bends
     them the other way; "front": the higher number is drawn over the other; "back": metres further away from us}},
  "view": {"at": [x, y], "wide": metres}: the camera goes nearer. Without it the whole place is seen.
@@ -24,7 +26,7 @@ LOOK = {"tall": 1.78, "wide": 1, "shape": "man", "cloth": .012, "skin": "#d2a07d
 PARTS = ("head", "jaw", "neck", "chest", "stomach", "back", "hip", "hand_near", "hand_far", "elbow_near", "elbow_far", "knee_near", "knee_far", "foot_near", "foot_far")
 SIDES = ("near", "far")
 TURNS = {"right": 0, "us": 90, "left": 180, "away": 270}
-BODY, VIEW, GROUND = {"looks", "hip", "lean", "nod", "hands", "feet", "elbows", "knees", "front", "back", "fingers"}, {"at", "wide"}, {"ground", "horizon", "metre"}
+BODY, VIEW, GROUND = {"looks", "hip", "lean", "nod", "hands", "feet", "elbows", "knees", "front", "back", "fingers", "curl", "chest", "face", "wrists"}, {"at", "wide"}, {"ground", "horizon", "metre"}
 
 
 def hue(c):
@@ -44,7 +46,17 @@ def who(bodies, people):
     return W
 
 
-def angle(p): return TURNS.get(p["looks"], p["looks"]) if isinstance(p["looks"], str) else p["looks"]
+def angle(p, k="looks"):
+    """Where the hips (looks), the chest or the face looks. What is not said follows the one below it."""
+    v = p.get(k, p.get("chest", p["looks"])); return TURNS[v] if isinstance(v, str) else v
+
+
+def turns(p):
+    """How much further round than the hips the chest looks, and the face than the chest."""
+    a, c = angle(p), angle(p, "chest"); return apart(c, a), apart(angle(p, "face"), c)
+
+
+def apart(a, b): return (a - b + 180) % 360 - 180
 
 
 def joints(bodies, people): return posed(bodies, people)[1:]
@@ -54,10 +66,10 @@ def posed(bodies, people):
     """{person: his body}, {person: {part: [x, y, metres towards us]}}, and what cannot be reached: [sentence]."""
     B, J, short = {}, {}, []
     for n, p in bodies.items():
-        L = {**LOOK, **people[n].get("body", {})}; b = B[n] = human.Body(L["tall"], L["shape"], L["wide"], angle(p)).trunk([*p["hip"], 0.], p.get("lean", 0), p.get("nod", 0)); v = b.v / b.tall; mid = v[np.abs(v[:, 0]) < .012]
+        L = {**LOOK, **people[n].get("body", {})}; b = B[n] = human.Body(L["tall"], L["shape"], L["wide"], angle(p)).trunk([*p["hip"], 0.], p.get("lean", 0), p.get("nod", 0), p.get("curl", 0), *turns(p)); v = b.v / b.tall; mid = v[np.abs(v[:, 0]) < .012]
 
         def skin(h, way): m = mid[np.abs(mid[:, 1] - h) < .012]; return [0, h, (m[:, 2].max() if way > 0 else m[:, 2].min()) + way * .004]
-        J[n] = dict(hip=np.array([*p["hip"], 0.]), neck=b.to("neck01"), head=b.spot([0, .935, .02], "head"), jaw=b.spot(skin(.885, 1), "head"), chest=b.spot(skin(.74, 1)), stomach=b.spot(skin(.635, 1)), back=b.spot(skin(.74, -1)))
+        J[n] = dict(hip=np.array([*p["hip"], 0.]), neck=b.to("neck01"), head=b.spot([0, .935, .02], "head"), jaw=b.spot(skin(.885, 1), "head"), chest=b.spot(skin(.74, 1), "spine02"), stomach=b.spot(skin(.635, 1), "spine04"), back=b.spot(skin(.74, -1), "spine02"))
         for q in SIDES:
             for a in ("hand_", "foot_", "elbow_", "knee_"): J[n][a + q] = J[n]["hip"]
     for last in (0, 0, 0, 1):                       # a hand may hold a hand that is itself put somewhere
@@ -71,7 +83,7 @@ def posed(bodies, people):
                         m, part = to.split("."); t = J[m][part]; d = start - t; far = np.linalg.norm(d); gap = (.045 if foot else .02 if part.startswith("hand") else .024) * H; end = t + d / max(far, 1e-6) * min(gap, far)
                     else: end = np.array([to[0], to[1] + (.043 * H if foot else 0), to[2] if len(to) > 2 else start[2] * (1.1 if foot else .9) + (0 if foot else .06 * H * np.sin(np.radians(angle(p))))])
                     if foot: far = b.leg(x, end, p.get("knees", (1, 1))[k] < 0, not isinstance(to, str) and to[1] < .02); J[n]["foot_" + q], J[n]["knee_" + q] = b.to("foot." + x), b.to("lowerleg01." + x)
-                    else: far = b.arm(x, end, p.get("fingers", ("loose", "loose"))[k], p.get("elbows", (1, 1))[k] < 0); J[n]["hand_" + q], J[n]["elbow_" + q] = b.spot((b.bone("wrist." + x) + b.palm(x)[0]) / H, "wrist." + x), b.to("lowerarm01." + x)
+                    else: far = b.arm(x, end, p.get("fingers", ("loose", "loose"))[k], p.get("elbows", (1, 1))[k] < 0, p.get("wrists", (0, 0))[k]); J[n]["hand_" + q], J[n]["elbow_" + q] = b.spot((b.bone("wrist." + x) + b.palm(x)[0]) / H, "wrist." + x), b.to("lowerarm01." + x)
                     if last and far > .03: short.append(f'{n}: the {q} {limb[:-1]} is {far:.2f} metres short of {to if isinstance(to, str) else list(to)}')
     return B, J, short
 
@@ -209,7 +221,11 @@ def faults(w, d, film):
         if not (isinstance(p.get("looks"), str) and p["looks"] in TURNS or num(p.get("looks")) and 0 <= p["looks"] <= 360): F.append(f'{u}: looks "right", "left", "us", "away" or degrees from 0 to 360')
         if "fingers" in p and not (isinstance(p["fingers"], list) and len(p["fingers"]) == 2 and all(isinstance(x, str) and x in human.FINGERS for x in p["fingers"])): F.append(f'{u}: fingers are two of {", ".join(human.FINGERS)}: [near, far]')
         if not point(p.get("hip")): F.append(f"{u}: hip is [x, y] in metres")
-        for k, low, high in (("lean", -180, 180), ("nod", -60, 60), ("front", -9, 9), ("back", 0, 50)):
+        for k in ("chest", "face"):
+            if k in p and not (isinstance(p[k], str) and p[k] in TURNS or num(p[k]) and 0 <= p[k] <= 360): F.append(f'{u}: {k} looks where "looks" can: "right", "left", "us", "away" or degrees')
+        low, high = human.LIMITS["wrist"]
+        if "wrists" in p and not (isinstance(p["wrists"], list) and len(p["wrists"]) == 2 and all(num(x) and low <= x <= high for x in p["wrists"])): F.append(f"{u}: wrists are two numbers from {low} to {high}: [near, far]")
+        for k, low, high in (("curl", *human.LIMITS["curl"]), ("lean", -180, 180), ("nod", *human.LIMITS["nod"]), ("front", -9, 9), ("back", 0, 50)):
             if k in p and not (num(p[k]) and low <= p[k] <= high): F.append(f"{u}: {k} from {low} to {high}")
         for k in ("elbows", "knees"):
             if k in p and not (isinstance(p[k], list) and len(p[k]) == 2 and all(x in (1, -1) for x in p[k])): F.append(f"{u}: {k} are [1 or -1, 1 or -1]")
@@ -222,12 +238,23 @@ def faults(w, d, film):
                     elif m != n and B[m].get("back", 0) != p.get("back", 0): F.append(f"{u}: {m} stands nearer or further away and cannot be touched")
                 elif not (point(t) or isinstance(t, list) and len(t) == 3 and point(t[:2]) and num(t[2]) and abs(t[2]) < 3): F.append(f'{u}: {k} are [x, y] or "person.part"')
     if F: return F
-    J, short = joints(B, people); F = [f"{w}, {x}" for x in short + hidden(B, people)]; see = camera(places[next(r for r in d["see"] if r in places)], v, (1, 1))
+    A, J, short = posed(B, people); F = [f"{w}, {x}" for x in short + strained(A, B) + hidden(B, people)]; see = camera(places[next(r for r in d["see"] if r in places)], v, (1, 1))
     for n in B:
         x, y = see(J[n]["head"], B[n].get("back", 0))
         if not (0 <= x <= 1 and 0 <= y <= 1): F.append(f"{w}: the head of {n} is outside the picture")
         low = min(J[n][q][1] for q in PARTS)
         if low < -.1: F.append(f"{w}: {n} is {-low:.2f} metres in the ground")
+    return F
+
+
+def strained(A, bodies):
+    """[sentence] for every joint that would go further than a human one does. A: {person: his body}"""
+    F = []
+    for n, p in bodies.items():
+        t, f = turns(p)
+        for part, of, v, most in (("chest", "hips", t, human.LIMITS["chest"]), ("face", "chest", f, human.LIMITS["face"])):
+            if abs(v) > most: F.append(f"{n}: the {part} looks {abs(v):.0f} degrees away from the {of}; nobody turns further than {most}")
+        for q, x, v, most in A[n].strain(): F.append(f"{n}: the {'near' if x == A[n].side else 'far'} {q} would bend {abs(v):.0f} degrees; no human one goes beyond {abs(most)}")
     return F
 
 

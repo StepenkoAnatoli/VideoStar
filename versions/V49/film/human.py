@@ -11,6 +11,10 @@ SHAPES = {"man": dict(gender=0., age=.67, muscle=.55, weight=.5, height=.5, prop
           "woman": dict(gender=1., age=.67, muscle=.5, weight=.45, height=.5, proportions=.6), "child": dict(gender=.5, age=.33, muscle=.5, weight=.5, height=.5, proportions=.5)}
 FINGERS = {"fist": ((72, 98, 62), ((48, -40, 36), 44, 75)), "loose": ((22, 30, 18), ((0, 0, 0), 8, 10)), "open": ((-4, 2, 2), ((0, 0, 0), -4, -4)), "grip": ((48, 62, 38), ((24, -20, 0), 18, 25))}      # how far the three joints of a finger bend; the thumb: how its root turns about the hand's three axes, then its two joints
 SIDE = {"L": 1, "R": -1}
+SPINE = ("spine05", "spine04", "spine03", "spine02", "spine01")
+LIMITS = {"curl": (-40, 80), "nod": (-75, 60), "chest": 40, "face": 80, "wrist": (-85, 80), "elbow": 150, "knee": 155, "hip": (-20, 130), "shoulder": 60}
+# Degrees: the upper ends of the ranges that NASA holds for normal (OCHMO-STD-100.1A, page 82). People differ, so these are no hard borders. Only the knee
+# goes further here: 135 by its own strength, but the weight of who kneels or crouches folds it more.
 _ = None
 
 
@@ -66,12 +70,15 @@ class Body:
 
     def bone(s, n): return s.b[s.at[n]]
 
-    def trunk(s, hip, lean=0., nod=0.):
-        """lean, nod: degrees to where it looks. The bend is shared out over the spine and the neck."""
-        T = lambda deg: s.B @ about(np.array([1., 0, 0]), deg)
-        s.T, s.H = T(lean), T(lean + nod); s.R["root"], s.P["root"] = s.T, np.array(hip, float) + s.T @ (s.bone("root") - s.hip0)
-        for k, n in enumerate(("neck01", "neck02", "neck03")): s.R[n] = T(lean + nod * (k + 1) / 4)
-        s.R["head"] = s.H; s.chain(); return s
+    def trunk(s, hip, lean=0., nod=0., curl=0., twist=0., turn=0.):
+        """Degrees. lean: the whole trunk to where it looks; curl: the back from the hips to the shoulders; nod: the head; twist: how much further round than the hips
+        the shoulders look; turn: the head, compared with the shoulders. Each is shared out over the joints of the spine or the neck."""
+        X = lambda deg: about(np.array([1., 0, 0]), deg); Y = lambda deg: about(np.array([0, 1., 0]), -deg)
+        s.T = s.B @ X(lean); s.R["root"], s.P["root"] = s.T, np.array(hip, float) + s.T @ (s.bone("root") - s.hip0)
+        for k, n in enumerate(SPINE): s.R[n] = s.T @ X(curl * (k + 1) / 5) @ Y(twist * (k + 1) / 5)
+        s.C = s.R[SPINE[-1]]                                       # the frame of the chest: arms and neck hang on it, legs on the hips
+        for k, n in enumerate(("neck01", "neck02", "neck03", "head")): s.R[n] = s.C @ Y(turn * (k + 1) / 4) @ X(nod * (k + 1) / 4)
+        s.chain(); return s
 
     def chain(s):
         """Every bone follows the one it hangs on, unless it was turned itself."""
@@ -90,15 +97,24 @@ class Body:
         """Where a point of the body at rest (parts of its height) is now."""
         return s.P[bone] + s.W(bone) @ (np.array(at) * s.tall - s.bone(bone))
 
-    def arm(s, x, end, fingers="loose", up=False, twist=None):
-        """x: L or R; end: where the middle of the hand shall be. up: the elbow bends the other way. How far it falls short."""
-        S, E, H = ("upperarm01." + x, "lowerarm01." + x, "wrist." + x); a0, b0 = s.bone(E) - s.bone(S), s.bone(H) - s.bone(E); out = s.T[:, 0] * SIDE[x]; palm = s.palm(x); m = np.linalg.norm(palm[0])
-        S0 = s.P[S]; d = unit(end - S0); back = np.cross(s.T[:, 0], d) * (-1 if up else 1); pole = back + .35 * out * (1 - abs(d @ out)) - np.array([0, .6, 0]) * abs(d @ s.T[:, 0]) * (-1 if up else 1)
-        e, w, far, h = limb(S0, end - d * m, np.linalg.norm(a0), np.linalg.norm(b0), pole)
-        for _ in range(4): e, w, far, h = limb(S0, end - unit(end - e) * m, np.linalg.norm(a0), np.linalg.norm(b0), pole)                  # the hand goes on in the line of the forearm
+    def arm(s, x, end, fingers="loose", up=False, wrist=0.):
+        """x: L or R; end: where the middle of the hand shall be. up: the elbow bends the other way. wrist: degrees to where the palm looks. How far it falls short."""
+        S, E, H = ("upperarm01." + x, "lowerarm01." + x, "wrist." + x); a0, b0 = s.bone(E) - s.bone(S), s.bone(H) - s.bone(E); out = s.C[:, 0] * SIDE[x]; palm = s.palm(x); m = np.linalg.norm(palm[0])
+        S0 = s.P[S]; d = unit(end - S0); back = np.cross(s.C[:, 0], d) * (-1 if up else 1); pole = back + .35 * out * (1 - abs(d @ out)) - np.array([0, .6, 0]) * abs(d @ s.C[:, 0]) * (-1 if up else 1); inward = -out - np.array([0, .7, 0]); c, i = np.cos(np.radians(wrist)), np.sin(np.radians(wrist))              # the palm looks at the body, and downwards when the arm is stretched out
+        aim = lambda F: (lambda q: (q[:, 0] * c + q[:, 2] * i, q[:, 2] * c - q[:, 0] * i))(frame(F, inward))                       # where the hand points and its palm looks, at the end of a forearm
+
+        def reach(pole):
+            e, w, far, h = limb(S0, end - d * m, np.linalg.norm(a0), np.linalg.norm(b0), pole)
+            for _ in range(20 if wrist else 4): e, w, far, h = limb(S0, end - aim(w - e)[0] * m, np.linalg.norm(a0), np.linalg.norm(b0), pole)              # without a bend the hand goes on in the line of the forearm
+            return e, w, far, h
+        best = reach(pole); over = lambda q: (lambda v, most: v - most)(*s.behind(x, q[0] - S0))
+        if over(best) > -2:                                                       # the shoulder is at its end: the elbow swings round, as little as it must, and rather down than up
+            Q = [(abs(g) + 150 * max(0, (q[0] - S0)[1] / np.linalg.norm(a0) + .3), over(q), q) for g in range(-160, 180, 20) for q in [reach(about(d, g) @ pole)]]
+            best = min(Q, key=lambda t: (max(t[1], -2), t[0]))[2]
+        e, w, far, h = best
         h0 = unit(np.cross(a0, b0)); A, F = e - S0, w - e; bend = np.cross(A, F); h = unit(bend) if np.linalg.norm(bend) > 1e-6 else h; s.R[S] = frame(A, h) @ frame(a0, h0).T; fore = frame(F, h) @ frame(b0, h0).T
-        inward = -out - np.array([0, .7, 0]) if twist is None else twist; hand = frame(F, inward) @ frame(palm[0], palm[1]).T              # the palm looks at the body, and downwards when the arm is stretched out
-        s.R[E] = fore; s.R["lowerarm02." + x] = half(fore, hand); s.R[H] = hand; s.fingers(x, fingers); s.chain(); return far
+        hand = frame(*aim(F)) @ frame(palm[0], palm[1]).T
+        s.R[E] = fore; s.R["lowerarm02." + x] = half(fore, frame(F, inward) @ frame(palm[0], palm[1]).T); s.R[H] = hand; s.fingers(x, fingers); s.chain(); return far
 
     def palm(s, x):
         """At rest: from the wrist to the middle of the hand, and where the palm looks."""
@@ -122,6 +138,21 @@ class Body:
         if flat: up = np.array([0, 1., 0]); toe = unit(np.array([toe[0], 0, toe[2]]) + 1e-6)
         else: up = unit(shin - toe * (shin @ toe))
         s.R[A] = np.stack([np.cross(up, toe), up, toe], 1); s.chain(); return far
+
+    def behind(s, x, v):
+        """How far an upper arm v points behind the plane of the chest, and how far it may: half as far if it also crosses behind the back."""
+        l, _, f = unit(v) @ s.C; return float(np.degrees(np.arcsin(np.clip(-f, -1, 1)))), LIMITS["shoulder"] / (2 if l * SIDE[x] < -.05 else 1)
+
+    def strain(s):
+        """[(joint, side, degrees, limit)] of the joints that would have to go further than a human joint does."""
+        L = []; turn = lambda a, b: float(np.degrees(np.arccos(np.clip(unit(a) @ unit(b), -1, 1))))
+        for x in "LR":
+            a, e, w, h, k, f = (s.P[n + x] for n in ("upperarm01.", "lowerarm01.", "wrist.", "upperleg01.", "lowerleg01.", "foot."))
+            bend = lambda T, v: float(np.degrees(np.arctan2(v @ T[:, 2], -v @ T[:, 1])))                      # 0: along the body, 90: forwards, below 0: backwards
+            back, most = s.behind(x, e - a); thigh = bend(s.T, k - h) if abs(unit(k - h) @ s.T[:, 0]) < .8 else 0.
+            for n, v, low, high in (("elbow", turn(e - a, w - e), 0, LIMITS["elbow"]), ("knee", turn(k - h, f - k), 0, LIMITS["knee"]), ("shoulder", back, -90, most), ("hip", thigh, *LIMITS["hip"])):
+                if not low <= v <= high: L.append((n, x, v, low if v < low else high))
+        return L
 
     def skin(s):
         """Every point of the surface: it follows the bones that carry it."""
