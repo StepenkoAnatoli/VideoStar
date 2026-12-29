@@ -84,8 +84,8 @@ MakeHuman (CC0); `film/human.npz` (1 MB) is baked from it by `python film/human.
 **No third hand.** Three things keep it out: a plan in which more than half of a hand is covered is a fault, counted in the drawing itself; the painter counts the hands of every picture painted over figures and paints a wrong one again, up to
 four times; `look` rings in red what is still wrong, and `takes` does not start with such a picture. The count (`film/hands.py`, with a finder made for drawings, 45 MB, fetched once from
 Hugging Face, licence openrail) named all 6 bad ones of 18 pictures and none of the good ones. On 44 pictures painted after that it
-marked 11 of 11 bad ones and one good one; one of the 11, an empty third sleeve, only since a hand that is missing where the plan has one counts as wrong too. It counts hands, not fingers, heads or people: look
-yourself as well.
+marked 11 of 11 bad ones and one good one; one of the 11, an empty third sleeve, only since a hand that is missing where the plan has one counts as wrong too. On the first 36 painted over the human bodies it
+marked 7 of 9 bad ones and 3 good ones; the two it missed were a sleeve without a hand and a third arm beside another hand. It counts hands, not fingers, heads or people: look yourself as well.
 
 What was learned from 47 trial pictures: **keep every hand in the open.** Where one is hidden behind a body, or only peeps out, the painter adds a third; so a hidden hand is a fault. Keep the two heads apart. Portraits are shown to him before an empty wall: with a street behind them he mixed the
 streets, changed the two men over and added strangers. Bodies stand side by side in one line; a fight that goes away from the camera cannot be placed yet. All pictures so far were painted over simpler figures than those of `human.py`.
@@ -112,12 +112,12 @@ python -m film start  film.json DIR --on kaggle                      # the same 
 python -m film takes  film.json DIR --on kaggle                      # and so on, with `look` and the free `cut` in between
 ```
 
-- **It is slow.** By the times on Modal's cards, a take of 49 pictures (3 seconds) is guessed at an hour, so about 25 takes a week. Kaggle gives about 30 hours a week. Choose shots with care, and one take of each first.
+- **It is slow.** A take of 25 pictures (1.5 seconds) took 32 minutes; from that, one of 49 pictures (3 seconds) is guessed at 1.3 hours, so about 22 a week. Kaggle gives about 30 hours a week. Choose shots with care, and one take of each first.
 - The notebook and the pictures it gets are private in the owner's account. Delete them there when a film is done.
 - A notebook starts nothing that would end after 11 hours; Kaggle's limit is 12. The next call sends what is left. If something breaks in it, what was finished is kept, the reason is shown, and nothing is sent again until you call once more.
 - The two video models come compressed to four bits ([Wan 2.2](https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF), [AnimeGen](https://huggingface.co/NullpoLab/AnimeGen-I2V-GGUF), both Apache 2.0), so the pictures are a little less fine than Modal's.
 - `--on here` needs `pip install torch "diffusers>=0.38" "transformers>=4.57,<6" accelerate gguf ftfy sentencepiece imageio imageio-ffmpeg`, and for `finish` also `ccvfi ccrestoration`. The models (16 GB for the pictures, 31 GB for each kind of film) go to `~/videostar-models`, or where `VIDEOSTAR_MODELS` says.
-- **Run on Kaggle on 29 December 2026:** `start`, three times. 39 pictures by the older way took 0.7 hours, 21 over figures about 0.5, both with the fetching of the models (one minute).
+- **Run on Kaggle on 29 December 2026:** `start`, three times. 39 pictures by the older way took 0.7 hours, 21 over figures about 0.5, both with the fetching of the models (one minute). `takes`, once: both people kept their size, faces and clothes, but between the two pictures the model chose the wrong arm for the blow and blurred the change.
 - **Not yet run:** `finish`. What was checked before: all 1095 parts of the compressed models have the names and the shapes the library expects (four files), a miniature in the same format runs through this very code, and the whole way to Kaggle and back runs in the tests against a pretend Kaggle that answers in the words of its program 2.2.6. Hugging Face limits those who come without an account; it did not slow these runs.
 
 ## Money

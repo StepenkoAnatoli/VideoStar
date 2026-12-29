@@ -46,11 +46,9 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
      3
     ],
-    "use": 1,
+    "use": 3,
     "bodies": {
      "man": {
       "looks": "right",
@@ -128,11 +126,9 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
      3
     ],
-    "use": 1,
+    "use": 3,
     "bodies": {
      "man": {
       "looks": "right",
@@ -211,7 +207,8 @@
    "takes": [
     1,
     2
-   ]
+   ],
+   "checked": "Two metres apart, then one step; the man reaches the lamp of the door, the other his chin; two fists each, one of the man drawn back behind his head."
   },
   {
    "id": "duck",
@@ -226,9 +223,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -319,9 +314,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -409,7 +402,8 @@
    "takes": [
     1,
     2
-   ]
+   ],
+   "checked": "Begins as the shot before ended. The fist goes over the back of the one who ducks, and touches nobody."
   },
   {
    "id": "body",
@@ -424,9 +418,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -519,9 +511,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -603,7 +593,8 @@
    "takes": [
     1,
     2
-   ]
+   ],
+   "checked": "The fist lies in the stomach; the man bends over it and holds on to the neck of the other with one of his two hands."
   },
   {
    "id": "kick",
@@ -618,9 +609,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -683,7 +672,8 @@
        ]
       ]
      }
-    }
+    },
+    "hands": "counted"
    },
    "last": {
     "draw": "{man} kicks {boy} in the chest with a straight leg; the blond man is thrown back, both feet off the ground.",
@@ -693,9 +683,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -772,7 +760,8 @@
    "takes": [
     1,
     2
-   ]
+   ],
+   "checked": "The man holds the hood, then his sole lies on the chest; both feet of the other are off the ground."
   },
   {
    "id": "fall",
@@ -786,11 +775,9 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
      3
     ],
-    "use": 1,
+    "use": 3,
     "bodies": {
      "boy": {
       "looks": "left",
@@ -842,11 +829,9 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
      3
     ],
-    "use": 1,
+    "use": 3,
     "bodies": {
      "boy": {
       "looks": "left",
@@ -898,7 +883,8 @@
    "takes": [
     1,
     2
-   ]
+   ],
+   "checked": "A cut to him alone: in the air where the kick sent him, then flat on his back in the splash; black shoes, two hands."
   },
   {
    "id": "knee",
@@ -913,11 +899,9 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
      3
     ],
-    "use": 1,
+    "use": 3,
     "bodies": {
      "man": {
       "looks": "right",
@@ -1008,9 +992,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -1092,7 +1074,8 @@
    "takes": [
     1,
     2
-   ]
+   ],
+   "checked": "On one knee where he fell; the raised fist of the man comes down into both his hands before his face."
   },
   {
    "id": "light",
@@ -1107,9 +1090,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -1194,11 +1175,9 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
      3
     ],
-    "use": 1,
+    "use": 3,
     "bodies": {
      "man": {
       "looks": "right",
@@ -1278,7 +1257,8 @@
    "takes": [
     1,
     2
-   ]
+   ],
+   "checked": "The same hold, nearer; the blue lines run from the fist to the neck and the face of the man."
   },
   {
    "id": "empty",
@@ -1293,9 +1273,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -1367,7 +1345,8 @@
        ]
       ]
      }
-    }
+    },
+    "hands": "counted"
    },
    "last": {
     "draw": "{man} stands with bowed head; {boy} lies still on his back on the wet ground.",
@@ -1377,9 +1356,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -1460,7 +1437,8 @@
    "takes": [
     1,
     2
-   ]
+   ],
+   "checked": "The hands have let go; the man stands with loose arms, then the other lies still at his feet."
   },
   {
    "id": "eyes",
@@ -1474,9 +1452,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -1523,9 +1499,7 @@
      "alley"
     ],
     "seeds": [
-     1,
-     2,
-     3
+     1
     ],
     "use": 1,
     "bodies": {
@@ -1570,7 +1544,8 @@
    "takes": [
     1,
     2
-   ]
+   ],
+   "checked": "A cut to the man alone, down to his hips; eyes shut, then open and blue."
   }
  ],
  "cut": [],
