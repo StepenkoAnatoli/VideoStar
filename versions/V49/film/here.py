@@ -28,14 +28,14 @@ def without_modal(store, shelf):
     c.STORE, c.SHELF = store, shelf; return c
 
 
-def cards():
-    """How many cards there are; a sentence if there is none that will do."""
+def beside():
+    """The name of a second card that will do beside the first, or none; a sentence if the first will not do."""
     try: import torch
     except ImportError: raise ValueError("this needs torch and the model libraries (README, \"Without Modal\")") from None
     if not torch.cuda.is_available(): raise ValueError("there is no NVIDIA card here (`nvidia-smi` names it where there is one). Without a card: --on kaggle, which is free")
     big = [torch.cuda.get_device_properties(k).total_memory / 1e9 for k in range(torch.cuda.device_count())]
     if big[0] < 14: raise ValueError(f"the card here has {big[0]:.0f} GB, and 16 are needed. Without such a card: --on kaggle, which is free")
-    return sum(b >= 14 for b in big)
+    return next((f"cuda:{k}" for k, b in enumerate(big) if k and b >= 14), None)
 
 
 def words(shelf):
@@ -59,17 +59,17 @@ def packed(path, config, part):
     return WanTransformer3DModel.from_single_file(path, config=config, subfolder=part, quantization_config=GGUFQuantizationConfig(compute_dtype=torch.float16), torch_dtype=torch.float16)
 
 
-def mover(shelf, kind, n, first="cuda:0", second="cuda:1"):
-    """The pipeline that moves a picture, called as cloud.Take calls its own. n: cards."""
+def mover(shelf, kind, second=None, first="cuda:0"):
+    """The pipeline that moves a picture, called as cloud.Take calls its own. second: another card, or none."""
     import torch
     from diffusers import AutoencoderKLWan, UniPCMultistepScheduler, WanImageToVideoPipeline
 
     class Mover(WanImageToVideoPipeline):
         _execution_device = property(lambda s: torch.device(first))                     # its parts lie on two cards; the work begins and ends on this one
-    a, b = (packed(f"{shelf}/{p}", shelf + "/wan22", part).to(to) for p, part, to in zip(PACKED[kind], ("transformer", "transformer_2"), (first, second) if n > 1 else ("cpu", "cpu")))      # one after the other: a notebook has little memory of its own
+    a, b = (packed(f"{shelf}/{p}", shelf + "/wan22", part).to(to) for p, part, to in zip(PACKED[kind], ("transformer", "transformer_2"), (first, second) if second else ("cpu", "cpu")))      # one after the other: a notebook has little memory of its own
     v = AutoencoderKLWan.from_pretrained(shelf + "/wan22", subfolder="vae", torch_dtype=torch.float32); v.enable_tiling()
     p = Mover.from_pretrained(shelf + "/wan22", tokenizer=None, text_encoder=None, vae=v, transformer=a, transformer_2=b); p.scheduler = UniPCMultistepScheduler.from_config(p.scheduler.config, flow_shift=5.0)
-    if n > 1:
+    if second:
         from accelerate.hooks import AlignDevicesHook, add_hook_to_module
         v.to(first); add_hook_to_module(b, AlignDevicesHook(execution_device=second, io_same_device=True))
     else: p.enable_model_cpu_offload()
@@ -99,7 +99,7 @@ class Here:
     free = True
 
     def __init__(s, store, shelf=None):
-        s.n = cards(); s.store = store; s.shelf = shelf or os.environ.get("VIDEOSTAR_MODELS") or SHELF; s.c = without_modal(store, s.shelf); s.at = s.on = None
+        s.second = beside(); s.store = store; s.shelf = shelf or os.environ.get("VIDEOSTAR_MODELS") or SHELF; s.c = without_modal(store, s.shelf); s.at = s.on = None
 
     def path(s, far): return os.path.join(s.store, *far.split("/"))
     def has(s, far): return os.path.exists(s.path(far))
@@ -122,6 +122,6 @@ class Here:
     def engine(s, part, kind):
         import torch
         torch.cuda.empty_cache()
-        if part == "takes": e = s.c.Take(); e.p = mover(s.shelf, kind, s.n); return e
+        if part == "takes": e = s.c.Take(); e.p = mover(s.shelf, kind, s.second); return e
         if part == "finish": e = s.c.Finish(); e.up(); return e
         e = s.c.Start(); e.p = painter(s.shelf); return e

@@ -407,6 +407,10 @@ class Free(unittest.TestCase):
     def test_a_card_that_gives_up_is_said_in_a_sentence(self):
         with mock.patch.object(cli, "do", side_effect=RuntimeError("CUDA out of memory")): self.assertEqual(quiet(cli.main, ["start", "x", "y", "--on", "here"]), (1, "The card of this machine gave up: CUDA out of memory\n")); self.assertRaises(RuntimeError, quiet, cli.main, ["start", "x", "y"])
 
+    def test_a_state_that_kaggle_does_not_name_is_not_called_work(self):
+        k = self.k; self.go(small(), "start"); self.k = self.answer("kernels", "status", say=""); r, o = self.go(small(), "start"); self.assertEqual(r, 3); self.assertIn("did not say", o); self.assertNotIn("at work", o)
+        self.k = k; k.state = "CANCEL_REQUESTED"; r, o = self.go(small(), "start"); self.assertEqual(r, 3); self.assertIn("at work", o)
+
     def test_the_name_of_the_account_is_not_the_state(self):
         k = self.k; self.k = lambda *a: k(*a).replace(": me", ": terrorbird") if a[0] == "config" else k(*a); self.go(small(), "start"); self.assertEqual(self.go(small(), "start")[0], 3); self.k = k
 
@@ -417,7 +421,7 @@ class Free(unittest.TestCase):
         d = types.ModuleType("diffusers"); h = types.ModuleType("accelerate.hooks"); h.AlignDevicesHook = h.add_hook_to_module = mock.MagicMock(); class_ = type("P", (), {"from_pretrained": classmethod(lambda c, *a, **k: c()), "scheduler": mock.MagicMock(), "__call__": lambda s, **k: k, "enable_model_cpu_offload": lambda s: None})
         d.WanImageToVideoPipeline = class_; d.AutoencoderKLWan = d.UniPCMultistepScheduler = mock.MagicMock(); word = mock.MagicMock(); word.to = lambda c: ("on", c)
         with mock.patch.dict(sys.modules, {"torch": mock.MagicMock(), "diffusers": d, "accelerate": types.ModuleType("accelerate"), "accelerate.hooks": h}), mock.patch.object(here, "packed", mock.MagicMock()), mock.patch.object(here, "words", lambda shelf: lambda text: word):
-            for n in (1, 2): self.assertEqual({k: v for k, v in here.mover("s", "anime", n)(prompt="a", negative_prompt="b").items()}, {"prompt_embeds": ("on", "cuda:0"), "negative_prompt_embeds": ("on", "cuda:0")})
+            for two in (None, "cuda:2"): self.assertEqual({k: v for k, v in here.mover("s", "anime", two)(prompt="a", negative_prompt="b").items()}, {"prompt_embeds": ("on", "cuda:0"), "negative_prompt_embeds": ("on", "cuda:0")})
 
     def test_a_notebook_stops_before_kaggle_stops_it(self):
         f = small(); f["shots"][0]["takes"] = list(range(5, 25)); f["budget"] = 30
@@ -462,10 +466,10 @@ class Free(unittest.TestCase):
     def test_a_machine_without_a_card_says_so(self):
         card = lambda *gb: types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: bool(gb), device_count=lambda: len(gb), get_device_properties=lambda k: types.SimpleNamespace(total_memory=gb[k] * 1e9)))
         for gb, word in ((), "no NVIDIA card"), ((8,), "8 GB"):
-            with mock.patch.dict(sys.modules, {"torch": card(*gb)}), self.assertRaisesRegex(ValueError, word): here.cards()
-        with mock.patch.dict(sys.modules, {"torch": None}), self.assertRaisesRegex(ValueError, "torch"): here.cards()
-        for gb, n in ((16, 16), 2), ((24,), 1), ((16, 4), 1):
-            with mock.patch.dict(sys.modules, {"torch": card(*gb)}): self.assertEqual(here.cards(), n)
+            with mock.patch.dict(sys.modules, {"torch": card(*gb)}), self.assertRaisesRegex(ValueError, word): here.beside()
+        with mock.patch.dict(sys.modules, {"torch": None}), self.assertRaisesRegex(ValueError, "torch"): here.beside()
+        for gb, n in ((16, 16), "cuda:1"), ((24,), None), ((16, 4), None), ((16, 4, 16), "cuda:2"):
+            with mock.patch.dict(sys.modules, {"torch": card(*gb)}): self.assertEqual(here.beside(), n)
 
     def test_the_own_card_does_the_work_of_cloud_py(self):
         os.makedirs(self.d); put(self.d + "/ann.png", some(".png", 0, 9)); got = []; before = sys.modules.get("modal")
@@ -473,7 +477,7 @@ class Free(unittest.TestCase):
         class Engine:
             def __call__(s, **k): return types.SimpleNamespace(images=[types.SimpleNamespace(save=lambda p: put(p, some(".png", 0, len(got) * 9)))]) if got.append(k) is None else 0
         torch = mock.MagicMock()
-        with mock.patch.object(here, "cards", return_value=2), mock.patch.dict(sys.modules, {"torch": torch, "PIL": mock.MagicMock()}):
+        with mock.patch.object(here, "beside", return_value="cuda:1"), mock.patch.dict(sys.modules, {"torch": torch, "PIL": mock.MagicMock()}):
             h = here.Here(self.d + "/store", self.d + "/shelf"); self.assertIs(sys.modules.get("modal"), before); self.assertEqual((h.c.STORE, h.c.SHELF), (self.d + "/store", self.d + "/shelf")); went = []
             h.fetch = lambda kind: went.append(kind); make_engine = h.c.Start(); make_engine.p = Engine(); h.engine = lambda part, kind: make_engine
             r, o = quiet(make.run, small(), "start", self.d, None, h); self.assertEqual(r, 0, o); self.assertEqual((len(got), went), (2, ["start"]))
