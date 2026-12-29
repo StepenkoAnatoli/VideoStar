@@ -67,7 +67,7 @@ python -m film stage film.json DIR                                   # free, at 
 1. Paint the cast. Then measure the place: `ground` (how far down the picture they stand), `horizon` (how far down the lines of the street meet) and `metre` (its length
    where they stand, as a part of the picture's height; a door is about 2). `stage.jpg` begins with the place, a mark for each metre and three people of 1.80: if a door beside them looks wrong, `metre` is wrong.
 2. Give every person a `body`: how tall, `shape` (`man`, `strong`, `woman`, `child`), `cloth` (a leather jacket: .03), and the colours by which the painter tells the figures apart.
-3. Write `bodies` for the `first` and `last` picture of every shot (all fields: top of `film/stage.py`), `fingers` (`fist`, `grip`, `loose`, `open`) and `view` where the camera goes nearer.
+3. Write `bodies` for the `first` and `last` picture of every shot (all fields: top of `film/stage.py`), `fingers` (`fist`, `grip`, `loose`, `open`) and `view` where the camera goes nearer (not under 1.7 metres wide: at 1.15 the painter stepped back again, six times of six).
    Look at `stage.jpg` until the fight can be read without words. This costs nothing.
 4. `start` paints it: about a minute a picture on Kaggle. Give several `seeds` to the difficult ones, and choose `use`.
 
