@@ -56,14 +56,75 @@ def grid(I, cols):
     I = I + [np.zeros_like(I[0])] * (-len(I) % cols); return np.vstack([np.hstack(I[i:i + cols]) for i in range(0, len(I), cols)])
 
 
-def starts(film, folder, out):
-    """Every start picture beside the others of its shot: choose `use`."""
-    R = []; cols = max(len(s["first"]["seeds"]) for s in film["shots"])
+def odd(film, folder, chosen=False):
+    """{picture: [(x, y)]}: the hands that belong to nobody, in the pictures painted over figures. chosen: only those that go into the takes."""
+    from . import hands, plan
+    R = {}
     for s in film["shots"]:
+        for e, end in (("first", ""), ("last", "end")):
+            d = s.get(e, {})
+            if "bodies" not in d or chosen and "hands" in d: continue
+            for n in [plan.picture(s, e)] if chosen else [f'{s["id"]}_{end}{q}.png' for q in d["seeds"]]:
+                im = picture(os.path.join(folder, n)); L = [] if im is None else hands.odd(im, d["bodies"], film["people"], film["places"][plan.stands(film, d)], d.get("view"))
+                if L: R[n] = L
+    return R
+
+
+def ring(im, L):
+    for x, y in L: cv2.circle(im, (round(x * im.shape[1]), round(y * im.shape[0])), im.shape[1] // 32, (40, 40, 255), max(2, im.shape[1] // 240), cv2.LINE_AA)
+    return im
+
+
+def starts(film, folder, out, odd={}):
+    """Every start picture, and every last one, beside the others of its shot: choose `use`."""
+    E = [(s, e, end) for s in film["shots"] for e, end in (("first", ""), ("last", "end")) if e in s]; R = []; cols = max(len(s[e]["seeds"]) for s, e, _ in E)
+    for s, e, end in E:
         for q in range(cols):
-            S = s["first"]["seeds"]; p = f'{folder}/{s["id"]}_{S[q]}.png' if q < len(S) else ""; im = picture(p) if p else None
-            im = np.zeros((270, 480, 3), np.uint8) if im is None else cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA); R.append(tag(im, os.path.basename(p)))
+            S = s[e]["seeds"]; p = f'{folder}/{s["id"]}_{end}{S[q]}.png' if q < len(S) else ""; im = picture(p) if p else None
+            im = np.zeros((270, 480, 3), np.uint8) if im is None else cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA); R.append(tag(ring(im, odd.get(os.path.basename(p), [])), os.path.basename(p)))
     save(out, grid(R, cols))
+
+
+def story(film):
+    """What happens, shot after shot. Every shot has to begin where the one before it ended."""
+    from . import plan
+    return [f'{k + 1}. {s["id"]}\n   begins: {plan.say(film, s.get("begins", "?"))}\n   ends:   {plan.say(film, s.get("ends", "?"))}' for k, s in enumerate(film["shots"])]
+
+
+def board(film, folder, out, w=800, odd={}):
+    """The storyboard: the chosen first and last picture of every shot, one under the other. All that is wrong here will be wrong in the film, and costs nothing yet."""
+    from . import plan
+    h = w * 9 // 16; R = []
+    for k, s in enumerate(film["shots"]):
+        for e in ("first", "last"):
+            im = picture(os.path.join(folder, plan.picture(s, e))) if e in s else None
+            R.append(tag(np.zeros((h, w, 3), np.uint8) if im is None else ring(cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA), odd.get(plan.picture(s, e), [])), f'{k + 1} {s["id"]}: {e}' + ("" if e in s else ", not drawn")))
+    save(out, grid(R, 2))
+
+
+def figures(film, folder, out, w=800):
+    """The storyboard before anything is painted, drawn by code: free, and at once. It needs no picture of the place, but uses it."""
+    from . import plan, stage
+    h = w * 9 // 16; R = [tag(cv2.resize(stage.ruler(picture(os.path.join(folder, plan.empty(film, n))), p), (w, h), interpolation=cv2.INTER_AREA), f"{n}: metres, horizon, people of 1.80") for n, p in film.get("places", {}).items() if "metre" in p]; R += [np.zeros((h, w, 3), np.uint8)] * (len(R) % 2)
+    for k, s in enumerate(film["shots"]):
+        for e in ("first", "last"):
+            d = s.get(e, {}); im = np.zeros((h, w, 3), np.uint8); words = "" if e in s else ", not drawn"
+            if "bodies" in d: r = plan.stands(film, d); im = cv2.resize(stage.draw(picture(os.path.join(folder, plan.empty(film, r))), d["bodies"], film["people"], film["places"][r], d.get("view")), (w, h), interpolation=cv2.INTER_AREA)
+            elif e in s: words = ", no bodies"
+            R.append(tag(im, f'{k + 1} {s["id"]}: {e}{words}'))
+    if not R: raise ValueError("nothing to show yet: no place has its measures (ground, horizon, metre), and there are no shots")
+    save(out, grid(R, 2))
+
+
+def moves(film, folder, out):
+    """The movement of every shot whose bodies are led, as a row of figures: whether the right hand strikes, and nobody goes through another."""
+    from . import moves as M, plan
+    R = []
+    for k, s in enumerate(film["shots"]):
+        if not plan.guided(film, s): continue
+        j = plan.lead(film, s); row = M.strip(j["guide"], picture(os.path.join(folder, j["plate"])), s["frames"]); tag(row[0], f'{k + 1} {s["id"]}'); R += row
+    if R: save(out, grid(R, 4))
+    return bool(R)
 
 
 def takes(film, folder, out, n=16):

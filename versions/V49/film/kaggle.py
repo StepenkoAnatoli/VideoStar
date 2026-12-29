@@ -10,18 +10,20 @@ import base64, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, temp
 from . import make, plan
 
 LATER = 3
+TOOL = "videostar.tool"                             # a zip, under a name that Kaggle does not unpack
 HOURS = 11                                          # Kaggle stops a notebook after 12
 PIP = {"takes": "diffusers>=0.38 transformers>=4.57,<6 accelerate gguf ftfy sentencepiece imageio imageio-ffmpeg", "finish": "ccvfi ccrestoration"}; PIP["start"] = PIP["takes"]
 
 # Runs in the notebook. Every finished piece goes into made.tar at once, and what goes wrong into problem.txt: the notebook itself always ends well, so that Kaggle keeps both.
-SCRIPT = '''import base64, io, json, os, shutil, subprocess, sys, tarfile, time, traceback, zipfile
+SCRIPT = '''import base64, io, json, os, re, shutil, subprocess, sys, tarfile, time, traceback, zipfile
 T0 = time.time(); W = json.loads(base64.b64decode("%s")); OUT = "/kaggle/working"; D = "/kaggle/tmp/film"
 try:
-    os.makedirs(D + "/work", exist_ok=True); zipfile.ZipFile(io.BytesIO(base64.b64decode(W["tool"]))).extractall(D)
+    os.makedirs(D + "/work", exist_ok=True)
     for at, _, F in os.walk("/kaggle/input"):
         for f in F:
+            if f == "%s": zipfile.ZipFile(os.path.join(at, f)).extractall(D)
             if f in W["needs"]: shutil.copyfile(os.path.join(at, f), D + "/work/" + f)
-    gone = [f for f in W["needs"] if not os.path.exists(D + "/work/" + f)]
+    gone = [f for f in W["needs"] if not os.path.exists(D + "/work/" + f)] + ([] if os.path.exists(D + "/film") else ["the tool"])
     if gone: raise ValueError("did not arrive: " + ", ".join(gone))
     pip = subprocess.run([sys.executable, "-m", "pip", "install", "-q"] + W["pip"].split(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if pip.returncode: raise RuntimeError("the libraries did not come. Kaggle gives internet and cards only to an account whose phone number is confirmed. pip said: " + pip.stdout[-900:])
@@ -31,7 +33,7 @@ try:
     for k, j in enumerate(W["jobs"]):
         t = time.time()
         if set(make.needs(j)) & set(bad): bad[j["out"]] = "it is made from one that failed"; continue
-        like = json.dumps({q: v for q, v in j.items() if q not in ("out", "seed")}, sort_keys=True)          # the same but for the seed: another take of the same shot
+        like = re.sub("(_(end)?|[.])[0-9]+(?=([.]photo)?[.](png|mp4)$)", "", j["out"])                     # the same but for the seed: another picture or take of the same shot
         if failed.count(like) > 1: bad[j["out"]] = "two others of this shot failed, so it was not tried"; continue
         if t - T0 + 1.2 * slow * W["guess"][k] > W["hours"] * 3600: print(len(W["jobs"]) - k, "are left for another notebook"); break
         try: make.work([j], W["part"], D + "/work", None, card, time.monotonic); row = ""
@@ -71,8 +73,8 @@ def owner(ask):
 
 
 def seconds(part, j):
-    """A rough guess from the times on Modal's cards. Nobody has measured it on Kaggle's."""
-    return {"start": lambda: 90, "takes": lambda: 26 * 24 * 6.4 * (j["frames"] / 57) ** 1.5 + 300, "finish": lambda: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]()
+    """A rough guess. "start" and "takes" (one of 25 pictures: 1924 seconds, with led bodies 1673; one of 33 with led bodies: 2798) were measured on Kaggle's cards on 29 December 2026; "finish" is guessed from the times on Modal's."""
+    return {"start": lambda: 15 + 18 * len(j["refs"]), "takes": lambda: (7450 * (j["frames"] / 57) ** 2 if "guide" in j else 5600 * (j["frames"] / 57) ** 1.5) + 300, "finish": lambda: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]()
 
 
 def bring(J, folder):
@@ -110,13 +112,13 @@ def fetch(note, folder, ask, ended):
 
 
 def tool():
-    """This tool itself, packed."""
+    """This tool itself, packed. It goes along with the pictures: Kaggle refuses a script of more than a megabyte, and the human body alone has one."""
     at = os.path.dirname(os.path.abspath(__file__)); b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         for n in sorted(os.listdir(at)):
-            if n.endswith(".py"): z.write(os.path.join(at, n), "film/" + n)
+            if n.endswith((".py", ".npz")): z.write(os.path.join(at, n), "film/" + n)
         z.write(os.path.join(os.path.dirname(at), "synth.py"), "synth.py")
-    return base64.b64encode(b.getvalue()).decode()
+    return b.getvalue()
 
 
 FAILED, AT_WORK = re.compile("fail|error|delet"), re.compile(r'status "[^"]*(queued|running|new_script|cancel_requested)', re.I)
@@ -136,24 +138,25 @@ def send(left, part, folder, ask, wait, note):
     """Starts a private notebook with this work. Its name. note(name, sure): written before it starts, so that it is not forgotten if the answer is lost."""
     who = owner(ask); needs = sorted({n for j in left for n in make.needs(j)} - {j["out"] for j in left}); W = make.unfit(left, folder)
     if W: raise ValueError(f"{folder}: " + "; ".join(W))
-    print("Kaggle is asked to take the work; that can take some minutes", flush=True); word = hashlib.sha256(json.dumps([left, [make.digest(make.read(os.path.join(folder, n))) for n in needs]]).encode()).hexdigest()[:10]; data = []
+    print("Kaggle is asked to take the work; that can take some minutes", flush=True); pack = tool()
+    word = hashlib.sha256(json.dumps([left, [make.digest(make.read(os.path.join(folder, n))) for n in needs], make.digest(pack)]).encode()).hexdigest()[:10]
     with tempfile.TemporaryDirectory() as d:
-        if needs:
-            i = os.path.join(d, "in"); os.mkdir(i)
-            for n in needs: shutil.copyfile(os.path.join(folder, n), os.path.join(i, n))
-            for again in ("", " 2", " 3", " 4"):                        # a name whose pictures did not arrive cannot be used again
-                title = f"videostar in {word}{again}"; data = [f"{who}/{title.replace(' ', '-')}"]; state = asked(ask, "datasets", "status", data[0])
-                if not FAILED.search(state): break
-            with open(os.path.join(i, "dataset-metadata.json"), "w") as f: json.dump({"title": title, "id": data[0], "licenses": [{"name": "other"}]}, f)
-            if not state: ask("datasets", "create", "-p", i)            # they are there, or on their way, if an earlier try got this far
-            for pause in (10, 10, 20, 20) + (60,) * 9:                  # a notebook does not see pictures that Kaggle is still taking in. Who asks often is shut out
-                state = asked(ask, "datasets", "status", data[0])
-                if "ready" in state: break
-                if FAILED.search(state): raise ValueError(f"Kaggle could not take in the pictures ({data[0]}: {state}). Nothing was started; run the same command again")
-                wait(pause)
-            else: raise ValueError(f"Kaggle did not take in the pictures within ten minutes ({data[0]}). Nothing was started; try again")
+        i = os.path.join(d, "in"); os.mkdir(i)
+        for n in needs: shutil.copyfile(os.path.join(folder, n), os.path.join(i, n))
+        with open(os.path.join(i, TOOL), "wb") as f: f.write(pack)
+        for again in ("", " 2", " 3", " 4"):                        # a name whose pictures did not arrive cannot be used again
+            title = f"videostar in {word}{again}"; data = [f"{who}/{title.replace(' ', '-')}"]; state = asked(ask, "datasets", "status", data[0])
+            if not FAILED.search(state): break
+        with open(os.path.join(i, "dataset-metadata.json"), "w") as f: json.dump({"title": title, "id": data[0], "licenses": [{"name": "other"}]}, f)
+        if not state: ask("datasets", "create", "-p", i)            # they are there, or on their way, if an earlier try got this far
+        for pause in (10, 10, 20, 20) + (60,) * 9:                  # a notebook does not see pictures that Kaggle is still taking in. Who asks often is shut out
+            state = asked(ask, "datasets", "status", data[0])
+            if "ready" in state: break
+            if FAILED.search(state): raise ValueError(f"Kaggle could not take in the pictures ({data[0]}: {state}). Nothing was started; run the same command again")
+            wait(pause)
+        else: raise ValueError(f"Kaggle did not take in the pictures within ten minutes ({data[0]}). Nothing was started; try again")
         k = os.path.join(d, "notebook"); os.mkdir(k); name = f"{who}/videostar-{part}-{word}"
-        with open(os.path.join(k, "run.py"), "w") as f: f.write(SCRIPT % base64.b64encode(json.dumps({"jobs": left, "part": part, "needs": needs, "guess": [seconds(part, j) for j in left], "pip": PIP[part], "hours": HOURS, "tool": tool()}).encode()).decode())
+        with open(os.path.join(k, "run.py"), "w") as f: f.write(SCRIPT % (base64.b64encode(json.dumps({"jobs": left, "part": part, "needs": needs, "guess": [seconds(part, j) for j in left], "pip": PIP[part], "hours": HOURS}).encode()).decode(), TOOL))
         with open(os.path.join(k, "kernel-metadata.json"), "w") as f: json.dump({"id": name, "title": f"videostar {part} {word}", "code_file": "run.py", "language": "python", "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": data, "competition_sources": [], "kernel_sources": [], "model_sources": []}, f)
         if AT_WORK.search(asked(ask, "kernels", "status", name)): note(name, True); print("this very work is at work already"); return name
         note(name, False)

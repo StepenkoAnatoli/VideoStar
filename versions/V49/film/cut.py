@@ -67,7 +67,7 @@ def render(film, folder, half, size, hits):
                         im = hand.spikes(im, l["at"], P[i], ink=ink)                                                    # new lines with every drawing
                     im = fin(im, n, hits)
                     for b, at in B:
-                        if b <= n < b + hand.BLOW: im = hand.blow(im, n - b, at, b)
+                        if b <= n < b + plan.BLOW: im = hand.blow(im, n - b, at, b)
                     p.stdin.write(im.tobytes()); n += 1
             for _ in range(N - n): p.stdin.write(bytes(size[0] * size[1] * 3))
         finally: p.stdin.close(); bad = p.wait()

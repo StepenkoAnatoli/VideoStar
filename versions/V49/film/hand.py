@@ -3,7 +3,7 @@ import math
 import cv2
 import numpy as np
 
-INK, PAPER, RED = (12, 8, 14), (250, 250, 252), (40, 10, 200)
+INK, PAPER = (12, 8, 14), (250, 250, 252)
 
 
 def spikes(im, at, seed, n=80, inner=.42, thick=1.0, ink=INK):
@@ -15,25 +15,16 @@ def spikes(im, at, seed, n=80, inner=.42, thick=1.0, ink=INK):
     return cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA)
 
 
-def burst(size, at, seed, dark=False):
-    """The picture on which a blow lands: ink on paper, a ragged ring and a star."""
-    w, h = size; ink, paper = (PAPER, INK) if dark else (INK, PAPER); im = spikes(np.full((h, w, 3), paper, np.uint8), at, seed, 210, .20, 1.5, ink); g = np.random.default_rng(seed + 9); R = w * .082
-    ring = lambda r: (np.stack([at[0] * w + r * np.cos(np.linspace(0, 2 * np.pi, len(r), False)), at[1] * h + r * np.sin(np.linspace(0, 2 * np.pi, len(r), False))], 1) * 16).astype(np.int32)
-    cv2.fillPoly(im, [ring(R * (1 + np.where(np.arange(64) % 2, .34, -.02) * g.uniform(.4, 1.4, 64)))], ink, cv2.LINE_AA, 4); cv2.fillPoly(im, [ring(R * .86 * (1 + g.normal(0, .035, 40)))], paper, cv2.LINE_AA, 4); return im
-
-
-def two_tones(im, dark=INK, light=RED):
+def two_tones(im, dark=INK, light=PAPER):
     """A drawing turned into two tones and its own outlines."""
     g = cv2.bilateralFilter(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), 9, 40, 9); m = np.clip((cv2.GaussianBlur((g > min(np.percentile(g, 58), cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[0])).astype(np.float32), (0, 0), 1.1) - .35) / .3, 0, 1)
     e = cv2.GaussianBlur(cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 15, 5), (0, 0), .7) / 255; m = (m * e)[..., None]; return (np.array(dark) * (1 - m) + np.array(light) * m).astype(np.uint8)
 
 
-BLOW = 6                                            # frames: two of ink on paper, two of paper on ink, two of the drawing in two tones
-
-
 def blow(im, k, at, seed):
-    """Frame k of a blow, over the drawing that would stand there."""
-    return burst(im.shape[1::-1], at, seed + k // 2, k >= 2) if k < 4 else two_tones(im)
+    """Frame k of a blow: two in ink, two with ink and paper changed over, two as it is. The drawing itself is always seen, and so is what hits what."""
+    if k < 4: im = two_tones(im, *((INK, PAPER) if k < 2 else (PAPER, INK)))
+    return spikes(im, at, seed + k // 2, 120, .34, 1.2, INK if k < 2 else PAPER)
 
 
 class Cel:

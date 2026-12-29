@@ -10,6 +10,10 @@ from . import look, plan
 
 NOTE, AWAY = "made.json", "kaggle.json"              # what was made here; the notebook that works for this folder
 ENGINE = 1                                          # goes up when cloud.py makes other pictures from the same job
+FIGURES = 1                                         # goes up when stage.py, human.py or moves.py draw other figures from the same plan
+
+
+FILES = ("first", "last", "clip", "plate")             # what a job names beside "refs" that is a file
 
 
 def digest(b): return hashlib.sha256(b).hexdigest()
@@ -19,7 +23,7 @@ def read(path):
     with open(path, "rb") as f: return f.read()
 
 
-def needs(job): return job["refs"] if "refs" in job else [job.get("first") or job["clip"]]
+def needs(job): return job["refs"] if "refs" in job else [job[k] for k in FILES if k in job]
 
 
 def notes(folder):
@@ -39,7 +43,7 @@ def mark(job, folder, data=None):
     """What the result is made from, in one word; none while something it needs is missing. data: {name: bytes}, if read before."""
     P = {n: os.path.join(folder, n) for n in needs(job)}
     if data is None and not all(map(os.path.exists, P.values())): return None
-    return digest(json.dumps([ENGINE, {k: v for k, v in job.items() if k not in ("out", "refs", "first", "clip")}, [digest(data[n] if data else read(P[n])) for n in needs(job)]], sort_keys=True).encode())[:24]
+    return digest(json.dumps([ENGINE] + [FIGURES] * (FIGURES > 1 and ("stage" in job or "guide" in job)) + [{k: v for k, v in job.items() if k not in ("out", "refs", *FILES)}, [digest(data[n] if data else read(P[n])) for n in needs(job)]], sort_keys=True).encode())[:24]
 
 
 def there(job, folder, made):
@@ -68,7 +72,8 @@ def away(folder):
     """The note of the notebook that works for this folder, or none."""
     p = os.path.join(folder, AWAY)
     if not os.path.exists(p): return None
-    note = plan.load(p)
+    try: note = plan.load(p)
+    except ValueError as e: raise ValueError(f"{p} cannot be read: {e}") from None
     if not (isinstance(note, dict) and {"notebook", "part", "sent", "sure"} <= set(note)): raise ValueError(f"{p} is not the note of a notebook. This tool needs that name: move the file elsewhere")
     return note
 
@@ -159,7 +164,7 @@ def work(J, part, folder, spend, cloud, clock):
             used = 0 if t0 is None else (clock() - t0) * plan.RATE[part]                              # as if the card had run all this time
             if used and not free and used + plan.price(part, [j], loaded=True) > spend: print(f"stopped: about {used:.2f} dollars are used, and one more would pass --spend {spend:.2f}. {len(todo) - k} are left; run again to go on."); return 1
             t0 = clock() if t0 is None else t0; cloud.put({at[n]: x for n, x in B.items()})
-            q = dict(j, out=far); q.update({"refs": [at[n] for n in j["refs"]]} if "refs" in j else {"first": at[j["first"]]} if "first" in j else {"clip": at[j["clip"]]}); cloud.do(part, q)
+            q = dict(j, out=far); q.update({"refs": [at[n] for n in j["refs"]]} if "refs" in j else {k: at[j[k]] for k in FILES if k in j}); cloud.do(part, q)
         p = here(a + ".part" + b)
         for _ in range(2):                                                                            # the cloud gives a name only to what is whole, so the way here is at fault
             cloud.get(far, p); why = broken(p, j.get("frames", 0))
