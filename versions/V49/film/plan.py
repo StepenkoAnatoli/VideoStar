@@ -31,7 +31,7 @@ FPS, OUT = 16, 24
 SHOT = {"id", "why", "begins", "ends", "first", "last", "move", "frames", "takes", "checked"}
 CUT, ANIME = {"shot", "take", "from", "to", "fps", "sound"}, {"step", "blow", "lines"}
 KINDS = ("real", "anime")
-FIRST, PERSON = {"draw", "see", "seeds", "use"}, {"is", "sheet", "seed"}
+FIRST, PERSON = {"draw", "see", "seeds", "use", "bodies", "view"}, {"is", "sheet", "seed"}
 SEED = 2 ** 31 - 1
 TAKEN = {"con", "prn", "aux", "nul", *(a + str(i) for a in ("com", "lpt") for i in range(10))}         # names that Windows keeps for itself
 TOP = {"title", "kind", "photo", "style", "motion", "avoid", "budget", "people", "places", "shots", "cut", "score", "high", "rain", "tail", "beat"}
@@ -119,7 +119,7 @@ def cost(film):
 
 def faults(film, paid=True):
     """Everything that stops the film, before a cent is spent. paid: the work is done on Modal, and the budget counts."""
-    from . import sound
+    from . import sound, stage
     if not isinstance(film, dict):
         return ["the film is not an object"]
     F = []; add = F.append
@@ -143,7 +143,7 @@ def faults(film, paid=True):
     for n, p in [*people.items(), *places.items()]:
         if not re.fullmatch("[a-z][a-z0-9_]*", n) or n in TAKEN: add(f'{"people" if n in people else "places"}: "{n}" must be another small word')
         if not isinstance(p, dict): add(f"{n} is not an object"); continue
-        keys(n, p, PERSON); words(f"{n}, is", p.get("is"), False); words(f"{n}, sheet", p.get("sheet"))
+        keys(n, p, PERSON | ({"body"} if n in people else stage.GROUND)); F += stage.looks_ok(n, p["body"]) if "body" in p else [] if n in people else stage.place_ok(n, p); words(f"{n}, is", p.get("is"), False); words(f"{n}, sheet", p.get("sheet"))
         if not whole(p.get("seed", 1)) or p.get("seed", 1) > SEED: add(f"{n}: seed is a whole number up to {SEED}")
     if film.get("kind") == "anime": words("photo", film.get("photo"))
     elif "photo" in film: add("photo: only an anime film is staged first")
@@ -187,7 +187,9 @@ def faults(film, paid=True):
         keys(w, c, CUT | ANIME if film.get("kind") == "anime" else CUT); point = lambda v: isinstance(v, list) and len(v) == 2 and all(num(x) and 0 <= x <= 1 for x in v)
         if not whole(c.get("step", 2), 1) or c.get("step", 2) > 3: add(f"{w}: step 1, 2 or 3")
         if "blow" in c:
-            if not point(c["blow"]): add(f"{w}: a blow is [x, y], from 0 to 1: where it lands")
+            B = s["last"].get("bodies") if isinstance(s.get("last"), dict) else None
+            if isinstance(B, dict) and B and not (isinstance(c["blow"], str) and any(c["blow"] in p.get(q, []) for n, p in B.items() if isinstance(p, dict) and not c["blow"].startswith(n + ".") for q in ("hands", "feet") if isinstance(p.get(q, []), list))): add(f'{w}: a blow is "person.part", on which a hand or a foot of the other lies in the "last" picture')
+            elif not B and not point(c["blow"]): add(f"{w}: a blow is [x, y], from 0 to 1: where it lands")
             if "last" not in s: add(f'{w}: a blow needs a shot with a "last" picture, in which it is seen to land')
             elif whole(s.get("frames")) and c.get("to") != s["frames"] - 1: add(f'{w}: a blow lands on the last picture: "to" is {s["frames"] - 1}')
         if "lines" in c:
@@ -212,6 +214,8 @@ def faults(film, paid=True):
         if not isinstance(v, list) or not all(isinstance(p, list) and len(p) == 2 and num(p[0]) and num(p[1]) and 0 <= p[1] <= 2 for p in v) or [p[0] for p in v] != sorted(p[0] for p in v): add(f"{k}: a list of [seconds, strength 0 to 2], in the order of time")
     for k, low, high in (("rain", -90, 0), ("tail", 0, 10), ("beat", .1, 20)):
         if k in film and not (k == "rain" and film[k] is None) and not (num(film[k]) and low <= film[k] <= high): add(f"{k}: a number from {low} to {high}")
+    if not F: F += [q for s in shots for e in ("first", "last") if e in s for q in stage.faults(f'shot {s["id"]}, {e}', s[e], film)]
+    if not F: F += stage.follows(film)
     if not F:
         for p in ("start", "takes", "finish"):
             N = [j["out"] for j in jobs(film, p)]
@@ -231,7 +235,13 @@ def faults(film, paid=True):
 
 def blows(film):
     """[(seconds, [x, y])] of every blow, in the order of time."""
-    return [(moment(film, k, c["to"]), c["blow"]) for k, c in enumerate(film.get("cut", [])) if c.get("blow")]
+    from . import stage
+    S = {s["id"]: s for s in film["shots"]}
+
+    def at(c):
+        if not isinstance(c["blow"], str): return c["blow"]
+        d = S[c["shot"]]["last"]; return stage.spot(c["blow"], d["bodies"], film["people"], film["places"][stands(film, d)], d.get("view"))
+    return [(moment(film, k, c["to"]), at(c)) for k, c in enumerate(film.get("cut", [])) if c.get("blow")]
 
 
 REDRAW = "Change the style of the whole image to a 2D anime illustration: flat cel colours, black ink outlines on every object, on the walls, the ground and the things as well as the people. "
@@ -249,6 +259,16 @@ def start_jobs(film):
             J += [dict(out=f'{s["id"]}_{end}{q}{photo}.png', prompt=say(film, d["draw"].strip()) + more + st, seed=q, refs=refs) for q in d["seeds"]]
             if drawn: J += [dict(out=f'{s["id"]}_{end}{q}.png', prompt=REDRAW + say(film, film["style"].strip()) + seen(film, d) + " Keep the composition, the poses, the hair, its colour and the light.", seed=q, refs=[f'{s["id"]}_{end}{q}.photo.png']) for q in d["seeds"]]
     return J
+
+
+def stands(film, d):
+    """The place in which the figures of a picture stand."""
+    return next(r for r in d["see"] if r in film["places"])
+
+
+def empty(film, place):
+    """The picture of the place itself, with nobody in it."""
+    return f"{place}.png"
 
 
 def picture(s, e="first", photo=""):

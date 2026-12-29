@@ -1,4 +1,4 @@
-"""python -m film faults|cost|start|takes|finish|look|cut FILM.json [DIR] [OUT] [--on here|kaggle|modal] [--spend DOLLARS]"""
+"""python -m film faults|cost|stage|start|takes|finish|look|cut FILM.json [DIR] [OUT] [--on here|kaggle|modal] [--spend DOLLARS]"""
 import json, os, sys
 from . import plan
 
@@ -15,7 +15,7 @@ def main(a):
         except (IndexError, ValueError): spend = 0
         if not (plan.num(spend) and spend > 0): print("--spend needs a sum of dollars above 0"); return 2
         a = a[:i] + a[i + 2:]
-    need = {"faults": 2, "cost": 2, "start": 3, "takes": 3, "finish": 3, "look": 3, "cut": 4}
+    need = {"faults": 2, "cost": 2, "stage": 3, "start": 3, "takes": 3, "finish": 3, "look": 3, "cut": 4}
     if not a or a[0] not in need or len(a) != need[a[0]]: print(__doc__); return 2
     try: return do(a, spend, on)
     except (ValueError, OSError) as e: print(e); return 1                  # what a person can put right is said in a sentence
@@ -25,7 +25,7 @@ def main(a):
 
 
 def do(a, spend, on="modal"):
-    film = plan.load(a[1]); F = plan.faults(film, on == "modal" and a[0] not in ("look", "cut"))
+    film = plan.load(a[1]); F = plan.faults(film, on == "modal" and a[0] not in ("stage", "look", "cut"))
     if a[0] == "faults" or F: print("\n".join(F) or "no faults"); return int(bool(F))
     if a[0] == "cost": print(json.dumps({k: round(v, 2) for k, v in plan.cost(film).items()} | {"budget": film["budget"]})); return 0
     if a[0] in ("start", "takes", "finish"):
@@ -40,6 +40,9 @@ def do(a, spend, on="modal"):
             from . import here
             return make.run(film, a[0], a[2], None, here.Here(os.path.join(a[2], "store")))
         return make.run(film, a[0], a[2], spend)
+    if a[0] == "stage":
+        from . import look
+        os.makedirs(a[2], exist_ok=True); p = os.path.join(a[2], "stage.jpg"); look.figures(film, a[2], p); print("\n".join(look.story(film))); print(p); return 0
     if a[0] == "look":
         from . import look
         look.starts(film, a[2], os.path.join(a[2], "starts.jpg")); look.board(film, a[2], os.path.join(a[2], "board.jpg")); print("\n".join(look.story(film))); print(json.dumps(look.takes(film, a[2], os.path.join(a[2], "takes.jpg")), indent=1)); return 0

@@ -83,6 +83,19 @@ def board(film, folder, out, w=800):
     save(out, grid(R, 2))
 
 
+def figures(film, folder, out, w=800):
+    """The storyboard before anything is painted, drawn by code: free, and at once. It needs no picture of the place, but uses it."""
+    from . import plan, stage
+    h = w * 9 // 16; R = []
+    for k, s in enumerate(film["shots"]):
+        for e in ("first", "last"):
+            d = s.get(e, {}); im = np.zeros((h, w, 3), np.uint8); words = "" if e in s else ", not drawn"
+            if "bodies" in d: r = plan.stands(film, d); im = cv2.resize(stage.draw(picture(os.path.join(folder, plan.empty(film, r))), d["bodies"], film["people"], film["places"][r], d.get("view")), (w, h), interpolation=cv2.INTER_AREA)
+            elif e in s: words = ", no bodies"
+            R.append(tag(im, f'{k + 1} {s["id"]}: {e}{words}'))
+    save(out, grid(R, 2))
+
+
 def takes(film, folder, out, n=16):
     """Every take as a row of numbered frames, and what moves in it: choose the cut."""
     R = []; T = {}
