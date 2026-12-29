@@ -8,7 +8,7 @@ put there by hand, and stays. What is replaced goes to `old/` and comes back whe
 import contextlib, errno, hashlib, json, math, os, shutil, time
 from . import look, plan
 
-NOTE = "made.json"
+NOTE, AWAY = "made.json", "kaggle.json"              # what was made here; the notebook that works for this folder
 ENGINE = 1                                          # goes up when cloud.py makes other pictures from the same job
 
 
@@ -67,6 +67,15 @@ def broken(path, frames=0):
 def stored(folder, name, m): a, b = os.path.splitext(name); return os.path.join(folder, "old", f"{a}-{m}{b}")
 
 
+def away(folder):
+    """The note of the notebook that works for this folder, or none."""
+    p = os.path.join(folder, AWAY)
+    if not os.path.exists(p): return None
+    note = plan.load(p)
+    if not (isinstance(note, dict) and {"notebook", "part", "sent", "sure"} <= set(note)): raise ValueError(f"{p} is not the note of a notebook. This tool needs that name: move the file elsewhere")
+    return note
+
+
 def kept(job, m, folder):
     """Where in this folder an earlier result with this mark lies whole, or none: replaced, brought by kaggle.py, or made by here.py."""
     b = os.path.splitext(job["out"])[1]
@@ -107,7 +116,8 @@ def run(film, part, folder, spend, cloud=None, clock=time.monotonic):
     if not J: raise ValueError("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part))
     os.makedirs(folder, exist_ok=True)
     if part != "start": warn(film, part, J, folder)
-    if spend is not None and os.path.exists(os.path.join(folder, "kaggle.json")): raise ValueError(f"a notebook on Kaggle works for {folder}, or its results are still to be fetched: run --on kaggle first. To pay for the work instead, delete {os.path.join(folder, 'kaggle.json')}")
+    note = spend is not None and away(folder)
+    if note: raise ValueError(f"a notebook on Kaggle works for {folder}, or its results are still to be fetched: run `{note['part']}` with --on kaggle first. To pay for the work instead, delete {os.path.join(folder, AWAY)}")
     with alone(folder): return work(J, part, folder, spend, cloud, clock)
 
 
