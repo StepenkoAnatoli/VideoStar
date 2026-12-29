@@ -512,7 +512,7 @@
     }
    },
    "last": {
-    "draw": "{boy} punches {man} in the stomach: the whole arm of the blond man is seen, and his fist is pressed into the black T-shirt. The bald man bends over the fist, mouth open in pain, both arms thrown back.",
+    "draw": "{boy} punches {man} in the stomach: the whole arm of the blond man is seen, and his fist is pressed into the black T-shirt. The bald man bends over the fist, mouth open in pain, one hand on the shoulder of {boy}, the other arm thrown back.",
     "see": [
      "man",
      "boy",
@@ -533,20 +533,17 @@
       ],
       "fingers": [
        "open",
-       "open"
+       "grip"
       ],
       "lean": 10,
       "curl": 34,
       "nod": 10,
       "hands": [
        [
-        1.6,
-        0.95
+        1.42,
+        1.02
        ],
-       [
-        1.38,
-        1.2
-       ]
+       "boy.neck"
       ],
       "feet": [
        [
