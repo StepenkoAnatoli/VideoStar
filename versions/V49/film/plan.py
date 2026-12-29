@@ -161,6 +161,7 @@ def faults(film, paid=True):
         if not text(s.get("why")): add(f"{w}: say what the shot is for")
         for e in ("begins", "ends"):
             if not text(s.get(e)): add(f'{w}: "{e}": say who is where and holds what at its {"first" if e == "begins" else "last"} moment')
+            else: words(f"{w}, {e}", s[e])
         if "checked" in s and not text(s["checked"]): add(f'{w}: "checked" has no words')
         words(f"{w}, move", s.get("move"))
         if film.get("kind") == "anime" and text(s.get("move")) and len(s["move"].split()) > WORDS: add(f'{w}: {len(s["move"].split())} words for the movement. One action for a shot, {WORDS} words at most; what comes after it is the next shot')

@@ -449,7 +449,7 @@ class Anime(unittest.TestCase):
         for v in (0, 4, 1.5, True, None, "2"): bad("step 1, 2 or 3", lambda x: c(x).update(step=v))
         for v in (None, 7, {}, [], [.5], [.5, 2], ["x", 0], [{"frame": 7, "at": [.5, .5]}]): bad("a blow is [x, y]", lambda x: c(x).update(blow=v))
         bad("the last picture", lambda x: c(x).update(to=12)); bad('needs a shot with a "last" picture', lambda x: x["shots"][0].pop("last")); bad("One action for a shot", lambda x: x["shots"][0].update(move="she runs " * 16))
-        for e in ("begins", "ends"): bad(f'"{e}": say who', lambda x: x["shots"][0].pop(e))
+        for e in ("begins", "ends"): bad(f'"{e}": say who', lambda x: x["shots"][0].pop(e)); bad('nobody is called "mn"', lambda x: x["shots"][0].update({e: "{mn} falls"}))
         bad("a person and a place", lambda x: x["places"].update(ann={"is": "a", "sheet": "b"})); bad("nor a place", lambda x: x["shots"][0]["last"].update(see=["street"])); bad("last.seeds", lambda x: x["shots"][0]["last"].update(seeds=[])); bad("no last picture", lambda x: x["shots"][0].update(last=None)); bad("places", lambda x: x.update(places=[])); bad('"use" is not one', lambda x: x["shots"][0]["last"].update(use=3)); bad('"checked"', lambda x: x["shots"][0].update(checked=""))
         for v in ({"from": 5, "to": 4}, {"from": 17, "to": 20}, {"from": 5, "to": 5}): bad("no drawing for the lines", lambda x: c(x).update(lines=dict(v, at=[.5, .5])))
         for k, v in (("step", 2), ("blow", [0, 0]), ("lines", {"at": [0, 0]})):
