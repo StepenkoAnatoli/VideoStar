@@ -21,6 +21,9 @@ LIGHTS = {"morning": "soft morning sunlight", "warm": "warm golden light", "cold
           "day": "bright natural daylight"}
 VOICES = ("narrator", "man", "older man", "young man", "woman", "calm woman", "young woman")
 MUSIC = tuple(score.MOODS)
+EFFECTS = {"sparks": "glowing sparks fly up", "smoke": "smoke drifts by", "lightning": "the bright places flash", "burn": "the lights in the picture flicker like fire", "shake": "the camera shakes at the start, after a blow",
+           "black": "the picture goes black and only the written line is left"}
+SOUNDS = {"thunder": "a thunderclap", "clang": "iron on iron", "thoom": "one deep blow", "fwoom": "a fire that flares up", "krrk": "heavy stone grinds", "whoosh": "something swings past"}
 WORDS_A_SECOND = 2.5
 LONG_S = 4.5                                        # a longer shot needs something new inside it
 CLEAN = "No text, no letters, no signs, no watermark."
@@ -156,9 +159,13 @@ def faults(b, lines: list[dict]) -> list[str]:
             errs.append(f"{n}: picture says what is seen, in one or two full sentences")
         if not isinstance(s.get("hold", 0), (int, float)) or isinstance(s.get("hold"), bool) or not 0 <= s.get("hold", 0) <= 3:
             errs.append(f"{n}: hold is 0 to 3 extra seconds")
+        errs += [f"{n}: {k} is in words, or is left out" for k in ("where", "edit", "from") if k in s and not _text(s[k])]
         if "seed" in s and (type(s["seed"]) is not int or s["seed"] < 0):
             errs.append(f"{n}: seed is a whole number")
-        extra = set(s) - {"id", "lines", "picture", "size", "angle", "who", "move", "light", "music", "hold", "same_as", "new", "seed"}
+        for k, allowed in (("effects", EFFECTS), ("sounds", SOUNDS)):
+            if not isinstance(s.get(k, []), list) or any(not isinstance(x, str) or x not in allowed for x in s.get(k, [])):
+                errs.append(f"{n}: {k} is a list of these words, or is left out: {', '.join(allowed)}")
+        extra = set(s) - {"where", "edit", "from", "effects", "sounds", "id", "lines", "picture", "size", "angle", "who", "move", "light", "music", "hold", "same_as", "new", "seed"}
         errs += [f"{n}: unknown field {k!r}" for k in sorted(extra)]
     errs += [f"a person and a shot are both called {s['id']}: give one another id" for s in shots if isinstance(s.get("id"), str) and s["id"] in people]
     want = [x["id"] for x in lines]
@@ -256,13 +263,15 @@ def portrait(b: dict, person: str) -> str:
 def prompt(b: dict, s: dict) -> str:
     """Most important first: who, what happens, how near, from where, then the place, the light and the style, which
     are the same words in every picture."""
-    who = []                                        # the painter takes one reference picture: the first person's
+    if s.get("from"):                               # a small change: the painting itself is the reference
+        return f"Keep this picture exactly as it is, with the same people, the same place, the same light and the same view, and change only this: {s['edit'].strip().rstrip('.')}. {CLEAN}"
+    who, same = [], "with the same face, the same hair and the same clothes"
     for i, p in enumerate(s["who"]):
-        ref = "Another person" if i else "The same person with the same face, the same hair and the same clothes as in the picture"
+        ref = "Another person" if i > 1 else f"The person who stands on the {('left', 'right')[i]} in the given picture, {same}" if len(s["who"]) > 1 else f"The same person {same} as in the picture"
         who.append(f"{ref}: {b['people'][p].strip().rstrip('.')}.")
     shape = f"{SIZES[s['size']]}, {ANGLES[s['angle']]}."
-    return " ".join([*who, s["picture"].strip().rstrip(".") + ".", shape, f"The place: {b['place'].strip().rstrip('.')}.", f"The light: {LIGHTS[s['light']]}.",
-                     b["style"].strip().rstrip(".") + ".", CLEAN, *([] if s["who"] else ["Nobody is in the picture."])])
+    return " ".join([*who, s["picture"].strip().rstrip(".") + ".", shape, f"The place: {(s.get('where') or b['place']).strip().rstrip('.')}.", f"The light: {LIGHTS[s['light']]}.",
+                     b["style"].strip().rstrip(".") + ".", CLEAN, *([] if s["who"] else ["Only what is described here is in the picture, and nobody else."])])
 
 
 ASK = """You plan the shots of a short vertical film ({seconds:g} seconds at most, for a phone). The words are finished: do not change, add, drop or move any.
@@ -283,7 +292,9 @@ WRITE ONE JSON OBJECT
  "voices": {{"speaker": one of {voices}}},
  "shots": [{{"id": "door", "lines": ["L1"], "picture": "what is seen: who does what with which object, and the face", "who": ["id"],
    "size": one of {sizes}, "angle": one of {angles}, "move": one of {moves}, "light": one of {lights}, "music": one of {music},
-   "hold": extra seconds of quiet, 0 to 3, "new": "only in a shot over {long:g} s: what changes in it"}}]}}
+   "hold": extra seconds of quiet, 0 to 3, "new": "only in a shot over {long:g} s: what changes in it",
+   "where": "only in a shot that is somewhere else than the place: what is there instead",
+   "effects": only where the story has them, at most three of {effects}, "sounds": heard when the shot begins, at most two of {sounds}}}]}}
 
 RULES
 - Every line is in exactly one shot, in order. A line that says what is seen must really be in the picture of its shot. A shot may have no line.
@@ -291,8 +302,10 @@ RULES
 - The first shot is near, or shows something odd, within the first second. The place where the film turns is the closest or the widest shot.
 - A shot is 2 to {long:g} seconds: count {rate:g} spoken words a second.
 - A shot may use an earlier shot's painting again: "same_as": "its id", one size closer, with the same angle and nobody who is not in it, and then no "picture".
+- "who": everybody who is seen and is in "people", the one it is about first, two at most. The painter counts badly: more than three people in one picture only when the story needs them, and then say where each one stands.
 - No letters in the pictures: words on the screen are added later.
 - "music" follows the story: shots next to each other with the same word are one piece. "hit" is one blow, at most once. End with "resolve".
+- "effects": {effects_mean}. "sounds": {sounds_mean}. Leave them out in a calm film.
 """
 
 
@@ -300,10 +313,12 @@ def ask(lines: list[dict], about: str, seconds: float) -> str:
     kind = lambda x: f"spoken by {x['by']}" if "say" in x else "written on the screen" if "show" in x else "what is seen"
     j = lambda v: " | ".join(f'"{x}"' for x in v)
     return ASK.format(seconds=seconds, lines="\n".join(f"{x['id']} ({kind(x)}): {words(x)}" for x in lines), about=about, voices=j(VOICES), sizes=j(SIZES), angles=j(ANGLES),
-                      moves=j(MOVES), lights=j(LIGHTS), music=j(MUSIC), long=LONG_S, rate=WORDS_A_SECOND)
+                      moves=j(MOVES), lights=j(LIGHTS), music=j(MUSIC), effects=j(EFFECTS), sounds=j(SOUNDS),
+                      effects_mean="; ".join(f"{k}: {v}" for k, v in EFFECTS.items()), sounds_mean="; ".join(f"{k}: {v}" for k, v in SOUNDS.items()), long=LONG_S, rate=WORDS_A_SECOND)
 
 
 def ask_change(s: dict, said: str, b: dict) -> str:
     return (f"The owner looked at this picture of a film and wants it changed. Rewrite only the description of the picture so that the painter does what he asks; keep everything he did not mention.\n\n"
-            f"THE PICTURE\n{s['picture']}\nSize: {s['size']}. Angle: {s['angle']}. Light: {s['light']}. People: {', '.join(s['who']) or 'nobody'}. Place: {b['place']}\n\nHE SAID\n{said}\n\n"
-            f'Answer with one JSON object: {{"picture": "...", "size": "...", "angle": "...", "light": "..."}}. Sizes: {", ".join(SIZES)}. Angles: {", ".join(ANGLES)}. Lights: {", ".join(LIGHTS)}.')
+            f"THE PICTURE\n{s['picture']}\nSize: {s['size']}. Angle: {s['angle']}. Light: {s['light']}. People: {', '.join(s['who']) or 'nobody'}. Place: {s.get('where') or b['place']}\n\nHE SAID\n{said}\n\n"
+            f'If only a small thing has to be another (a colour, something to add or to take away) and all the rest is to stay as it is painted, add "edit": what the painter has to change, as one short order. The size, the angle and the light are then the same as now. Leave "edit" out if somebody stands or looks another way, or if the picture is wrong as a whole.\n\n'
+            f'Answer with one JSON object: {{"picture": "...", "size": "...", "angle": "...", "light": "..."}}, and "edit" if it is a small change. Sizes: {", ".join(SIZES)}. Angles: {", ".join(ANGLES)}. Lights: {", ".join(LIGHTS)}.')

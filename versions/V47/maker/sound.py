@@ -7,13 +7,14 @@ import os
 import re
 from typing import Callable
 import numpy as np
-from comic import mixdown
+from comic import mixdown, soundfx
 from director import sound, voice
 from videostar import mix as mastering
 from writer import checks
 
 SR = sound.SR
 LUFS = -14.0
+LOUD = .5                                           # an effect beside a voice
 TAKES = ((1.0, True), (1.0, False), (1.08, True), (.93, False), (.88, True))       # pace, and whether the full stop is spoken: without it the last word is held less
 CAST = {"narrator": ({"am_michael": .5, "bm_george": .5}, .88, -1), "man": ({"am_michael": 1}, .95, 0), "older man": ({"bm_george": 1}, .86, -1.5), "young man": ({"am_puck": 1}, 1.0, 0),
         "woman": ({"af_heart": 1}, 1.0, 0), "calm woman": ({"af_heart": .6, "bf_emma": .4}, .9, 0), "young woman": ({"af_bella": 1}, 1.02, 0)}
@@ -112,7 +113,7 @@ def speak(line: dict, b: dict, says: dict, names, tools, out: str) -> str:
         got = tools.hear(alone(x))
         if first is None:
             first, heard = x, got
-        if not heard_wrong(line["say"], got, names):
+        if not misheard(line["say"], got, names, tools.to_ipa):
             sound.write(out, x)
             return ""
     sound.write(out, first)
@@ -442,6 +443,25 @@ def heard_wrong(text: str, heard: str, names) -> bool:
     return wrong > len(want) // voice.ONE_IN
 
 
+def misheard(text: str, heard: str, names, to_ipa) -> bool:
+    """heard_wrong, but a word that sounds the same was heard: "Kneel" is written down as "Neil"."""
+    if not heard_wrong(text, heard, names):
+        return False
+    a, b = (re.sub(r"[^\w]", "", to_ipa(x)) for x in (aloud(text), heard)) if heard.strip() else ("", "")
+    return not a or a != b
+
+
+def effects(shots: list[dict], n: int) -> np.ndarray:
+    """The sounds of the shots, each when its shot begins."""
+    out = np.zeros((n, 2))
+    for s in shots:
+        for name in s.get("sounds") or []:
+            x, i = soundfx.SOUNDS[name](), int(round(s["start"] * SR))
+            x = x[:max(0, n - i)] * LOUD
+            out[i:i + len(x)] += x[:, None]
+    return out
+
+
 def air(n: int, seed: int = 5) -> np.ndarray:
     """The sound of a quiet room, so that no silence is dead."""
     g = np.random.default_rng(seed)
@@ -454,7 +474,7 @@ def make(times: dict, cues: list[dict], voice_file, out: str, stems: str) -> dic
     n = int(round(times["seconds"] * SR))
     music = mixdown.compose(cues, times["seconds"])[:n]
     spoken = [(sound.read(voice_file(x["id"])), x["at"]) for x in times["spoken"]]
-    hits = np.zeros((n, 2))
+    hits = effects(times["shots"], n)
     parts = mixdown.mix(music * .85, spoken, air(n), hits, duck=.58)
     loudest = max(1.0, *(np.abs(x).max() for x in parts.values()))
     for name, x in parts.items():
@@ -466,7 +486,7 @@ def make(times: dict, cues: list[dict], voice_file, out: str, stems: str) -> dic
     return got
 
 
-def listen(times: dict, voice_file, master: str, hear, names, fine=()) -> list[str]:
+def listen(times: dict, voice_file, master: str, hear, names, fine=(), *, to_ipa) -> list[str]:
     """Lines the mix covers: what a recogniser hears in the finished mix against what it hears in the voice alone.
     fine: the lines somebody listened to and understood."""
     mix, out = sound.read(master), []
@@ -474,11 +494,11 @@ def listen(times: dict, voice_file, master: str, hear, names, fine=()) -> list[s
         if x["id"] in fine:
             continue
         dry = hear(alone(sound.read(voice_file(x["id"])).mean(1)))
-        if heard_wrong(x["text"], dry, names):
+        if misheard(x["text"], dry, names, to_ipa):
             out.append(f"{x['id']} {x['text']!r} is not clear: I hear {dry.strip()!r}")
             continue
         a, z = max(0.0, x["at"] - .25), x["at"] + x["seconds"] + .35
         got = hear(sound.resample(mix[int(a * SR):int(z * SR)].mean(1), SR, 16000))
-        if heard_wrong(x["text"], got, names):
+        if misheard(x["text"], got, names, to_ipa):
             out.append(f"{x['id']} {x['text']!r} gets lost in the music: I hear {got.strip()!r}")
     return out

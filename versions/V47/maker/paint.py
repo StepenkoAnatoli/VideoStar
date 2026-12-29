@@ -46,7 +46,7 @@ def keep(path: str, img: np.ndarray) -> None:
     """Write a picture, and make sure that it is there: a full disk does not raise an error in OpenCV."""
     part = path[:-4] + ".part" + path[-4:]
     ok = cv2.imwrite(part, img)
-    back = cv2.imread(part) if ok else None
+    back = cv2.imread(part, cv2.IMREAD_UNCHANGED) if ok else None
     if back is None or back.shape != img.shape:
         if os.path.exists(part):
             os.unlink(part)
@@ -72,14 +72,53 @@ def look(img: np.ndarray | None, shot: dict | None) -> list[str]:
     return []
 
 
-def jobs(b: dict, out, portraits, tries: dict) -> list[dict]:
-    """Every painting that is needed, as jobs for the painter. out, portraits: a shot's or a person's file."""
-    js = []
-    for s in b["shots"]:
-        if s.get("same_as") is None:
-            js.append({"id": s["id"], "out": out(s["id"]), "prompt": board.prompt(b, s), "w": W, "h": H, "seed": int(s.get("seed", 1)) + 100 * tries.get(s["id"], 0), "steps": 4,
-                       "refs": [portraits(p) for p in s["who"][:1]]})
-    return js
+PART = {"close": (.52, .80), "medium": (.70, 1)}    # how much of a figure a shot shows: of a whole one, and of one that the picture cuts off
+
+
+def near(figure: np.ndarray, size: str, angle: str, face: list[float] | None) -> tuple[int, int, int, int] | None:
+    """The part of a person's first picture that a shot is painted from, as left, top, right, bottom. None: all of it.
+    The painter copies how near its reference is: from a whole man it paints a whole man, whatever the words say.
+    figure: the cut-out, 0 to 1. face: the biggest face in it, in shares of the picture."""
+    h, w = figure.shape
+    if size not in PART or angle == "behind":
+        return None
+    ys, xs = np.nonzero(figure > .5)
+    if len(ys) < .02 * h * w:
+        return None
+    top, end = float(np.percentile(ys, .2)), float(np.percentile(ys, 99.8))
+    if face and face[3] > .02:
+        high, up, mid = {"close": 2.3, "medium": 4.6}[size] * face[3] * h, (face[1] - .65 * face[3]) * h, (face[0] + face[2] / 2) * w
+    else:
+        share = PART[size][end > .97 * h]
+        if share == 1:
+            return None
+        high = share * (end - top)
+        up = top - .03 * high
+        mid = float(xs[ys < top + .3 * (end - top)].mean())
+    high = max(high, .2 * h)
+    if high > .85 * h:
+        return None
+    wide = high * w / h
+    x0, y0 = round(min(max(mid - wide / 2, 0), w - wide)), round(min(max(up, 0), h - high))
+    return x0, y0, min(w, x0 + round(wide)), min(h, y0 + round(high))
+
+
+def side_by_side(pictures: list[tuple[np.ndarray, np.ndarray]]) -> np.ndarray:
+    """Two people in one reference, because the painter takes only one: each cut to the column they stand in."""
+    out = []
+    for img, figure in pictures:
+        xs = np.nonzero(figure > .5)[1]
+        mid = float(np.median(xs)) if len(xs) else img.shape[1] / 2
+        wide = round(.66 * img.shape[1])
+        x0 = round(min(max(mid - wide / 2, 0), img.shape[1] - wide))
+        out.append(cv2.resize(img[:, x0:x0 + wide], (round(H * wide / img.shape[0]), H), interpolation=cv2.INTER_AREA))
+    return np.hstack(out)
+
+
+def jobs(b: dict, out, refs) -> list[dict]:
+    """Every painting that is needed, as jobs for the painter. out: a shot's file. refs(shot): what it is painted from."""
+    return [{"id": s["id"], "out": out(s["id"]), "prompt": board.prompt(b, s), "w": W, "h": H, "seed": int(s.get("seed", 1)), "steps": 4, "refs": refs(s)}
+            for s in b["shots"] if s.get("same_as") is None]
 
 
 def sheet(items: list[tuple[str, np.ndarray, list[str]]], out: str) -> None:

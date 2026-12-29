@@ -100,7 +100,7 @@ class Hears(Tools):
 
 
 def brain(b=None, look=None):
-    return llm.Scripted({"shots": [json.dumps(b or shots())], "look": [json.dumps(look or {"about": "a lamp", "faults": []})]})
+    return llm.Scripted({"pictures": [json.dumps({"faults": []})] * 9, "shots": [json.dumps(b or shots())], "look": [json.dumps(look or {"about": "a lamp", "faults": []})]})
 
 
 class Film(unittest.TestCase):
@@ -1058,7 +1058,7 @@ class Film(unittest.TestCase):
         self.ready()
         self.maker().yes("yes")
         self.maker().go()
-        with mock.patch.object(tool, "EARS", "another"), mock.patch.object(sound, "listen", lambda *a: ["L2 is lost"]):
+        with mock.patch.object(tool, "EARS", "another"), mock.patch.object(sound, "listen", lambda *a, **k: ["L2 is lost"]):
             with self.assertRaisesRegex(folder.Trouble, "L2 is lost"):
                 self.maker().go()
 
@@ -1744,7 +1744,10 @@ class Command(unittest.TestCase):
             self.assertEqual(command.main(["new", f, "--script", s]), 0)
             self.assertEqual(command.main(["new", f, "--script", s]), 1)
             self.assertEqual(command.main(["go", f]), 3)                    # waiting for the shot list
-            for argv in (["new", f + "2", "a sentence"], ["go", f, "--brain", "big@https://api.example.com/v1"]):
+            self.assertEqual(command.main(["new", f + "2", "The AIs fight for the world"]), 0)      # with nothing to sell it is a story
+            self.assertEqual(command.main(["go", f + "2"]), 3)
+            self.assertEqual(command.main(["new", f + "3"]), 1)             # neither a sentence nor a script
+            for argv in (["go", f, "--brain", "big@https://api.example.com/v1"],):
                 with self.assertRaises(SystemExit) as e:
                     command.main(argv)
                 self.assertEqual(e.exception.code, 2)

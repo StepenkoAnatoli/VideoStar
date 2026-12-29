@@ -128,6 +128,7 @@ class Folder:
     def copy(self, src: str, name: str) -> None:
         """A copy that gets its name only when it is whole."""
         part = self.at(name + ".part")
+        os.makedirs(os.path.dirname(part), exist_ok=True)
         try:
             shutil.copyfile(src, part)
             os.replace(part, self.at(name))
