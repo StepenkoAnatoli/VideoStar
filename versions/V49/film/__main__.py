@@ -21,6 +21,7 @@ def main(a):
     try: return do(a, spend, on, cast)
     except (ValueError, OSError) as e: print(e); return 1                  # what a person can put right is said in a sentence
     except Exception as e:
+        if on == "here" and isinstance(e, RuntimeError): print(f"The card of this machine gave up: {e}"); return 1
         if not type(e).__module__.startswith("modal"): raise
         print(f"Modal: {e}"); return 1
 

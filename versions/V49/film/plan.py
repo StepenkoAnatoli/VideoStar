@@ -14,7 +14,7 @@
     "checked": after looking at board.jpg: what touches what, how tall they are beside a door, how it follows from the shot before}],
  "cut": [{"shot", "take", "from", "to": frames of the take, both shown, "fps": 16 (less: slower),
     "sound": [{"what": see sound.WHAT, "frame": of the take, or "at": seconds after the cut, "db", "pan", ...}],
-    and in an anime film "step": frames each drawing is held, 1, 2 (as a rule) or 3, "blow": where a blow lands in the "last" picture, [x, y] or with bodies "person.part":
+    and in an anime film "step": frames each drawing is held at least, 1, 2 (as a rule) or 3 (a slowed part holds them longer), "blow": where a blow lands in the "last" picture, [x, y] or with bodies "person.part":
     the part then ends on it, and it stands there for a moment in ink; "lines": {"at": [x, y], "from", "to"}, speed lines towards a point;
     x and y are parts of the picture. Held drawings skip pictures of the take: a sound or "to" that names a skipped one means the next or the last that stands}],
  An anime film is staged first: every start picture is painted as a photo, with "photo" as its last words, and then redrawn
@@ -82,7 +82,7 @@ def moment(film, k, frame):
     c = film["cut"][k]; t = starts(film)[k]
     if not anime(film): return t + (frame - c["from"]) / c.get("fps", FPS)
     if c.get("blow") and frame >= c["to"]: return t + (length(c) - BLOW) / OUT
-    return t + next((i for i, p in enumerate(held(c)) if p >= frame), length(c) - 1) / OUT
+    P = held(c); return t + next((i for i, p in enumerate(P) if p >= frame), P.index(P[-1])) / OUT
 
 
 def starts(film):

@@ -36,7 +36,7 @@ The plan's format is described at the top of `film/plan.py`. `film/films/the_win
 
 1. **Staged first, then drawn.** Every start picture is painted as a photo (`photo`: its last words) and then redrawn in the film's `style`. Asked for as a drawing at once, the two men posed for the viewer; staged as a photo, they fight. `starts.jpg` shows the drawings.
 2. **Moved by a model that learned from anime**, at full strength.
-3. **Drawings are held** for `step` finished frames (1, 2 or 3; 2 as a rule), and no picture is invented between two of them. `finish` enlarges them with a model made for drawings.
+3. **Drawings are held** for at least `step` finished frames (1, 2 or 3; 2 as a rule; a slowed part holds them longer), and no picture is invented between two of them. `finish` enlarges them with a model made for drawings.
 4. **What an animator adds by hand** is code in `film/hand.py`: `lines` (wedges of ink towards a point; white in a part whose picture is dark) and `blow`: the part ends on the drawn hit, which then stands for six frames, twice in ink and twice changed over. Who hits what is always seen. Two blows within a second are a fault: flashes can harm people with epilepsy.
 
 ## A film that makes sense
@@ -128,7 +128,8 @@ python -m film takes  film.json DIR --on kaggle                      # and so on
 
 - **It is slow.** A take of 25 pictures (1.5 seconds) took 32 minutes; from that, one of 49 pictures (3 seconds) is guessed at 1.3 hours, so about 22 a week. Kaggle gives about 30 hours a week. Choose shots with care, and one take of each first.
 - The notebook and the pictures it gets are private in the owner's account. Delete them there when a film is done.
-- A notebook starts nothing that would end after 11 hours; Kaggle's limit is 12. The next call sends what is left. If something breaks in it, what was finished is kept, the reason is shown, and nothing is sent again until you call once more.
+- A notebook starts nothing that would end after 11 hours; Kaggle's limit is 12. The next call sends what is left. If something breaks in it, what was finished is kept, the reason is shown, and nothing is sent again until you call once more. One picture that fails does not keep back the others; after two in a row it stops.
+- While `DIR/kaggle.json` is there, a notebook works for this folder or its results are still to be fetched: a paid run is refused until then. Do not ask more often than every few minutes: Kaggle shuts out who asks too often, for a while.
 - The two video models come compressed to four bits ([Wan 2.2](https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF), [AnimeGen](https://huggingface.co/NullpoLab/AnimeGen-I2V-GGUF), both Apache 2.0), so the pictures are a little less fine than Modal's.
 - `--on here` needs `pip install torch "diffusers>=0.38" "transformers>=4.57,<6" accelerate gguf ftfy sentencepiece imageio imageio-ffmpeg`, and for `finish` also `ccvfi ccrestoration`. The models (16 GB for the pictures, 31 GB for each kind of film) go to `~/videostar-models`, or where `VIDEOSTAR_MODELS` says.
 - **Run on Kaggle on 29 December 2026:** `start`, three times. 39 pictures by the older way took 0.7 hours, 21 over figures about 0.5, both with the fetching of the models (one minute). `takes`, once: both people kept their size, faces and clothes, but between the two pictures the model chose the wrong arm for the blow and blurred the change.
