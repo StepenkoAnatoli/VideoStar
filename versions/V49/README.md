@@ -81,7 +81,9 @@ MakeHuman (CC0); `film/human.npz` (1 MB) is baked from it by `python film/human.
 
 **No third hand.** Three things keep it out: a plan in which more than half of a hand is covered is a fault, counted in the drawing itself; the painter counts the hands of every picture painted over figures and paints a wrong one again, up to
 four times; `look` rings in red what is still wrong, and `takes` does not start with such a picture. The count (`film/hands.py`, with a finder made for drawings, 45 MB, fetched once from
-Hugging Face, licence openrail) named all 6 bad ones of 18 pictures and none of the good ones. It counts hands, not fingers, and does not see an extra arm without a hand: look yourself as well.
+Hugging Face, licence openrail) named all 6 bad ones of 18 pictures and none of the good ones. On 44 pictures painted after that it
+marked 11 of 11 bad ones and one good one; one of the 11, an empty third sleeve, only since a hand that is missing where the plan has one counts as wrong too. It counts hands, not fingers, heads or people: look
+yourself as well.
 
 What was learned from 47 trial pictures: **keep every hand in the open.** Where one is hidden behind a body, or only peeps out, the painter adds a third; so a hidden hand is a fault. Keep the two heads apart. Portraits are shown to him before an empty wall: with a street behind them he mixed the
 streets, changed the two men over and added strangers. Bodies stand side by side in one line; a fight that goes away from the camera cannot be placed yet. All pictures so far were painted over simpler figures than those of `human.py`.

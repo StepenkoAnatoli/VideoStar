@@ -40,16 +40,17 @@ def find(im):
 
 
 def odd(im, bodies, people, place, view=None):
-    """[(x, y)] of the hands that belong to nobody: one too many, or far from where it should be."""
-    J, _ = stage.joints(bodies, people); see = stage.camera(place, view, (1, 1)); W = 16 / 9 / place["metre"]; F = find(im); L = []
+    """[(x, y)] of what is wrong: hands that belong to nobody (one too many, or far from where it should be), and places in the picture where a hand should be and is none near: an empty sleeve."""
+    J, _ = stage.joints(bodies, people); see = stage.camera(place, view, (1, 1)); W = 16 / 9 / place["metre"]; F = find(im); L = []; gone = []
     for n in bodies:
         for q in stage.SIDES:
             x, y = see(J[n]["hand_" + q], bodies[n].get("back", 0))
-            L += [(np.hypot((f[0] - x) / see.full[0] * W, (f[1] - y) / see.metre()), i, (n, q)) for i, f in enumerate(F)]
+            l = [(np.hypot((f[0] - x) / see.full[0] * W, (f[1] - y) / see.metre()), i, (n, q)) for i, f in enumerate(F)]; L += l
+            if 0 < x < 1 and 0 < y < 1 and not any(d <= NEAR for d, *_ in l): gone.append((float(x), float(y)))          # two hands that touch are found as one
     here, theirs = set(), set()
     for d, i, w in sorted(L):
         if d <= NEAR and i not in here and w not in theirs: here.add(i); theirs.add(w)
-    return [(x, y) for i, (x, y, sure) in enumerate(F) if i not in here and sure > SURE]
+    return [(x, y) for i, (x, y, sure) in enumerate(F) if i not in here and sure > SURE] + gone
 
 
 def crowd(F, people):

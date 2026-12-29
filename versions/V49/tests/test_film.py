@@ -637,7 +637,7 @@ class Stage(unittest.TestCase):
 
         def odd(F):
             with mock.patch.object(hands, "find", lambda im: F): return hands.odd(np.zeros((36, 64, 3), np.uint8), d["bodies"], P, x["places"]["yard"])
-        a, b = at[2][:2]; self.assertEqual(odd(at), []); self.assertEqual(odd(at[1:]), []); self.assertEqual(odd(at + [(.05, .1, .8)]), [(.05, .1)]); self.assertEqual(odd(at + [(.05, .1, .3)]), [])      # far from everybody; and one the finder doubts
+        a, b = at[2][:2]; self.assertEqual(odd(at), []); self.assertEqual(odd(at[1:]), []); self.assertEqual(odd([]), [q[:2] for q in at]); self.assertEqual(odd([(at[0][0], at[0][1] + .5, .3)]), [q[:2] for q in at]); self.assertEqual(odd([(*q[:2], .3) for q in at]), []); self.assertEqual(odd([q for q in at if q != at[2]] + [(a + .02, b, .8)]), []); self.assertEqual(odd(at + [(.05, .1, .8)]), [(.05, .1)]); self.assertEqual(odd(at + [(.05, .1, .3)]), [])      # far from everybody; and one the finder doubts
         self.assertEqual(len(odd([(q[0], q[1], .8) for q in at] + [(a + .01, b + .02, .7)])), 1)               # one too many in the right place
 
     def test_the_finder_of_hands_is_fetched_whole_or_not_at_all(self):
