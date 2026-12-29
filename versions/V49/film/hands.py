@@ -51,8 +51,3 @@ def odd(im, bodies, people, place, view=None):
     for d, i, w in sorted(L):
         if d <= NEAR and i not in here and w not in theirs: here.add(i); theirs.add(w)
     return [(x, y) for i, (x, y, sure) in enumerate(F) if i not in here and sure > SURE] + gone
-
-
-def crowd(F, people):
-    """Which pictures of a take show more hands than its people have. F: [picture]"""
-    return [i for i, im in F if sum(sure > SURE for *_, sure in find(im)) > 2 * people]

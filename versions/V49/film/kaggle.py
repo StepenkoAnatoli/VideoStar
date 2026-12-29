@@ -112,7 +112,9 @@ def send(left, part, folder, ask, wait, note):
         with open(os.path.join(i, "dataset-metadata.json"), "w") as f: json.dump({"title": f"videostar in {word}", "id": data[0], "licenses": [{"name": "other"}]}, f)
         def ready():
             try: return "ready" in ask("datasets", "status", data[0]).lower()
-            except ValueError: return False                        # it does not know them yet
+            except ValueError as e:
+                if re.search(r"\b429\b", str(e)): raise ValueError(f"{e}\nKaggle has been asked too often. Nothing was started. Run the same command again half an hour later; to ask sooner keeps it closed") from None
+                return False                                       # it does not know them yet
         if not ready(): ask("datasets", "create", "-p", i)          # they are there if an earlier try got this far
         for _ in range(60):                                        # a notebook does not see pictures that Kaggle is still taking in
             if ready(): break

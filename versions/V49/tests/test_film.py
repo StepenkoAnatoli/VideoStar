@@ -341,6 +341,17 @@ class Free(unittest.TestCase):
             self.k = busy; r, o = self.go(small(), "start"); self.assertEqual(r, 3); self.assertIn(say, o); self.assertIn("later", o); self.assertNotIn("delete", o)
         self.k = k; k.work(); self.assertEqual(self.go(small(), "start")[0], 0); self.assertEqual(k.said.count(("kernels", "push")), 1)
 
+    def test_a_kaggle_that_is_asked_too_often_is_left_alone(self):
+        """On 29 December 2026 it was asked sixty times more, which kept it closed, and the reason was not told."""
+        k = self.k; n = []
+
+        def busy(*a):
+            if a[:2] == ("datasets", "status"): n.append(a); raise ValueError("Kaggle: 429 Client Error: Too Many Requests for url: https://api.kaggle.com/v1/x")
+            return k(*a)
+        self.k = busy
+        self.assertRaisesRegex(ValueError, "(?s)429.*Nothing was started.*later", self.go, small(), "start"); self.assertEqual(len(n), 1); self.assertFalse(os.path.exists(self.d + "/kaggle.json"))
+        self.k = k; self.assertEqual(self.go(small(), "start")[0], 3); k.work(); self.assertEqual(self.go(small(), "start")[0], 0)
+
     def test_the_name_of_the_account_is_not_the_state(self):
         k = self.k; self.k = lambda *a: k(*a).replace(": me", ": terrorbird") if a[0] == "config" else k(*a); self.go(small(), "start"); self.assertEqual(self.go(small(), "start")[0], 3); self.k = k
 
