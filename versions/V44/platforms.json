@@ -1,0 +1,34 @@
+{
+  "source": "Socialync, Social Media Platform Limits Guide (2026), last updated 2026-11-13: https://www.socialync.io/blog/social-media-platform-limits-guide-2026",
+  "checked": "2026-12-18",
+  "note": "One third-party guide. Platforms change these limits; check each platform's own help pages before relying on them, and edit this file when they change.",
+  "platforms": {
+    "tiktok": {
+      "name": "TikTok",
+      "max_seconds": 600,
+      "caption_chars": 2200,
+      "hashtags_max": 50,
+      "aspect": "9:16",
+      "recommended_size": [1080, 1920]
+    },
+    "reels": {
+      "name": "Instagram Reels",
+      "max_seconds": 900,
+      "caption_chars": 2200,
+      "hashtags_max": 30,
+      "aspect": "9:16",
+      "recommended_size": null
+    },
+    "shorts": {
+      "name": "YouTube Shorts",
+      "max_seconds": 180,
+      "caption_chars": 5000,
+      "title_chars": 100,
+      "hashtags_max": null,
+      "aspect": "9:16",
+      "recommended_size": null,
+      "warning_over_seconds": 60,
+      "warning": "The guide says a Short over one minute with a copyright claim is blocked, so keep music you don't own to 59 seconds or less."
+    }
+  }
+}
