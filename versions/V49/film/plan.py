@@ -249,15 +249,36 @@ REDRAW = "Change the style of the whole image to a 2D anime illustration: flat c
 
 def start_jobs(film):
     """The people first, then every start picture, each with the people it must keep to. An anime film: photos, and then their drawings."""
+    from . import stage
     drawn = anime(film); st = " " + say(film, film["photo" if drawn else "style"].strip())
     J = [dict(out=f"{n}.png", prompt=say(film, p["sheet"].strip()) + st, seed=p.get("seed", 1), refs=[]) for n, p in named(film).items()]; photo = ".photo" if drawn else ""; people = film.get("people", {})
+    figures = [s[e] for s in film["shots"] for e in ("first", "last") if "bodies" in s.get(e, {})]; J += cast_jobs(film, {r for d in figures for r in d["see"]} if film["shots"] else set(named(film))) if drawn else []
     for s in film["shots"]:
         for e, end in (("first", ""), ("last", "end")):
             if e not in s: continue
-            d = s[e]; refs = [f"{r}.png" for r in d.get("see", [])]; more = where(film, d)
+            d = s[e]
+            if "bodies" in d:
+                r = stands(film, d); N = sorted(d["bodies"], key=lambda n: d["see"].index(n)); w = stage.who(d["bodies"], people); how = dict(bodies=d["bodies"], people={n: {"body": people[n].get("body", {})} for n in N}, place={k: film["places"][r][k] for k in sorted(stage.GROUND)}, **({"view": d["view"]} if "view" in d else {}))
+                words = "Image 1 is a rough layout" + f' with {len(N)} jointed dumm{"y" if len(N) == 1 else "ies"}. Turn it into a finished film frame. ' + " ".join(f'{w[n][0].upper() + w[n][1:]} becomes the person of image {k + 2}, {people[n]["is"]}.' for k, n in enumerate(N)) + POSES + (" Exactly one person" if len(N) == 1 else f" Exactly {len(N)} people, each") + " with two arms and two legs. "
+                J += [dict(out=f'{s["id"]}_{end}{q}.png', prompt=words + say(film, d["draw"].strip()) + " " + say(film, film["style"].strip()), seed=q, refs=[empty(film, r)] + [cast(n) for n in N], stage=how) for q in d["seeds"]]; continue
+            refs = [f"{r}.png" for r in d.get("see", [])]; more = where(film, d)
             if end: refs = [picture(s, "first", photo)] + [f"{r}.png" for r in d.get("see", []) if r in people]; more += " The same place, light, clothes and camera as in the first picture, a moment later."        # it shows the place already
             J += [dict(out=f'{s["id"]}_{end}{q}{photo}.png', prompt=say(film, d["draw"].strip()) + more + st, seed=q, refs=refs) for q in d["seeds"]]
             if drawn: J += [dict(out=f'{s["id"]}_{end}{q}.png', prompt=REDRAW + say(film, film["style"].strip()) + seen(film, d) + " Keep the composition, the poses, the hair, its colour and the light.", seed=q, refs=[f'{s["id"]}_{end}{q}.photo.png']) for q in d["seeds"]]
+    return J
+
+
+POSES = " Keep exactly the poses, the places and the sizes of the bodies, every arm, leg, fist and foot, the direction in which each one looks, and the background as it is."
+
+
+def cast(n): return f"{n}.drawn.png"
+
+
+def cast_jobs(film, names):
+    """People and places as drawings, for the pictures that are painted over figures: the people before an empty wall, so that nothing but themselves comes along."""
+    J = []; st = say(film, film["style"].strip())
+    for n, p in named(film).items():
+        if n in names: J.append(dict(out=cast(n), prompt=REDRAW + st + (" Keep the composition and the light. Nobody is there." if n in film.get("places", {}) else f' It is {p["is"]}. Keep the face, the hair and the clothes. Replace the background with an empty plain light grey studio wall.'), seed=p.get("seed", 1), refs=[f"{n}.png"]))
     return J
 
 
@@ -268,7 +289,7 @@ def stands(film, d):
 
 def empty(film, place):
     """The picture of the place itself, with nobody in it."""
-    return f"{place}.png"
+    return cast(place) if anime(film) else f"{place}.png"
 
 
 def picture(s, e="first", photo=""):

@@ -11,7 +11,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def image(var, name):
     if not modal.is_local(): return modal.Image.debian_slim()
-    i = os.environ.get(var); return modal.Image.from_id(i) if i else modal.Image.from_dockerfile(os.path.join(HERE, name))
+    i = os.environ.get(var); i = modal.Image.from_id(i) if i else modal.Image.from_dockerfile(os.path.join(HERE, name)); return i.add_local_file(os.path.join(HERE, "stage.py"), "/root/stage.py")
 
 
 IMAGE, FINISH = image("VIDEOSTAR_IMAGE", "Dockerfile"), image("VIDEOSTAR_FINISH", "Dockerfile.finish")
@@ -44,6 +44,14 @@ def keep(path, out, n=0):
     os.replace(path, f"{STORE}/{out}"); V.commit()
 
 
+def figures(plate, bodies, people, place, view=None):
+    """The place with the jointed figures in it, over which the painter paints."""
+    try: from film import stage
+    except ImportError: import stage                                        # on Modal it lies beside this file
+    import numpy as np; from PIL import Image
+    return Image.fromarray(stage.draw(np.array(plate)[:, :, ::-1].copy(), bodies, people, place, view)[:, :, ::-1].copy())
+
+
 @app.function(image=IMAGE, volumes={"/m": M}, cpu=4, memory=8192, timeout=7200, restrict_modal_access=True)
 def fetch():
     from huggingface_hub import snapshot_download
@@ -64,6 +72,7 @@ class Start:
         if todo: import torch; from PIL import Image
         for j in todo:
             refs = [Image.open(f"{STORE}/{r}").convert("RGB") for r in j["refs"]]
+            if "stage" in j: refs[0] = figures(refs[0], **j["stage"])
             i = s.p(prompt=j["prompt"], image=refs or None, width=1280, height=720, num_inference_steps=4, guidance_scale=1.0, generator=torch.Generator("cuda").manual_seed(j["seed"])).images[0]
             p = half(j["out"]); i.save(p); keep(p, j["out"])
         return [j["out"] for j in jobs]

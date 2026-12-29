@@ -76,18 +76,26 @@ def mover(shelf, kind, n, first="cuda:0", second="cuda:1"):
     read = words(shelf); return lambda prompt, negative_prompt, **k: p(prompt_embeds=read(prompt).to(first), negative_prompt_embeds=read(negative_prompt).to(first), **k)
 
 
-def painter(shelf, card="cuda"):
+def painter(shelf, card="cuda", n=1):
     """The pipeline that paints a picture, called as cloud.Start calls its own. An older card such as the T4 knows no bfloat16 where
-    pictures look at each other, and what it does instead needs more room than it has: there the painter works in float16."""
+    pictures look at each other, and what it does instead needs more room than it has: there the painter works in float16. n: cards; with two of them the
+    reader of the words has one for itself, and nothing has to be carried to and fro (a picture of the first run took 85 seconds, then 67)."""
     import torch
     from diffusers import Flux2KleinPipeline
-    new = card == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False); p = Flux2KleinPipeline.from_pretrained(shelf + "/klein", torch_dtype=torch.bfloat16)
-    if card == "cuda": p.enable_model_cpu_offload()
+    new = card == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False); two = card == "cuda" and n > 1 and not new
+
+    class Painter(Flux2KleinPipeline):
+        if two: _execution_device = property(lambda s: torch.device("cuda:0"))      # its parts lie on two cards; the work is done on this one
+    p = Painter.from_pretrained(shelf + "/klein", torch_dtype=torch.bfloat16)
+    if card == "cuda" and not two: p.enable_model_cpu_offload()
     if new: return p
-    p.transformer.to(torch.float16); p.vae.to(torch.float32); develop = p.vae.decode; p.vae.decode = lambda z, *a, **k: develop(z.to(torch.float32), *a, **k)
+    p.transformer.to(torch.float16); p.vae.to(torch.float32)
+    if two: p.text_encoder.to("cuda:1"); p.transformer.to("cuda:0"); p.vae.to("cuda:0")
+    reader, card = ("cuda:1", "cuda:0") if two else (card, card)
+    develop = p.vae.decode; p.vae.decode = lambda z, *a, **k: develop(z.to(torch.float32), *a, **k)
 
     def paint(prompt, **k):
-        with torch.no_grad(): e = p.encode_prompt(prompt=prompt, device=card)[0].to(torch.float16)
+        with torch.no_grad(): e = p.encode_prompt(prompt=prompt, device=reader)[0].to(card, torch.float16)
         r = p(prompt_embeds=e, **k); low, high = r.images[0].convert("L").getextrema()
         if high - low < 8: raise RuntimeError("the painter gave an empty picture on this card")                          # float16 overran; it must not pass for a result
         return r
@@ -124,4 +132,4 @@ class Here:
         torch.cuda.empty_cache()
         if part == "takes": e = s.c.Take(); e.p = mover(s.shelf, kind, s.n); return e
         if part == "finish": e = s.c.Finish(); e.up(); return e
-        e = s.c.Start(); e.p = painter(s.shelf); return e
+        e = s.c.Start(); e.p = painter(s.shelf, n=s.n); return e

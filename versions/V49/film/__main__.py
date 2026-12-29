@@ -1,10 +1,11 @@
-"""python -m film faults|cost|stage|start|takes|finish|look|cut FILM.json [DIR] [OUT] [--on here|kaggle|modal] [--spend DOLLARS]"""
+"""python -m film faults|cost|stage|start|takes|finish|look|cut FILM.json [DIR] [OUT] [--on here|kaggle|modal] [--spend DOLLARS] [--cast: of start only the people and places]"""
 import json, os, sys
 from . import plan
 
 
 def main(a):
-    spend = None; on = "modal"
+    spend = None; on = "modal"; cast = "--cast" in a; a = [x for x in a if x != "--cast"]
+    if cast and a[:1] != ["start"]: print("--cast goes with start"); return 2
     if "--on" in a:
         i = a.index("--on"); on = a[i + 1] if i + 1 < len(a) else ""; a = a[:i] + a[i + 2:]
         if on not in ("here", "kaggle", "modal"): print("--on is here (this machine's NVIDIA card), kaggle (a free notebook) or modal (rented)"); return 2
@@ -17,15 +18,17 @@ def main(a):
         a = a[:i] + a[i + 2:]
     need = {"faults": 2, "cost": 2, "stage": 3, "start": 3, "takes": 3, "finish": 3, "look": 3, "cut": 4}
     if not a or a[0] not in need or len(a) != need[a[0]]: print(__doc__); return 2
-    try: return do(a, spend, on)
+    try: return do(a, spend, on, cast)
     except (ValueError, OSError) as e: print(e); return 1                  # what a person can put right is said in a sentence
     except Exception as e:
         if not type(e).__module__.startswith("modal"): raise
         print(f"Modal: {e}"); return 1
 
 
-def do(a, spend, on="modal"):
-    film = plan.load(a[1]); F = plan.faults(film, on == "modal" and a[0] not in ("stage", "look", "cut"))
+def do(a, spend, on="modal", cast=False):
+    film = plan.load(a[1])
+    if cast and isinstance(film, dict): film = dict(film, shots=[], cut=[])                 # the shots may still have to be written: they need the measures of the place
+    F = [q for q in plan.faults(film, on == "modal" and a[0] not in ("stage", "look", "cut")) if not (cast and q == "no shots")]
     if a[0] == "faults" or F: print("\n".join(F) or "no faults"); return int(bool(F))
     if a[0] == "cost": print(json.dumps({k: round(v, 2) for k, v in plan.cost(film).items()} | {"budget": film["budget"]})); return 0
     if a[0] in ("start", "takes", "finish"):

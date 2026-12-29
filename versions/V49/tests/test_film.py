@@ -391,6 +391,17 @@ class Free(unittest.TestCase):
         for gb, n in ((16, 16), 2), ((24,), 1), ((16, 4), 1):
             with mock.patch.dict(sys.modules, {"torch": card(*gb)}): self.assertEqual(here.cards(), n)
 
+    def test_with_two_cards_the_reader_has_one_for_itself(self):
+        for n, new in ((2, False), (1, False), (2, True)):
+            p = mock.MagicMock(); p.return_value.images[0].convert.return_value.getextrema.return_value = (0, 200); torch = mock.MagicMock(); torch.cuda.is_bf16_supported.return_value = new; made = []
+
+            class Pipe:
+                @classmethod
+                def from_pretrained(c, *a, **k): made.append(c); return p
+            with mock.patch.dict(sys.modules, {"torch": torch, "diffusers": types.SimpleNamespace(Flux2KleinPipeline=Pipe)}): paint = here.painter("shelf", n=n); new or paint("words")
+            two = n > 1 and not new; self.assertEqual(p.enable_model_cpu_offload.called, not two); self.assertEqual("_execution_device" in vars(made[0]), two); self.assertEqual([c.args for c in p.text_encoder.to.call_args_list], [("cuda:1",)] if two else [])
+            if not new: self.assertEqual(p.encode_prompt.call_args.kwargs["device"], "cuda:1" if two else "cuda")
+
     def test_the_own_card_does_the_work_of_cloud_py(self):
         os.makedirs(self.d); put(self.d + "/ann.png", some(".png", 0, 9)); got = []; before = sys.modules.get("modal")
 
@@ -568,10 +579,30 @@ class Stage(unittest.TestCase):
         def tall(b, view=None): im = stage.draw(np.full((720, 1280, 3), 255, np.uint8), b, {"ann": {"body": {"tall": 1.8, "top": "#0000ff", "skin": "#0000ff", "legs": "#0000ff", "shoes": "#0000ff"}}}, place, view).astype(int); y = np.where((im[..., 0] - im[..., 2] > 60).any(1))[0]; return y[-1] - y[0]
         a = tall(p()); self.assertAlmostEqual(a, 1.8 * .42 * 720, delta=45); self.assertLess(tall(p(back=3)), .75 * a); self.assertAlmostEqual(stage.camera(place, None, (1, 1)).size(0), 1)
 
+    def test_a_picture_with_bodies_is_painted_over_the_figures(self):
+        x = staged(); J = {j["out"]: j for j in plan.start_jobs(x)}; self.assertEqual(list(J), ["ann.png", "bob.png", "yard.png", "ann.drawn.png", "bob.drawn.png", "yard.drawn.png", "run_1.png", "run_2.png", "run_end7.png"]); e = J["run_end7.png"]
+        self.assertEqual(e["refs"], ["yard.drawn.png", "ann.drawn.png", "bob.drawn.png"]); self.assertEqual(e["stage"]["bodies"], x["shots"][0]["last"]["bodies"]); self.assertEqual(json.loads(json.dumps(e["stage"])), e["stage"])
+        self.assertIn("The jointed dummy at the left, with the grey top, the red hair becomes the person of image 2, a tall woman.".replace(", the red", " and the red"), e["prompt"]); self.assertIn("The jointed dummy at the right, with the grey top and the bald head becomes the person of image 3, a small man.", e["prompt"]); self.assertIn("Exactly 2 people", e["prompt"]); self.assertIn("empty plain", J["ann.drawn.png"]["prompt"]); self.assertIn("Nobody is there", J["yard.drawn.png"]["prompt"])
+        with tempfile.TemporaryDirectory() as d:
+            for n in e["refs"]: put(f"{d}/{n}", some(".png", 0, 9))
+            m = make.mark(e, d); y = staged(); y["shots"][0]["last"]["bodies"]["ann"]["lean"] = 13; self.assertNotEqual(m, make.mark({j["out"]: j for j in plan.start_jobs(y)}["run_end7.png"], d))             # another pose is another picture
+        x["kind"] = "real"; x.pop("photo"); x["cut"] = []; self.assertTrue(any("only the pictures of an anime film" in q for q in plan.faults(x)))
+
+    def test_colours_have_names(self):
+        for c, n in (("#17130f", "black"), ("#d9b866", "blond"), ("#9a9ea6", "light grey"), ("#2030c0", "blue"), ("#c02020", "red"), ("#20a040", "green"), ("#ffffff", "white"), ("#5a3a20", "brown")): self.assertEqual(stage.hue(c), n, c)
+
+    def test_the_cast_can_be_painted_before_the_shots_are_written(self):
+        x = staged(); x["shots"] = [{"id": "run"}]; x["cut"] = [{"shot": "run"}]
+        with tempfile.TemporaryDirectory() as t:
+            put(t + "/f.json", json.dumps(x).encode()); seen = []
+            with mock.patch.object(kaggle, "run", lambda film, part, folder: seen.append([j["out"] for j in plan.jobs(film, part)]) or 3): r, o = quiet(cli.main, ["start", t + "/f.json", t, "--on", "kaggle", "--cast"]); self.assertEqual(r, 3, o)
+            self.assertEqual(seen, [["ann.png", "bob.png", "yard.png", "ann.drawn.png", "bob.drawn.png", "yard.drawn.png"]]); self.assertEqual(quiet(cli.main, ["start", t + "/f.json", t, "--on", "kaggle"])[0], 1); self.assertEqual(quiet(cli.main, ["takes", t + "/f.json", t, "--cast"])[0], 2)
+            x["people"]["ann"].pop("is"); put(t + "/f.json", json.dumps(x).encode()); r, o = quiet(cli.main, ["start", t + "/f.json", t, "--on", "kaggle", "--cast"]); self.assertEqual(r, 1); self.assertIn("ann, is", o)
+
     def test_the_figures_are_laid_out_for_nothing(self):
         x = staged(); x["shots"].append(dict(copy.deepcopy(drawn()["shots"][0]), id="walk")); x["shots"][1].pop("last")
         with tempfile.TemporaryDirectory() as t:
-            d = t + "/new"; put(t + "/f.json", json.dumps(x).encode()); r, o = quiet(cli.main, ["stage", t + "/f.json", d]); self.assertEqual(r, 0, o); self.assertIn("begins:", o); b = look.picture(d + "/stage.jpg"); self.assertEqual(b.shape, (900, 1600, 3)); self.assertEqual(os.listdir(d), ["stage.jpg"]); self.assertGreater(b[:450, :800].std(), 10); self.assertLess(b[500:, 900:].std(), 3)
+            d = t + "/new"; put(t + "/f.json", json.dumps(x).encode()); r, o = quiet(cli.main, ["stage", t + "/f.json", d]); self.assertEqual(r, 0, o); self.assertIn("begins:", o); b = look.picture(d + "/stage.jpg"); self.assertEqual(b.shape, (1350, 1600, 3)); self.assertEqual(os.listdir(d), ["stage.jpg"]); self.assertGreater(b[450:900, :800].std(), 10); self.assertLess(b[950:, 900:].std(), 3)             # first the measures of the place
 
 
 class Card(unittest.TestCase):
@@ -599,6 +630,16 @@ class Card(unittest.TestCase):
     def test_a_job_that_is_asked_for_twice_is_done_once(self):
         j = dict(plan.finish_job({"shot": "run", "take": 5, "from": 3, "to": 13}), clip="t.mp4"); self.f.go([j]); n = self.asked; self.assertEqual(n, 11); self.f.go([j]); self.assertEqual(self.asked, n)
         for engine in (self.c.Start, self.c.Take): engine().go([dict(out=j["out"], refs=[], first="none")])            # it is there: not even the models are asked
+
+    def test_the_painter_is_given_the_figures_in_the_place(self):
+        try: from PIL import Image
+        except ImportError: self.skipTest("no Pillow")
+        x = staged(); j = next(j for j in plan.start_jobs(x) if j["out"] == "run_end7.png"); got = []
+        for n in j["refs"]: put(f"{self.v}/{n}", some(".png", 0, 40))
+        e = self.c.Start(); e.p = lambda **k: got.append(k) or types.SimpleNamespace(images=[Image.new("RGB", (64, 36))])
+        with mock.patch.dict(sys.modules, {"torch": mock.MagicMock()}): e.go([j])
+        a, b, c = got[0]["image"]; self.assertEqual(a.size, (1280, 720)); self.assertGreater(np.array(a).std(), 10); self.assertLess(np.array(b).std(), 2); self.assertEqual(os.path.exists(self.v + "/run_end7.png"), True)
+        r, g, b = np.array(a).reshape(-1, 3).T.astype(int); self.assertGreater((r - b > 30).sum(), 500); self.assertGreater((r - b > 30).sum(), 4 * (b - r > 30).sum())       # skin is skin: red and blue are not changed over
 
     def test_an_anime_take_is_moved_by_the_anime_model(self):
         got = []; model = lambda n: types.SimpleNamespace(from_pretrained=lambda path, **k: (got.append((n, path, k.get("subfolder"))), mock.MagicMock())[1]); d = types.ModuleType("diffusers")

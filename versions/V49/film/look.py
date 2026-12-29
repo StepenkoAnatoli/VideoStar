@@ -86,7 +86,7 @@ def board(film, folder, out, w=800):
 def figures(film, folder, out, w=800):
     """The storyboard before anything is painted, drawn by code: free, and at once. It needs no picture of the place, but uses it."""
     from . import plan, stage
-    h = w * 9 // 16; R = []
+    h = w * 9 // 16; R = [tag(cv2.resize(stage.ruler(picture(os.path.join(folder, plan.empty(film, n))), p), (w, h), interpolation=cv2.INTER_AREA), f"{n}: metres, horizon, people of 1.80") for n, p in film.get("places", {}).items() if "metre" in p]; R += [np.zeros((h, w, 3), np.uint8)] * (len(R) % 2)
     for k, s in enumerate(film["shots"]):
         for e in ("first", "last"):
             d = s.get(e, {}); im = np.zeros((h, w, 3), np.uint8); words = "" if e in s else ", not drawn"

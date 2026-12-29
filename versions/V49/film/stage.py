@@ -34,6 +34,23 @@ def bend(a, b, l1, l2, side):
     c = (l1 * l1 + r * r - l2 * l2) / (2 * l1 * r); return a + u * l1 * c + np.array([-u[1], u[0]]) * side * l1 * max(0, 1 - c * c) ** .5, a + u * r, far
 
 
+def hue(c):
+    """The word for a colour."""
+    v = np.array(colour(c)[::-1]) / 255.; high, low = v.max(), v.min()
+    if high < .25: return "black"
+    if high - low < .13: return "white" if high > .85 else "light grey" if high > .62 else "grey" if high > .4 else "dark grey"
+    h = (np.argmax(v) * 2 + (v[(np.argmax(v) + 1) % 3] - v[(np.argmax(v) + 2) % 3]) / (high - low)) % 6 * 60; dark = high < .55
+    return "red" if h < 15 or h >= 345 else ("brown" if dark else "orange") if h < 36 else ("brown" if dark else "blond" if high - low < .6 else "yellow") if h < 65 else "green" if h < 165 else "blue" if h < 255 else "violet" if h < 300 else "pink"
+
+
+def who(bodies, people):
+    """{person: how his figure is told from the others}: by its side, its clothes and its hair."""
+    J = joints(bodies, people)[0]; N = sorted(bodies, key=lambda n: J[n]["head"][0]); at = [""] if len(N) == 1 else ["at the left", "at the right"] if len(N) == 2 else ["at the left", *["in the middle"] * (len(N) - 2), "at the right"]; W = {}
+    for n, a in zip(N, at):
+        L = {**LOOK, **people[n].get("body", {})}; has = [f'the {hue(L["top"])} top'] + [f"the {hue(L[k])} {k}" for k in ("hair", "beard") if L[k]] + ([] if L["hair"] else ["the bald head"]); W[n] = f'the jointed dummy {a + ", " if a else ""}with {", ".join(has[:-1])} and {has[-1]}'
+    return W
+
+
 def joints(bodies, people):
     """{person: {part: [x, y] in metres}}, and what cannot be reached: [sentence]."""
     J = {}; tall = {n: {**LOOK, **people[n].get("body", {})}["tall"] for n in bodies}; short = []
@@ -118,6 +135,15 @@ def draw(plate, bodies, people, place, view=None, size=(1280, 720)):
     return cv2.resize(I, size, interpolation=cv2.INTER_AREA)
 
 
+def ruler(plate, place, size=(1280, 720)):
+    """The place with its measures: the line of the horizon, a mark for every metre, and three people of 1.80. If a door beside them looks wrong, "metre" is."""
+    W = 16 / 9 / place["metre"]; X = [W * k / 4 for k in (1, 2, 3)]; one = lambda x: {"looks": "us", "hip": [x, .95], "hands": [[x - .3, .85], [x + .3, .85]], "feet": [[x - .1, 0], [x + .1, 0]]}
+    I = draw(plate, {str(k): one(x) for k, x in enumerate(X)}, {str(k): {"body": {"tall": 1.8, "top": "#c03030"}} for k in range(3)}, place, None, size); see = camera(place, None, size)
+    y = int(place["horizon"] * size[1]); cv2.line(I, (0, y), (size[0], y), (0, 255, 255), 2)
+    for k in range(int(W) + 1): x, y = np.int32(see((k, 0))).tolist(); cv2.line(I, (x, y - 14), (x, y + 14), (0, 255, 255), 3); cv2.putText(I, str(k), (x + 5, y + 14), 0, .8, (0, 255, 255), 2, cv2.LINE_AA)
+    return I
+
+
 def spot(part, bodies, people, place, view=None):
     """Where "person.part" is in the picture, [x, y] in parts of it."""
     n, q = part.split("."); v = joints(bodies, people)[0][n][q]; X, Y = camera(place, view, (1, 1))(v, bodies[n].get("back", 0)); return [float(np.clip(X, 0, 1)), float(np.clip(Y, 0, 1))]
@@ -151,6 +177,7 @@ def num(v): return isinstance(v, (int, float)) and not isinstance(v, bool) and a
 def faults(w, d, film):
     """What is wrong with the figures of one picture. Its people and places have no faults of their own."""
     F = []; people, places = film.get("people", {}), film.get("places", {}); B = d.get("bodies"); see = d.get("see", []); point = lambda v: isinstance(v, list) and len(v) == 2 and all(num(x) and abs(x) < 100 for x in v)
+    if "bodies" in d and film.get("kind") != "anime": return [f"{w}: only the pictures of an anime film are painted over figures"]
     if "bodies" not in d: return [f'{w}: "view" needs "bodies"'] if "view" in d else []
     if not isinstance(B, dict) or not B or not all(isinstance(p, dict) for p in B.values()): return [f'{w}: bodies is {{person: {{"looks", "hip", "lean", "hands", "feet"}}}}']
     if set(B) != {r for r in see if r in people}: return [f'{w}: "bodies" are of those whom "see" names: {", ".join(sorted(set(B) ^ {r for r in see if r in people}))}']

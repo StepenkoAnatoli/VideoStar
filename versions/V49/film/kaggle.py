@@ -55,8 +55,8 @@ def owner(ask):
 
 
 def seconds(part, j):
-    """A rough guess from the times on Modal's cards. Nobody has measured it on Kaggle's."""
-    return {"start": lambda: 90, "takes": lambda: 26 * 24 * 6.4 * (j["frames"] / 57) ** 1.5 + 300, "finish": lambda: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]()
+    """A rough guess. "start" was measured on Kaggle's cards on 29 December 2026; the others are guessed from the times on Modal's."""
+    return {"start": lambda: 15 + 18 * len(j["refs"]), "takes": lambda: 26 * 24 * 6.4 * (j["frames"] / 57) ** 1.5 + 300, "finish": lambda: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]()
 
 
 def bring(J, folder):
