@@ -26,9 +26,9 @@ def drawn():
 def staged():
     """A blow whose bodies are placed: ann hits bob on the jaw."""
     x = drawn(); x["people"]["ann"]["body"] = {"tall": 1.8, "hair": "#aa3311"}; x["people"]["bob"] = {"is": "a small man", "sheet": "Portrait of {bob}.", "body": {"tall": 1.7}}; x["places"]["yard"].update(ground=.93, horizon=.49, metre=.42); t = x["shots"][0]
-    stand = lambda looks, x, **k: dict({"looks": looks, "hip": [x, .9], "hands": [[x + .1, .9], [x + .15, .9]], "feet": [[x - .1, 0], [x + .15, 0]]}, **k)
+    stand = lambda looks, x, **k: dict({"looks": looks, "hip": [x, .9], "hands": [[x + .25, .95], [x + .3, .95]], "feet": [[x - .1, 0], [x + .15, 0]]}, **k)
     for e in ("first", "last"): t[e]["see"] = ["ann", "bob", "yard"]; t[e]["bodies"] = {"ann": stand("right", 1.5), "bob": stand("left", 2.2)}
-    t["last"]["bodies"]["ann"].update(lean=12, hands=["bob.jaw", [1.7, 1.2]], front=1); x["cut"][0]["blow"] = "bob.jaw"; return x
+    t["last"]["bodies"]["ann"].update(lean=12, hands=["bob.jaw", [2, 1.15]], front=1); x["cut"][0]["blow"] = "bob.jaw"; return x
 
 
 def write(path, F, fps=16):
@@ -587,6 +587,13 @@ class Stage(unittest.TestCase):
             for n in e["refs"]: put(f"{d}/{n}", some(".png", 0, 9))
             m = make.mark(e, d); y = staged(); y["shots"][0]["last"]["bodies"]["ann"]["lean"] = 13; self.assertNotEqual(m, make.mark({j["out"]: j for j in plan.start_jobs(y)}["run_end7.png"], d))             # another pose is another picture
         x["kind"] = "real"; x.pop("photo"); x["cut"] = []; self.assertTrue(any("only the pictures of an anime film" in q for q in plan.faults(x)))
+
+    def test_a_hidden_hand_is_a_fault(self):
+        """The painter gives a third one to whom he sees with one."""
+        def said(f): x = staged(); x["cut"] = []; f(x["shots"][0]["last"]["bodies"]); return [q for q in plan.faults(x) if "hidden" in q]
+        self.assertEqual(said(lambda b: 0), []); self.assertIn("the far hand of ann is hidden behind her or him", said(lambda b: b["ann"].update(hands=["bob.jaw", [1.6, 1.2]]))[0]); self.assertEqual(said(lambda b: b["ann"].update(hands=[[1.6, 1.2], [2, 1.2]])), [])      # the near one is drawn in front
+        big = {"man": {"body": {"tall": 1.88, "wide": 1.18}}}; man = lambda far: stage.hidden({"man": {"looks": "right", "hip": [1.85, .88], "lean": 24, "hands": [[2.71, 1.43], far], "feet": [[1.45, 0], [2.3, 0]]}}, big); self.assertEqual(len(man([2.1, 1.1])), 1); self.assertEqual(man([1.5, 1.15]), [])       # the picture the owner circled: the hand peeped out before the belly
+        self.assertIn("is hidden behind bob", said(lambda b: (b["ann"].update(hip=[1.7, .9], lean=0, front=0, hands=[[1.9, 1], [2.2, 1.15]]), b["bob"].update(front=1)))[0]); self.assertEqual(said(lambda b: (b["ann"].update(lean=20, front=0, hands=["bob.chest", [2.0, 1.1]]), b["bob"].update(front=1))), [])      # a hand that lies on somebody is where it should be
 
     def test_colours_have_names(self):
         for c, n in (("#17130f", "black"), ("#d9b866", "blond"), ("#9a9ea6", "light grey"), ("#2030c0", "blue"), ("#c02020", "red"), ("#20a040", "green"), ("#ffffff", "white"), ("#5a3a20", "brown")): self.assertEqual(stage.hue(c), n, c)

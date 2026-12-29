@@ -201,12 +201,26 @@ def faults(w, d, film):
                     elif m != n and B[m].get("back", 0) != p.get("back", 0): F.append(f"{u}: {m} stands nearer or further away and cannot be touched")
                 elif not point(t): F.append(f'{u}: {k} are [x, y] or "person.part"')
     if F: return F
-    J, short = joints(B, people); F = [f"{w}, {x}" for x in short]; see = camera(places[next(r for r in d["see"] if r in places)], v, (1, 1))
+    J, short = joints(B, people); F = [f"{w}, {x}" for x in short + hidden(B, people)]; see = camera(places[next(r for r in d["see"] if r in places)], v, (1, 1))
     for n in B:
         x, y = see(J[n]["head"], B[n].get("back", 0))
         if not (0 <= x <= 1 and 0 <= y <= 1): F.append(f"{w}: the head of {n} is outside the picture")
         low = min(J[n][q][1] for q in PARTS)
         if low < -.1: F.append(f"{w}: {n} is {-low:.2f} metres in the ground")
+    return F
+
+
+def hidden(bodies, people):
+    """[sentence] for every hand that lies behind a body. The painter, who sees one hand, adds a third. One that touches somebody may lie there."""
+    J, _ = joints(bodies, people); F = []
+
+    def off(p, a, b): t = np.clip(np.dot(p - a, b - a) / max(1e-9, np.dot(b - a, b - a)), 0, 1); return np.linalg.norm(p - a - t * (b - a))
+    for n, p in bodies.items():
+        for k, q in enumerate(SIDES):
+            if isinstance(p["hands"][k], str): continue
+            for m, o in bodies.items():
+                before = q == "far" and p["looks"] != "us" if m == n else o.get("back", 0) == p.get("back", 0) and o.get("front", 0) > p.get("front", 0); j = J[m]; L = {**LOOK, **people[m].get("body", {})}
+                if before and min(off(J[n]["hand_" + q], j["hip"], j["neck"]) - .085 * L["tall"] * L["wide"], off(J[n]["hand_" + q], j["head"], j["head"]) - .05 * L["tall"]) < 0: F.append(f'the {q} hand of {n} is hidden behind {"her or him" if m == n else m}: the painter would add a third. Put it in the open')
     return F
 
 
