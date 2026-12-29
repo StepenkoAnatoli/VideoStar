@@ -8,7 +8,7 @@ INK, PAPER, RED = (12, 8, 14), (250, 250, 252), (40, 10, 200)
 
 def spikes(im, at, seed, n=80, inner=.42, thick=1.0, ink=INK):
     """Wedges of ink that run from the edge towards a point. at: [x, y] in parts of the picture; inner: how much round it stays free."""
-    h, w = im.shape[:2]; g = np.random.default_rng(seed); im = cv2.resize(im, (w * 2, h * 2), interpolation=cv2.INTER_LINEAR); cx, cy = at[0] * w * 2, at[1] * h * 2; far = math.hypot(w, h) * 2; a = 0
+    h, w = im.shape[:2]; g = np.random.default_rng(seed); im = cv2.resize(im, (w * 2, h * 2), interpolation=cv2.INTER_LINEAR); cx, cy = at[0] * w * 2, at[1] * h * 2; far = math.hypot(w, h) * 2.8; a = 0
     while a < 2 * math.pi:
         a += g.gamma(1.6, 2 * math.pi / n / 1.6); r = inner * w * 2 * (g.uniform(.75, 1) if g.random() < .35 else g.uniform(1, 2.1)); d = g.gamma(1.3, .0062) * thick
         q = lambda r, a: (int((cx + r * math.cos(a)) * 16), int((cy + r * math.sin(a) * .72) * 16)); cv2.fillConvexPoly(im, np.array([q(r, a), q(far, a - d), q(far, a + d)], np.int32), ink, cv2.LINE_AA, 4)
@@ -24,7 +24,7 @@ def burst(size, at, seed, dark=False):
 
 def two_tones(im, dark=INK, light=RED):
     """A drawing turned into two tones and its own outlines."""
-    g = cv2.bilateralFilter(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), 9, 40, 9); m = np.clip((cv2.GaussianBlur((g > np.percentile(g, 58)).astype(np.float32), (0, 0), 1.1) - .35) / .3, 0, 1)
+    g = cv2.bilateralFilter(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), 9, 40, 9); m = np.clip((cv2.GaussianBlur((g > min(np.percentile(g, 58), cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[0])).astype(np.float32), (0, 0), 1.1) - .35) / .3, 0, 1)
     e = cv2.GaussianBlur(cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 15, 5), (0, 0), .7) / 255; m = (m * e)[..., None]; return (np.array(dark) * (1 - m) + np.array(light) * m).astype(np.uint8)
 
 
