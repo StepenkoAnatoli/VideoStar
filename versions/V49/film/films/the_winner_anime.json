@@ -11,7 +11,9 @@
    "seed": 1,
    "body": {
     "tall": 1.88,
-    "wide": 1.18,
+    "wide": 1.5,
+    "shape": "strong",
+    "cloth": 0.03,
     "beard": "#17130f",
     "top": "#26262a",
     "legs": "#30343f"
@@ -23,7 +25,7 @@
    "seed": 2,
    "body": {
     "tall": 1.76,
-    "wide": 0.95,
+    "cloth": 0.025,
     "hair": "#d9b866",
     "top": "#9a9ea6",
     "legs": "#30343f"
@@ -56,6 +58,10 @@
        0.95,
        0.93
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": 14,
       "hands": [
        [
@@ -83,6 +89,10 @@
       "hip": [
        3.2,
        0.86
+      ],
+      "fingers": [
+       "fist",
+       "fist"
       ],
       "lean": 4,
       "hands": [
@@ -128,6 +138,10 @@
        1.75,
        0.9
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": 10,
       "hands": [
        [
@@ -159,6 +173,10 @@
       "hip": [
        3.05,
        0.85
+      ],
+      "fingers": [
+       "fist",
+       "fist"
       ],
       "lean": 4,
       "hands": [
@@ -216,6 +234,10 @@
        1.8,
        0.9
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": 10,
       "hands": [
        [
@@ -247,6 +269,10 @@
       "hip": [
        3.02,
        0.83
+      ],
+      "fingers": [
+       "fist",
+       "fist"
       ],
       "lean": 8,
       "hands": [
@@ -299,6 +325,10 @@
        1.85,
        0.88
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": 24,
       "hands": [
        [
@@ -327,6 +357,10 @@
       "hip": [
        3.07,
        0.62
+      ],
+      "fingers": [
+       "fist",
+       "fist"
       ],
       "lean": 50,
       "hands": [
@@ -391,6 +425,10 @@
        1.85,
        0.9
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": 12,
       "hands": [
        [
@@ -418,6 +456,10 @@
       "hip": [
        3.0,
        0.7
+      ],
+      "fingers": [
+       "fist",
+       "fist"
       ],
       "lean": 38,
       "nod": -20,
@@ -472,16 +514,20 @@
        1.8,
        0.93
       ],
+      "fingers": [
+       "open",
+       "open"
+      ],
       "lean": 26,
       "nod": 18,
       "hands": [
        [
-        1.55,
-        1.05
+        1.6,
+        0.95
        ],
        [
-        1.62,
-        1.2
+        1.35,
+        1.25
        ]
       ],
       "feet": [
@@ -500,6 +546,10 @@
       "hip": [
        2.87,
        0.74
+      ],
+      "fingers": [
+       "fist",
+       "loose"
       ],
       "lean": 33,
       "nod": -20,
@@ -563,6 +613,10 @@
        1.72,
        0.95
       ],
+      "fingers": [
+       "fist",
+       "grip"
+      ],
       "lean": -6,
       "hands": [
        [
@@ -588,6 +642,10 @@
       "hip": [
        2.45,
        0.84
+      ],
+      "fingers": [
+       "grip",
+       "grip"
       ],
       "lean": 10,
       "hands": [
@@ -627,6 +685,10 @@
        1.8,
        0.95
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": -24,
       "nod": 12,
       "hands": [
@@ -654,16 +716,20 @@
        2.76,
        0.8
       ],
+      "fingers": [
+       "open",
+       "open"
+      ],
       "lean": -22,
       "nod": 30,
       "hands": [
        [
-        2.36,
-        1.2
+        2.4,
+        1.02
        ],
        [
-        2.46,
-        1.0
+        2.3,
+        1.28
        ]
       ],
       "feet": [
@@ -710,16 +776,20 @@
        2.95,
        0.55
       ],
+      "fingers": [
+       "open",
+       "open"
+      ],
       "lean": -40,
       "nod": 25,
       "hands": [
        [
-        2.68,
-        1.0
+        2.72,
+        0.92
        ],
        [
-        2.7,
-        0.85
+        2.62,
+        1.1
        ]
       ],
       "feet": [
@@ -760,6 +830,10 @@
       "hip": [
        3.1,
        0.13
+      ],
+      "fingers": [
+       "loose",
+       "loose"
       ],
       "lean": -88,
       "hands": [
@@ -828,6 +902,10 @@
        1.75,
        0.93
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": 6,
       "nod": 20,
       "hands": [
@@ -860,6 +938,10 @@
       "hip": [
        3.0,
        0.5
+      ],
+      "fingers": [
+       "fist",
+       "fist"
       ],
       "lean": 6,
       "nod": -22,
@@ -913,6 +995,10 @@
        1.75,
        0.9
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": 24,
       "nod": 10,
       "hands": [
@@ -941,6 +1027,10 @@
       "hip": [
        2.97,
        0.5
+      ],
+      "fingers": [
+       "grip",
+       "grip"
       ],
       "lean": 4,
       "nod": -15,
@@ -1001,6 +1091,10 @@
        1.75,
        0.9
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": 24,
       "nod": 10,
       "hands": [
@@ -1029,6 +1123,10 @@
       "hip": [
        2.97,
        0.5
+      ],
+      "fingers": [
+       "grip",
+       "grip"
       ],
       "lean": 4,
       "nod": -15,
@@ -1077,6 +1175,10 @@
        1.75,
        0.9
       ],
+      "fingers": [
+       "fist",
+       "fist"
+      ],
       "lean": 24,
       "nod": 10,
       "hands": [
@@ -1105,6 +1207,10 @@
       "hip": [
        2.97,
        0.5
+      ],
+      "fingers": [
+       "grip",
+       "grip"
       ],
       "lean": 4,
       "nod": -15,
@@ -1165,6 +1271,10 @@
        1.6,
        0.95
       ],
+      "fingers": [
+       "loose",
+       "loose"
+      ],
       "lean": 5,
       "nod": 20,
       "hands": [
@@ -1193,6 +1303,10 @@
       "hip": [
        2.95,
        0.5
+      ],
+      "fingers": [
+       "loose",
+       "loose"
       ],
       "lean": 8,
       "nod": 28,
@@ -1239,6 +1353,10 @@
        1.6,
        0.96
       ],
+      "fingers": [
+       "loose",
+       "loose"
+      ],
       "lean": 5,
       "nod": 30,
       "hands": [
@@ -1267,6 +1385,10 @@
       "hip": [
        2.95,
        0.13
+      ],
+      "fingers": [
+       "loose",
+       "loose"
       ],
       "lean": -88,
       "hands": [

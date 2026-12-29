@@ -93,7 +93,7 @@ def tool():
     at = os.path.dirname(os.path.abspath(__file__)); b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         for n in sorted(os.listdir(at)):
-            if n.endswith(".py"): z.write(os.path.join(at, n), "film/" + n)
+            if n.endswith((".py", ".npz")): z.write(os.path.join(at, n), "film/" + n)
         z.write(os.path.join(os.path.dirname(at), "synth.py"), "synth.py")
     return base64.b64encode(b.getvalue()).decode()
 

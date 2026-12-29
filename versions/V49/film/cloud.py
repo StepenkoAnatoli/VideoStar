@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def image(var, name):
     if not modal.is_local(): return modal.Image.debian_slim()
     i = os.environ.get(var); i = modal.Image.from_id(i) if i else modal.Image.from_dockerfile(os.path.join(HERE, name))
-    for n in ("stage.py", "hands.py"): i = i.add_local_file(os.path.join(HERE, n), "/root/" + n)
+    for n in ("stage.py", "hands.py", "human.py", "human.npz"): i = i.add_local_file(os.path.join(HERE, n), "/root/" + n)
     return i
 
 

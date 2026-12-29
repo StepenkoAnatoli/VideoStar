@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE)
-from film import __main__ as cli, cut, hand, here, kaggle, look, make, plan, sound, stage
+from film import __main__ as cli, cut, hand, here, kaggle, look, make, plan, sound, stage, human
 
 COST = [0.08, 0.51, 0.07]
 MARKS = ["966f7147f805abe8f9b12c64", "fb90782da7f2d2145deacc11", "70c33cb748738776edce0365", "dff73d697d0948c4dbb9adb6"]
@@ -26,7 +26,7 @@ def drawn():
 def staged():
     """A blow whose bodies are placed: ann hits bob on the jaw."""
     x = drawn(); x["people"]["ann"]["body"] = {"tall": 1.8, "hair": "#aa3311"}; x["people"]["bob"] = {"is": "a small man", "sheet": "Portrait of {bob}.", "body": {"tall": 1.7}}; x["places"]["yard"].update(ground=.93, horizon=.49, metre=.42); t = x["shots"][0]
-    stand = lambda looks, x, **k: dict({"looks": looks, "hip": [x, .9], "hands": [[x + .25, .95], [x + .3, .95]], "feet": [[x - .1, 0], [x + .15, 0]]}, **k)
+    stand = lambda looks, x, **k: dict({"looks": looks, "hip": [x, .9], "hands": [[x + (.25 if looks == "right" else -.25), .95], [x + (.4 if looks == "right" else .32), 1.1 if looks == "right" else .9]], "feet": [[x - .1, 0], [x + .15, 0]]}, **k)
     for e in ("first", "last"): t[e]["see"] = ["ann", "bob", "yard"]; t[e]["bodies"] = {"ann": stand("right", 1.5), "bob": stand("left", 2.2)}
     t["last"]["bodies"]["ann"].update(lean=12, hands=["bob.jaw", [2, 1.15]], front=1); x["cut"][0]["blow"] = "bob.jaw"; return x
 
@@ -545,27 +545,62 @@ class Anime(unittest.TestCase):
 class Stage(unittest.TestCase):
     def test_a_hand_lies_on_what_it_hits_and_bones_keep_their_length(self):
         x = staged(); self.assertEqual(plan.faults(x), []); d = x["shots"][0]["last"]; J, short = stage.joints(d["bodies"], x["people"]); self.assertEqual(short, []); self.assertLess(np.linalg.norm(J["ann"]["hand_near"] - J["bob"]["jaw"]), .05)
-        for n, H in (("ann", 1.8), ("bob", 1.7)):
+        K, _ = stage.joints(x["shots"][0]["first"]["bodies"], x["people"])
+        for n in J:
             for q in stage.SIDES:
-                for root, mid, end, bones in (("hip", "knee_", "foot_", stage.LEG), ("neck", "elbow_", "hand_", stage.ARM)): self.assertAlmostEqual(np.linalg.norm(J[n][mid + q] - J[n][end + q]), bones[1] * H, delta=.002)
+                for mid, end in (("knee_", "foot_"), ("elbow_", "hand_")): self.assertAlmostEqual(np.linalg.norm(J[n][mid + q] - J[n][end + q]), np.linalg.norm(K[n][mid + q] - K[n][end + q]), delta=.004)
         for looks, way in (("right", 1), ("left", -1)):                                                          # knees go forward, elbows back
             p = {"looks": looks, "hip": [2, .8], "hands": [[2 + way * .3, 1.2]] * 2, "feet": [[2, 0]] * 2}; j = stage.joints({"ann": p}, x["people"])[0]["ann"]; self.assertGreater((j["knee_near"][0] - 2) * way, .05); self.assertLess(j["elbow_near"][1], 1.2)
+
+    def test_a_body_is_made_like_a_human(self):
+        """From every side, in every shape: true lengths, joints that bend the right way, five fingers, soles on the ground."""
+        for kind in human.SHAPES:
+            for angle in range(0, 360, 45):
+                b = human.Body(1.8, kind, 1.2, angle).trunk((0, .9, 0), 8, -5); f, l = b.B[:, 2], b.B[:, 0]; rest = {n: b.bone(n) for n in b.at}
+                for x, w in human.SIDE.items(): self.assertLess(b.arm(x, b.to("upperarm01." + x) + .42 * f + (0, -.05 * w, 0), "fist"), .01); self.assertLess(b.leg(x, .18 * w * f + .1 * w * l + (0, .08, 0), flat=True), .01)
+                D = human.data(); N = [str(n) for n in D["labels"]]
+                for i in range(1, len(N)): p = N[D["parents"][i]]; self.assertAlmostEqual(np.linalg.norm(b.to(N[i]) - b.to(p)), np.linalg.norm(rest[N[i]] - rest[p]), 6, (kind, angle, N[i]))                          # no bone grows, and none comes off
+                for x in "LR":
+                    hip, knee, foot = (b.to(n + x) for n in ("upperleg01.", "lowerleg01.", "foot.")); self.assertGreater((knee - (hip + foot) / 2) @ f, 0); a, e, h = (b.to(n + x) for n in ("upperarm01.", "lowerarm01.", "wrist.")); self.assertLess((e - (a + h) / 2)[1], 0)
+                v = b.skin(); self.assertTrue(np.isfinite(v).all()); self.assertGreater(v[:, 1].min(), -.04); self.assertLess(v[:, 1].min(), .02); self.assertLess(np.linalg.norm(v.max(0) - v.min(0)), 2.2)
+            v, _ = human.shape(kind); self.assertAlmostEqual(np.ptp(v[:, 1]), 1, 6)
+
+    def test_a_hand_has_five_fingers_and_closes_into_a_fist(self):
+        tips = {}
+        for how in human.FINGERS:
+            for x, w in human.SIDE.items():
+                b = human.Body(1.8, angle=90).trunk((0, .95, 0)); b.arm(x, np.array([.3 * w, 1.2, .35]), how); v = b.skin(); main = np.array([str(human.data()["labels"][i]) for i in human.data()["main"]]); wrist = b.to("wrist." + x)
+                T = [v[main == f"finger{k}-3.{x}"] for k in range(1, 6)]; self.assertTrue(all(len(t) > 20 for t in T)); tips[how, x] = np.array([np.linalg.norm(t - wrist, axis=1).max() for t in T])
+            self.assertLess(np.abs(tips[how, "L"] - tips[how, "R"]).max(), .002)                                  # one is the other in the mirror
+        self.assertTrue((tips["fist", "R"][1:] < .7 * tips["open", "R"][1:]).all()); self.assertTrue((tips["grip", "R"][1:] < tips["loose", "R"][1:]).all()); self.assertLess(tips["fist", "R"].max(), .13); self.assertAlmostEqual(tips["open", "R"].max(), .108 * 1.8, delta=.02)       # a hand is a ninth of the height
+
+    def test_near_is_the_side_towards_us_from_every_side(self):
+        for angle in range(0, 360, 15):
+            b = human.Body(1.8, angle=angle).trunk((0, .95, 0)); q = b.side; o = "LR"["RL".index(q)]; a, c = b.to("upperarm01." + q), b.to("upperarm01." + o); self.assertTrue(a[0] < c[0] if angle in (90, 270) else a[2] > c[2], angle)
+        x = staged(); S = {}
+        for looks in ("right", 45, "us", 135, "left", 225, "away", 300):
+            x["shots"][0]["first"]["bodies"]["ann"].update(looks=looks, hands=[[1.2, .9], [1.8, .9]], fingers=["open", "fist"]); self.assertEqual([q for q in plan.faults(x) if "looks" in q or "fingers" in q or "short" in q], [], looks); d = x["shots"][0]["first"]; S[looks] = stage.draw(None, d["bodies"], x["people"], x["places"]["yard"], None, (640, 360))
+        P = list(S.values()); self.assertTrue(all(np.abs(a.astype(int) - b).mean() > .2 for i, a in enumerate(P) for b in P[:i]))
+
+    def test_the_body_goes_along_to_kaggle_and_modal(self):
+        import base64, io, zipfile
+        self.assertLessEqual({"film/human.py", "film/human.npz", "film/stage.py", "film/hands.py"}, set(zipfile.ZipFile(io.BytesIO(base64.b64decode(kaggle.tool()))).namelist())); c = data(os.path.join(HERE, "film", "cloud.py")).decode(); self.assertTrue(all(f'"{n}"' in c for n in ("stage.py", "hands.py", "human.py", "human.npz")))
 
     def test_what_cannot_be_is_a_fault(self):
         def bad(word, f):
             x = staged(); x["cut"] = x["cut"][:"blow" in word]; f(x); F = plan.faults(x); self.assertTrue(any(word in q for q in F), (word, F))
         t = lambda x: x["shots"][0]; a = lambda x: t(x)["last"]["bodies"]["ann"]; b = lambda x: t(x)["last"]["bodies"]["bob"]
         bad("short of bob.jaw", lambda x: b(x).update(hip=[2.7, .9])); bad("short of [1.4, 0]", lambda x: a(x).update(hip=[1.5, 1.4])); bad("in the ground", lambda x: a(x).update(hip=[1.5, .2], feet=[[1.5, -.6], [1.5, 0]])); bad("outside the picture", lambda x: t(x)["last"].update(view={"at": [.6, .5], "wide": 1})); bad("a view is", lambda x: t(x)["last"].update(view={"at": [1, 1]})); bad("needs \"bodies\"", lambda x: t(x)["first"].pop("bodies") and t(x)["first"].update(view={"at": [1, 1], "wide": 2}))
-        bad("no part of a body", lambda x: a(x).update(hands=["bob.nose", [1, 1]])); bad("no part of a body", lambda x: a(x).update(hands=["tom.jaw", [1, 1]])); bad("are two", lambda x: a(x).update(feet=[[1, 0]])); bad("looks", lambda x: a(x).update(looks="up")); bad("hip is", lambda x: a(x).pop("hip")); bad("lean from", lambda x: a(x).update(lean=999)); bad("elbows are", lambda x: a(x).update(elbows=[0, 1])); bad('"hat" is not known', lambda x: a(x).update(hat=1)); bad("cannot be touched", lambda x: b(x).update(back=2))
+        bad("no part of a body", lambda x: a(x).update(hands=["bob.nose", [1, 1]])); bad("no part of a body", lambda x: a(x).update(hands=["tom.jaw", [1, 1]])); bad("are two", lambda x: a(x).update(feet=[[1, 0]])); bad("looks", lambda x: a(x).update(looks="up")); bad("looks", lambda x: a(x).update(looks=400)); bad("looks", lambda x: a(x).update(looks=[1])); bad("fingers are", lambda x: a(x).update(fingers=["fist", "six"])); bad("fingers are", lambda x: a(x).update(fingers="fist")); bad("hip is", lambda x: a(x).pop("hip")); bad("lean from", lambda x: a(x).update(lean=999)); bad("elbows are", lambda x: a(x).update(elbows=[0, 1])); bad('"hat" is not known', lambda x: a(x).update(hat=1)); bad("cannot be touched", lambda x: b(x).update(back=2))
         bad("of those whom", lambda x: t(x)["last"]["bodies"].pop("bob")); bad("bodies is", lambda x: t(x)["last"].update(bodies=[])); bad("bodies is", lambda x: t(x)["last"].update(bodies={"ann": 1, "bob": 2})); bad("one place", lambda x: [x["places"]["yard"].pop(k) for k in ("ground", "horizon", "metre")]); bad("belong together", lambda x: x["places"]["yard"].pop("metre")); bad("lies above", lambda x: x["places"]["yard"].update(horizon=.95))
-        for k, v in (("tall", 9), ("top", "red"), ("skin", None), ("hat", 1)): bad("ann, body", lambda x: x["people"]["ann"]["body"].update({k: v}))
+        for k, v in (("tall", 9), ("top", "red"), ("skin", None), ("hat", 1), ("shape", "giant"), ("shape", []), ("cloth", 1)): bad("ann, body", lambda x: x["people"]["ann"]["body"].update({k: v}))
         bad('"body" is not an object', lambda x: x["people"]["ann"].update(body=3)); bad('a blow is "person.part"', lambda x: x["cut"][0].update(blow=[.5, .5])); bad('a blow is "person.part"', lambda x: x["cut"][0].update(blow="bob.chest")); bad('a blow is "person.part"', lambda x: a(x).update(hands=[[1.9, 1.2], [1.7, 1.2]]))
         for v in (None, 7, [], {}, "x", {"ann": None, "bob": None}, {"ann": {"hands": 3, "feet": None}, "bob": {"hands": [None, {}], "feet": [["a", "b"], [1, 2, 3]]}}): x = staged(); t(x)["last"]["bodies"] = v; self.assertTrue(plan.faults(x), v)
 
     def test_between_two_shots_nobody_jumps_or_changes_sides(self):
         x = staged(); x["shots"].append(dict(copy.deepcopy(x["shots"][0]), id="next")); self.assertEqual(plan.faults(x), []); B = x["shots"][1]["first"]["bodies"]; y = copy.deepcopy(x)
         B["bob"]["hip"] = [3.2, .9]; B["bob"].update(hands=[[3, .9], [3, 1]], feet=[[3.1, 0], [3.3, 0]]); self.assertTrue(any("next: bob is 1.0 metres from where shot run left him" in q for q in plan.faults(x)), plan.faults(x))
-        B = y["shots"][1]["first"]["bodies"]; go = lambda p, d: dict(p, hip=[p["hip"][0] + d, .9], **{k: [[v[0] + d, v[1]] for v in p[k]] for k in ("hands", "feet")}); B["ann"], B["bob"] = go(B["ann"], .4), go(B["bob"], -.4); self.assertTrue(any("changed sides" in q for q in plan.faults(y)), plan.faults(y))
+        B = y["shots"][1]["first"]["bodies"]; go = lambda p, d: dict(p, hip=[p["hip"][0] + d, .9], **{k: [[v[0] + d, v[1]] for v in p[k]] for k in ("hands", "feet")}); B["ann"], B["bob"] = go(B["ann"], .4), go(B["bob"], -.4); B["bob"]["hands"] = [[1.45, .95], [1.35, 1.2]]; self.assertTrue(any("changed sides" in q for q in plan.faults(y)), plan.faults(y))
 
     def test_a_blow_flashes_where_the_fist_is_drawn(self):
         for view in (None, {"at": [1.9, 1.2], "wide": 2}):
@@ -582,7 +617,7 @@ class Stage(unittest.TestCase):
     def test_a_picture_with_bodies_is_painted_over_the_figures(self):
         x = staged(); J = {j["out"]: j for j in plan.start_jobs(x)}; self.assertEqual(list(J), ["ann.png", "bob.png", "yard.png", "ann.drawn.png", "bob.drawn.png", "yard.drawn.png", "run_1.png", "run_2.png", "run_end7.png"]); e = J["run_end7.png"]
         self.assertEqual(e["refs"], ["yard.drawn.png", "ann.drawn.png", "bob.drawn.png"]); self.assertEqual(e["stage"]["bodies"], x["shots"][0]["last"]["bodies"]); self.assertEqual(json.loads(json.dumps(e["stage"])), e["stage"])
-        self.assertIn("The jointed dummy at the left, with the grey top, the red hair becomes the person of image 2, a tall woman.".replace(", the red", " and the red"), e["prompt"]); self.assertIn("The jointed dummy at the right, with the grey top and the bald head becomes the person of image 3, a small man.", e["prompt"]); self.assertIn("Exactly 2 people", e["prompt"]); self.assertIn("empty plain", J["ann.drawn.png"]["prompt"]); self.assertIn("Nobody is there", J["yard.drawn.png"]["prompt"])
+        self.assertIn("The mannequin at the left, with the grey top, the red hair becomes the person of image 2, a tall woman.".replace(", the red", " and the red"), e["prompt"]); self.assertIn("The mannequin at the right, with the grey top and the bald head becomes the person of image 3, a small man.", e["prompt"]); self.assertIn("Exactly 2 people", e["prompt"]); self.assertIn("empty plain", J["ann.drawn.png"]["prompt"]); self.assertIn("Nobody is there", J["yard.drawn.png"]["prompt"])
         with tempfile.TemporaryDirectory() as d:
             for n in e["refs"]: put(f"{d}/{n}", some(".png", 0, 9))
             m = make.mark(e, d); y = staged(); y["shots"][0]["last"]["bodies"]["ann"]["lean"] = 13; self.assertNotEqual(m, make.mark({j["out"]: j for j in plan.start_jobs(y)}["run_end7.png"], d))             # another pose is another picture
@@ -591,9 +626,9 @@ class Stage(unittest.TestCase):
     def test_a_hidden_hand_is_a_fault(self):
         """The painter gives a third one to whom he sees with one."""
         def said(f): x = staged(); x["cut"] = []; f(x["shots"][0]["last"]["bodies"]); return [q for q in plan.faults(x) if "hidden" in q]
-        self.assertEqual(said(lambda b: 0), []); self.assertIn("the far hand of ann is hidden behind her or him", said(lambda b: b["ann"].update(hands=["bob.jaw", [1.6, 1.2]]))[0]); self.assertEqual(said(lambda b: b["ann"].update(hands=[[1.6, 1.2], [2, 1.2]])), [])      # the near one is drawn in front
+        self.assertEqual(said(lambda b: 0), []); self.assertIn("the far hand of ann is hidden behind a body", said(lambda b: b["ann"].update(hands=["bob.jaw", [1.6, 1.2]]))[0]); self.assertEqual(said(lambda b: b["ann"].update(hands=[[1.6, 1.2], [2, 1.1]])), [])      # the near one is drawn in front
         big = {"man": {"body": {"tall": 1.88, "wide": 1.18}}}; man = lambda far: stage.hidden({"man": {"looks": "right", "hip": [1.85, .88], "lean": 24, "hands": [[2.71, 1.43], far], "feet": [[1.45, 0], [2.3, 0]]}}, big); self.assertEqual(len(man([2.1, 1.1])), 1); self.assertEqual(man([1.5, 1.15]), [])       # the picture the owner circled: the hand peeped out before the belly
-        self.assertIn("is hidden behind bob", said(lambda b: (b["ann"].update(hip=[1.7, .9], lean=0, front=0, hands=[[1.9, 1], [2.2, 1.15]]), b["bob"].update(front=1)))[0]); self.assertEqual(said(lambda b: (b["ann"].update(lean=20, front=0, hands=["bob.chest", [2.0, 1.1]]), b["bob"].update(front=1))), [])      # a hand that lies on somebody is where it should be
+        self.assertIn("the near hand of ann is hidden", said(lambda b: (b["ann"].update(hip=[1.7, .9], lean=0, front=0, hands=[[2.2, 1.15], [1.9, 1.35]]), b["bob"].update(front=1)))[0]); self.assertEqual(said(lambda b: (b["ann"].update(front=0, hands=["bob.chest", [1.95, .85]]), b["bob"].update(front=1))), [])      # a hand that lies on somebody is where it should be
 
     def test_a_hand_that_is_nobodys_is_found(self):
         from film import hands

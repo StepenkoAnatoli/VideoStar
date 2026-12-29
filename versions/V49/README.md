@@ -49,7 +49,7 @@ every shot, and a flash covered the hits that never came. So now:
 - **The ending is drawn too.** `last` is painted from the chosen first picture, and the movement arrives there. A fist that is to land on a jaw lies on it in `last`. A `blow` is allowed only there.
 - **One place.** `places` works like `people`: one picture of it, seen by every shot, and its measures in words. The painter is told that people have their natural size in it and that nobody else is there.
 - **The bodies are placed by code, not by words.** `bodies` says in metres where hips, hands and feet are, or what they touch (`"boy.stomach"`), and
-  `film/stage.py` draws jointed figures with true sizes into the place. The painter only turns them into the people. Told in words, he did not land one
+  `film/stage.py` draws human bodies with true sizes into the place. The painter only turns them into the people. Told in words, he did not land one
   of the hits in the first real storyboard; painted over figures, they are where the plan says. See "Placing the bodies".
 - **`begins` and `ends`** say of every shot who is where. `look` prints them one after the other: each shot has to begin where the last one ended. Keep everybody on his side of the picture.
 - **The storyboard before the takes.** `look` lays the first and last picture of every shot into `board.jpg`. What is wrong there will be wrong in the film, and there it costs nearly nothing. `takes` of an anime film does not start before every shot says in `"checked"` what is seen: what touches what, how tall they are beside a door, how it follows from the shot before. Paint again with other seeds or other words until it is right.
@@ -66,20 +66,25 @@ python -m film stage film.json DIR                                   # free, at 
 
 1. Paint the cast. Then measure the place: `ground` (how far down the picture they stand), `horizon` (how far down the lines of the street meet) and `metre` (its length
    where they stand, as a part of the picture's height; a door is about 2). `stage.jpg` begins with the place, a mark for each metre and three people of 1.80: if a door beside them looks wrong, `metre` is wrong.
-2. Give every person a `body`: how tall, and the colours by which the painter tells the figures apart.
-3. Write `bodies` for the `first` and `last` picture of every shot (all fields: top of `film/stage.py`), and `view` where the camera goes nearer.
+2. Give every person a `body`: how tall, `shape` (`man`, `strong`, `woman`, `child`), `cloth` (a leather jacket: .03), and the colours by which the painter tells the figures apart.
+3. Write `bodies` for the `first` and `last` picture of every shot (all fields: top of `film/stage.py`), `fingers` (`fist`, `grip`, `loose`, `open`) and `view` where the camera goes nearer.
    Look at `stage.jpg` until the fight can be read without words. This costs nothing.
 4. `start` paints it: about a minute a picture on Kaggle. Give several `seeds` to the difficult ones, and choose `use`.
 
 What cannot be is a fault: a hand that does not reach what it should touch, a body in the ground, a head outside the picture, somebody who is more than 0.6 metres from where the last shot
 left him, two who have changed sides. In the cut, `"blow": "boy.stomach"` flashes where the hand or foot is drawn, and only if one is drawn there.
 
-**No third hand.** Three things keep it out: a plan with a hidden hand is a fault; the painter counts the hands of every picture painted over figures and paints a wrong one again, up to
+**The human body.** `film/human.py` holds a whole one: skin, 104 bones, joints that bend the way joints do, and two hands with five fingers each. `looks` turns it to any side: `right`, `left`,
+`us`, `away`, or degrees (45: half towards us). Elbows, knees, wrists, thumbs and soles follow from where hands and feet are. What it does not have yet: a spine that bends in itself, a head that
+turns sideways, a wrist that bends, a camera that looks from above or below, hair and clothes that move. The shape is that of [Anny](https://github.com/naver/anny) (NAVER, Apache 2.0), which comes from
+MakeHuman (CC0); `film/human.npz` (1 MB) is baked from it by `python film/human.py`. To use it nothing has to be installed.
+
+**No third hand.** Three things keep it out: a plan in which more than half of a hand is covered is a fault, counted in the drawing itself; the painter counts the hands of every picture painted over figures and paints a wrong one again, up to
 four times; `look` rings in red what is still wrong, and `takes` does not start with such a picture. The count (`film/hands.py`, with a finder made for drawings, 45 MB, fetched once from
 Hugging Face, licence openrail) named all 6 bad ones of 18 pictures and none of the good ones. It counts hands, not fingers, and does not see an extra arm without a hand: look yourself as well.
 
 What was learned from 47 trial pictures: **keep every hand in the open.** Where one is hidden behind a body, or only peeps out, the painter adds a third; so a hidden hand is a fault. Keep the two heads apart. Portraits are shown to him before an empty wall: with a street behind them he mixed the
-streets, changed the two men over and added strangers. Bodies stand side by side in one line, seen from the side or (`"us"`) from the front; a fight that goes away from the camera cannot be placed yet.
+streets, changed the two men over and added strangers. Bodies stand side by side in one line; a fight that goes away from the camera cannot be placed yet. All pictures so far were painted over simpler figures than those of `human.py`.
 
 ## Without Modal
 

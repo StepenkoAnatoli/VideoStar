@@ -260,7 +260,7 @@ def start_jobs(film):
             d = s[e]
             if "bodies" in d:
                 r = stands(film, d); N = sorted(d["bodies"], key=lambda n: d["see"].index(n)); w = stage.who(d["bodies"], people); how = dict(bodies=d["bodies"], people={n: {"body": people[n].get("body", {})} for n in N}, place={k: film["places"][r][k] for k in sorted(stage.GROUND)}, **({"view": d["view"]} if "view" in d else {}))
-                words = "Image 1 is a rough layout" + f' with {len(N)} jointed dumm{"y" if len(N) == 1 else "ies"}. Turn it into a finished film frame. ' + " ".join(f'{w[n][0].upper() + w[n][1:]} becomes the person of image {k + 2}, {people[n]["is"]}.' for k, n in enumerate(N)) + POSES + (" Exactly one person" if len(N) == 1 else f" Exactly {len(N)} people, each") + " with two arms and two legs. "
+                words = "Image 1 is a rough layout" + f' with {len(N)} mannequin{"" if len(N) == 1 else "s"}. Turn it into a finished film frame. ' + " ".join(f'{w[n][0].upper() + w[n][1:]} becomes the person of image {k + 2}, {people[n]["is"]}.' for k, n in enumerate(N)) + POSES + (" Exactly one person" if len(N) == 1 else f" Exactly {len(N)} people, each") + " with two arms and two legs. "
                 J += [dict(out=f'{s["id"]}_{end}{q}.png', prompt=words + say(film, d["draw"].strip()) + " " + say(film, film["style"].strip()), seed=q, refs=[empty(film, r)] + [cast(n) for n in N], stage=how) for q in d["seeds"]]; continue
             refs = [f"{r}.png" for r in d.get("see", [])]; more = where(film, d)
             if end: refs = [picture(s, "first", photo)] + [f"{r}.png" for r in d.get("see", []) if r in people]; more += " The same place, light, clothes and camera as in the first picture, a moment later."        # it shows the place already
@@ -269,7 +269,7 @@ def start_jobs(film):
     return J
 
 
-POSES = " Keep exactly the poses, the places and the sizes of the bodies, every arm, leg, fist and foot, the direction in which each one looks, and the background as it is."
+POSES = " Keep exactly the poses, the places and the sizes of the bodies, every arm, leg, fist and foot, the direction in which each one looks, and the background as it is. Every hand has four fingers and one thumb, and is closed or open as the hand of the mannequin is."
 
 
 def cast(n): return f"{n}.drawn.png"
