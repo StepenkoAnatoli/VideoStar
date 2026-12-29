@@ -51,14 +51,15 @@ what was made in one way is not made again in another.
 | | Where | What it needs |
 |---|---|---|
 | `--on kaggle` | a free notebook with two cards of 16 GB | a Kaggle account whose phone number is confirmed. No payment card |
-| `--on here` | this machine | an NVIDIA card of 16 GB or more, about 30 GB of memory and 50 GB of disk |
+| `--on here` | this machine | an NVIDIA card of 16 GB or more (with one card 48 GB of memory, with two 32) and 50 GB of disk |
 | (neither) | Modal | an account with a payment card; `--spend` |
 
 An agent with a computer of its own, but without a graphics card, uses `--on kaggle`:
 
 ```bash
 python -m pip install kaggle
-kaggle auth login                                                    # once: the owner signs in on Kaggle's own page. Never paste a key into a chat
+kaggle auth login                                                    # once: the owner signs in on Kaggle's own page
+                                                                     # where that cannot be: his token as KAGGLE_API_TOKEN in the machine's settings, never in a chat
 python -m film start  film.json DIR --on kaggle                      # sends the work and comes back: exit code 3
 python -m film start  film.json DIR --on kaggle                      # the same again, later: 3 while it works, 0 when everything is in DIR
 python -m film takes  film.json DIR --on kaggle                      # and so on, with `look` and the free `cut` in between
@@ -66,10 +67,10 @@ python -m film takes  film.json DIR --on kaggle                      # and so on
 
 - **It is slow.** By the times on Modal's cards, a take of 49 pictures (3 seconds) is guessed at an hour, so about 25 takes a week. Kaggle gives about 30 hours a week. Choose shots with care, and one take of each first.
 - The notebook and the pictures it gets are private in the owner's account. Delete them there when a film is done.
-- A notebook stops by itself after 11 hours; Kaggle's limit is 12. The next call sends what is left. If something breaks in it, what was finished is kept, the reason is shown, and nothing is sent again until you call once more.
+- A notebook starts nothing that would end after 11 hours; Kaggle's limit is 12. The next call sends what is left. If something breaks in it, what was finished is kept, the reason is shown, and nothing is sent again until you call once more.
 - The two video models come compressed to four bits ([Wan 2.2](https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF), [AnimeGen](https://huggingface.co/NullpoLab/AnimeGen-I2V-GGUF), both Apache 2.0), so the pictures are a little less fine than Modal's.
 - `--on here` needs `pip install torch "diffusers>=0.38" "transformers>=4.57,<6" accelerate gguf ftfy sentencepiece imageio imageio-ffmpeg`, and for `finish` also `ccvfi ccrestoration`. The models (16 GB for the pictures, 31 GB for each kind of film) go to `~/videostar-models`, or where `VIDEOSTAR_MODELS` says.
-- **Not yet run on Kaggle or on such a card.** What was checked, on 29 December 2026: all 1095 parts of the compressed models have the names and the shapes the library expects (four files), a miniature in the same format runs through this very code, and the whole way to Kaggle and back runs in the tests against a pretend Kaggle that answers in the words of its program 2.2.6. The first real run may still find something: a missing library, too little memory.
+- **Not yet run on Kaggle or on such a card.** What was checked, on 29 December 2026: all 1095 parts of the compressed models have the names and the shapes the library expects (four files), a miniature in the same format runs through this very code, and the whole way to Kaggle and back runs in the tests against a pretend Kaggle that answers in the words of its program 2.2.6. The first real run may still find something: a missing library, too little memory, a slow fetching of the models, which Hugging Face limits for those who come without an account.
 
 ## Money
 

@@ -23,13 +23,15 @@ try:
             if f in W["needs"]: shutil.copyfile(os.path.join(at, f), D + "/work/" + f)
     gone = [f for f in W["needs"] if not os.path.exists(D + "/work/" + f)]
     if gone: raise ValueError("did not arrive: " + ", ".join(gone))
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q"] + W["pip"].split(), check=True); os.environ["VIDEOSTAR_MODELS"] = "/kaggle/tmp/models"; sys.path.insert(0, D)
+    pip = subprocess.run([sys.executable, "-m", "pip", "install", "-q"] + W["pip"].split(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if pip.returncode: raise RuntimeError("the libraries did not come. Kaggle gives internet and cards only to an account whose phone number is confirmed. pip said: " + pip.stdout[-900:])
+    os.environ["VIDEOSTAR_MODELS"] = "/kaggle/tmp/models"; sys.path.insert(0, D)
     from film import here, make
-    card = here.Here(D + "/store"); long = 0
+    card = here.Here(D + "/store"); slow = 1
     for k, j in enumerate(W["jobs"]):
         t = time.time()
-        if t - T0 + 1.2 * long > W["hours"] * 3600: print(len(W["jobs"]) - k, "are left for another notebook"); break
-        make.work([j], W["part"], D + "/work", None, card, time.monotonic); long = time.time() - t; print(j["out"], round(long), "s", flush=True)
+        if t - T0 + 1.2 * slow * W["guess"][k] > W["hours"] * 3600: print(len(W["jobs"]) - k, "are left for another notebook"); break
+        make.work([j], W["part"], D + "/work", None, card, time.monotonic); t = time.time() - t; slow = max(slow if k > 1 else 0, t / W["guess"][k]); print(j["out"], round(t), "s", flush=True)
         with tarfile.open(OUT + "/made.tar", "a") as a: a.add(D + "/work/" + j["out"], make.mark(j, D + "/work") + os.path.splitext(j["out"])[1])
 except BaseException:
     with open(OUT + "/problem.txt", "w") as f: f.write(traceback.format_exc()[-3000:])
@@ -42,7 +44,7 @@ def ask(*a):
     r = subprocess.run([sys.executable, "-m", "kaggle", *a], capture_output=True, text=True, encoding="utf-8", errors="replace"); say = (r.stdout + "\n" + r.stderr).strip()
     if "No module named" in say: raise ValueError("this needs Kaggle's program: pip install kaggle (README, \"Without Modal\")")
     if "Authentication required" in say: raise ValueError("Kaggle does not know who you are: `kaggle auth login` opens its page to sign in")
-    if r.returncode: raise ValueError("Kaggle: " + (say.splitlines()[-1] if say else "no answer"))
+    if r.returncode: raise ValueError("Kaggle: " + (say if len(say) < 900 else say[:400] + " ... " + say[-400:] if say else "no answer"))
     return say
 
 
@@ -52,10 +54,9 @@ def owner(ask):
     return m[1]
 
 
-def hours(part, jobs):
+def seconds(part, j):
     """A rough guess from the times on Modal's cards. Nobody has measured it on Kaggle's."""
-    t = {"start": lambda j: 90, "takes": lambda j: 26 * 24 * 6.4 * (j["frames"] / 57) ** 1.5 + 300, "finish": lambda j: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]
-    return (sum(map(t, jobs)) + 1200) / 3600
+    return {"start": lambda: 90, "takes": lambda: 26 * 24 * 6.4 * (j["frames"] / 57) ** 1.5 + 300, "finish": lambda: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]()
 
 
 def bring(J, folder):
@@ -83,7 +84,7 @@ def fetch(note, folder, ask):
                     if not (m.isfile() and re.fullmatch(r"[0-9a-f]{24}\.(png|mp4)", m.name)): continue
                     with open(os.path.join(d, m.name), "wb") as f: shutil.copyfileobj(t.extractfile(m), f)
                     os.replace(os.path.join(d, m.name), os.path.join(folder, "store", m.name))
-        if not os.path.exists(d + "/problem.txt"): return None
+        if not os.path.exists(d + "/problem.txt"): return None if os.path.exists(d + "/made.tar") else "nothing came back from it: neither results nor a reason"
         with open(d + "/problem.txt", encoding="utf-8", errors="replace") as f: return f.read().strip()
 
 
@@ -97,28 +98,30 @@ def tool():
     return base64.b64encode(b.getvalue()).decode()
 
 
-def send(left, part, folder, ask, wait):
-    """Starts a private notebook with this work. Its name."""
+def send(left, part, folder, ask, wait, note):
+    """Starts a private notebook with this work. Its name. note(name, sure): written before it starts, so that it is not forgotten if the answer is lost."""
     who = owner(ask); needs = sorted({n for j in left for n in make.needs(j)} - {j["out"] for j in left}); W = make.unfit(left, folder)
     if W: raise ValueError(f"{folder}: " + "; ".join(W))
-    word = hashlib.sha256(json.dumps([left, [make.digest(make.read(os.path.join(folder, n))) for n in needs], time.time()]).encode()).hexdigest()[:10]; data = []
+    word = hashlib.sha256(json.dumps([left, [make.digest(make.read(os.path.join(folder, n))) for n in needs]]).encode()).hexdigest()[:10]; data = []
     with tempfile.TemporaryDirectory() as d:
         if needs:
             i = os.path.join(d, "in"); os.mkdir(i); data = [f"{who}/videostar-in-{word}"]
             for n in needs: shutil.copyfile(os.path.join(folder, n), os.path.join(i, n))
             with open(os.path.join(i, "dataset-metadata.json"), "w") as f: json.dump({"title": f"videostar in {word}", "id": data[0], "licenses": [{"name": "other"}]}, f)
-            ask("datasets", "create", "-p", i)
+            def ready():
+                try: return "ready" in ask("datasets", "status", data[0]).lower()
+                except ValueError: return False                        # it does not know them yet
+            if not ready(): ask("datasets", "create", "-p", i)          # they are there if an earlier try got this far
             for _ in range(60):                                        # a notebook does not see pictures that Kaggle is still taking in
-                try: state = ask("datasets", "status", data[0])
-                except ValueError: state = ""                          # it does not know them yet
-                if "ready" in state.lower(): break
+                if ready(): break
                 wait(10)
             else: raise ValueError(f"Kaggle did not take in the pictures within ten minutes ({data[0]}). Nothing was started; try again")
         k = os.path.join(d, "notebook"); os.mkdir(k); name = f"{who}/videostar-{part}-{word}"
-        with open(os.path.join(k, "run.py"), "w") as f: f.write(SCRIPT % base64.b64encode(json.dumps({"jobs": left, "part": part, "needs": needs, "pip": PIP[part], "hours": HOURS, "tool": tool()}).encode()).decode())
+        with open(os.path.join(k, "run.py"), "w") as f: f.write(SCRIPT % base64.b64encode(json.dumps({"jobs": left, "part": part, "needs": needs, "guess": [seconds(part, j) for j in left], "pip": PIP[part], "hours": HOURS, "tool": tool()}).encode()).decode())
         with open(os.path.join(k, "kernel-metadata.json"), "w") as f: json.dump({"id": name, "title": f"videostar {part} {word}", "code_file": "run.py", "language": "python", "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": data, "competition_sources": [], "kernel_sources": [], "model_sources": []}, f)
-        say = ask("kernels", "push", "-p", k)
-        if "successfully pushed" not in say: raise ValueError("Kaggle did not start the notebook: " + say.splitlines()[-1])
+        note(name, False); say = ask("kernels", "push", "-p", k)
+        if "successfully pushed" not in say: note(None, False); raise ValueError("Kaggle did not start the notebook: " + say.splitlines()[-1])
+        note(name, True)
     return name
 
 
@@ -127,10 +130,21 @@ def run(film, part, folder, ask=ask, wait=time.sleep, clock=time.time):
     if not J: raise ValueError("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part))
     os.makedirs(folder, exist_ok=True); p = os.path.join(folder, NOTE)
     if part != "start": make.warn(film, part, J, folder)
+
+    def keep(name, sure):
+        if name is None: os.remove(p); return
+        with open(p + ".part", "w") as f: json.dump({"notebook": name, "part": part, "sent": clock(), "sure": sure}, f)
+        os.replace(p + ".part", p)
     with make.alone(folder):
-        problem = None
-        if os.path.exists(p):
-            note = plan.load(p); state = ask("kernels", "status", note["notebook"]).lower()
+        problem = None; note = plan.load(p) if os.path.exists(p) else None
+        if note:
+            try: state = ask("kernels", "status", note["notebook"])
+            except ValueError as e:
+                if note["sure"]: raise ValueError(f'{e}\nThe notebook {note["notebook"]} is not to be seen. If you deleted it, delete {p} too: then the work is sent anew') from None
+                if not re.search("cannot access|not found|40[34]", str(e), re.I): raise
+                os.remove(p); note = None                              # the answer to the sending was lost, and the notebook never came to be
+        if note:
+            state = (re.search(r'status "([^"]*)"', state) or [state, state])[1].lower()
             if not re.search("complete|error|cancel", state): print(f'the notebook {note["notebook"]} is at work or waits its turn, for {(clock() - note["sent"]) / 3600:.1f} hours now. Run the same command again later'); return LATER
             problem = fetch(note, folder, ask); os.remove(p)
             if note["part"] != part: bring(plan.jobs(film, note["part"]), folder)
@@ -138,7 +152,5 @@ def run(film, part, folder, ask=ask, wait=time.sleep, clock=time.time):
         left = bring(J, folder)
         if not left: print(f"all {len(J)} are there"); return 0
         if problem: print(f"{len(left)} are left. In the notebook this went wrong:\n{problem}\nRun the same command again to send them once more."); return 1
-        name = send(left, part, folder, ask, wait)
-        with open(p + ".part", "w") as f: json.dump({"notebook": name, "part": part, "sent": clock()}, f)
-        os.replace(p + ".part", p)
-        print(f"sent: {len(left)} to make, in {name}. A rough guess: {hours(part, left):.1f} of the 30 free hours of a week. Run the same command again later: it brings what is done"); return LATER
+        name = send(left, part, folder, ask, wait, keep)
+        print(f"sent: {len(left)} to make, in {name}. A rough guess: {sum(seconds(part, j) for j in left) / 3600 + .3:.1f} of the 30 free hours of a week. Run the same command again later: it brings what is done"); return LATER
