@@ -1,0 +1,621 @@
+{
+ "title": "The Winner",
+ "style": "No weapons, empty hands. Photorealistic frame from a live-action film, real people, natural skin, night exterior, narrow brick alley, wet asphalt reflecting sodium and neon light, heavy rain, anamorphic lens, shallow depth of field, 35mm film grain. No text.",
+ "motion": "Live-action film, real speed, natural human body mechanics, heavy weight, heavy rain, handheld camera, motion blur.",
+ "avoid": "slow motion, static, frozen, still picture, cartoon, 3d render, plastic skin, bare chest, change of clothes, extra arms, extra fingers, deformed hands, third person, face change, text, watermark, subtitles, overexposed, worst quality",
+ "budget": 6,
+ "people": {
+  "man": {
+   "is": "the muscular bald man of forty with the short black beard, in the black leather jacket over a black T-shirt and black jeans",
+   "sheet": "Portrait from the waist up of {man}, standing still, facing the camera, calm face.",
+   "seed": 1
+  },
+  "boy": {
+   "is": "the lean man of twenty-five with wet short blond hair, in the grey hoodie and black jeans",
+   "sheet": "Portrait from the waist up of {boy}, standing still, facing the camera, calm face.",
+   "seed": 2
+  }
+ },
+ "shots": [
+  {
+   "id": "charge",
+   "why": "He is strong, and he comes for us.",
+   "first": {
+    "draw": "Medium full shot from low angle: {man} sprints toward the camera down the alley, fists clenched, water exploding from his boots, face furious.",
+    "see": [
+     "man"
+    ],
+    "seeds": [
+     71,
+     72,
+     73
+    ],
+    "use": 72
+   },
+   "move": "The bald bearded man in the black leather jacket sprints straight at the camera at full speed, arms pumping, water exploding under his boots; when he reaches the camera he lunges and throws a punch past the lens. The camera moves backwards in front of him.",
+   "frames": 49,
+   "takes": [
+    101,
+    202
+   ]
+  },
+  {
+   "id": "fight",
+   "why": "The two are equals.",
+   "first": {
+    "draw": "Side view, both men from the knees up, a fist fight: at the left {man} throws a heavy right hook with his whole body; at the right {boy} ducks under it with his fists up by his chin, close range.",
+    "see": [
+     "man",
+     "boy"
+    ],
+    "seeds": [
+     71,
+     72,
+     73
+    ],
+    "use": 73
+   },
+   "move": "Brutal street fist fight. The blond man in the grey hoodie ducks under the punch, drives two fast punches into the body of the bald man, the bald man grunts, grabs him by the hoodie and swings a heavy elbow, the blond man's head snaps to the side and he staggers. Water flies off their hair and clothes. The camera circles them.",
+   "frames": 65,
+   "takes": [
+    101,
+    202
+   ]
+  },
+  {
+   "id": "crates",
+   "why": "The young one loses.",
+   "first": {
+    "draw": "Full shot: {man}, seen from behind at the left, has just kicked {boy} in the chest; {boy} flies backwards through the air toward a stack of empty wooden crates and cardboard boxes at the right, arms thrown forward, mouth open.",
+    "see": [
+     "man",
+     "boy"
+    ],
+    "seeds": [
+     71,
+     72,
+     73
+    ],
+    "use": 71
+   },
+   "move": "The blond man in the grey hoodie crashes backwards into the stack of wooden crates and cardboard boxes, the stack breaks apart and collapses on top of him, planks and boxes tumble over the wet ground, he hits the ground and rolls onto his side. The bald man in the leather jacket lowers his leg and walks toward him.",
+   "frames": 49,
+   "takes": [
+    101,
+    202
+   ]
+  },
+  {
+   "id": "down",
+   "why": "He does not give up.",
+   "first": {
+    "draw": "Low angle medium two-shot: {boy} is on one knee on the wet ground among broken crates, looking up, exhausted; {man} stands over him at the left with his right fist pulled back, about to punch.",
+    "see": [
+     "man",
+     "boy"
+    ],
+    "seeds": [
+     71,
+     72,
+     73
+    ],
+    "use": 71
+   },
+   "move": "The bald man in the leather jacket punches down hard; the blond man kneeling on the ground throws up both hands and catches the fist in front of his face, the impact shakes both of them, water sprays off, he pushes back and slowly starts to rise while holding the fist.",
+   "frames": 57,
+   "takes": [
+    101,
+    202
+   ]
+  },
+  {
+   "id": "hands",
+   "why": "The loser goes over into the winner.",
+   "first": {
+    "draw": "Tight medium two-shot in profile: {boy}, at the right, has caught the right wrist of {man}, at the left, with both hands and holds it; their faces are close, both strain. Thin glowing electric blue lines shine through the skin of the blond man's hands and forearms.",
+    "see": [
+     "man",
+     "boy"
+    ],
+    "seeds": [
+     61,
+     62,
+     63
+    ],
+    "use": 62
+   },
+   "move": "The blond man holds the hands of the bald man tight; glowing blue lines of light run from his hands along the bald man's arm up to his neck and face, the bald man jerks, tries to pull free, his head tips back and he shouts; the blond man's eyes close and he goes limp and sinks down out of the frame. Light flickers on their faces.",
+   "frames": 57,
+   "takes": [
+    101,
+    202
+   ]
+  },
+  {
+   "id": "eyes",
+   "why": "The winner is not himself any more.",
+   "first": {
+    "draw": "Extreme close-up portrait of {man}, head bowed, eyes closed, rain running over his face, blurred red neon behind him, serious, no expression.",
+    "see": [
+     "man"
+    ],
+    "seeds": [
+     61,
+     62,
+     63
+    ],
+    "use": 63
+   },
+   "move": "The bald bearded man stands still in the rain, breathing; he slowly raises his head, opens his eyes and his irises glow bright electric blue, thin blue lines light up under the skin of his neck, one corner of his mouth lifts into a slight smile. The camera pushes in slowly.",
+   "frames": 57,
+   "takes": [
+    101,
+    202
+   ]
+  }
+ ],
+ "cut": [
+  {
+   "shot": "charge",
+   "take": 202,
+   "from": 9,
+   "to": 48,
+   "sound": [
+    {
+     "what": "drum",
+     "at": 0.02,
+     "db": -5,
+     "pan": 0
+    },
+    {
+     "what": "splash",
+     "frame": 12,
+     "db": -14.0,
+     "pan": -0.15
+    },
+    {
+     "what": "splash",
+     "frame": 17,
+     "db": -12.9,
+     "pan": 0.15
+    },
+    {
+     "what": "splash",
+     "frame": 22,
+     "db": -11.8,
+     "pan": -0.15
+    },
+    {
+     "what": "splash",
+     "frame": 27,
+     "db": -10.7,
+     "pan": 0.15
+    },
+    {
+     "what": "splash",
+     "frame": 32,
+     "db": -9.6,
+     "pan": -0.15
+    },
+    {
+     "what": "splash",
+     "frame": 37,
+     "db": -8.5,
+     "pan": 0.15
+    },
+    {
+     "what": "drum",
+     "frame": 27,
+     "db": -6,
+     "pan": 0
+    },
+    {
+     "what": "grunt",
+     "frame": 35,
+     "db": -11,
+     "pan": -0.1,
+     "f": 98,
+     "d": 0.42
+    },
+    {
+     "what": "whoosh",
+     "frame": 44,
+     "db": -6,
+     "pan": 0.1
+    }
+   ]
+  },
+  {
+   "shot": "fight",
+   "take": 101,
+   "from": 2,
+   "to": 34,
+   "sound": [
+    {
+     "what": "punch",
+     "at": 0,
+     "db": -1,
+     "pan": 0.1
+    },
+    {
+     "what": "drum",
+     "at": 0,
+     "db": -2,
+     "pan": 0,
+     "f0": 42
+    },
+    {
+     "what": "whoosh",
+     "frame": 9,
+     "db": -10,
+     "pan": 0.2
+    },
+    {
+     "what": "punch",
+     "frame": 13,
+     "db": 0,
+     "pan": -0.25
+    },
+    {
+     "what": "grunt",
+     "frame": 13.5,
+     "db": -13,
+     "pan": -0.3,
+     "f": 92,
+     "d": 0.2
+    },
+    {
+     "what": "whoosh",
+     "frame": 18,
+     "db": -12,
+     "pan": 0.2
+    },
+    {
+     "what": "punch",
+     "frame": 21,
+     "db": -2,
+     "pan": -0.25
+    },
+    {
+     "what": "body",
+     "frame": 30,
+     "db": -2,
+     "pan": -0.2
+    },
+    {
+     "what": "drum",
+     "frame": 30,
+     "db": -5,
+     "pan": 0
+    }
+   ]
+  },
+  {
+   "shot": "fight",
+   "take": 202,
+   "from": 34,
+   "to": 59,
+   "sound": [
+    {
+     "what": "splash",
+     "frame": 38,
+     "db": -13,
+     "pan": -0.2
+    },
+    {
+     "what": "grunt",
+     "frame": 44,
+     "db": -13,
+     "pan": -0.1,
+     "f": 96,
+     "d": 0.2
+    },
+    {
+     "what": "punch",
+     "frame": 47,
+     "db": -1,
+     "pan": 0.2
+    },
+    {
+     "what": "punch",
+     "frame": 54,
+     "db": 1,
+     "pan": 0.25
+    },
+    {
+     "what": "drum",
+     "frame": 54,
+     "db": -3,
+     "pan": 0
+    },
+    {
+     "what": "grunt",
+     "frame": 55,
+     "db": -13,
+     "pan": 0.3,
+     "f": 140,
+     "d": 0.2
+    }
+   ]
+  },
+  {
+   "shot": "crates",
+   "take": 202,
+   "from": 0,
+   "to": 46,
+   "sound": [
+    {
+     "what": "body",
+     "at": 0.03,
+     "db": -3,
+     "pan": 0
+    },
+    {
+     "what": "crash",
+     "frame": 6.5,
+     "db": 1,
+     "pan": 0,
+     "d": 1.25,
+     "n": 44
+    },
+    {
+     "what": "drum",
+     "frame": 6.5,
+     "db": 0,
+     "pan": 0,
+     "f0": 40
+    },
+    {
+     "what": "splash",
+     "frame": 7,
+     "db": -9,
+     "pan": 0.2,
+     "big": 1
+    },
+    {
+     "what": "grunt",
+     "frame": 8,
+     "db": -13,
+     "pan": 0.3,
+     "f": 130,
+     "d": 0.3
+    },
+    {
+     "what": "splash",
+     "frame": 33,
+     "db": -13,
+     "pan": -0.3
+    },
+    {
+     "what": "splash",
+     "frame": 38,
+     "db": -12,
+     "pan": -0.1
+    },
+    {
+     "what": "splash",
+     "frame": 43,
+     "db": -11,
+     "pan": 0.1
+    }
+   ]
+  },
+  {
+   "shot": "down",
+   "take": 101,
+   "from": 25,
+   "to": 55,
+   "sound": [
+    {
+     "what": "breath",
+     "frame": 26,
+     "db": -15,
+     "pan": 0,
+     "d": 0.7,
+     "out": false
+    },
+    {
+     "what": "splash",
+     "frame": 30,
+     "db": -13,
+     "pan": 0,
+     "big": 1
+    },
+    {
+     "what": "breath",
+     "frame": 40,
+     "db": -13,
+     "pan": 0,
+     "d": 0.8
+    }
+   ]
+  },
+  {
+   "shot": "down",
+   "take": 202,
+   "from": 0,
+   "to": 10,
+   "fps": 11,
+   "sound": [
+    {
+     "what": "drum",
+     "at": 0,
+     "db": -5,
+     "pan": 0,
+     "f0": 40
+    },
+    {
+     "what": "breath",
+     "at": 0.2,
+     "db": -17,
+     "pan": -0.3,
+     "d": 0.55
+    }
+   ]
+  },
+  {
+   "shot": "hands",
+   "take": 101,
+   "from": 0,
+   "to": 44,
+   "sound": [
+    {
+     "what": "volts",
+     "at": 0,
+     "db": -13,
+     "pan": 0,
+     "d": 2.75
+    },
+    {
+     "what": "volts",
+     "frame": 14,
+     "db": -8,
+     "pan": 0,
+     "d": 1.85
+    },
+    {
+     "what": "drum",
+     "frame": 15,
+     "db": -2,
+     "pan": 0,
+     "f0": 38
+    },
+    {
+     "what": "grunt",
+     "frame": 17,
+     "db": -9,
+     "pan": -0.25,
+     "f": 88,
+     "d": 1.25
+    },
+    {
+     "what": "grunt",
+     "frame": 19,
+     "db": -13,
+     "pan": 0.3,
+     "f": 150,
+     "d": 0.9
+    }
+   ]
+  },
+  {
+   "shot": "eyes",
+   "take": 202,
+   "from": 0,
+   "to": 46,
+   "sound": [
+    {
+     "what": "breath",
+     "at": 0.15,
+     "db": -16,
+     "pan": 0,
+     "d": 0.7,
+     "out": false
+    },
+    {
+     "what": "volts",
+     "frame": 15,
+     "db": -19,
+     "pan": 0,
+     "d": 0.7
+    },
+    {
+     "what": "drum",
+     "frame": 16,
+     "db": -1,
+     "pan": 0,
+     "f0": 36
+    },
+    {
+     "what": "breath",
+     "frame": 33,
+     "db": -15,
+     "pan": 0,
+     "d": 0.7
+    },
+    {
+     "what": "drum",
+     "at": 2.92,
+     "db": 2,
+     "pan": 0,
+     "f0": 33
+    }
+   ]
+  }
+ ],
+ "score": [
+  [
+   0,
+   0.3
+  ],
+  [
+   2.36,
+   0.95
+  ],
+  [
+   2.46,
+   0.7
+  ],
+  [
+   6.08,
+   1
+  ],
+  [
+   9.0,
+   0.4
+  ],
+  [
+   10.92,
+   0.25
+  ],
+  [
+   11.83,
+   0.35
+  ],
+  [
+   12.83,
+   1.1
+  ],
+  [
+   14.57,
+   1.15
+  ],
+  [
+   14.72,
+   0.3
+  ],
+  [
+   17.54,
+   0.7
+  ]
+ ],
+ "high": [
+  [
+   0,
+   0
+  ],
+  [
+   11.83,
+   0
+  ],
+  [
+   14.57,
+   0.9
+  ],
+  [
+   14.72,
+   0.08
+  ],
+  [
+   15.62,
+   0.35
+  ],
+  [
+   17.54,
+   0.8
+  ]
+ ],
+ "rain": -34,
+ "tail": 1.25,
+ "beat": 2.6
+}
