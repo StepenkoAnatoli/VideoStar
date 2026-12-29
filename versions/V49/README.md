@@ -36,12 +36,22 @@ The plan's format is described at the top of `film/plan.py`. `film/films/the_win
 1. **Staged first, then drawn.** Every start picture is painted as a photo (`photo`: its last words) and then redrawn in the film's `style`. Asked for as a drawing at once, the two men posed for the viewer; staged as a photo, they fight. `starts.jpg` shows the drawings.
 2. **Moved by a model that learned from anime**, at full strength.
 3. **Drawings are held** for `step` finished frames (1, 2 or 3; 2 as a rule), and no picture is invented between two of them. `finish` enlarges them with a model made for drawings.
-4. **What an animator adds by hand** is code in `film/hand.py`: `blow` (two frames of ink on paper, two of paper on ink, two of the drawing in two tones), `lines` (wedges of ink towards a point). Two blows within a second are a fault: flashes can harm people with epilepsy.
+4. **What an animator adds by hand** is code in `film/hand.py`: `lines` (wedges of ink towards a point; white in a part whose picture is dark) and `blow`: the part ends on the drawn hit, which then stands for six frames, twice in ink and twice changed over. Who hits what is always seen. Two blows within a second are a fault: flashes can harm people with epilepsy.
 
-A blow and its sound name the same frame of the take, and come together with its drawing. Speed lines are black in a part whose picture is bright, and white in a dark one.
+## A film that makes sense
 
-`the_winner_anime.json` is the film as it was made on 29 December 2026: six shots of one take each, 12.8 s, 1920x1080. The estimates of this
-tool for it: 0.16 dollars for the start pictures, 1.60 for the takes, 0.11 for the finish; trying out how to draw came on top.
+The owner on the first anime film of this tool, 29 December 2026: the story does not hold together, people are too big or too small for the
+place, the punches do not land, and it looks made by AI. He was right. Each shot held three or four actions, the street was invented anew for
+every shot, and a flash covered the hits that never came. So now:
+
+- **One action for a shot.** More than 30 words in `move` is a fault in an anime film. What comes after the hit is the next shot.
+- **The ending is drawn too.** `last` is painted from the chosen first picture, and the movement arrives there. A fist that is to land on a jaw lies on it in `last`. A `blow` is allowed only there.
+- **One place.** `places` works like `people`: one picture of it, seen by every shot, and its measures in words. The painter is told that people have their natural size in it and that nobody else is there.
+- **`begins` and `ends`** say of every shot who is where. `look` prints them one after the other: each shot has to begin where the last one ended. Keep everybody on his side of the picture.
+- **The storyboard before the takes.** `look` lays the first and last picture of every shot into `board.jpg`. What is wrong there will be wrong in the film, and there it costs nearly nothing. `takes` of an anime film does not start before every shot says in `"checked"` what is seen: what touches what, how tall they are beside a door, how it follows from the shot before. Paint again with other seeds or other words until it is right.
+- **After the takes** look at every frame around a hit and at both sides of every cut. A face that melts, a hand that passes through, a stranger in the back, water from nowhere: another take, or cut before it. Never put a flash or a sound over a hit that is not there.
+
+`the_winner_anime.json` is the same story told by these rules: nine shots, one action each, one alley. **Nothing has been made from it yet**, so the pictures and takes have still to be looked at and the cut to be written.
 
 ## Without Modal
 
@@ -137,5 +147,5 @@ drawings, a blow in black and white, wedges of ink. None of their drawings or ch
 - No speech and no written words.
 - The sound models were measured, never heard by the one who made them. A person must listen.
 - The plan in the folder has the shots, seeds and cut of the film the owner saw. Its words were changed since: the portraits are described anew (their first words were not kept), the clothes are said in full, and every start picture has "No weapons, empty hands". Run again it gives other pictures, and the cut has to be chosen again.
-- In the anime film a stranger stands in the back of two shots, and the light on a face jumps once: the model adds what nobody asked for. More takes, or an earlier cut, are the way round it.
-- What was run on the rented card in this form: the whole anime film, from `start` to the finished `cut`; for realistic films a trial of one shot, with the commands above from `start` to the finished `cut`, and again into an empty folder, which took all five files from the store unpaid. `fetch`, and building the two images from the Dockerfiles in one go with `modal deploy`, were not run; the images were given by their ids.
+- Whether drawn endings, the fixed place and the one action really cure what the owner saw is not known: they came after the last film. A miniature of the video model takes the last picture in; the full one has not been asked.
+- What was run on the rented card: an anime film, from `start` to the finished `cut`, before `last`, `places` and `checked` existed; for realistic films a trial of one shot, with the commands above from `start` to the finished `cut`, and again into an empty folder, which took all five files from the store unpaid. `fetch`, and building the two images from the Dockerfiles in one go with `modal deploy`, were not run; the images were given by their ids.

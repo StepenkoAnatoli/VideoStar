@@ -230,7 +230,7 @@ def faults(film, paid=True):
 
 def blows(film):
     """[(seconds, [x, y])] of every blow, in the order of time."""
-    T = starts(film) if film.get("cut") else []; return [(T[k + 1] - BLOW / OUT, c["blow"]) for k, c in enumerate(film.get("cut", [])) if c.get("blow")]
+    return [(moment(film, k, c["to"]), c["blow"]) for k, c in enumerate(film.get("cut", [])) if c.get("blow")]
 
 
 REDRAW = "Change the style of the whole image to a 2D anime illustration: flat cel colours, black ink outlines on every object, on the walls, the ground and the things as well as the people. "

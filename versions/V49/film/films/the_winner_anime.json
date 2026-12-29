@@ -7,612 +7,386 @@
  "people": {
   "man": {
    "is": "the muscular bald man of forty with the short black beard, in the black leather jacket over a black T-shirt and black jeans",
-   "sheet": "Portrait from the waist up of {man}, standing still, facing the camera, calm face.",
+   "sheet": "Full figure of {man}, standing still, facing the camera, calm face.",
    "seed": 1
   },
   "boy": {
    "is": "the lean man of twenty-five with wet short blond hair, in the grey hoodie and black jeans",
-   "sheet": "Portrait from the waist up of {boy}, standing still, facing the camera, calm face.",
+   "sheet": "Full figure of {boy}, standing still, facing the camera, calm face.",
    "seed": 2
   }
  },
  "shots": [
   {
    "id": "charge",
-   "why": "He is strong, and he comes for us.",
+   "why": "He is strong, and he comes for him.",
+   "begins": "{man} is at the left, ten steps from {boy}, who stands at the right before the crates.",
+   "ends": "{man} is one step from {boy}, his right fist drawn back.",
    "first": {
-    "draw": "Medium full shot from low angle: {man} sprints toward the camera down the alley, fists clenched, water exploding from his boots, face furious.",
+    "draw": "Wide side view, both seen from head to foot: {man} runs from the left; {boy} stands at the right before the crates, fists up.",
     "see": [
-     "man"
+     "man",
+     "boy",
+     "alley"
     ],
     "seeds": [
-     71,
-     72,
-     73
+     1,
+     2,
+     3
     ],
-    "use": 72
+    "use": 1
    },
-   "move": "The bald bearded man in the black leather jacket sprints straight at the camera at full speed, arms pumping, water exploding under his boots; when he reaches the camera he lunges and throws a punch past the lens. The camera moves backwards in front of him.",
-   "frames": 49,
+   "last": {
+    "draw": "Side view from the knees up: {man}, at the left, is one step away from {boy}, at the right, with his right fist drawn back behind his shoulder.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "move": "{man} runs up to {boy} and draws his fist back.",
+   "frames": 33,
    "takes": [
-    11
+    1,
+    2
    ]
   },
   {
-   "id": "fight",
-   "why": "The two are equals.",
+   "id": "duck",
+   "why": "The young one is quicker.",
+   "begins": "{man} is one step from {boy}, his right fist drawn back.",
+   "ends": "{boy} is bent down under the stretched arm of {man}; the fist is over his back.",
    "first": {
-    "draw": "Side view, both men from the knees up, a fist fight: at the left {man} throws a heavy right hook with his whole body; at the right {boy} ducks under it with his fists up by his chin, close range.",
+    "draw": "Side view from the knees up: {man}, at the left, with his right fist drawn back; {boy}, at the right, looks at the fist.",
     "see": [
      "man",
-     "boy"
+     "boy",
+     "alley"
     ],
     "seeds": [
-     71,
-     72,
-     73
+     1,
+     2,
+     3
     ],
-    "use": 73
+    "use": 1
    },
-   "move": "Brutal street fist fight. The blond man in the grey hoodie ducks under the punch, drives two fast punches into the body of the bald man, the bald man grunts, grabs him by the hoodie and swings a heavy elbow, the blond man's head snaps to the side and he staggers. Water flies off their hair and clothes. The camera circles them.",
-   "frames": 49,
+   "last": {
+    "draw": "Side view from the knees up: the right arm of {man}, at the left, is stretched out over the back of {boy}, who is bent low under it.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "move": "{man} punches, and {boy} ducks under his arm.",
+   "frames": 25,
    "takes": [
-    11
+    1,
+    2
+   ]
+  },
+  {
+   "id": "body",
+   "why": "He can hit too.",
+   "begins": "{boy} is bent down under the stretched arm of {man}.",
+   "ends": "The right fist of {boy} is in the stomach of {man}, who bends over it.",
+   "first": {
+    "draw": "Close side view: {boy}, at the right, bent low, his right fist drawn back beside his hip; over him {man}, at the left, his stomach open.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "last": {
+    "draw": "Close side view: the right fist of {boy}, at the right, is pressed deep into the stomach of {man}, at the left, who bends over the arm with open mouth.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "move": "{boy} drives his fist into the stomach of {man}.",
+   "frames": 17,
+   "takes": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": "kick",
+   "why": "The big one is stronger.",
+   "begins": "{man}, bent, holds {boy} by the hood with his left hand.",
+   "ends": "The sole of the right boot of {man} is on the chest of {boy}, whose feet leave the ground.",
+   "first": {
+    "draw": "Side view from head to foot: {man}, at the left, holds {boy}, at the right, by the hood with his left hand and lifts his right knee between them.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "last": {
+    "draw": "Side view from head to foot: the right leg of {man}, at the left, is stretched, the sole of his boot flat on the chest of {boy}, at the right, who is thrown back with both feet off the ground.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "move": "{man} kicks {boy} in the chest.",
+   "frames": 17,
+   "takes": [
+    1,
+    2
    ]
   },
   {
    "id": "crates",
    "why": "The young one loses.",
+   "begins": "{boy} flies backwards, half a metre before the crates at the right.",
+   "ends": "{boy} lies on his back in the broken crates.",
    "first": {
-    "draw": "Full shot: {man}, seen from behind at the left, has just kicked {boy} in the chest; {boy} flies backwards through the air toward a stack of empty wooden crates and cardboard boxes at the right, arms thrown forward, mouth open.",
+    "draw": "Side view: {boy} flies backwards through the air, arms forward, his back half a metre from the stack of crates at the right.",
     "see": [
-     "man",
-     "boy"
+     "boy",
+     "alley"
     ],
     "seeds": [
-     71,
-     72,
-     73
+     1,
+     2,
+     3
     ],
-    "use": 71
+    "use": 1
    },
-   "move": "The blond man in the grey hoodie crashes backwards into the stack of wooden crates and cardboard boxes, the stack breaks apart and collapses on top of him, planks and boxes tumble over the wet ground, he hits the ground and rolls onto his side. The bald man in the leather jacket lowers his leg and walks toward him.",
-   "frames": 49,
+   "last": {
+    "draw": "Side view: {boy} lies on his back in the broken wooden crates at the right, planks over his legs, eyes closed.",
+    "see": [
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "move": "{boy} crashes backwards into the crates, and they break under him.",
+   "frames": 25,
    "takes": [
-    11
+    1,
+    2
    ]
   },
   {
-   "id": "down",
+   "id": "knee",
    "why": "He does not give up.",
+   "begins": "{boy} is on one knee among the broken crates; {man} stands over him at the left, right fist raised.",
+   "ends": "{boy} holds the right fist of {man} with both hands before his face.",
    "first": {
-    "draw": "Low angle medium two-shot: {boy} is on one knee on the wet ground among broken crates, looking up, exhausted; {man} stands over him at the left with his right fist pulled back, about to punch.",
+    "draw": "Low side view: {boy}, at the right, on one knee among broken crates, looks up at {man}, who stands at the left with his right fist raised.",
     "see": [
      "man",
-     "boy"
+     "boy",
+     "alley"
     ],
     "seeds": [
-     71,
-     72,
-     73
+     1,
+     2,
+     3
     ],
-    "use": 73
+    "use": 1
    },
-   "move": "The bald man in the leather jacket punches down hard; the blond man kneeling on the ground throws up both hands and catches the fist in front of his face, the impact shakes both of them, water sprays off, he pushes back and slowly starts to rise while holding the fist.",
-   "frames": 49,
+   "last": {
+    "draw": "Low side view: {boy}, at the right, on one knee, holds the right fist of {man}, at the left, with both hands before his face; both strain.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "move": "{man} punches down, and {boy} catches the fist with both hands.",
+   "frames": 17,
    "takes": [
-    11
+    1,
+    2
    ]
   },
   {
-   "id": "hands",
-   "why": "The loser goes over into the winner.",
+   "id": "light",
+   "why": "Something of the young one goes over into the big one.",
+   "begins": "{boy} holds the right fist of {man} with both hands.",
+   "ends": "Blue lines shine in the skin of {man} from his fist up to his face.",
    "first": {
-    "draw": "Tight medium two-shot in profile: {boy}, at the right, has caught the right wrist of {man}, at the left, with both hands and holds it; their faces are close, both strain. Thin glowing electric blue lines shine through the skin of the blond man's hands and forearms.",
+    "draw": "Close side view: the two hands of {boy}, at the right, round the right fist of {man}, at the left; the skin of the hands of the blond man shines blue.",
     "see": [
      "man",
-     "boy"
+     "boy",
+     "alley"
     ],
     "seeds": [
-     61,
-     62,
-     63
+     1,
+     2,
+     3
     ],
-    "use": 63
+    "use": 1
    },
-   "move": "The blond man holds the hands of the bald man tight; glowing blue lines of light run from his hands along the bald man's arm up to his neck and face, the bald man jerks, tries to pull free, his head tips back and he shouts; the blond man's eyes close and he goes limp and sinks down out of the frame. Light flickers on their faces.",
-   "frames": 49,
+   "last": {
+    "draw": "Close side view: the hands of {boy}, at the right, round the fist of {man}, at the left; thin blue lines shine in the skin of the bald man, from his fist up his neck to his face; his eyes are wide.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "move": "Thin blue lines run from the hands of {boy} up the arm of {man} to his face.",
+   "frames": 33,
    "takes": [
-    11
+    1,
+    2
+   ]
+  },
+  {
+   "id": "empty",
+   "why": "The young one is gone.",
+   "begins": "{boy}, on his knees, still holds the fist of {man}, who stands.",
+   "ends": "{boy} lies still on the ground at the right; {man} stands at the left, his head bowed.",
+   "first": {
+    "draw": "Side view from head to foot: {boy}, at the right, on his knees, eyes closed, his hands slide from the fist of {man}, who stands at the left.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "last": {
+    "draw": "Side view from head to foot: {boy} lies still on the wet ground at the right; {man} stands at the left with bowed head and hanging arms.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "move": "The hands of {boy} let go, and he sinks to the ground.",
+   "frames": 25,
+   "takes": [
+    1,
+    2
    ]
   },
   {
    "id": "eyes",
    "why": "The winner is not himself any more.",
+   "begins": "{man} stands with bowed head; {boy} lies behind him on the ground.",
+   "ends": "{man} looks at us, and his eyes shine blue.",
    "first": {
-    "draw": "Extreme close-up portrait of {man}, head bowed, eyes closed, rain running over his face, blurred red neon behind him, serious, no expression.",
+    "draw": "Portrait from the chest up: {man}, head bowed, eyes closed; behind him, out of focus, {boy} lies on the ground.",
     "see": [
-     "man"
+     "man",
+     "boy",
+     "alley"
     ],
     "seeds": [
-     61,
-     62,
-     63
+     1,
+     2,
+     3
     ],
-    "use": 61
+    "use": 1
    },
-   "move": "The bald bearded man stands in the rain and breathes; he raises his head slowly and looks straight at us, his irises light up in bright electric blue, thin blue lines light up under the skin of his neck, one corner of his mouth lifts into a slight smile. The camera pushes in.",
-   "frames": 49,
+   "last": {
+    "draw": "Portrait from the chest up: {man} looks straight at us, his irises shine bright blue, one corner of his mouth lifted; behind him, out of focus, {boy} lies on the ground.",
+    "see": [
+     "man",
+     "boy",
+     "alley"
+    ],
+    "seeds": [
+     1,
+     2,
+     3
+    ],
+    "use": 1
+   },
+   "move": "{man} raises his head slowly and opens his eyes.",
+   "frames": 33,
    "takes": [
-    11
+    1,
+    2
    ]
   }
  ],
- "cut": [
-  {
-   "shot": "charge",
-   "take": 11,
-   "from": 5,
-   "to": 35,
-   "lines": {
-    "at": [
-     0.48,
-     0.3
-    ],
-    "from": 24,
-    "to": 35
-   },
-   "sound": [
-    {
-     "what": "drum",
-     "at": 0,
-     "db": -5,
-     "pan": 0
-    },
-    {
-     "what": "splash",
-     "frame": 8,
-     "db": -14,
-     "pan": -0.15
-    },
-    {
-     "what": "splash",
-     "frame": 13,
-     "db": -13,
-     "pan": 0.15
-    },
-    {
-     "what": "splash",
-     "frame": 18,
-     "db": -12,
-     "pan": -0.15
-    },
-    {
-     "what": "splash",
-     "frame": 23,
-     "db": -11,
-     "pan": 0.15
-    },
-    {
-     "what": "splash",
-     "frame": 28,
-     "db": -10,
-     "pan": -0.15
-    },
-    {
-     "what": "splash",
-     "frame": 33,
-     "db": -9,
-     "pan": 0.15
-    },
-    {
-     "what": "drum",
-     "frame": 20,
-     "db": -6,
-     "pan": 0
-    },
-    {
-     "what": "grunt",
-     "frame": 26,
-     "db": -11,
-     "pan": -0.1,
-     "f": 98,
-     "d": 0.42
-    },
-    {
-     "what": "whoosh",
-     "frame": 33,
-     "db": -6,
-     "pan": 0.1
-    }
-   ]
-  },
-  {
-   "shot": "fight",
-   "take": 11,
-   "from": 4,
-   "to": 47,
-   "fps": 20,
-   "blow": [
-    {
-     "frame": 20,
-     "at": [
-      0.3,
-      0.24
-     ]
-    }
-   ],
-   "sound": [
-    {
-     "what": "whoosh",
-     "frame": 5,
-     "db": -10,
-     "pan": 0.2
-    },
-    {
-     "what": "punch",
-     "frame": 8,
-     "db": -1,
-     "pan": -0.25
-    },
-    {
-     "what": "grunt",
-     "frame": 9,
-     "db": -13,
-     "pan": -0.3,
-     "f": 92,
-     "d": 0.2
-    },
-    {
-     "what": "whoosh",
-     "frame": 16,
-     "db": -11,
-     "pan": 0.2
-    },
-    {
-     "what": "punch",
-     "frame": 20,
-     "db": 1,
-     "pan": -0.25
-    },
-    {
-     "what": "drum",
-     "frame": 20,
-     "db": -2,
-     "pan": 0,
-     "f0": 42
-    },
-    {
-     "what": "splash",
-     "frame": 28,
-     "db": -13,
-     "pan": -0.2
-    },
-    {
-     "what": "grunt",
-     "frame": 36,
-     "db": -12,
-     "pan": -0.2,
-     "f": 96,
-     "d": 0.2
-    },
-    {
-     "what": "whoosh",
-     "frame": 39,
-     "db": -10,
-     "pan": 0.1
-    },
-    {
-     "what": "punch",
-     "frame": 43,
-     "db": 0,
-     "pan": -0.1
-    },
-    {
-     "what": "body",
-     "frame": 45,
-     "db": -3,
-     "pan": 0.2
-    }
-   ]
-  },
-  {
-   "shot": "crates",
-   "take": 11,
-   "from": 4,
-   "to": 30,
-   "blow": [
-    {
-     "frame": 6,
-     "at": [
-      0.6,
-      0.35
-     ]
-    }
-   ],
-   "sound": [
-    {
-     "what": "body",
-     "frame": 6,
-     "db": 0,
-     "pan": 0
-    },
-    {
-     "what": "punch",
-     "frame": 6,
-     "db": 0,
-     "pan": 0
-    },
-    {
-     "what": "grunt",
-     "frame": 7,
-     "db": -12,
-     "pan": 0.3,
-     "f": 130,
-     "d": 0.3
-    },
-    {
-     "what": "crash",
-     "frame": 11,
-     "db": 1,
-     "pan": 0,
-     "d": 1.25,
-     "n": 44
-    },
-    {
-     "what": "drum",
-     "frame": 11,
-     "db": 0,
-     "pan": 0,
-     "f0": 40
-    },
-    {
-     "what": "splash",
-     "frame": 12,
-     "db": -9,
-     "pan": 0.2,
-     "big": 1
-    },
-    {
-     "what": "splash",
-     "frame": 26,
-     "db": -13,
-     "pan": -0.3
-    }
-   ]
-  },
-  {
-   "shot": "down",
-   "take": 11,
-   "from": 7,
-   "to": 32,
-   "blow": [
-    {
-     "frame": 13,
-     "at": [
-      0.42,
-      0.3
-     ]
-    }
-   ],
-   "sound": [
-    {
-     "what": "whoosh",
-     "frame": 10,
-     "db": -8,
-     "pan": -0.2
-    },
-    {
-     "what": "punch",
-     "frame": 13,
-     "db": 0,
-     "pan": 0
-    },
-    {
-     "what": "drum",
-     "frame": 13,
-     "db": -2,
-     "pan": 0,
-     "f0": 40
-    },
-    {
-     "what": "splash",
-     "frame": 14,
-     "db": -6,
-     "pan": 0,
-     "big": 1
-    },
-    {
-     "what": "grunt",
-     "frame": 22,
-     "db": -12,
-     "pan": 0.2,
-     "f": 140,
-     "d": 0.4
-    },
-    {
-     "what": "breath",
-     "frame": 27,
-     "db": -14,
-     "pan": 0.2,
-     "d": 0.6
-    }
-   ]
-  },
-  {
-   "shot": "hands",
-   "take": 11,
-   "from": 3,
-   "to": 26,
-   "sound": [
-    {
-     "what": "volts",
-     "at": 0,
-     "db": -13,
-     "pan": 0,
-     "d": 1.6
-    },
-    {
-     "what": "volts",
-     "frame": 13,
-     "db": -7,
-     "pan": 0,
-     "d": 1.1
-    },
-    {
-     "what": "drum",
-     "frame": 14,
-     "db": -2,
-     "pan": 0,
-     "f0": 38
-    },
-    {
-     "what": "grunt",
-     "frame": 16,
-     "db": -8,
-     "pan": -0.25,
-     "f": 88,
-     "d": 0.8
-    },
-    {
-     "what": "grunt",
-     "frame": 18,
-     "db": -14,
-     "pan": 0.3,
-     "f": 150,
-     "d": 0.5
-    }
-   ]
-  },
-  {
-   "shot": "eyes",
-   "take": 11,
-   "from": 3,
-   "to": 46,
-   "lines": {
-    "at": [
-     0.55,
-     0.32
-    ],
-    "from": 40,
-    "to": 46
-   },
-   "sound": [
-    {
-     "what": "breath",
-     "at": 0,
-     "db": -16,
-     "pan": 0,
-     "d": 0.6,
-     "out": false
-    },
-    {
-     "what": "volts",
-     "frame": 12,
-     "db": -17,
-     "pan": 0,
-     "d": 0.7
-    },
-    {
-     "what": "drum",
-     "frame": 14,
-     "db": -1,
-     "pan": 0,
-     "f0": 36
-    },
-    {
-     "what": "splash",
-     "frame": 26,
-     "db": -13,
-     "pan": 0
-    },
-    {
-     "what": "splash",
-     "frame": 31,
-     "db": -12,
-     "pan": 0
-    },
-    {
-     "what": "splash",
-     "frame": 36,
-     "db": -11,
-     "pan": 0
-    },
-    {
-     "what": "whoosh",
-     "frame": 43,
-     "db": -5,
-     "pan": 0
-    },
-    {
-     "what": "drum",
-     "frame": 46,
-     "db": 2,
-     "pan": 0,
-     "f0": 33
-    }
-   ]
-  }
- ],
+ "cut": [],
  "rain": -34,
  "tail": 1.25,
  "beat": 2.6,
  "kind": "anime",
  "photo": "No weapons, empty hands. Photorealistic frame from a live-action film, real people, natural skin, night exterior, narrow brick alley, wet asphalt reflecting sodium and neon light, heavy rain, anamorphic lens, shallow depth of field, 35mm film grain. No text.",
- "score": [
-  [
-   0,
-   0.35
-  ],
-  [
-   1.92,
-   0.9
-  ],
-  [
-   4.08,
-   1
-  ],
-  [
-   5.75,
-   0.6
-  ],
-  [
-   7.33,
-   1.1
-  ],
-  [
-   8.69,
-   1.15
-  ],
-  [
-   8.79,
-   0.35
-  ],
-  [
-   11.5,
-   1
-  ]
- ],
- "high": [
-  [
-   0,
-   0
-  ],
-  [
-   7.33,
-   0
-  ],
-  [
-   8.69,
-   0.9
-  ],
-  [
-   8.79,
-   0.08
-  ],
-  [
-   11.5,
-   0.8
-  ]
- ]
+ "places": {
+  "alley": {
+   "is": "a brick alley four metres wide, at night in the rain, two wooden doors two metres high in the left wall, a stack of empty wooden crates as high as a man against the right wall, one street lamp at its far end",
+   "sheet": "Wide view down {alley}. Nobody is there.",
+   "seed": 3
+  }
+ }
 }

@@ -7,18 +7,20 @@ import numpy as np
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE)
 from film import __main__ as cli, cut, hand, here, kaggle, look, make, plan, sound
 
+COST = [0.08, 0.51, 0.07]
 MARKS = ["966f7147f805abe8f9b12c64", "fb90782da7f2d2145deacc11", "70c33cb748738776edce0365", "dff73d697d0948c4dbb9adb6"]
 FILM = plan.load(os.path.join(HERE, "film", "films", "the_winner.json"))
 
 
 def small():
     return dict(title="T 1", style="photo.", motion="real speed.", budget=2, people={"ann": {"is": "a tall woman", "sheet": "Portrait of {ann}.", "seed": 3}},
-                shots=[dict(id="run", why="she comes", first=dict(draw="{ann} runs", see=["ann"], seeds=[1, 2], use=2), move="{ann} runs at us", frames=17, takes=[5, 6])],
+                shots=[dict(id="run", why="she comes", begins="{ann} is far away", ends="{ann} is here", first=dict(draw="{ann} runs", see=["ann"], seeds=[1, 2], use=2), move="{ann} runs at us", frames=17, takes=[5, 6])],
                 cut=[{"shot": "run", "take": 5, "from": 2, "to": 10, "sound": [{"what": "punch", "frame": 6, "db": -3}]}, {"shot": "run", "take": 6, "from": 0, "to": 8, "fps": 8}], tail=.5)
 
 
 def drawn():
-    x = small(); x.update(kind="anime", photo="film still."); x["cut"] = [{"shot": "run", "take": 5, "from": 2, "to": 12, "blow": [{"frame": 7, "at": [.5, .4]}], "lines": {"at": [.5, .5], "from": 3, "to": 5}, "sound": [{"what": "punch", "frame": 7}]}, {"shot": "run", "take": 6, "from": 0, "to": 16, "step": 3}]; return x
+    x = small(); x.update(kind="anime", photo="film still.", places={"yard": {"is": "a yard with one door", "sheet": "{yard}, empty."}}); t = x["shots"][0]; t["first"]["see"].append("yard"); t["last"] = dict(draw="{ann} hits the door", see=["ann", "yard"], seeds=[7])
+    x["cut"] = [{"shot": "run", "take": 5, "from": 2, "to": 16, "blow": [.5, .4], "lines": {"at": [.5, .5], "from": 3, "to": 5}, "sound": [{"what": "punch", "frame": 16}]}, {"shot": "run", "take": 6, "from": 0, "to": 16, "step": 3}]; return x
 
 
 def write(path, F, fps=16):
@@ -295,16 +297,16 @@ class Free(unittest.TestCase):
     def go(self, f, part, now=0): return quiet(kaggle.run, f, part, self.d, self.k, lambda s: None, lambda: now)
 
     def test_a_film_is_made_in_notebooks(self):
-        f = drawn(); r, o = self.go(f, "start"); self.assertEqual(r, 3); self.assertIn("sent: 5 to make", o); m = self.k.meta
+        f = drawn(); r, o = self.go(f, "start"); self.assertEqual(r, 3); self.assertIn("sent: 8 to make", o); m = self.k.meta
         self.assertEqual((m["is_private"], m["enable_gpu"], m["enable_internet"], m["machine_shape"], m["dataset_sources"]), (True, True, True, "NvidiaTeslaT4", [])); self.assertEqual(m["id"].split("/")[1], m["title"].replace(" ", "-"))
-        r, o = self.go(f, "start", 7200); self.assertEqual(r, 3); self.assertIn("for 2.0 hours", o); self.assertEqual(len(self.k.work()), 5); r, o = self.go(f, "start"); self.assertEqual(r, 0, o); self.assertIsNotNone(look.picture(self.d + "/run_2.png"))
-        self.assertEqual(self.go(f, "takes")[0], 3); self.assertEqual(sorted(sum((list(x) for x in self.k.data.values()), [])), ["run_2.png"]); self.assertEqual(len(self.k.work()), 2); self.assertEqual(self.go(f, "takes")[0], 0)
+        r, o = self.go(f, "start", 7200); self.assertEqual(r, 3); self.assertIn("for 2.0 hours", o); self.assertEqual(len(self.k.work()), 8); r, o = self.go(f, "start"); self.assertEqual(r, 0, o); self.assertIsNotNone(look.picture(self.d + "/run_2.png"))
+        self.assertEqual(self.go(f, "takes")[0], 3); self.assertEqual(sorted(sum((list(x) for x in self.k.data.values()), [])), ["run_2.png", "run_end7.png"]); self.assertEqual(len(self.k.work()), 2); self.assertEqual(self.go(f, "takes")[0], 0)
         self.assertEqual(self.go(f, "finish")[0], 3); self.k.work(); self.assertEqual(self.go(f, "finish")[0], 0); self.assertTrue(all(cut.finished(f, q, self.d) for q in (0, 1))); n = self.k.said.count(("kernels", "push")); self.assertEqual(n, 3)
         self.assertEqual([self.go(f, q)[0] for q in ("start", "takes", "finish")], [0, 0, 0]); self.assertEqual([go(f, q, self.d) for q in ("start", "takes", "finish")], [0, 0, 0]); self.assertEqual(self.k.said.count(("kernels", "push")), n)          # Modal would not be paid for them either
 
     def test_what_was_made_before_it_broke_is_kept_and_the_rest_is_not_sent_unasked(self):
-        f = drawn(); self.k.breaks = 3; self.go(f, "start"); self.k.work(); r, o = self.go(f, "start"); self.assertEqual(r, 1); self.assertIn("2 are left", o); self.assertIn("out of memory", o); self.assertTrue(os.path.exists(self.d + "/run_1.photo.png"))
-        self.k.breaks = None; r, o = self.go(f, "start"); self.assertEqual(r, 3); self.assertIn("sent: 2 to make", o); self.assertEqual(len(self.k.work()), 2); self.assertEqual(self.go(f, "start")[0], 0)
+        f = drawn(); self.k.breaks = 3; self.go(f, "start"); self.k.work(); r, o = self.go(f, "start"); self.assertEqual(r, 1); self.assertIn("5 are left", o); self.assertIn("out of memory", o); self.assertTrue(os.path.exists(self.d + "/run_1.photo.png"))
+        self.k.breaks = None; r, o = self.go(f, "start"); self.assertEqual(r, 3); self.assertIn("sent: 5 to make", o); self.assertEqual(len(self.k.work()), 5); self.assertEqual(self.go(f, "start")[0], 0)
 
     def test_a_notebook_that_died_or_is_empty_is_told_and_not_sent_again_unasked(self):
         os.makedirs(self.k.root + "/kaggle/working")
@@ -445,22 +447,22 @@ class Anime(unittest.TestCase):
         c = lambda x: x["cut"][0]
         bad('"real" or "anime"', lambda x: x.update(kind="manga")); bad('"real" or "anime"', lambda x: x.update(kind=["anime"])); bad("photo", lambda x: x.pop("photo")); bad("nobody is called", lambda x: x.update(photo="{bob}")); bad("only an anime film", lambda x: x.update(kind="real"))
         for v in (0, 4, 1.5, True, None, "2"): bad("step 1, 2 or 3", lambda x: c(x).update(step=v))
-        for v in (None, {}, "7"): bad("blow is not a list", lambda x: c(x).update(blow=v))
-        for v in (None, 7, {}, {"frame": 7}, {"frame": 7, "at": [.5]}, {"frame": 7, "at": [.5, 2]}, {"frame": 99, "at": [.5, .5]}, {"frame": "7", "at": [.5, .5]}, {"frame": 7, "at": [.5, .5], "size": 2}): bad("a blow is", lambda x: c(x).update(blow=[v]))
-        for v in (None, [.5, .5], {}, {"at": [.5, float("nan")]}, {"at": [.5, .5], "to": "x"}, {"at": [.5, .5], "until": 5}): bad("lines are", lambda x: c(x).update(lines=v))
-        for v in (1, 13, 16, 60): bad("lies outside its part", lambda x: c(x).update(blow=[{"frame": v, "at": [.5, .5]}]))              # it would never be seen
-        for v in (12, 11): bad("ends before its blow", lambda x: c(x).update(blow=[{"frame": v, "at": [.5, .5]}]))                       # it would run on into the next part
-        for v in ({"from": 5, "to": 4}, {"from": 13, "to": 20}, {"from": 5, "to": 5}): bad("no drawing for the lines", lambda x: c(x).update(lines=dict(v, at=[.5, .5])))
-        for k, v in (("step", 2), ("blow", []), ("lines", {"at": [0, 0]})):
+        for v in (None, 7, {}, [], [.5], [.5, 2], ["x", 0], [{"frame": 7, "at": [.5, .5]}]): bad("a blow is [x, y]", lambda x: c(x).update(blow=v))
+        bad("the last picture", lambda x: c(x).update(to=12)); bad('needs a shot with a "last" picture', lambda x: x["shots"][0].pop("last")); bad("One action for a shot", lambda x: x["shots"][0].update(move="she runs " * 16))
+        for e in ("begins", "ends"): bad(f'"{e}": say who', lambda x: x["shots"][0].pop(e))
+        bad("a person and a place", lambda x: x["places"].update(ann={"is": "a", "sheet": "b"})); bad("nor a place", lambda x: x["shots"][0]["last"].update(see=["street"])); bad("last.seeds", lambda x: x["shots"][0]["last"].update(seeds=[])); bad("no last picture", lambda x: x["shots"][0].update(last=None)); bad("places", lambda x: x.update(places=[])); bad('"use" is not one', lambda x: x["shots"][0]["last"].update(use=3)); bad('"checked"', lambda x: x["shots"][0].update(checked=""))
+        for v in ({"from": 5, "to": 4}, {"from": 17, "to": 20}, {"from": 5, "to": 5}): bad("no drawing for the lines", lambda x: c(x).update(lines=dict(v, at=[.5, .5])))
+        for k, v in (("step", 2), ("blow", [0, 0]), ("lines", {"at": [0, 0]})):
             x = small(); x["cut"][0][k] = v; self.assertTrue(any(f'"{k}" is not known' in q for q in plan.faults(x)))           # a real film has no such things
 
     def test_flashes_that_could_harm_are_a_fault(self):
-        x = drawn(); x["shots"][0]["frames"] = 49; c = x["cut"][0]; c["to"] = 40; c["blow"] = [{"frame": q, "at": [.5, .5]} for q in (5, 30)]; self.assertEqual(plan.faults(x), []); c["blow"][1]["frame"] = 15; self.assertTrue(any("epilepsy" in q for q in plan.faults(x)))
-        x = drawn(); x["cut"] = [dict(x["cut"][0], take=q, blow=[{"frame": 7, "at": [0, 1]}]) for q in (5, 6)]; self.assertTrue(any("epilepsy" in q for q in plan.faults(x)))          # in two parts as well
-        for before in range(0, 24):                                    # a second is a second, wherever the two stand
-            x = drawn(); x["shots"][0]["frames"] = 81; x["cut"] = [{"shot": "run", "take": 5, "from": 0, "to": 24 + before, "fps": 24, "step": 1}, {"shot": "run", "take": 6, "from": 0, "to": 80, "fps": 24, "step": 1, "blow": [{"frame": q, "at": [0, 0]} for q in (5, 40, 64)]}]
-            self.assertEqual(plan.faults(x), []); x["cut"][1]["blow"][2]["frame"] = 63; self.assertTrue(any("epilepsy" in q for q in plan.faults(x)), before)
-        im = cv2.merge([np.tile(np.linspace(0, 120, 160).astype(np.uint8), (90, 1))] * 3); red = hand.blow(im, 5, [.5, .5], 3); self.assertGreater(red[..., 2].mean(), red[..., 1].mean() + 40); L = [60] + [hand.blow(im, k, [.5, .5], 3).mean() for k in range(hand.BLOW)] + [60]; self.assertGreater(L[1], 110); D = [np.sign(b - a) for a, b in zip(L, L[1:]) if abs(b - a) > 25]; self.assertLessEqual(sum(a != b for a, b in zip(D, D[1:])) + 1, 4)      # there and back: two flashes at most
+        def two(gap):
+            x = drawn(); x["cut"] = [dict(x["cut"][0], sound=[]), dict(x["cut"][0], take=6, sound=[], fps=24, step=1, **{"from": 16 - gap})]; return any("epilepsy" in q for q in plan.faults(x))
+        self.assertTrue(two(3)); x = drawn(); x["shots"][0]["frames"] = 41
+        for before in range(12):                                       # a second is a second, wherever the two stand
+            f = lambda n: [{"shot": "run", "take": 5, "from": 0, "to": 12 + before, "fps": 24, "step": 1}] + [{"shot": "run", "take": 6, "from": 40 - n, "to": 40, "fps": 24, "step": 1, "blow": [0, 0]}] * 2
+            x["cut"] = f(17); self.assertEqual(plan.faults(x), []); x["cut"] = f(16); self.assertTrue(any("epilepsy" in q for q in plan.faults(x)), before)
+        im = cv2.merge([np.tile(np.linspace(0, 120, 160).astype(np.uint8), (90, 1))] * 3); L = [60] + [hand.blow(im, k, [.5, .5], 3).mean() for k in range(plan.BLOW)] + [60]; D = [np.sign(b - a) for a, b in zip(L, L[1:]) if abs(b - a) > 25]; self.assertLessEqual(sum(a != b for a, b in zip(D, D[1:])) + 1, 4)      # there and back: two flashes at most
 
     def test_a_drawing_is_held_and_never_slid_into_the_next(self):
         for step in (1, 2, 3):
@@ -471,40 +473,54 @@ class Anime(unittest.TestCase):
         self.assertEqual(plan.held({"from": 0, "to": 8}), [0, 0, 1, 1, 2, 2, 4, 4, 5, 5, 6, 6, 8]); self.assertEqual(plan.held({"from": 3, "to": 7, "fps": 24, "step": 3}), [3, 3, 3, 6, 6]); self.assertEqual(plan.held({"from": 0, "to": 4, "fps": 8, "step": 1}), [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4])
 
     def test_a_blow_lands_where_it_should_and_the_lines_change(self):
-        im = np.full((180, 320, 3), 60, np.uint8)
-        for x, y in ((.2, .3), (.8, .6)): b = hand.blow(im, 0, [x, y], 3).astype(int); q = lambda u, v: b[int(v * 180) - 6:int(v * 180) + 6, int(u * 320) - 6:int(u * 320) + 6].mean(); self.assertGreater(q(x, y), 240)
-        self.assertGreater(np.abs(hand.blow(im, 0, [.2, .3], 3).astype(int) - hand.blow(im, 0, [.8, .6], 3)).mean(), 30); self.assertGreater(np.abs(hand.spikes(im, [.5, .5], 1).astype(int) - hand.spikes(im, [.5, .5], 2)).mean(), 1)
+        im = np.full((180, 320, 3), 60, np.uint8); im[:, 160:] = 200
+        for k in range(plan.BLOW): b = hand.blow(im, k, [.5, .5], 3).astype(int); self.assertGreater(abs(b[80:100, 170:185].mean() - b[80:100, 135:150].mean()), 100, k)          # what is hit is seen on every frame of it
+        self.assertGreater(np.abs(hand.blow(im, 0, [.2, .3], 3).astype(int) - hand.blow(im, 0, [.8, .6], 3)).mean(), 2); self.assertGreater(np.abs(hand.spikes(im, [.5, .5], 1).astype(int) - hand.spikes(im, [.5, .5], 2)).mean(), 1)
 
     def test_a_blow_and_its_sound_come_with_the_drawing_they_belong_to(self):
-        x = drawn(); at = plan.blows(x); n = round(at[0][0] * plan.OUT); P = plan.held(x["cut"][0]); self.assertGreaterEqual(P[n], 7); self.assertLess(P[n - 1], 7); self.assertEqual(sound.cues(x)[0][0], at[0][0]); 
+        x = drawn(); at = plan.blows(x); n = round(at[0][0] * plan.OUT); P = plan.held(x["cut"][0]); self.assertEqual(P[n:], [16] * plan.BLOW); self.assertEqual(sound.cues(x)[0][0], at[0][0]); self.assertEqual(plan.length(x["cut"][0]), plan.length(dict(x["cut"][0], blow=None)) + plan.BLOW)
         x = drawn(); x["cut"].reverse(); self.assertAlmostEqual(plan.blows(x)[0][0], at[0][0] + plan.length(x["cut"][0]) / plan.OUT)
 
     def test_every_picture_is_staged_as_a_photo_and_then_drawn(self):
-        J = plan.start_jobs(drawn()); self.assertEqual([j["out"] for j in J], ["ann.png", "run_1.photo.png", "run_2.photo.png", "run_1.png", "run_2.png"]); a, p, _, q = J[:4]
-        self.assertEqual((p["refs"], q["refs"], p["seed"], q["seed"]), (["ann.png"], ["run_1.photo.png"], 1, 1)); self.assertTrue(p["prompt"].endswith("film still.") and a["prompt"].endswith("film still.")); self.assertNotIn("film still", q["prompt"]); self.assertIn("photo. In the picture: a tall woman", q["prompt"]); self.assertIn("on the walls, the ground and the things", q["prompt"])
-        T = plan.take_jobs(drawn()); self.assertEqual({(j["first"], j["model"]) for j in T}, {("run_2.png", "anime")}); self.assertTrue(T[0]["prompt"].startswith("Japanese anime style, a tall woman runs"))
+        J = {j["out"]: j for j in plan.start_jobs(drawn())}; self.assertEqual(list(J), ["ann.png", "yard.png", "run_1.photo.png", "run_2.photo.png", "run_1.png", "run_2.png", "run_end7.photo.png", "run_end7.png"]); p, q, e, g = (J[n] for n in ("run_1.photo.png", "run_1.png", "run_end7.photo.png", "run_end7.png"))
+        self.assertEqual([x["refs"] for x in (p, q, e, g)], [["ann.png", "yard.png"], ["run_1.photo.png"], ["run_2.photo.png", "ann.png"], ["run_end7.photo.png"]]); self.assertTrue(all(J[n]["prompt"].endswith("film still.") for n in ("ann.png", "yard.png", "run_1.photo.png", "run_end7.photo.png")))      # the last picture is painted from the chosen first one
+        self.assertNotIn("film still", q["prompt"]); self.assertIn("photo. In the picture: a tall woman", q["prompt"]); self.assertIn("on the walls, the ground and the things", q["prompt"])
+        for x in (p, e): self.assertIn("a yard with one door", x["prompt"]); self.assertIn("natural size", x["prompt"]); self.assertIn("Nobody else", x["prompt"])
+        self.assertIn("a moment later", e["prompt"]); self.assertNotIn("a moment later", p["prompt"])
+        T = plan.take_jobs(drawn()); self.assertEqual({(j["first"], j["last"], j["model"]) for j in T}, {("run_2.png", "run_end7.png", "anime")}); self.assertTrue(T[0]["prompt"].startswith("Japanese anime style, a tall woman runs")); self.assertIn("Nobody else", T[0]["prompt"])
+
+    def test_the_storyboard_and_the_story(self):
+        f = drawn(); f["shots"].append(dict(f["shots"][0], id="fall", begins="{ann} at the door", ends="gone")); S = look.story(f); self.assertIn("a tall woman is here", S[0]); self.assertIn("begins: a tall woman at the door", S[1])
+        with tempfile.TemporaryDirectory() as d:
+            put(d + "/run_2.png", some(".png", 0, 50)); put(d + "/run_end7.png", some(".png", 0, 200)); look.board(f, d, d + "/board.jpg", 160); b = look.picture(d + "/board.jpg"); self.assertEqual(b.shape, (180, 320, 3)); self.assertLess(b[70:85, 20:60].mean(), 60); self.assertGreater(b[70:85, 180:220].mean(), 190)
+            with open(d + "/f.json", "w") as q: json.dump(f, q)
+            r, o = quiet(cli.main, ["takes", d + "/f.json", d]); self.assertEqual(r, 1); self.assertIn("board.jpg", o); self.assertIn("run, fall", o)
+            for x in f["shots"]: x["checked"] = "the fist touches the door"
+            with open(d + "/f.json", "w") as q: json.dump(f, q)
+            self.assertNotIn("board.jpg", quiet(cli.main, ["takes", d + "/f.json", d])[1])
 
     def test_a_real_film_asks_for_what_it_asked_before(self):
         x = small(); x["kind"] = "real"; self.assertEqual([plan.jobs(x, q) for q in ("start", "takes", "finish")], [plan.jobs(small(), q) for q in ("start", "takes", "finish")])
         see = {"ann.png": b"1", "run_2.png": b"2", "run.5.mp4": b"3", "run.6.mp4": b"4"}                       # the marks as V49 made them before it knew anime: other ones would make an owner pay again for all he has
         self.assertEqual([make.mark(plan.jobs(x, q)[k], ".", see) for q, k in (("start", 0), ("start", 1), ("takes", 0), ("finish", 0))], MARKS)
 
-    def test_the_price_of_the_film_in_the_folder(self):
-        c = plan.cost(plan.load(os.path.join(HERE, "film", "films", "the_winner_anime.json"))); self.assertEqual([round(c[q], 2) for q in ("start", "takes", "finish")], [.16, 1.6, .11])
+    def test_what_an_anime_film_costs(self):
+        c = plan.cost(drawn()); self.assertEqual([round(c[q], 2) for q in ("start", "takes", "finish")], COST)
 
     def test_work_is_paid_for_once(self):
         with tempfile.TemporaryDirectory() as d:
-            f = drawn(); self.assertEqual([go(f, q, d) for q in ("start", "takes", "finish", "start", "takes", "finish")], [5, 2, 2, 0, 0, 0]); f["style"] = "charcoal."; self.assertEqual(make.behind(f, d) & {"run_1.photo.png", "run_1.png", "run.5.mp4"}, {"run_1.png", "run.5.mp4"}); self.assertEqual(go(f, "start", d), 2)
+            f = drawn(); self.assertEqual([go(f, q, d) for q in ("start", "takes", "finish", "start", "takes", "finish")], [8, 2, 2, 0, 0, 0]); f["style"] = "charcoal."; self.assertEqual(make.behind(f, d) & {"run_1.photo.png", "run_1.png", "run.5.mp4"}, {"run_1.png", "run.5.mp4"}); self.assertEqual(go(f, "start", d), 3)
             f["cut"][1]["step"] = 2; self.assertEqual((go(f, "takes", d), go(f, "finish", d)), (2, 2)); f["cut"][1]["step"] = 1; self.assertEqual(go(f, "finish", d), 1); f["cut"].append(dict(f["cut"][1], step=3)); self.assertEqual(len({j["out"] for j in plan.finish_jobs(f)}), 3)
+            go(f, "takes", d); f["shots"][0]["last"]["seeds"] = [8]; self.assertEqual((go(f, "start", d), go(f, "takes", d)), (2, 2))                    # another ending is another take
 
     def test_a_small_film_from_plan_to_file(self):
-        f = drawn(); tone = lambda k: 40 + 10 * k
+        f = drawn(); half = np.zeros((144, 256, 3), np.uint8); half[:, 128:] = 50
         with tempfile.TemporaryDirectory() as d:
-            for q in (5, 6): write(f"{d}/run.{q}.mp4", [np.full((144, 256, 3), tone(k), np.uint8) for k in range(17)])
+            for q in (5, 6): write(f"{d}/run.{q}.mp4", [half + np.uint8(20 + 5 * k) for k in range(17)])
             r = cut.film(f, d, d + "/o.mp4", (256, 144)); F = look.frames(d + "/o.mp4"); a, b = map(plan.length, f["cut"]); self.assertEqual(len(F), a + b + 12); self.assertEqual(r["not finished"], [1, 2])
-            n = round(plan.blows(f)[0][0] * plan.OUT); self.assertGreater(F[n].mean(), F[n - 1].mean() + 20); self.assertLess(F[n + 2].mean(), F[n].mean())
+            n = round(plan.blows(f)[0][0] * plan.OUT); self.assertEqual(n + plan.BLOW, a); at = lambda i, x: F[i][60:84, x - 12:x + 12].mean(); self.assertLess(at(n, 90), 60); self.assertGreater(at(n, 166), 200); self.assertGreater(at(n + 2, 90), 200); self.assertLess(at(n + 2, 166), 60)     # the last drawing in ink, and changed over
             P = plan.held(f["cut"][0]); on = lambda i: F[i].max() > 200; self.assertEqual([on(i) for i in range(n)], [3 <= P[i] <= 5 for i in range(n)])                       # speed lines on their drawings only, and light on a dark picture
-            M = [x[40:100, 60:200].mean() for x in F[a + hand.BLOW:a + b]]; self.assertEqual(sum(abs(y - x) > 3 for x, y in zip(M, M[1:])), len(set(plan.held(f["cut"][1])[hand.BLOW:])) - 1)
+            M = [x[40:100, 60:200].mean() for x in F[a:a + b]]; self.assertEqual(sum(abs(y - x) > 2 for x, y in zip(M, M[1:])), len(set(plan.held(f["cut"][1]))) - 1)
 
 
 class Card(unittest.TestCase):

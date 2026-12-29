@@ -17,7 +17,7 @@ def spikes(im, at, seed, n=80, inner=.42, thick=1.0, ink=INK):
 
 def two_tones(im, dark=INK, light=PAPER):
     """A drawing turned into two tones and its own outlines."""
-    g = cv2.bilateralFilter(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), 9, 40, 9); m = np.clip((cv2.GaussianBlur((g > np.percentile(g, 58)).astype(np.float32), (0, 0), 1.1) - .35) / .3, 0, 1)
+    g = cv2.bilateralFilter(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), 9, 40, 9); m = np.clip((cv2.GaussianBlur((g >= np.percentile(g, 58)).astype(np.float32), (0, 0), 1.1) - .35) / .3, 0, 1)
     e = cv2.GaussianBlur(cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 15, 5), (0, 0), .7) / 255; m = (m * e)[..., None]; return (np.array(dark) * (1 - m) + np.array(light) * m).astype(np.uint8)
 
 
