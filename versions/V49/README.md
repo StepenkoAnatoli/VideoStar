@@ -33,7 +33,7 @@ The plan's format is described at the top of `film/plan.py`. `film/films/the_win
 
 1. **Staged first, then drawn.** Every start picture is painted as a photo (`photo`: its last words) and then redrawn in the film's `style`. Asked for as a drawing at once, the two men posed for the viewer; staged as a photo, they fight. `starts.jpg` shows the drawings.
 2. **Moved by a model that learned from anime**, at full strength.
-3. **Drawings are held** for `step` finished frames (1, 2 or 3; 2 as a rule), and no picture is invented between two of them. `finish` enlarges them with a model made for drawings.
+3. **Drawings are held** for at least `step` finished frames (1, 2 or 3; 2 as a rule; a slowed part holds them longer), and no picture is invented between two of them. `finish` enlarges them with a model made for drawings.
 4. **What an animator adds by hand** is code in `film/hand.py`: `blow` (two frames of ink on paper, two of paper on ink, two of the drawing in two tones), `lines` (wedges of ink towards a point). Two blows within a second are a fault: flashes can harm people with epilepsy.
 
 A blow and its sound name the same frame of the take, and come together with its drawing. Speed lines are black in a part whose picture is bright, and white in a dark one.

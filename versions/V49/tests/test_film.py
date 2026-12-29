@@ -311,6 +311,18 @@ class Anime(unittest.TestCase):
         for k, v in (("step", 2), ("blow", []), ("lines", {"at": [0, 0]})):
             x = small(); x["cut"][0][k] = v; self.assertTrue(any(f'"{k}" is not known' in q for q in plan.faults(x)))           # a real film has no such things
 
+    def test_a_blow_shows_the_drawing_on_every_background(self):
+        """On a white page the coat and the page became one tone: two almost black pictures."""
+        for page in (30, 128, 200, 250):
+            im = np.full((180, 320, 3), page, np.uint8); im[40:180, 120:200] = 90 if page != 128 else 40; im[15:60, 140:180] = 190; g = hand.two_tones(im)[..., 2].astype(int); body, behind = g[90:170, 135:185].mean(), g[90:170, 20:90].mean(); self.assertGreater(abs(body - behind), 100, page)
+
+    def test_ink_reaches_the_edge_from_a_corner(self):
+        for at, far in (([0, 0], (-20, -20)), ([1, 1], (0, 0))):
+            im = hand.spikes(np.full((180, 320, 3), 255, np.uint8), at, 3, 210, .2, 1.5); y, x = far; self.assertGreater((im[y:y + 20 or None, x:x + 20 or None] < 128).mean(), .1, at)
+
+    def test_a_sound_on_a_skipped_last_picture_is_heard_when_the_last_drawing_appears(self):
+        x = drawn(); x["cut"] = [{"shot": "run", "take": 5, "from": 0, "to": 5, "step": 3, "sound": [{"what": "punch", "frame": 5}]}]; self.assertEqual(plan.faults(x), []); P = plan.held(x["cut"][0]); self.assertNotIn(5, P); self.assertAlmostEqual(plan.moment(x, 0, 5), P.index(P[-1]) / plan.OUT)
+
     def test_flashes_that_could_harm_are_a_fault(self):
         x = drawn(); x["shots"][0]["frames"] = 49; c = x["cut"][0]; c["to"] = 40; c["blow"] = [{"frame": q, "at": [.5, .5]} for q in (5, 30)]; self.assertEqual(plan.faults(x), []); c["blow"][1]["frame"] = 15; self.assertTrue(any("epilepsy" in q for q in plan.faults(x)))
         x = drawn(); x["cut"] = [dict(x["cut"][0], take=q, blow=[{"frame": 7, "at": [0, 1]}]) for q in (5, 6)]; self.assertTrue(any("epilepsy" in q for q in plan.faults(x)))          # in two parts as well

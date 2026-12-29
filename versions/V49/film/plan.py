@@ -9,7 +9,7 @@
     "move": what happens, "frames": 4n+1 at 16 a second, "takes": [seeds, one clip each]}],
  "cut": [{"shot", "take", "from", "to": frames of the take, both shown, "fps": 16 (less: slower),
     "sound": [{"what": see sound.WHAT, "frame": of the take, or "at": seconds after the cut, "db", "pan", ...}],
-    and in an anime film "step": frames each drawing is held, 1, 2 (as a rule) or 3, "blow": [{"frame", "at": [x, y]}], where a blow lands,
+    and in an anime film "step": frames each drawing is held at least, 1, 2 (as a rule) or 3 (a slowed part holds them longer), "blow": [{"frame", "at": [x, y]}], where a blow lands,
     "lines": {"at": [x, y], "from", "to"}, speed lines towards a point; x and y are parts of the picture.
     Held drawings skip pictures of the take: a blow, a sound or "to" that names a skipped one means the next or the last that stands}],
  An anime film is staged first: every start picture is painted as a photo, with "photo" as its last words, and then redrawn
@@ -71,7 +71,7 @@ def moment(film, k, frame):
     """When a picture of a take is seen, in seconds of the film. In an anime film it is the first frame on which its drawing stands."""
     c = film["cut"][k]; t = starts(film)[k]
     if not anime(film): return t + (frame - c["from"]) / c.get("fps", FPS)
-    return t + next((i for i, p in enumerate(held(c)) if p >= frame), length(c) - 1) / OUT
+    P = held(c); return t + next((i for i, p in enumerate(P) if p >= frame), P.index(P[-1])) / OUT
 
 
 def starts(film):
