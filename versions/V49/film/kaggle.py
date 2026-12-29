@@ -9,7 +9,7 @@ Everything is private in the owner's own account. Kaggle's program signs in (`ka
 import base64, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
 from . import make, plan
 
-NOTE, LATER = "kaggle.json", 3
+LATER = 3
 HOURS = 11                                          # Kaggle stops a notebook after 12
 PIP = {"takes": "diffusers>=0.38 transformers>=4.57,<6 accelerate gguf ftfy sentencepiece imageio imageio-ffmpeg", "finish": "ccvfi ccrestoration"}; PIP["start"] = PIP["takes"]
 
@@ -27,16 +27,18 @@ try:
     if pip.returncode: raise RuntimeError("the libraries did not come. Kaggle gives internet and cards only to an account whose phone number is confirmed. pip said: " + pip.stdout[-900:])
     os.environ["VIDEOSTAR_MODELS"] = "/kaggle/tmp/models"; sys.path.insert(0, D)
     from film import here, make
-    card = here.Here(D + "/store"); slow = 1; bad = {}; row = 0
+    card = here.Here(D + "/store"); slow = 1; bad = {}; failed = []; row = ""
     for k, j in enumerate(W["jobs"]):
         t = time.time()
         if set(make.needs(j)) & set(bad): bad[j["out"]] = "it is made from one that failed"; continue
+        like = json.dumps({q: v for q, v in j.items() if q not in ("out", "seed")}, sort_keys=True)          # the same but for the seed: another take of the same shot
+        if failed.count(like) > 1: bad[j["out"]] = "two others of this shot failed, so it was not tried"; continue
         if t - T0 + 1.2 * slow * W["guess"][k] > W["hours"] * 3600: print(len(W["jobs"]) - k, "are left for another notebook"); break
-        try: make.work([j], W["part"], D + "/work", None, card, time.monotonic); row = 0
+        try: make.work([j], W["part"], D + "/work", None, card, time.monotonic); row = ""
         except Exception:
-            bad[j["out"]] = traceback.format_exc()[-900:]; row += 1; traceback.print_exc()
-            if row > 1: print("two in a row: it is not the picture"); break
-            continue
+            bad[j["out"]] = traceback.format_exc()[-900:]; failed.append(like); traceback.print_exc()
+            if row not in ("", like): bad["the rest"] = "not tried, since two different ones failed one after the other"; break
+            row = like; continue
         t = time.time() - t; slow = max(slow if k > 1 else 0, t / W["guess"][k]); print(j["out"], round(t), "s", flush=True)
         with tarfile.open(OUT + "/made.tar", "a") as a: a.add(D + "/work/" + j["out"], make.mark(j, D + "/work") + os.path.splitext(j["out"])[1])
     if bad:
@@ -47,13 +49,17 @@ except BaseException:
 '''
 
 
+class Shut(ValueError):
+    """Without a person nothing can be asked: the program or the sign-in is missing."""
+
+
 def ask(*a):
     """What Kaggle's own program answers."""
     try: r = subprocess.run([sys.executable, "-m", "kaggle", *a], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=3600)
     except subprocess.TimeoutExpired: raise ValueError("Kaggle: no answer within an hour") from None
     say = (r.stdout + "\n" + r.stderr).strip()
-    if "No module named" in say: raise ValueError("this needs Kaggle's program: pip install kaggle (README, \"Without Modal\")")
-    if "Authentication required" in say: raise ValueError("Kaggle does not know who you are: `kaggle auth login` opens its page to sign in")
+    if "No module named" in say: raise Shut("this needs Kaggle's program: pip install kaggle (README, \"Without Modal\")")
+    if "Authentication required" in say: raise Shut("Kaggle does not know who you are: `kaggle auth login` opens its page to sign in")
     if r.returncode: raise ValueError("Kaggle: " + (say if len(say) < 900 else say[:400] + " ... " + say[-400:] if say else "no answer"))
     return say
 
@@ -120,6 +126,7 @@ GONE = re.compile(r"cannot access|not found|\b40[34]\b", re.I)
 def asked(ask, *a):
     """The state of something that Kaggle may not know: then none. Who has asked too often is told so at once, since every further question keeps the door closed."""
     try: return ask(*a).lower()
+    except Shut: raise
     except ValueError as e:
         if re.search(r"\b429\b", str(e)): raise ValueError(f"{e}\nKaggle has been asked too often. Nothing was started. Run the same command again half an hour later") from None
         return ""
@@ -152,7 +159,7 @@ def send(left, part, folder, ask, wait, note):
         note(name, False)
         try: say = ask("kernels", "push", "-p", k)
         except ValueError as e:
-            if re.search("kernel push error", str(e), re.I): note(None, False)              # refused. Any other error can hide that it was taken
+            if re.search(r"kernel push error|\b429\b", str(e), re.I): note(None, False)              # refused. Any other error can hide that it was taken
             raise
         if "successfully pushed" not in say:
             if not say.strip(): raise ValueError("Kaggle did not say whether it took the notebook. Run the same command again: it looks first")
@@ -164,7 +171,7 @@ def send(left, part, folder, ask, wait, note):
 def run(film, part, folder, ask=ask, wait=time.sleep, clock=time.time):
     J = plan.jobs(film, part)
     if not J: raise ValueError("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part))
-    os.makedirs(folder, exist_ok=True); p = os.path.join(folder, NOTE)
+    os.makedirs(folder, exist_ok=True); p = os.path.join(folder, make.AWAY)
     if part != "start": make.warn(film, part, J, folder)
 
     def keep(name, sure):
@@ -172,10 +179,10 @@ def run(film, part, folder, ask=ask, wait=time.sleep, clock=time.time):
         with open(p + ".part", "w") as f: json.dump({"notebook": name, "part": part, "sent": clock(), "sure": sure}, f)
         os.replace(p + ".part", p)
     with make.alone(folder):
-        problem = done = None; note = plan.load(p) if os.path.exists(p) else None
-        if note is not None and not (isinstance(note, dict) and {"notebook", "part", "sent", "sure"} <= set(note)): raise ValueError(f"{p} is not the note of a notebook. This tool needs that name: move the file elsewhere")
+        problem = done = None; note = make.away(folder)
         if note:
             try: state = ask("kernels", "status", note["notebook"])
+            except Shut: raise
             except ValueError as e:
                 gone = GONE.search(str(e))
                 if note["sure"] and not gone: print(f'{e}\nKaggle did not say how the notebook {note["notebook"]} is getting on; it is not lost. Run the same command again later'); return LATER

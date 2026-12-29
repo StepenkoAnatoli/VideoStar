@@ -371,6 +371,7 @@ class Free(unittest.TestCase):
     def test_a_refused_sending_does_not_bring_back_an_older_failure(self):
         k = self.k; k.breaks = 0; self.go(small(), "start"); k.work(); self.assertEqual(self.go(small(), "start")[0], 1); self.k = self.answer("kernels", "push", say=ValueError("Kaggle: Kernel push error: Maximum weekly GPU quota of 30.00 hours reached."))
         with self.assertRaisesRegex(ValueError, "weekly GPU quota"): self.go(small(), "start")
+        self.k = k; self.k = self.answer("kernels", "push", say=ValueError("Kaggle: 429 Client Error: Too Many Requests")); self.assertRaisesRegex(ValueError, "429", self.go, small(), "start")
         self.assertFalse(os.path.exists(self.d + "/kaggle.json")); self.k = k; k.breaks = None; self.assertEqual(self.go(small(), "start")[0], 3)
 
     def test_an_answer_that_says_nothing_is_no_refusal(self):
@@ -391,21 +392,34 @@ class Free(unittest.TestCase):
         with mock.patch.object(Pretend, "do", lambda s, part, job: (n.append(job), (_ for _ in ()).throw(RuntimeError("out of memory")))): self.k.work()
         self.assertEqual(len(n), 2); self.assertEqual(self.go(f, "takes")[0], 1)
 
+    def test_a_shot_that_always_fails_does_not_keep_back_the_other_shots(self):
+        f = small(); f["budget"] = 30; f["shots"] = [dict(f["shots"][0], id=i, move=i + " walks.", takes=[1, 2, 3]) for i in "abc"]; f["cut"] = []; os.makedirs(self.d); [put(f"{self.d}/{i}_{n}.png", some(".png", 0, 1)) for i in "abc" for n in (1, 2)]
+        self.k.never = "a walks"; self.go(f, "takes"); self.assertEqual(len(self.k.work()), 6); r, o = self.go(f, "takes"); self.assertEqual(r, 1); self.assertIn("a.1.mp4", o); self.assertIn("a.3.mp4", o); self.assertTrue(all(os.path.exists(f"{self.d}/{i}.{n}.mp4") for i in "bc" for n in (1, 2, 3)))
+
     def test_an_archive_that_is_cut_off_gives_what_is_whole(self):
         self.go(small(), "start"); self.k.work(); p = self.k.root + "/kaggle/working/made.tar"; b = data(p); put(p, b[:b.rfind(b"PNG") + 20]); r, o = self.go(small(), "start"); self.assertEqual(r, 1); self.assertIn("cut off", o); self.assertTrue(os.path.exists(self.d + "/ann.png")); self.assertEqual(self.go(small(), "start")[0], 3)
 
     def test_what_lies_in_the_folder_is_not_paid_for(self):
         f = small(); self.go(f, "start"); self.k.work()
-        with self.assertRaisesRegex(ValueError, "--on kaggle"): go(f, "start", self.d)                 # its results are still to be fetched
+        with self.assertRaisesRegex(ValueError, "`start` with --on kaggle"): go(f, "takes", self.d)          # its results are still to be fetched, with the part it worked on
         self.go(f, "start"); x = small(); x["style"] = "other."; go(x, "start", self.d); shutil.rmtree(self.d + "/old"); c = Pretend(); go(f, "start", self.d, c); self.assertEqual(c.did, [])
 
     def test_a_file_of_that_name_that_is_not_ours(self):
         os.makedirs(self.d); put(self.d + "/kaggle.json", b'{"username": "me", "key": "SECRET"}')
         with self.assertRaisesRegex(ValueError, "kaggle.json") as e: self.go(small(), "start")
         self.assertNotIn("SECRET", str(e.exception))
+        with self.assertRaisesRegex(ValueError, "move the file") as e: go(small(), "start", self.d)
+        self.assertNotIn("delete", str(e.exception))
 
     def test_a_card_that_gives_up_is_said_in_a_sentence(self):
-        with mock.patch.object(cli, "do", side_effect=RuntimeError("CUDA out of memory")): self.assertEqual(quiet(cli.main, ["start", "x", "y", "--on", "here"]), (1, "The card of this machine gave up: CUDA out of memory\n")); self.assertRaises(RuntimeError, quiet, cli.main, ["start", "x", "y"])
+        with mock.patch.object(cli, "do", side_effect=RuntimeError("CUDA out of memory")): self.assertEqual(quiet(cli.main, ["start", "x", "y", "--on", "here"]), (1, "The work on this machine broke off: CUDA out of memory\n")); self.assertRaises(RuntimeError, quiet, cli.main, ["start", "x", "y"])
+
+    def test_who_is_not_signed_in_is_not_told_to_wait(self):
+        k = self.k; self.go(small(), "start"); say = types.SimpleNamespace(stdout="Authentication required to call the Kaggle API.", stderr="", returncode=1); self.k = lambda *a: kaggle.ask(*a) if a[1] == "status" else k(*a)
+        with mock.patch.object(subprocess, "run", return_value=say):
+            with self.assertRaisesRegex(ValueError, "auth login"): self.go(small(), "start")
+            self.assertTrue(os.path.exists(self.d + "/kaggle.json")); os.remove(self.d + "/kaggle.json")
+            f = small(); os.makedirs(self.d, exist_ok=True); put(self.d + "/run_2.png", some(".png", 0, 1)); self.assertRaisesRegex(ValueError, "auth login", self.go, f, "takes")
 
     def test_a_state_that_kaggle_does_not_name_is_not_called_work(self):
         k = self.k; self.go(small(), "start"); self.k = self.answer("kernels", "status", say=""); r, o = self.go(small(), "start"); self.assertEqual(r, 3); self.assertIn("did not say", o); self.assertNotIn("at work", o)
@@ -465,7 +479,7 @@ class Free(unittest.TestCase):
 
     def test_a_machine_without_a_card_says_so(self):
         card = lambda *gb: types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: bool(gb), device_count=lambda: len(gb), get_device_properties=lambda k: types.SimpleNamespace(total_memory=gb[k] * 1e9)))
-        for gb, word in ((), "no NVIDIA card"), ((8,), "8 GB"):
+        for gb, word in ((), "no NVIDIA card"), ((8,), "8 GB"), ((8, 24), "CUDA_VISIBLE_DEVICES=1"):
             with mock.patch.dict(sys.modules, {"torch": card(*gb)}), self.assertRaisesRegex(ValueError, word): here.beside()
         with mock.patch.dict(sys.modules, {"torch": None}), self.assertRaisesRegex(ValueError, "torch"): here.beside()
         for gb, n in ((16, 16), "cuda:1"), ((24,), None), ((16, 4), None), ((16, 4, 16), "cuda:2"):
