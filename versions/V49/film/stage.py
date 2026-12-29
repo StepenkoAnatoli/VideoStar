@@ -51,6 +51,11 @@ def angle(p, k="looks"):
     v = p.get(k, p.get("chest", p["looks"])); return TURNS[v] if isinstance(v, str) else v
 
 
+def behind(p):
+    """Whether we see somebody's back rather than his chest, by 30 degrees or more. Not told so, the painter once gave such a man an open jacket."""
+    return np.sin(np.radians(angle(p, "chest"))) < -.49
+
+
 def turns(p):
     """How much further round than the hips the chest looks, and the face than the chest."""
     a, c = angle(p), angle(p, "chest"); return apart(c, a), apart(angle(p, "face"), c)
@@ -138,9 +143,9 @@ def surface(b, L):
     return v, T, part[F].max(1), n @ np.array([-.45, .6, .66]), n[:, 2]
 
 
-def pieces(bodies, people, see):
+def pieces(bodies, people, see, B=None):
     """All that is seen of the bodies, the furthest first: corners in 1/16 of a pixel, colours, and of which limb of whom (16 * number + limb + 1)."""
-    B, _, _ = posed(bodies, people); F = human.data()["faces"].astype(int); A = []
+    B = B or posed(bodies, people)[0]; F = human.data()["faces"].astype(int); A = []
     for k, n in enumerate(sorted(bodies)):
         p = bodies[n]; L = {**LOOK, **people[n].get("body", {})}; v, T, limb, light, out = surface(B[n], L); back = p.get("back", 0); f = np.where(out > -.02)[0]
         C = np.array([[[25, 25, 25]] * 3 if c == "eyes" else [colour(L[c] or L["skin"], m) for m in (.55, .85, 1.12)] for c in PIECES]); z = v[F[f], 2]
@@ -153,15 +158,15 @@ def fill(I, q, c):
     return I
 
 
-def draw(plate, bodies, people, place, view=None, size=(1280, 720)):
-    """The place with the figures in it. plate: its picture, or none."""
+def draw(plate, bodies, people, place, view=None, size=(1280, 720), B=None):
+    """The place with the figures in it. plate: its picture, or none. B: {person: his body}, if it is on its way from one pose to another."""
     w, h = size[0] * 2, size[1] * 2; see = camera(place, view, (w, h)); full, (x0, y0) = see.full, see.corner; hor = place["horizon"]
     if plate is None: plate = np.full((720, 1280, 3), 90, np.uint8); plate[int(720 * hor):] = 120
     I = cv2.warpAffine(plate, np.float32([[full[0] / plate.shape[1], 0, -x0], [0, full[1] / plate.shape[0], -y0]]), (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); J, _ = joints(bodies, people)
     for n in bodies:
-        j = J[n]; k = bodies[n].get("back", 0); S = see.metre(k); X = [j[q][0] for q in ("hip", "foot_near", "foot_far", "neck")]; c = see(((min(X) + max(X)) / 2, 0), k)
+        j = J[n]; k = bodies[n].get("back", 0); S = see.metre(k); X = [B[n].to(q)[0] for q in ("root", "foot.L", "foot.R", "neck01")] if B else [j[q][0] for q in ("hip", "foot_near", "foot_far", "neck")]; c = see(((min(X) + max(X)) / 2, 0), k)
         O = I.copy(); cv2.ellipse(O, tuple(np.int32(c).tolist()), (int(((max(X) - min(X)) / 2 + .2) * S), int(.07 * S)), 0, 0, 360, (8, 8, 8), -1, cv2.LINE_AA); I = cv2.addWeighted(O, .5, I, .5, 0)
-    q, c, m, _ = pieces(bodies, people, see); I = fill(np.ascontiguousarray(I), q, c); M = fill(np.zeros((h, w), np.uint8), q, m); k = np.ones((3, 3), np.uint8)
+    q, c, m, _ = pieces(bodies, people, see, B); I = fill(np.ascontiguousarray(I), q, c); M = fill(np.zeros((h, w), np.uint8), q, m); k = np.ones((3, 3), np.uint8)
     line = (cv2.dilate(M, k) != cv2.erode(M, k)).astype(np.uint8); I[cv2.dilate(line, np.ones((2, 2), np.uint8)) > 0] = (16, 14, 14)                    # ink round every limb, so that the painter can tell them apart
     return cv2.resize(I, size, interpolation=cv2.INTER_AREA)
 

@@ -42,13 +42,16 @@ def do(a, spend, on="modal", cast=False):
             from . import kaggle
             return kaggle.run(film, a[0], a[2])
         from . import make
+        if on == "modal" and a[0] == "takes":
+            W = [s["id"] for s in film["shots"] if plan.guided(film, s)]
+            if W: print(f'bodies are led through a take only with --on kaggle or --on here; the engine on Modal does not know how. Or let the model guess the movement: "guide": false in the shot. These have bodies: {", ".join(W)}'); return 1
         if on == "here":
             from . import here
             return make.run(film, a[0], a[2], None, here.Here(os.path.join(a[2], "store")))
         return make.run(film, a[0], a[2], spend)
     if a[0] == "stage":
         from . import look
-        os.makedirs(a[2], exist_ok=True); p = os.path.join(a[2], "stage.jpg"); look.figures(film, a[2], p); print("\n".join(look.story(film))); print(p); return 0
+        os.makedirs(a[2], exist_ok=True); p = os.path.join(a[2], "stage.jpg"); look.figures(film, a[2], p); print("\n".join(look.story(film))); print(p); q = os.path.join(a[2], "moves.jpg"); print(q if look.moves(film, a[2], q) else "no bodies move from a first to a last picture"); return 0
     if a[0] == "look":
         from . import look
         try: W = look.odd(film, a[2])

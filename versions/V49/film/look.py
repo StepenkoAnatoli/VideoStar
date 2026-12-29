@@ -115,6 +115,17 @@ def figures(film, folder, out, w=800):
     save(out, grid(R, 2))
 
 
+def moves(film, folder, out):
+    """The movement of every shot whose bodies are led, as a row of figures: whether the right hand strikes, and nobody goes through another."""
+    from . import moves as M, plan
+    R = []
+    for k, s in enumerate(film["shots"]):
+        if not plan.guided(film, s): continue
+        j = plan.lead(film, s); row = M.strip(j["guide"], picture(os.path.join(folder, j["plate"])), s["frames"]); tag(row[0], f'{k + 1} {s["id"]}'); R += row
+    if R: save(out, grid(R, 4))
+    return bool(R)
+
+
 def takes(film, folder, out, n=16):
     """Every take as a row of numbered frames, and what moves in it: choose the cut."""
     R = []; T = {}

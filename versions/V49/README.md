@@ -90,6 +90,20 @@ marked 7 of 9 bad ones and 3 good ones; the two it missed were a sleeve without 
 What was learned from 47 trial pictures: **keep every hand in the open.** Where one is hidden behind a body, or only peeps out, the painter adds a third; so a hidden hand is a fault. Keep the two heads apart. Portraits are shown to him before an empty wall: with a street behind them he mixed the
 streets, changed the two men over and added strangers. Bodies stand side by side in one line; a fight that goes away from the camera cannot be placed yet. All pictures so far were painted over simpler figures than those of `human.py`.
 
+### Leading the bodies through a shot
+
+A model that sees only the first and the last picture guesses what lies between. In the first real take it guessed wrong: the man had drawn his right fist back, and the left arm struck; then ten pictures
+stood still, and the last ones were a smear. So a shot whose `first` and `last` both have `bodies` of the same people is led: `film/moves.py` turns every joint from the one pose to the other, sets the
+feet one after the other, keeps everybody above the ground, and shows the model how far away everything is in every single picture (its depth). The model paints the people over it, and its first and last
+pictures are the painted ones. The same shot made this way had the right arm striking over the ducking boy, sharp from beginning to end.
+
+- `stage` also draws `DIR/moves.jpg`: eight moments of every such shot, free. Look whether the right hand strikes and nobody passes through another, before a card is asked.
+- `"when": [.2, .8]` in a shot: between which parts of it the movement happens (`[.1, .9]`). A blow is fastest where it lands; other movements begin and end softly.
+- The path from pose to pose is the shortest one. If a fist should swing in a wide curve, or a movement goes there and back, make two shots of it.
+- `"guide": false` lets the model guess again, for instance for rain, hair or a face where no body moves.
+- Only with `--on kaggle` or `--on here`. The engine on Modal cannot do it yet and says so before it costs anything.
+- The models: [Wan 2.2 VACE Fun](https://huggingface.co/QuantStack/Wan2.2-VACE-Fun-A14B-GGUF), compressed to four bits, and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) for the empty place, both Apache 2.0.
+
 ## Without Modal
 
 The three steps that need a graphics card also run without Modal and without paying. The plan, the folder and the results are the same, and

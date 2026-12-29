@@ -46,6 +46,22 @@ def keep(path, out, n=0):
     os.replace(path, f"{STORE}/{out}"); V.commit()
 
 
+def fitted(name, w=832, h=480):
+    """A picture of the store, cut to the shape of a take."""
+    from PIL import Image
+    i = Image.open(f"{STORE}/{name}").convert("RGB"); k = max(w / i.width, h / i.height); q = i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
+    x, y = (q.width - w) // 2, (q.height - h) // 2; return q.crop((x, y, x + w, y + h))
+
+
+def clip(F, j):
+    """Writes the pictures of a take and gives it its name."""
+    import imageio, numpy as np
+    p = half(j["out"])
+    with imageio.get_writer(p, fps=16, codec="libx264", output_params=["-crf", "10"], macro_block_size=None) as wr:
+        for x in F: wr.append_data((np.clip(x, 0, 1) * 255).astype(np.uint8))
+    keep(p, j["out"], j["frames"])
+
+
 def figures(plate, bodies, people, place, view=None):
     """The place with the jointed figures in it, over which the painter paints."""
     try: from film import stage
@@ -117,17 +133,10 @@ class Take:
     def go(s, jobs):
         """24 steps with guidance on both halves: the quick four-step way loses the movement."""
         todo = open_jobs(jobs); w, h = 832, 480
-        if todo: import torch, imageio, numpy as np; from PIL import Image
-
-        def fit(name):
-            i = Image.open(f"{STORE}/{name}").convert("RGB"); k = max(w / i.width, h / i.height); q = i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
-            x, y = (q.width - w) // 2, (q.height - h) // 2; return q.crop((x, y, x + w, y + h))
+        if todo: import torch
         for j in todo:
-            f = s.p(image=fit(j["first"]), **({"last_image": fit(j["last"])} if "last" in j else {}), prompt=j["prompt"], negative_prompt=j["no"], width=w, height=h, num_frames=j["frames"], guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=24, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
-            p = half(j["out"])
-            with imageio.get_writer(p, fps=16, codec="libx264", output_params=["-crf", "10"], macro_block_size=None) as wr:
-                for x in f: wr.append_data((np.clip(x, 0, 1) * 255).astype(np.uint8))
-            keep(p, j["out"], j["frames"]); torch.cuda.empty_cache()             # each take is kept as soon as it is there
+            f = s.p(image=fitted(j["first"]), **({"last_image": fitted(j["last"])} if "last" in j else {}), prompt=j["prompt"], negative_prompt=j["no"], width=w, height=h, num_frames=j["frames"], guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=24, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
+            clip(f, j); torch.cuda.empty_cache()                                 # each take is kept as soon as it is there
         return [j["out"] for j in jobs]
 
 
