@@ -30,14 +30,14 @@ def without_modal(store, shelf):
     c.STORE, c.SHELF = store, shelf; return c
 
 
-def cards():
-    """How many cards there are; a sentence if there is none that will do."""
+def beside():
+    """The name of a second card that will do beside the first, or none; a sentence if the first will not do."""
     try: import torch
     except ImportError: raise ValueError("this needs torch and the model libraries (README, \"Without Modal\")") from None
     if not torch.cuda.is_available(): raise ValueError("there is no NVIDIA card here (`nvidia-smi` names it where there is one). Without a card: --on kaggle, which is free")
     big = [torch.cuda.get_device_properties(k).total_memory / 1e9 for k in range(torch.cuda.device_count())]
     if big[0] < 14: raise ValueError(f"the card here has {big[0]:.0f} GB, and 16 are needed. Without such a card: --on kaggle, which is free")
-    return sum(b >= 14 for b in big)
+    return next((f"cuda:{k}" for k, b in enumerate(big) if k and b >= 14), None)
 
 
 def words(shelf):
@@ -61,34 +61,34 @@ def packed(path, config, part, kind="WanTransformer3DModel"):
     return getattr(diffusers, kind).from_single_file(path, config=config, subfolder=part, quantization_config=GGUFQuantizationConfig(compute_dtype=torch.float16), torch_dtype=torch.float16)
 
 
-def mover(shelf, kind, n, first="cuda:0", second="cuda:1"):
-    """The pipeline that moves a picture, called as cloud.Take calls its own. n: cards."""
+def mover(shelf, kind, second=None, first="cuda:0"):
+    """The pipeline that moves a picture, called as cloud.Take calls its own. second: another card, or none."""
     import torch
     from diffusers import AutoencoderKLWan, UniPCMultistepScheduler, WanImageToVideoPipeline
 
     class Mover(WanImageToVideoPipeline):
         _execution_device = property(lambda s: torch.device(first))                     # its parts lie on two cards; the work begins and ends on this one
-    a, b = (packed(f"{shelf}/{p}", shelf + "/wan22", part).to(to) for p, part, to in zip(PACKED[kind], ("transformer", "transformer_2"), (first, second) if n > 1 else ("cpu", "cpu")))      # one after the other: a notebook has little memory of its own
+    a, b = (packed(f"{shelf}/{p}", shelf + "/wan22", part).to(to) for p, part, to in zip(PACKED[kind], ("transformer", "transformer_2"), (first, second) if second else ("cpu", "cpu")))      # one after the other: a notebook has little memory of its own
     v = AutoencoderKLWan.from_pretrained(shelf + "/wan22", subfolder="vae", torch_dtype=torch.float32); v.enable_tiling()
     p = Mover.from_pretrained(shelf + "/wan22", tokenizer=None, text_encoder=None, vae=v, transformer=a, transformer_2=b); p.scheduler = UniPCMultistepScheduler.from_config(p.scheduler.config, flow_shift=5.0)
-    if n > 1:
+    if second:
         from accelerate.hooks import AlignDevicesHook, add_hook_to_module
         v.to(first); add_hook_to_module(b, AlignDevicesHook(execution_device=second, io_same_device=True))
     else: p.enable_model_cpu_offload()
     read = words(shelf); return lambda prompt, negative_prompt, **k: p(prompt_embeds=read(prompt).to(first), negative_prompt_embeds=read(negative_prompt).to(first), **k)
 
 
-def follower(shelf, n, first="cuda:0", second="cuda:1"):
-    """The pipeline that paints a take over the depth of moving bodies (Wan 2.2 with VACE). n: cards."""
+def follower(shelf, second=None, first="cuda:0"):
+    """The pipeline that paints a take over the depth of moving bodies (Wan 2.2 with VACE). second: another card, or none."""
     import torch
     from diffusers import AutoencoderKLWan, UniPCMultistepScheduler, WanVACEPipeline
 
     class Follower(WanVACEPipeline):
         _execution_device = property(lambda s: torch.device(first))
-    a, b = (packed(f"{shelf}/{p}", shelf + "/vace", "transformer", "WanVACETransformer3DModel").to(to) for p, to in zip(PACKED["bodies"], (first, second) if n > 1 else ("cpu", "cpu")))
+    a, b = (packed(f"{shelf}/{p}", shelf + "/vace", "transformer", "WanVACETransformer3DModel").to(to) for p, to in zip(PACKED["bodies"], (first, second) if second else ("cpu", "cpu")))
     v = AutoencoderKLWan.from_pretrained(shelf + "/wan22", subfolder="vae", torch_dtype=torch.float32); v.enable_tiling()
     p = Follower(tokenizer=None, text_encoder=None, vae=v, scheduler=UniPCMultistepScheduler.from_pretrained(shelf + "/wan22", subfolder="scheduler", flow_shift=5.0), transformer=a, transformer_2=b, boundary_ratio=.875)
-    if n > 1:
+    if second:
         from accelerate.hooks import AlignDevicesHook, add_hook_to_module
         add_hook_to_module(b, AlignDevicesHook(execution_device=second, io_same_device=True))
 
@@ -112,7 +112,7 @@ def ground(shelf, picture):
 
 class Follow:
     """Makes the takes whose bodies are led (moves.py): the two pictures stand at the ends, and between them the model sees the depth of the moving bodies."""
-    def __init__(s, c, shelf, n): s.c, s.shelf = c, shelf; s.p = follower(shelf, n); s.known = {}
+    def __init__(s, c, shelf, second=None): s.c, s.shelf = c, shelf; s.p = follower(shelf, second); s.known = {}
 
     def go(s, jobs):
         import torch
@@ -126,13 +126,13 @@ class Follow:
             s.c.clip(s.p(video=D, mask=mask, prompt=j["prompt"], negative_prompt=j["no"], width=832, height=480, num_frames=n, guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=20, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0], j); torch.cuda.empty_cache()
 
 
-def painter(shelf, card="cuda", n=1):
+def painter(shelf, card="cuda", second=None):
     """The pipeline that paints a picture, called as cloud.Start calls its own. An older card such as the T4 knows no bfloat16 where
-    pictures look at each other, and what it does instead needs more room than it has: there the painter works in float16. n: cards; with two of them the
+    pictures look at each other, and what it does instead needs more room than it has: there the painter works in float16. second: another card, or none; with it the
     reader of the words has one for itself, and nothing has to be carried to and fro (a picture of the first run took 85 seconds, then 67)."""
     import torch
     from diffusers import Flux2KleinPipeline
-    new = card == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False); two = card == "cuda" and n > 1 and not new
+    new = card == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False); two = card == "cuda" and second is not None and not new
 
     class Painter(Flux2KleinPipeline):
         if two: _execution_device = property(lambda s: torch.device("cuda:0"))      # its parts lie on two cards; the work is done on this one
@@ -140,8 +140,8 @@ def painter(shelf, card="cuda", n=1):
     if card == "cuda" and not two: p.enable_model_cpu_offload()
     if new: return p
     p.transformer.to(torch.float16); p.vae.to(torch.float32)
-    if two: p.text_encoder.to("cuda:1"); p.transformer.to("cuda:0"); p.vae.to("cuda:0")
-    reader, card = ("cuda:1", "cuda:0") if two else (card, card)
+    if two: p.text_encoder.to(second); p.transformer.to("cuda:0"); p.vae.to("cuda:0")
+    reader, card = (second, "cuda:0") if two else (card, card)
     develop = p.vae.decode; p.vae.decode = lambda z, *a, **k: develop(z.to(torch.float32), *a, **k)
 
     def paint(prompt, **k):
@@ -157,7 +157,7 @@ class Here:
     free = True
 
     def __init__(s, store, shelf=None):
-        os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True"); s.n = cards(); s.store = store; s.shelf = shelf or os.environ.get("VIDEOSTAR_MODELS") or SHELF; s.c = without_modal(store, s.shelf); s.at = s.on = None
+        os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True"); s.second = beside(); s.store = store; s.shelf = shelf or os.environ.get("VIDEOSTAR_MODELS") or SHELF; s.c = without_modal(store, s.shelf); s.at = s.on = None
 
     def path(s, far): return os.path.join(s.store, *far.split("/"))
     def has(s, far): return os.path.exists(s.path(far))
@@ -180,7 +180,7 @@ class Here:
     def engine(s, part, kind):
         import torch
         torch.cuda.empty_cache()
-        if part == "takes" and kind == "bodies": return Follow(s.c, s.shelf, s.n)
-        if part == "takes": e = s.c.Take(); e.p = mover(s.shelf, kind, s.n); return e
+        if part == "takes" and kind == "bodies": return Follow(s.c, s.shelf, s.second)
+        if part == "takes": e = s.c.Take(); e.p = mover(s.shelf, kind, s.second); return e
         if part == "finish": e = s.c.Finish(); e.up(); return e
-        e = s.c.Start(); e.p = painter(s.shelf, n=s.n); return e
+        e = s.c.Start(); e.p = painter(s.shelf, n=s.second); return e

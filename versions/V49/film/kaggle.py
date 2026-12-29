@@ -187,6 +187,7 @@ def run(film, part, folder, ask=ask, wait=time.sleep, clock=time.time):
                 os.remove(p); note = None                              # the answer to the sending was lost, and the notebook never came to be
         if note:
             said = state; state = (re.search(r'status "([^"]*)"', state) or [state, state])[1].lower()
+            if not state.strip(): print(f'Kaggle did not say how the notebook {note["notebook"]} is getting on. Run the same command again later'); return LATER
             if not re.search("complete|error|cancel(?!_requested)", state): print(f'the notebook {note["notebook"]} is at work or waits its turn, for {(clock() - note["sent"]) / 3600:.1f} hours now. Run the same command again later'); return LATER
             problem = fetch(note, folder, ask, "" if "complete" in state else said.strip()); done = note
             if note["part"] != part:
