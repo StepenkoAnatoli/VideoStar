@@ -48,7 +48,7 @@ def words(shelf):
 
     def read(text):
         if text not in known:
-            with torch.no_grad(): known[text] = p.encode_prompt(text, do_classifier_free_guidance=False, device="cpu")[0]
+            with torch.no_grad(): known[text] = p.encode_prompt(text, do_classifier_free_guidance=False, max_sequence_length=512, device="cpu")[0]                 # 512 as in cloud.py; left alone it cuts at 226
         return known[text]
     return read
 
@@ -73,7 +73,25 @@ def mover(shelf, kind, n, first="cuda:0", second="cuda:1"):
         from accelerate.hooks import AlignDevicesHook, add_hook_to_module
         v.to(first); add_hook_to_module(b, AlignDevicesHook(execution_device=second, io_same_device=True))
     else: p.enable_model_cpu_offload()
-    read = words(shelf); return lambda prompt, negative_prompt, **k: p(prompt_embeds=read(prompt), negative_prompt_embeds=read(negative_prompt), **k)
+    read = words(shelf); return lambda prompt, negative_prompt, **k: p(prompt_embeds=read(prompt).to(first), negative_prompt_embeds=read(negative_prompt).to(first), **k)
+
+
+def painter(shelf, card="cuda"):
+    """The pipeline that paints a picture, called as cloud.Start calls its own. An older card such as the T4 knows no bfloat16 where
+    pictures look at each other, and what it does instead needs more room than it has: there the painter works in float16."""
+    import torch
+    from diffusers import Flux2KleinPipeline
+    new = card == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False); p = Flux2KleinPipeline.from_pretrained(shelf + "/klein", torch_dtype=torch.bfloat16)
+    if card == "cuda": p.enable_model_cpu_offload()
+    if new: return p
+    p.transformer.to(torch.float16); p.vae.to(torch.float32); develop = p.vae.decode; p.vae.decode = lambda z, *a, **k: develop(z.to(torch.float32), *a, **k)
+
+    def paint(prompt, **k):
+        with torch.no_grad(): e = p.encode_prompt(prompt=prompt, device=card)[0].to(torch.float16)
+        r = p(prompt_embeds=e, **k); low, high = r.images[0].convert("L").getextrema()
+        if high - low < 8: raise RuntimeError("the painter gave an empty picture on this card")                          # float16 overran; it must not pass for a result
+        return r
+    return paint
 
 
 class Here:
@@ -106,5 +124,4 @@ class Here:
         torch.cuda.empty_cache()
         if part == "takes": e = s.c.Take(); e.p = mover(s.shelf, kind, s.n); return e
         if part == "finish": e = s.c.Finish(); e.up(); return e
-        from diffusers import Flux2KleinPipeline
-        e = s.c.Start(); e.p = Flux2KleinPipeline.from_pretrained(s.shelf + "/klein", torch_dtype=torch.bfloat16); e.p.enable_model_cpu_offload(); return e
+        e = s.c.Start(); e.p = painter(s.shelf); return e
