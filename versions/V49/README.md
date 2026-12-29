@@ -95,7 +95,7 @@ streets, changed the two men over and added strangers. Bodies stand side by side
 A model that sees only the first and the last picture guesses what lies between. In the first real take it guessed wrong: the man had drawn his right fist back, and the left arm struck; then ten pictures
 stood still, and the last ones were a smear. So a shot whose `first` and `last` both have `bodies` of the same people is led: `film/moves.py` turns every joint from the one pose to the other, sets the
 feet one after the other, keeps everybody above the ground, and shows the model how far away everything is in every single picture (its depth). The model paints the people over it, and its first and last
-pictures are the painted ones. The same shot made this way had the right arm striking over the ducking boy, sharp from beginning to end.
+pictures are the painted ones. The same shot made this way had the right arm striking over the ducking boy, sharp from beginning to end; and in the first shot of the film the man takes one clean step, at the same size beside the door all the way.
 
 - `stage` also draws `DIR/moves.jpg`: eight moments of every such shot, free. Look whether the right hand strikes and nobody passes through another, before a card is asked.
 - `"when": [.2, .8]` in a shot: between which parts of it the movement happens (`[.1, .9]`). A blow is fastest where it lands; other movements begin and end softly.
@@ -127,7 +127,7 @@ python -m film start  film.json DIR --on kaggle                      # the same 
 python -m film takes  film.json DIR --on kaggle                      # and so on, with `look` and the free `cut` in between
 ```
 
-- **It is slow.** A take of 25 pictures (1.5 seconds) took 32 minutes; from that, one of 49 pictures (3 seconds) is guessed at 1.3 hours, so about 22 a week. Kaggle gives about 30 hours a week. Choose shots with care, and one take of each first.
+- **It is slow.** A take of 25 pictures (1.5 seconds) took 32 minutes; from that, one of 49 pictures (3 seconds) is guessed at 1.3 hours, so about 22 a week. With led bodies 25 pictures took 28 minutes, and 33 (2 seconds) took 47. One take of each of the nine shots of `the_winner_anime.json` is guessed at 4.6 hours. Kaggle gives about 30 hours a week, and now and then a notebook waits an hour or two before it starts. Choose shots with care, and one take of each first.
 - The notebook and the pictures it gets are private in the owner's account. Delete them there when a film is done.
 - A notebook starts nothing that would end after 11 hours; Kaggle's limit is 12. The next call sends what is left. If something breaks in it, what was finished is kept, the reason is shown, and nothing is sent again until you call once more. One that fails does not keep back the others; after two failed takes of a shot the rest of that shot is left out, and when two different shots fail one after the other it stops.
 - While `DIR/kaggle.json` is there, a notebook works for this folder or its results are still to be fetched: a paid run is refused until then. Do not ask more often than every few minutes: Kaggle shuts out who asks too often, for a while.

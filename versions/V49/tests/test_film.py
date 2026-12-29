@@ -468,6 +468,9 @@ class Free(unittest.TestCase):
         for n, q in (("ann.png", 1), ("run_1.png", 2), ("run_2.png", 3)): os.makedirs(self.d, exist_ok=True); put(f"{self.d}/{n}", some(".png", 0, q))
         self.go(f, "takes"); self.assertEqual(len(self.k.work()), 10); r, o = self.go(f, "takes"); self.assertEqual(r, 3); self.assertIn("sent: 10 to make", o); self.k.work(); self.assertEqual(self.go(f, "takes")[0], 0)
 
+    def test_the_guess_of_a_take_fits_what_was_measured(self):
+        for n, led, real in ((25, False, 1924), (25, True, 1673), (33, True, 2798)): j = dict({"guide": {}} if led else {}, frames=n); self.assertLess(abs(kaggle.seconds("takes", j) / real - 1), .1, (n, led))
+
     def test_a_long_take_after_short_ones_does_not_run_into_the_limit(self):
         f = small(); f["budget"] = 30; f["shots"] = [dict(f["shots"][0], id=i, frames=n, takes=list(range(q))) for i, n, q in (("a", 81, 4), ("b", 17, 9), ("c", 81, 1))]; f["cut"] = []; os.makedirs(self.d); put(self.d + "/ann.png", some(".png", 0, 1)); [put(f"{self.d}/{i}_2.png", some(".png", 0, 2)) for i in "abc"]
         self.k.took = lambda j: kaggle.seconds("takes", j) * 1.05; self.go(f, "takes"); n = [x for x in self.k.work()]; self.assertLess(len(n), 14); self.assertLess(sum(self.k.took({"frames": q}) for q in ([81] * 4 + [17] * 9 + [81])[:len(n)]), 11 * 3600)
