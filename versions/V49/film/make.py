@@ -5,7 +5,7 @@ and the very bytes of the pictures and clips behind it. In the cloud it lies und
 and nothing that was paid for is paid for again: not after a lost connection, not after a change that is taken back. In the
 film's own folder, `made.json` keeps the mark and a print of every file brought here. A file whose print is another one was
 put there by hand, and stays. What is replaced goes to `old/` and comes back when the plan wants it again."""
-import contextlib, errno, hashlib, json, math, os, time
+import contextlib, errno, hashlib, json, math, os, shutil, time
 from . import look, plan
 
 NOTE = "made.json"
@@ -64,6 +64,13 @@ def broken(path, frames=0):
 def stored(folder, name, m): a, b = os.path.splitext(name); return os.path.join(folder, "old", f"{a}-{m}{b}")
 
 
+def kept(job, m, folder):
+    """Where in this folder an earlier result with this mark lies whole, or none: replaced, brought by kaggle.py, or made by here.py."""
+    b = os.path.splitext(job["out"])[1]
+    for p in (stored(folder, job["out"], m), os.path.join(folder, "store", "film", m + b)):
+        if os.path.exists(p) and not broken(p, job.get("frames", 0)): return p
+
+
 def write(folder, made):
     p = os.path.join(folder, NOTE)
     with open(p + ".part", "w", encoding="utf-8") as f: json.dump(made, f, indent=1)
@@ -97,6 +104,7 @@ def run(film, part, folder, spend, cloud=None, clock=time.monotonic):
     if not J: raise ValueError("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part))
     os.makedirs(folder, exist_ok=True)
     if part != "start": warn(film, part, J, folder)
+    if spend is not None and os.path.exists(os.path.join(folder, "kaggle.json")): raise ValueError(f"a notebook on Kaggle works for {folder}, or its results are still to be fetched: run --on kaggle first. To pay for the work instead, delete {os.path.join(folder, 'kaggle.json')}")
     with alone(folder): return work(J, part, folder, spend, cloud, clock)
 
 
@@ -120,7 +128,8 @@ def work(J, part, folder, spend, cloud, clock):
         if {q["out"] for q in todo} & set(needs(j)): todo.append(j); continue                          # what it is made from will be another
         m = mark(j, folder)
         if m and os.path.exists(here(j["out"])) and made[j["out"]]["mark"] == m: continue
-        if m and os.path.exists(stored(folder, j["out"], m)): place(stored(folder, j["out"], m), j["out"], m, folder, made); print(f'{j["out"]}: the earlier one is back'); continue
+        p = kept(j, m, folder) if m else None
+        if p: a, b = os.path.splitext(j["out"]); shutil.copyfile(p, here(a + ".part" + b)); place(here(a + ".part" + b), j["out"], m, folder, made); print(f'{j["out"]}: the earlier one is back'); continue
         todo.append(j)
     if not todo: print(f"all {len(J)} are there" + (f", {hand} of them put there by hand" if hand else "")); return 0
     new = {j["out"] for j in todo}; W = unfit(todo, folder); free = getattr(cloud, "free", False)         # nothing that cannot work is sent to a card
