@@ -35,6 +35,9 @@ def do(a, spend, on="modal", cast=False):
         if a[0] == "takes" and plan.anime(film):
             W = [s["id"] for s in film["shots"] if "checked" not in s]
             if W: print(f'look at {os.path.join(a[2], "board.jpg")} first (`look` makes it), and say in "checked" of every shot what you see: what touches what, how tall they are beside a door, how it follows from the shot before. Still to do: {", ".join(W)}'); return 1
+            from . import look
+            W = look.odd(film, a[2], chosen=True)
+            if W: print(f'a hand too many, or in the wrong place: {", ".join(W)}. `look` rings it in red. Choose another picture (`use`) or paint one (`seeds`). Only if you counted the hands and the ring is wrong: "hands": "counted" beside its "use"'); return 1
         if on == "kaggle":
             from . import kaggle
             return kaggle.run(film, a[0], a[2])
@@ -48,7 +51,10 @@ def do(a, spend, on="modal", cast=False):
         os.makedirs(a[2], exist_ok=True); p = os.path.join(a[2], "stage.jpg"); look.figures(film, a[2], p); print("\n".join(look.story(film))); print(p); return 0
     if a[0] == "look":
         from . import look
-        look.starts(film, a[2], os.path.join(a[2], "starts.jpg")); look.board(film, a[2], os.path.join(a[2], "board.jpg")); print("\n".join(look.story(film))); print(json.dumps(look.takes(film, a[2], os.path.join(a[2], "takes.jpg")), indent=1)); return 0
+        try: W = look.odd(film, a[2])
+        except ValueError as e: W = {}; print(f"the hands were not counted: {e}")
+        if W: print(f'a hand too many, or in the wrong place, ringed in red: {", ".join(W)}')
+        look.starts(film, a[2], os.path.join(a[2], "starts.jpg"), W); look.board(film, a[2], os.path.join(a[2], "board.jpg"), odd=W); print("\n".join(look.story(film))); print(json.dumps(look.takes(film, a[2], os.path.join(a[2], "takes.jpg")), indent=1)); return 0
     from . import cut
     print(json.dumps(cut.film(film, a[2], a[3]))); return 0
 

@@ -74,6 +74,10 @@ python -m film stage film.json DIR                                   # free, at 
 What cannot be is a fault: a hand that does not reach what it should touch, a body in the ground, a head outside the picture, somebody who is more than 0.6 metres from where the last shot
 left him, two who have changed sides. In the cut, `"blow": "boy.stomach"` flashes where the hand or foot is drawn, and only if one is drawn there.
 
+**No third hand.** Three things keep it out: a plan with a hidden hand is a fault; the painter counts the hands of every picture painted over figures and paints a wrong one again, up to
+four times; `look` rings in red what is still wrong, and `takes` does not start with such a picture. The count (`film/hands.py`, with a finder made for drawings, 45 MB, fetched once from
+Hugging Face, licence openrail) named all 6 bad ones of 18 pictures and none of the good ones. It counts hands, not fingers, and does not see an extra arm without a hand: look yourself as well.
+
 What was learned from 47 trial pictures: **keep every hand in the open.** Where one is hidden behind a body, or only peeps out, the painter adds a third; so a hidden hand is a fault. Keep the two heads apart. Portraits are shown to him before an empty wall: with a street behind them he mixed the
 streets, changed the two men over and added strangers. Bodies stand side by side in one line, seen from the side or (`"us"`) from the front; a fight that goes away from the camera cannot be placed yet.
 

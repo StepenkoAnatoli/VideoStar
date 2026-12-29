@@ -595,6 +595,37 @@ class Stage(unittest.TestCase):
         big = {"man": {"body": {"tall": 1.88, "wide": 1.18}}}; man = lambda far: stage.hidden({"man": {"looks": "right", "hip": [1.85, .88], "lean": 24, "hands": [[2.71, 1.43], far], "feet": [[1.45, 0], [2.3, 0]]}}, big); self.assertEqual(len(man([2.1, 1.1])), 1); self.assertEqual(man([1.5, 1.15]), [])       # the picture the owner circled: the hand peeped out before the belly
         self.assertIn("is hidden behind bob", said(lambda b: (b["ann"].update(hip=[1.7, .9], lean=0, front=0, hands=[[1.9, 1], [2.2, 1.15]]), b["bob"].update(front=1)))[0]); self.assertEqual(said(lambda b: (b["ann"].update(lean=20, front=0, hands=["bob.chest", [2.0, 1.1]]), b["bob"].update(front=1))), [])      # a hand that lies on somebody is where it should be
 
+    def test_a_hand_that_is_nobodys_is_found(self):
+        from film import hands
+        x = staged(); d = x["shots"][0]["last"]; P = {n: x["people"][n] for n in d["bodies"]}; J, _ = stage.joints(d["bodies"], P); see = stage.camera(x["places"]["yard"], None, (1, 1)); at = [(*map(float, see(J[n]["hand_" + q])), .8) for n in J for q in stage.SIDES]
+
+        def odd(F):
+            with mock.patch.object(hands, "find", lambda im: F): return hands.odd(np.zeros((36, 64, 3), np.uint8), d["bodies"], P, x["places"]["yard"])
+        a, b = at[2][:2]; self.assertEqual(odd(at), []); self.assertEqual(odd(at[1:]), []); self.assertEqual(odd(at + [(.05, .1, .8)]), [(.05, .1)]); self.assertEqual(odd(at + [(.05, .1, .3)]), [])      # far from everybody; and one the finder doubts
+        self.assertEqual(len(odd([(q[0], q[1], .8) for q in at] + [(a + .01, b + .02, .7)])), 1)               # one too many in the right place
+
+    def test_the_finder_of_hands_is_fetched_whole_or_not_at_all(self):
+        import io
+        from film import hands
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(hands, "net", None):
+            for b, why in ((b"half of it", "damaged"), (OSError("no way"), "did not come")):
+                with mock.patch.object(hands.urllib.request, "urlopen", side_effect=[b if isinstance(b, OSError) else io.BytesIO(b)]), self.assertRaisesRegex(ValueError, why): hands.finder(t)
+                self.assertEqual(os.listdir(t), [])
+
+    def test_a_wrong_hand_does_not_get_into_a_take(self):
+        from film import hands
+        x = staged(); x["shots"][0]["checked"] = "fist on jaw"
+        with tempfile.TemporaryDirectory() as t:
+            for n in ("run_1.png", "run_2.png", "run_end7.png"): put(f"{t}/{n}", some(".png", 0, 90))
+            put(t + "/f.json", json.dumps(x).encode()); bad = lambda im, *a, **k: [(.5, .5)]; chosen = plan.picture(x["shots"][0], "first")
+            with mock.patch.object(hands, "odd", bad), mock.patch.object(kaggle, "run", lambda *a: 3):
+                r, o = quiet(cli.main, ["takes", t + "/f.json", t, "--on", "kaggle"]); self.assertEqual(r, 1); self.assertIn(chosen, o); self.assertIn("run_end7.png", o)
+                r, o = quiet(cli.main, ["look", t + "/f.json", t]); self.assertEqual(r, 0); self.assertIn("run_1.png, run_2.png, run_end7.png", o); im = look.picture(t + "/board.jpg"); b, g, q = im[225, 400 - 28:400 + 29].astype(int).T; self.assertTrue(((q > 150) & (b < 110)).any())
+                for e in ("first", "last"): x["shots"][0][e]["hands"] = "counted"
+                put(t + "/f.json", json.dumps(x).encode()); self.assertEqual(quiet(cli.main, ["takes", t + "/f.json", t, "--on", "kaggle"])[0], 3)
+            x["shots"][0]["first"]["hands"] = "fine"; self.assertTrue(any("hands" in q for q in plan.faults(x)))
+            with mock.patch.object(hands, "odd", side_effect=ValueError("no finder")): x["shots"][0]["first"].pop("hands"); put(t + "/f.json", json.dumps(x).encode()); r, o = quiet(cli.main, ["look", t + "/f.json", t]); self.assertEqual(r, 0); self.assertIn("no finder", o)
+
     def test_colours_have_names(self):
         for c, n in (("#17130f", "black"), ("#d9b866", "blond"), ("#9a9ea6", "light grey"), ("#2030c0", "blue"), ("#c02020", "red"), ("#20a040", "green"), ("#ffffff", "white"), ("#5a3a20", "brown")): self.assertEqual(stage.hue(c), n, c)
 
@@ -644,9 +675,28 @@ class Card(unittest.TestCase):
         x = staged(); j = next(j for j in plan.start_jobs(x) if j["out"] == "run_end7.png"); got = []
         for n in j["refs"]: put(f"{self.v}/{n}", some(".png", 0, 40))
         e = self.c.Start(); e.p = lambda **k: got.append(k) or types.SimpleNamespace(images=[Image.new("RGB", (64, 36))])
-        with mock.patch.dict(sys.modules, {"torch": mock.MagicMock()}): e.go([j])
+        with mock.patch.dict(sys.modules, {"torch": mock.MagicMock()}), mock.patch.object(self.c, "wrong", lambda *a, **k: 0): e.go([j])
         a, b, c = got[0]["image"]; self.assertEqual(a.size, (1280, 720)); self.assertGreater(np.array(a).std(), 10); self.assertLess(np.array(b).std(), 2); self.assertEqual(os.path.exists(self.v + "/run_end7.png"), True)
         r, g, b = np.array(a).reshape(-1, 3).T.astype(int); self.assertGreater((r - b > 30).sum(), 500); self.assertGreater((r - b > 30).sum(), 4 * (b - r > 30).sum())       # skin is skin: red and blue are not changed over
+
+    def test_a_picture_with_a_third_hand_is_painted_again(self):
+        try: from PIL import Image
+        except ImportError: self.skipTest("no Pillow")
+        x = staged(); j = next(j for j in plan.start_jobs(x) if j["out"] == "run_end7.png"); from film import hands
+        for n in j["refs"]: put(f"{self.v}/{n}", some(".png", 0, 40))
+
+        def go(j, wrong):
+            """wrong: how many hands are wrong in the first picture, in the second, ..."""
+            seeds = []; torch = mock.MagicMock(); torch.Generator.return_value.manual_seed = lambda q: seeds.append(q); e = self.c.Start(); W = iter(wrong); e.p = lambda **k: types.SimpleNamespace(images=[Image.new("RGB", (64, 36), (20 * len(seeds), 0, 0))])
+
+            def odd(im, **k):
+                self.assertEqual(int(im[0, 0, 2]), 20 * len(seeds)); self.assertEqual(k["bodies"], j["stage"]["bodies"]); w = next(W)
+                if w is None: raise ValueError("no finder")
+                return [(.5, .5)] * w
+            with mock.patch.dict(sys.modules, {"torch": torch}), mock.patch.object(hands, "odd", odd), mock.patch.object(hands, "finder"): quiet(e.go, [j])
+            p = f"{self.v}/{j['out']}"; kept = round(look.picture(p)[0, 0, 2] / 20); os.remove(p); return seeds, kept
+        self.assertEqual(go(j, [0]), ([7], 1)); self.assertEqual(go(j, [1, 2, 0]), ([7, 1007, 2007], 3)); self.assertEqual(go(j, [3, 1, 2, 2]), ([7, 1007, 2007, 3007], 2))       # never for ever: the least bad one is kept, and look names it
+        self.assertEqual(go(j, [None]), ([7], 1)); y = dict(j); y.pop("stage"); self.assertEqual(go(y, []), ([7], 1))
 
     def test_an_anime_take_is_moved_by_the_anime_model(self):
         got = []; model = lambda n: types.SimpleNamespace(from_pretrained=lambda path, **k: (got.append((n, path, k.get("subfolder"))), mock.MagicMock())[1]); d = types.ModuleType("diffusers")

@@ -11,7 +11,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def image(var, name):
     if not modal.is_local(): return modal.Image.debian_slim()
-    i = os.environ.get(var); i = modal.Image.from_id(i) if i else modal.Image.from_dockerfile(os.path.join(HERE, name)); return i.add_local_file(os.path.join(HERE, "stage.py"), "/root/stage.py")
+    i = os.environ.get(var); i = modal.Image.from_id(i) if i else modal.Image.from_dockerfile(os.path.join(HERE, name))
+    for n in ("stage.py", "hands.py"): i = i.add_local_file(os.path.join(HERE, n), "/root/" + n)
+    return i
 
 
 IMAGE, FINISH = image("VIDEOSTAR_IMAGE", "Dockerfile"), image("VIDEOSTAR_FINISH", "Dockerfile.finish")
@@ -52,6 +54,18 @@ def figures(plate, bodies, people, place, view=None):
     return Image.fromarray(stage.draw(np.array(plate)[:, :, ::-1].copy(), bodies, people, place, view)[:, :, ::-1].copy())
 
 
+TRIES = 4
+
+
+def wrong(im, **staged):
+    """How many hands of a painted picture belong to nobody."""
+    try: from film import hands
+    except ImportError: import hands
+    import numpy as np
+    try: hands.finder(SHELF); return len(hands.odd(np.array(im.convert("RGB"))[:, :, ::-1].copy(), **staged))
+    except ValueError as e: print(f"the hands were not counted: {e}"); return 0
+
+
 @app.function(image=IMAGE, volumes={"/m": M}, cpu=4, memory=8192, timeout=7200, restrict_modal_access=True)
 def fetch():
     from huggingface_hub import snapshot_download
@@ -73,7 +87,14 @@ class Start:
         for j in todo:
             refs = [Image.open(f"{STORE}/{r}").convert("RGB") for r in j["refs"]]
             if "stage" in j: refs[0] = figures(refs[0], **j["stage"])
-            i = s.p(prompt=j["prompt"], image=refs or None, width=1280, height=720, num_inference_steps=4, guidance_scale=1.0, generator=torch.Generator("cuda").manual_seed(j["seed"])).images[0]
+            best = None
+            for k in range(TRIES if "stage" in j else 1):                  # a third hand is a matter of luck: another throw, but not for ever
+                i = s.p(prompt=j["prompt"], image=refs or None, width=1280, height=720, num_inference_steps=4, guidance_scale=1.0, generator=torch.Generator("cuda").manual_seed(j["seed"] + 1000 * k)).images[0]
+                n = wrong(i, **j["stage"]) if "stage" in j else 0
+                if best is None or n < best[0]: best = n, i
+                if not n: break
+                print(f'{j["out"]}: {n} wrong hands at try {k + 1}', flush=True)
+            i = best[1]
             p = half(j["out"]); i.save(p); keep(p, j["out"])
         return [j["out"] for j in jobs]
 

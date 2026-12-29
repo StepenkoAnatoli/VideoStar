@@ -32,7 +32,7 @@ FPS, OUT = 16, 24
 SHOT = {"id", "why", "begins", "ends", "first", "last", "move", "frames", "takes", "checked"}
 CUT, ANIME = {"shot", "take", "from", "to", "fps", "sound"}, {"step", "blow", "lines"}
 KINDS = ("real", "anime")
-FIRST, PERSON = {"draw", "see", "seeds", "use", "bodies", "view"}, {"is", "sheet", "seed"}
+FIRST, PERSON = {"draw", "see", "seeds", "use", "bodies", "view", "hands"}, {"is", "sheet", "seed"}
 SEED = 2 ** 31 - 1
 TAKEN = {"con", "prn", "aux", "nul", *(a + str(i) for a in ("com", "lpt") for i in range(10))}         # names that Windows keeps for itself
 TOP = {"title", "kind", "photo", "style", "motion", "avoid", "budget", "people", "places", "shots", "cut", "score", "high", "rain", "tail", "beat"}
@@ -174,7 +174,7 @@ def faults(film, paid=True):
             d = s.get(e)
             if e == "last" and e not in s: continue
             if not isinstance(d, dict): add(f"{w}: no {'start' if e == 'first' else 'last'} picture"); continue
-            keys(f"{w}, {e}", d, FIRST); words(f"{w}, {e}", d.get("draw")); see = d.get("see", [])
+            keys(f"{w}, {e}", d, FIRST); F.extend([f'{w}, {e}, hands is "counted", or is left out'] if d.get("hands", "counted") != "counted" else []); words(f"{w}, {e}", d.get("draw")); see = d.get("see", [])
             if not isinstance(see, list) or not all(isinstance(r, str) for r in see) or len(set(see)) != len(see): add(f"{w}: see is a list of different people and places"); see = []
             for r in see:
                 if r not in people and r not in places: add(f'{w}: looks at "{r}", who is not among the people, nor a place')

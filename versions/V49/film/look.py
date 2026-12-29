@@ -56,13 +56,32 @@ def grid(I, cols):
     I = I + [np.zeros_like(I[0])] * (-len(I) % cols); return np.vstack([np.hstack(I[i:i + cols]) for i in range(0, len(I), cols)])
 
 
-def starts(film, folder, out):
+def odd(film, folder, chosen=False):
+    """{picture: [(x, y)]}: the hands that belong to nobody, in the pictures painted over figures. chosen: only those that go into the takes."""
+    from . import hands, plan
+    R = {}
+    for s in film["shots"]:
+        for e, end in (("first", ""), ("last", "end")):
+            d = s.get(e, {})
+            if "bodies" not in d or chosen and "hands" in d: continue
+            for n in [plan.picture(s, e)] if chosen else [f'{s["id"]}_{end}{q}.png' for q in d["seeds"]]:
+                im = picture(os.path.join(folder, n)); L = [] if im is None else hands.odd(im, d["bodies"], film["people"], film["places"][plan.stands(film, d)], d.get("view"))
+                if L: R[n] = L
+    return R
+
+
+def ring(im, L):
+    for x, y in L: cv2.circle(im, (round(x * im.shape[1]), round(y * im.shape[0])), im.shape[1] // 32, (40, 40, 255), max(2, im.shape[1] // 240), cv2.LINE_AA)
+    return im
+
+
+def starts(film, folder, out, odd={}):
     """Every start picture, and every last one, beside the others of its shot: choose `use`."""
     E = [(s, e, end) for s in film["shots"] for e, end in (("first", ""), ("last", "end")) if e in s]; R = []; cols = max(len(s[e]["seeds"]) for s, e, _ in E)
     for s, e, end in E:
         for q in range(cols):
             S = s[e]["seeds"]; p = f'{folder}/{s["id"]}_{end}{S[q]}.png' if q < len(S) else ""; im = picture(p) if p else None
-            im = np.zeros((270, 480, 3), np.uint8) if im is None else cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA); R.append(tag(im, os.path.basename(p)))
+            im = np.zeros((270, 480, 3), np.uint8) if im is None else cv2.resize(im, (480, 270), interpolation=cv2.INTER_AREA); R.append(tag(ring(im, odd.get(os.path.basename(p), [])), os.path.basename(p)))
     save(out, grid(R, cols))
 
 
@@ -72,14 +91,14 @@ def story(film):
     return [f'{k + 1}. {s["id"]}\n   begins: {plan.say(film, s.get("begins", "?"))}\n   ends:   {plan.say(film, s.get("ends", "?"))}' for k, s in enumerate(film["shots"])]
 
 
-def board(film, folder, out, w=800):
+def board(film, folder, out, w=800, odd={}):
     """The storyboard: the chosen first and last picture of every shot, one under the other. All that is wrong here will be wrong in the film, and costs nothing yet."""
     from . import plan
     h = w * 9 // 16; R = []
     for k, s in enumerate(film["shots"]):
         for e in ("first", "last"):
             im = picture(os.path.join(folder, plan.picture(s, e))) if e in s else None
-            R.append(tag(np.zeros((h, w, 3), np.uint8) if im is None else cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA), f'{k + 1} {s["id"]}: {e}' + ("" if e in s else ", not drawn")))
+            R.append(tag(np.zeros((h, w, 3), np.uint8) if im is None else ring(cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA), odd.get(plan.picture(s, e), [])), f'{k + 1} {s["id"]}: {e}' + ("" if e in s else ", not drawn")))
     save(out, grid(R, 2))
 
 
