@@ -17,7 +17,8 @@ def image(var, name):
 IMAGE, FINISH = image("VIDEOSTAR_IMAGE", "Dockerfile"), image("VIDEOSTAR_FINISH", "Dockerfile.finish")
 app = modal.App("videostar-film")
 M = modal.Volume.from_name("videostar-models", create_if_missing=True); V = modal.Volume.from_name("videostar", create_if_missing=True)
-MODELS = (("Wan-AI/Wan2.2-I2V-A14B-Diffusers", None, "wan22"), ("black-forest-labs/FLUX.2-klein-4B", ["*.json", "*/*", "LICENSE*"], "klein"))
+MODELS = (("Wan-AI/Wan2.2-I2V-A14B-Diffusers", None, "wan22"), ("black-forest-labs/FLUX.2-klein-4B", ["*.json", "*/*", "LICENSE*"], "klein"),
+          ("aidealab/AnimeGen-I2V", ["transformer/*", "transformer_2/*"], "animegen"))
 kw = dict(volumes={"/m": M, "/v": V}, restrict_modal_access=True, scaledown_window=30, max_containers=1, retries=0)
 
 
@@ -70,12 +71,15 @@ class Start:
 
 @app.cls(image=IMAGE, gpu="H100", cpu=4, memory=81920, timeout=1500, **kw)
 class Take:
+    model: str = modal.parameter(default="real")
+
     @modal.enter()
     def up(s):
         import torch
-        from diffusers import WanImageToVideoPipeline, AutoencoderKLWan, UniPCMultistepScheduler
+        from diffusers import WanImageToVideoPipeline, AutoencoderKLWan, UniPCMultistepScheduler, WanTransformer3DModel
+        own = {n: WanTransformer3DModel.from_pretrained("/m/animegen", subfolder=n, torch_dtype=torch.bfloat16) for n in ("transformer", "transformer_2")} if s.model == "anime" else {}
         v = AutoencoderKLWan.from_pretrained("/m/wan22", subfolder="vae", torch_dtype=torch.float32)
-        s.p = WanImageToVideoPipeline.from_pretrained("/m/wan22", vae=v, torch_dtype=torch.bfloat16)
+        s.p = WanImageToVideoPipeline.from_pretrained("/m/wan22", vae=v, torch_dtype=torch.bfloat16, **own)
         s.p.scheduler = UniPCMultistepScheduler.from_config(s.p.scheduler.config, flow_shift=5.0); v.enable_tiling()
         s.p.enable_model_cpu_offload()                       # the reader of the words and both painters do not fit on the card together
 
@@ -101,7 +105,13 @@ class Finish:
     def up(s):
         import torch, ccvfi, ccrestoration as R
         os.makedirs("/m/finish", exist_ok=True); d = torch.device("cuda"); k = dict(device=d, fp16=True, model_dir="/m/finish")
-        s.big = R.AutoModel.from_pretrained(R.ConfigType.RealESRGAN_RealESRGAN_x2plus_2x, tile=None, **k); s.mid = ccvfi.AutoModel.from_pretrained(ccvfi.ConfigType.RIFE_IFNet_v426_heavy, **k); M.commit()
+        s.big = R.AutoModel.from_pretrained(R.ConfigType.RealESRGAN_RealESRGAN_x2plus_2x, tile=None, **k); s.R, s.k = R, k; s.mid = ccvfi.AutoModel.from_pretrained(ccvfi.ConfigType.RIFE_IFNet_v426_heavy, **k); M.commit()
+
+    def draw(s, x):
+        """One drawing of an anime film, enlarged by a model that keeps lines sharp and colours flat."""
+        import cv2
+        if not hasattr(s, "lines"): s.lines = s.R.AutoModel.from_pretrained(s.R.ConfigType.RealESRGAN_RealESRGAN_x4plus_anime_6B_4x, tile=None, **s.k); M.commit()
+        return cv2.resize(s.lines.inference_image(x), None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
 
     def between(s, a, b, u):
         import torch, numpy as np
@@ -121,11 +131,13 @@ class Finish:
                 F.append(x)
             B = []; to = half(j["out"])
             if len(F) <= j["b"]: raise ValueError(f'{j["clip"]} has {len(F)} pictures')
-            for x in F[j["a"]:j["b"] + 1]:                   # a third of the plain enlargement stays in: the skin keeps its grain
+            G = {i: s.draw(F[i]) for i in sorted(set(j["picks"]))} if "picks" in j else {}
+            for x in [] if G else F[j["a"]:j["b"] + 1]:                   # a third of the plain enlargement stays in: the skin keeps its grain
                 y = s.big.inference_image(x); B.append(cv2.addWeighted(y, .62, cv2.resize(x, (y.shape[1], y.shape[0]), interpolation=cv2.INTER_LANCZOS4), .38, 0))
             p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p", to], stdin=subprocess.PIPE)
             for n in range(j["frames"]):
-                q = n * j["fps"] / 24; i = min(int(q + 1e-9), len(B) - 1); u = q - i; y = s.between(B[i], B[i + 1], u) if u > 1e-3 and i + 1 < len(B) else B[i]
+                if G: y = G[j["picks"][n]]
+                else: q = n * j["fps"] / 24; i = min(int(q + 1e-9), len(B) - 1); u = q - i; y = s.between(B[i], B[i + 1], u) if u > 1e-3 and i + 1 < len(B) else B[i]
                 h, w = y.shape[:2]; g = min(h, round(w * 9 / 16)); o = (h - g) // 2; p.stdin.write(cv2.resize(y[o:o + g], (1920, 1080), interpolation=cv2.INTER_LANCZOS4).tobytes())
             p.stdin.close()
             if p.wait(): raise RuntimeError("ffmpeg failed on " + j["out"])

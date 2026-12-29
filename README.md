@@ -7,7 +7,7 @@ Software for video production. VideoStar plans a short film from a brief or a re
 - **Latest version: [V45 · Director](versions/V45/README.md).** A film starts from a story brief the owner approves. It can mix generated footage, bought under a spending limit, with code scenes, has a narrator and a composed score, and is judged by viewers who have not seen the brief. It renders code scenes with [V40's code-first studio](versions/V40/README.md) and masters sound with V38's `videostar` package.
 - **Every version, oldest first:** [versions/README.md](versions/README.md)
 - **To make a film from one sentence or a script:** [V47 · the maker](versions/V47/README.md). It paints, speaks, films and checks on this machine, and stops twice for the owner's yes.
-- **To make a film with people who look real:** [V49 · realistic films](versions/V49/README.md). An open video model moves the pictures on a rented graphics card, under a spending limit.
+- **To make a film with people who look real, or an anime film:** [V49 · realistic films and anime](versions/V49/README.md). An open video model moves the pictures on a rented graphics card, under a spending limit.
 
 ## Layout
 

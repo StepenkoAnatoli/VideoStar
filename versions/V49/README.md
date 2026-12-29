@@ -1,8 +1,8 @@
-# V49: realistic films
+# V49: realistic films and anime
 
-A film with people who look real, moved by an open video model (Wan 2.2) on a graphics card rented by the second. The
-agent (GPT, Opus, DeepSeek or another) writes the story and the plan, chooses, cuts and places every sound; the model
-only turns a start picture into a few seconds of movement.
+A film with people who look real, or an anime film, moved by an open video model (Wan 2.2, or AnimeGen, which is made
+from it) on a graphics card rented by the second. The agent (GPT, Opus, DeepSeek or another) writes the story and the
+plan, chooses, cuts and places every sound; the model only turns a start picture into a few seconds of movement.
 
 ```
 film.json -> faults, price -> start pictures -> LOOK -> takes -> LOOK -> cut (free preview) -> finish -> film.mp4
@@ -25,7 +25,21 @@ python -m film cut    film/films/the_winner.json DIR film.mp4        # it says w
 python -m unittest -v                                                # no model, no network
 ```
 
-The plan's format is described at the top of `film/plan.py`. `film/films/the_winner.json` is a whole film to start from.
+The plan's format is described at the top of `film/plan.py`. `film/films/the_winner.json` is a whole realistic film to start from, `the_winner_anime.json` a whole anime film.
+
+## Anime
+
+`"kind": "anime"` in the plan. The commands, the price before every step, the folder and the store are the same. What is different:
+
+1. **Staged first, then drawn.** Every start picture is painted as a photo (`photo`: its last words) and then redrawn in the film's `style`. Asked for as a drawing at once, the two men posed for the viewer; staged as a photo, they fight. `starts.jpg` shows the drawings.
+2. **Moved by a model that learned from anime**, at full strength.
+3. **Drawings are held** for `step` finished frames (1, 2 or 3; 2 as a rule), and no picture is invented between two of them. `finish` enlarges them with a model made for drawings.
+4. **What an animator adds by hand** is code in `film/hand.py`: `blow` (two frames of ink on paper, two of paper on ink, two of the drawing in two tones), `lines` (wedges of ink towards a point). Two blows within a second are a fault: flashes can harm people with epilepsy.
+
+A blow and its sound name the same frame of the take, and come together with its drawing. Speed lines are black on a bright picture and white on a dark one.
+
+`the_winner_anime.json` is the film as it was made on 29 December 2026: six shots of one take each, 12.8 s, 1920x1080. The estimates of this
+tool for it: 0.16 dollars for the start pictures, 1.60 for the takes, 0.11 for the finish; trying out how to draw came on top.
 
 ## Money
 
@@ -45,8 +59,8 @@ The plan's format is described at the top of `film/plan.py`. `film/films/the_win
 
 ## Setting it up, once
 
-`python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B and FLUX.2 klein
-4B, both Apache 2.0), then `modal deploy film/cloud.py`. Real-ESRGAN and RIFE are fetched by the first `finish`.
+`python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B, AnimeGen I2V and FLUX.2 klein
+4B, all Apache 2.0), then `modal deploy film/cloud.py`. Real-ESRGAN and RIFE are fetched by the first `finish`.
 
 ## Why a video model
 
@@ -67,7 +81,23 @@ simulated clothes, a path tracer). The owner chose this one.
 - **Two takes of everything, and cut early.** In this film the tail of several takes went wrong: a man vanished, the camera fell. The cut keeps the good part.
 - **One person, the same words.** `{man}` stands for the same description in every shot, and every start picture is painted from the person's own portrait.
 - **Say all that is worn.** In a trial take the big man stood there with a bare chest: the start picture did not show what was under his jacket, so the model invented it. Now every take is told who is in it and what they wear. The same start picture and seed then kept his T-shirt, and so did a second seed.
+- **Drawings: people yes, walls no.** Told only to redraw a picture, the painter inked the people and left the street a photo. It has to be told that walls, ground and things are drawn too (`REDRAW` in `film/plan.py`).
 - **A sound belongs to a frame of a take**, so it stays on the blow when the cut moves.
+
+## From the twelve anime projects
+
+The owner sent a video about twelve open projects for anime, with clips credited to @sendzikas. The clips were studied for their craft: held
+drawings, a blow in black and white, wedges of ink. None of their drawings or characters are used. Of the projects:
+
+| Project | Decision |
+|---|---|
+| Storyboarder | The idea, for every kind of film: `look` comes before anything moves. The program itself is for drawing by hand |
+| IP-Adapter (one character from one picture) | Not needed: the painter takes reference pictures itself (`see`) |
+| ToonCrafter, AniDoc, FramePack | Replaced by AnimeGen. ToonCrafter gives 16 frames of 512x320 |
+| Practical-RIFE (smooth movement) | Only in realistic films: smoothing takes away the held drawings |
+| anime-segmentation, waifu2x | Not needed; drawings are enlarged by Real-ESRGAN's anime model |
+| ComfyUI, OpenToonz, Natron (programs with windows) | Not used: the steps are code here |
+| LTX-Video | Not tried |
 
 ## Known limits
 
@@ -75,4 +105,5 @@ simulated clothes, a path tracer). The owner chose this one.
 - No speech and no written words.
 - The sound models were measured, never heard by the one who made them. A person must listen.
 - The plan in the folder has the shots, seeds and cut of the film the owner saw. Its words were changed since: the portraits are described anew (their first words were not kept), the clothes are said in full, and every start picture has "No weapons, empty hands". Run again it gives other pictures, and the cut has to be chosen again.
-- What was run on the rented card in this form: a trial of one shot, with the commands above from `start` to the finished `cut`, and again into an empty folder, which took all five files from the store unpaid. `fetch`, and building the two images from the Dockerfiles in one go with `modal deploy`, were not run; the images were given by their ids.
+- In the anime film a stranger stands in the back of two shots, and the light on a face jumps once: the model adds what nobody asked for. More takes, or an earlier cut, are the way round it.
+- What was run on the rented card in this form: the whole anime film, from `start` to the finished `cut`; for realistic films a trial of one shot, with the commands above from `start` to the finished `cut`, and again into an empty folder, which took all five files from the store unpaid. `fetch`, and building the two images from the Dockerfiles in one go with `modal deploy`, were not run; the images were given by their ids.
