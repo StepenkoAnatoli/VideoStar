@@ -10,7 +10,8 @@
  "cut": [{"shot", "take", "from", "to": frames of the take, both shown, "fps": 16 (less: slower),
     "sound": [{"what": see sound.WHAT, "frame": of the take, or "at": seconds after the cut, "db", "pan", ...}],
     and in an anime film "step": frames each drawing is held, 1, 2 (as a rule) or 3, "blow": [{"frame", "at": [x, y]}], where a blow lands,
-    "lines": {"at": [x, y], "from", "to"}, speed lines towards a point; x and y are parts of the picture}],
+    "lines": {"at": [x, y], "from", "to"}, speed lines towards a point; x and y are parts of the picture.
+    Held drawings skip pictures of the take: a blow, a sound or "to" that names a skipped one means the next or the last that stands}],
  An anime film is staged first: every start picture is painted as a photo, with "photo" as its last words, and then redrawn
  in the film's "style". Bodies, space and light come out truer than when the drawing is asked for at once.
  "db" and "rain" are loudness beside the other sounds: the whole film is then brought to one level.
@@ -109,7 +110,7 @@ def cost(film):
 
 def faults(film):
     """Everything that stops the film, before a cent is spent."""
-    from . import sound
+    from . import hand, sound
     if not isinstance(film, dict):
         return ["the film is not an object"]
     F = []; add = F.append
@@ -202,14 +203,20 @@ def faults(film):
         c = sum(cost(film).values())
         if c > film["budget"]: add(f"it would cost about {c:.2f} dollars, more than the budget of {film['budget']:.2f}")
         if cut and starts(film)[-1] > 60: add("longer than a minute")
-        B = blows(film)
-        if any(b[0] - a[0] < 1 for a, b in zip(B, B[1:])): add("two blows within a second: the flashes would harm people with epilepsy")
+        for k, c in enumerate(cut):
+            for b in c.get("blow", []):
+                if not c["from"] <= b["frame"] <= c["to"]: add(f'cut {k + 1}: the blow at frame {b["frame"]} lies outside its part')
+                elif round((moment(film, k, b["frame"]) - starts(film)[k]) * OUT) + hand.BLOW > length(c): add(f'cut {k + 1}: ends before its blow at frame {b["frame"]} does; it takes {hand.BLOW} finished frames')
+            l = c.get("lines")
+            if l and not any(l.get("from", 0) <= p <= l.get("to", 81) for p in held(c)): add(f"cut {k + 1}: no drawing for the lines stands between their \"from\" and \"to\"")
+        B = [round(t * OUT) for t, _ in blows(film)]
+        if any(b - a < OUT for a, b in zip(B, B[1:])): add("two blows within a second: the flashes would harm people with epilepsy")
     return F
 
 
 def blows(film):
-    """[(seconds, [x, y])] of every blow whose picture is in the cut."""
-    return sorted((moment(film, k, b["frame"]), b["at"]) for k, c in enumerate(film.get("cut", [])) for b in c.get("blow", []) if c["from"] <= b["frame"] <= c["to"])
+    """[(seconds, [x, y])] of every blow, in the order of time."""
+    return sorted((moment(film, k, b["frame"]), b["at"]) for k, c in enumerate(film.get("cut", [])) for b in c.get("blow", []))
 
 
 REDRAW = "Change the style of the whole image to a 2D anime illustration: flat cel colours, black ink outlines on every object, on the walls, the ground and the things as well as the people. "

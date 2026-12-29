@@ -97,7 +97,7 @@ def run(film, part, folder, spend, cloud=None, clock=time.monotonic):
     if not J: raise ValueError("nothing to do: the plan has no " + {"finish": "cut"}.get(part, part))
     os.makedirs(folder, exist_ok=True)
     if part != "start":
-        for n in sorted(behind(film, folder) & {n for j in J for n in needs(j)}): print(f"{n} was made for an earlier plan. It is used as it is; `{'start' if part == 'takes' else 'takes'}` makes it anew")
+        for n in sorted(behind(film, folder) & {n for j in J for n in needs(j)}): print(f"{n} was made for an earlier plan, or from a picture that is gone. It is used as it is; `{'start' if part == 'takes' else 'takes'}` makes it anew")
     with alone(folder): return work(J, part, folder, spend, cloud, clock)
 
 

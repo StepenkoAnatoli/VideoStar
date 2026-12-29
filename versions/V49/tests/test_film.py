@@ -7,6 +7,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, HERE)
 from film import __main__ as cli, cut, hand, look, make, plan, sound
 
+MARKS = ["966f7147f805abe8f9b12c64", "fb90782da7f2d2145deacc11", "70c33cb748738776edce0365", "dff73d697d0948c4dbb9adb6"]
 FILM = plan.load(os.path.join(HERE, "film", "films", "the_winner.json"))
 
 
@@ -304,12 +305,18 @@ class Anime(unittest.TestCase):
         for v in (None, {}, "7"): bad("blow is not a list", lambda x: c(x).update(blow=v))
         for v in (None, 7, {}, {"frame": 7}, {"frame": 7, "at": [.5]}, {"frame": 7, "at": [.5, 2]}, {"frame": 99, "at": [.5, .5]}, {"frame": "7", "at": [.5, .5]}, {"frame": 7, "at": [.5, .5], "size": 2}): bad("a blow is", lambda x: c(x).update(blow=[v]))
         for v in (None, [.5, .5], {}, {"at": [.5, float("nan")]}, {"at": [.5, .5], "to": "x"}, {"at": [.5, .5], "until": 5}): bad("lines are", lambda x: c(x).update(lines=v))
+        for v in (1, 13, 16, 60): bad("lies outside its part", lambda x: c(x).update(blow=[{"frame": v, "at": [.5, .5]}]))              # it would never be seen
+        for v in (12, 11): bad("ends before its blow", lambda x: c(x).update(blow=[{"frame": v, "at": [.5, .5]}]))                       # it would run on into the next part
+        for v in ({"from": 5, "to": 4}, {"from": 13, "to": 20}, {"from": 5, "to": 5}): bad("no drawing for the lines", lambda x: c(x).update(lines=dict(v, at=[.5, .5])))
         for k, v in (("step", 2), ("blow", []), ("lines", {"at": [0, 0]})):
             x = small(); x["cut"][0][k] = v; self.assertTrue(any(f'"{k}" is not known' in q for q in plan.faults(x)))           # a real film has no such things
 
     def test_flashes_that_could_harm_are_a_fault(self):
         x = drawn(); x["shots"][0]["frames"] = 49; c = x["cut"][0]; c["to"] = 40; c["blow"] = [{"frame": q, "at": [.5, .5]} for q in (5, 30)]; self.assertEqual(plan.faults(x), []); c["blow"][1]["frame"] = 15; self.assertTrue(any("epilepsy" in q for q in plan.faults(x)))
-        x = drawn(); x["cut"] = [dict(x["cut"][0], take=q, blow=[{"frame": 11, "at": [0, 1]}]) for q in (5, 6)]; self.assertTrue(any("epilepsy" in q for q in plan.faults(x)))          # in two parts as well
+        x = drawn(); x["cut"] = [dict(x["cut"][0], take=q, blow=[{"frame": 7, "at": [0, 1]}]) for q in (5, 6)]; self.assertTrue(any("epilepsy" in q for q in plan.faults(x)))          # in two parts as well
+        for before in range(0, 24):                                    # a second is a second, wherever the two stand
+            x = drawn(); x["shots"][0]["frames"] = 81; x["cut"] = [{"shot": "run", "take": 5, "from": 0, "to": 24 + before, "fps": 24, "step": 1}, {"shot": "run", "take": 6, "from": 0, "to": 80, "fps": 24, "step": 1, "blow": [{"frame": q, "at": [0, 0]} for q in (5, 40, 64)]}]
+            self.assertEqual(plan.faults(x), []); x["cut"][1]["blow"][2]["frame"] = 63; self.assertTrue(any("epilepsy" in q for q in plan.faults(x)), before)
         im = cv2.merge([np.tile(np.linspace(0, 120, 160).astype(np.uint8), (90, 1))] * 3); red = hand.blow(im, 5, [.5, .5], 3); self.assertGreater(red[..., 2].mean(), red[..., 1].mean() + 40); L = [60] + [hand.blow(im, k, [.5, .5], 3).mean() for k in range(hand.BLOW)] + [60]; self.assertGreater(L[1], 110); D = [np.sign(b - a) for a, b in zip(L, L[1:]) if abs(b - a) > 25]; self.assertLessEqual(sum(a != b for a, b in zip(D, D[1:])) + 1, 4)      # there and back: two flashes at most
 
     def test_a_drawing_is_held_and_never_slid_into_the_next(self):
@@ -317,23 +324,35 @@ class Anime(unittest.TestCase):
             for fps in (8, 12, 16, 24, 32):
                 c = {"from": 3, "to": 15, "fps": fps, "step": step}; P = plan.held(c); self.assertEqual(len(P), plan.length(c)); self.assertEqual((P[0], P), (3, sorted(P))); self.assertLessEqual(max(P), 15); self.assertTrue(all(len(set(P[i:i + step])) == 1 for i in range(0, len(P), step)))
 
+    def test_which_drawing_stands_where(self):
+        self.assertEqual(plan.held({"from": 0, "to": 8}), [0, 0, 1, 1, 2, 2, 4, 4, 5, 5, 6, 6, 8]); self.assertEqual(plan.held({"from": 3, "to": 7, "fps": 24, "step": 3}), [3, 3, 3, 6, 6]); self.assertEqual(plan.held({"from": 0, "to": 4, "fps": 8, "step": 1}), [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4])
+
+    def test_a_blow_lands_where_it_should_and_the_lines_change(self):
+        im = np.full((180, 320, 3), 60, np.uint8)
+        for x, y in ((.2, .3), (.8, .6)): b = hand.blow(im, 0, [x, y], 3).astype(int); q = lambda u, v: b[int(v * 180) - 6:int(v * 180) + 6, int(u * 320) - 6:int(u * 320) + 6].mean(); self.assertGreater(q(x, y), 240)
+        self.assertGreater(np.abs(hand.blow(im, 0, [.2, .3], 3).astype(int) - hand.blow(im, 0, [.8, .6], 3)).mean(), 30); self.assertGreater(np.abs(hand.spikes(im, [.5, .5], 1).astype(int) - hand.spikes(im, [.5, .5], 2)).mean(), 1)
+
     def test_a_blow_and_its_sound_come_with_the_drawing_they_belong_to(self):
-        x = drawn(); at = plan.blows(x); n = round(at[0][0] * plan.OUT); P = plan.held(x["cut"][0]); self.assertGreaterEqual(P[n], 7); self.assertLess(P[n - 1], 7); self.assertEqual(sound.cues(x)[0][0], at[0][0]); x["cut"][0]["from"] = 8; self.assertEqual((plan.blows(x), sound.cues(x)), ([], []))
+        x = drawn(); at = plan.blows(x); n = round(at[0][0] * plan.OUT); P = plan.held(x["cut"][0]); self.assertGreaterEqual(P[n], 7); self.assertLess(P[n - 1], 7); self.assertEqual(sound.cues(x)[0][0], at[0][0]); 
         x = drawn(); x["cut"].reverse(); self.assertAlmostEqual(plan.blows(x)[0][0], at[0][0] + plan.length(x["cut"][0]) / plan.OUT)
 
     def test_every_picture_is_staged_as_a_photo_and_then_drawn(self):
         J = plan.start_jobs(drawn()); self.assertEqual([j["out"] for j in J], ["ann.png", "run_1.photo.png", "run_2.photo.png", "run_1.png", "run_2.png"]); a, p, _, q = J[:4]
-        self.assertEqual((p["refs"], q["refs"], p["seed"], q["seed"]), (["ann.png"], ["run_1.photo.png"], 1, 1)); self.assertTrue(p["prompt"].endswith("film still.") and a["prompt"].endswith("film still.")); self.assertNotIn("film still", q["prompt"]); self.assertIn("photo. In the picture: a tall woman", q["prompt"])
+        self.assertEqual((p["refs"], q["refs"], p["seed"], q["seed"]), (["ann.png"], ["run_1.photo.png"], 1, 1)); self.assertTrue(p["prompt"].endswith("film still.") and a["prompt"].endswith("film still.")); self.assertNotIn("film still", q["prompt"]); self.assertIn("photo. In the picture: a tall woman", q["prompt"]); self.assertIn("on the walls, the ground and the things", q["prompt"])
         T = plan.take_jobs(drawn()); self.assertEqual({(j["first"], j["model"]) for j in T}, {("run_2.png", "anime")}); self.assertTrue(T[0]["prompt"].startswith("Japanese anime style, a tall woman runs"))
 
     def test_a_real_film_asks_for_what_it_asked_before(self):
         x = small(); x["kind"] = "real"; self.assertEqual([plan.jobs(x, q) for q in ("start", "takes", "finish")], [plan.jobs(small(), q) for q in ("start", "takes", "finish")])
-        self.assertEqual({k for q in ("start", "takes", "finish") for j in plan.jobs(x, q) for k in j}, {"out", "prompt", "seed", "refs", "first", "no", "frames", "clip", "a", "b", "fps"})
+        see = {"ann.png": b"1", "run_2.png": b"2", "run.5.mp4": b"3", "run.6.mp4": b"4"}                       # the marks as V49 made them before it knew anime: other ones would make an owner pay again for all he has
+        self.assertEqual([make.mark(plan.jobs(x, q)[k], ".", see) for q, k in (("start", 0), ("start", 1), ("takes", 0), ("finish", 0))], MARKS)
+
+    def test_the_price_of_the_film_in_the_folder(self):
+        c = plan.cost(plan.load(os.path.join(HERE, "film", "films", "the_winner_anime.json"))); self.assertEqual([round(c[q], 2) for q in ("start", "takes", "finish")], [.16, 1.6, .11])
 
     def test_work_is_paid_for_once(self):
         with tempfile.TemporaryDirectory() as d:
             f = drawn(); self.assertEqual([go(f, q, d) for q in ("start", "takes", "finish", "start", "takes", "finish")], [5, 2, 2, 0, 0, 0]); f["style"] = "charcoal."; self.assertEqual(make.behind(f, d) & {"run_1.photo.png", "run_1.png", "run.5.mp4"}, {"run_1.png", "run.5.mp4"}); self.assertEqual(go(f, "start", d), 2)
-            f["cut"][1]["step"] = 2; self.assertEqual((go(f, "takes", d), go(f, "finish", d)), (2, 2)); f["cut"][1]["step"] = 1; self.assertEqual(go(f, "finish", d), 1)
+            f["cut"][1]["step"] = 2; self.assertEqual((go(f, "takes", d), go(f, "finish", d)), (2, 2)); f["cut"][1]["step"] = 1; self.assertEqual(go(f, "finish", d), 1); f["cut"].append(dict(f["cut"][1], step=3)); self.assertEqual(len({j["out"] for j in plan.finish_jobs(f)}), 3)
 
     def test_a_small_film_from_plan_to_file(self):
         f = drawn(); tone = lambda k: 40 + 10 * k
@@ -370,6 +389,15 @@ class Card(unittest.TestCase):
     def test_a_job_that_is_asked_for_twice_is_done_once(self):
         j = dict(plan.finish_job({"shot": "run", "take": 5, "from": 3, "to": 13}), clip="t.mp4"); self.f.go([j]); n = self.asked; self.assertEqual(n, 11); self.f.go([j]); self.assertEqual(self.asked, n)
         for engine in (self.c.Start, self.c.Take): engine().go([dict(out=j["out"], refs=[], first="none")])            # it is there: not even the models are asked
+
+    def test_an_anime_take_is_moved_by_the_anime_model(self):
+        got = []; model = lambda n: types.SimpleNamespace(from_pretrained=lambda path, **k: (got.append((n, path, k.get("subfolder"))), mock.MagicMock())[1]); d = types.ModuleType("diffusers")
+        for n in ("WanImageToVideoPipeline", "AutoencoderKLWan", "UniPCMultistepScheduler", "WanTransformer3DModel"): setattr(d, n, model(n))
+        d.UniPCMultistepScheduler.from_config = lambda *a, **k: None
+        for kind, own in (("real", []), ("anime", ["transformer", "transformer_2"])):
+            got.clear(); t = self.c.Take(); t.model = kind
+            with mock.patch.dict(sys.modules, {"torch": mock.MagicMock(), "diffusers": d}): t.up()
+            self.assertEqual([x[2] for x in got if x[:2] == ("WanTransformer3DModel", "/m/animegen")], own)
 
     def test_a_clip_that_is_not_whole_gets_no_name(self):
         with self.assertRaisesRegex(ValueError, "17 pictures"): self.f.go([dict(out="x.mp4", clip="t.mp4", a=0, b=40, fps=16, frames=61)])

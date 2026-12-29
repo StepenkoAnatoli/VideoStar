@@ -36,7 +36,7 @@ The plan's format is described at the top of `film/plan.py`. `film/films/the_win
 3. **Drawings are held** for `step` finished frames (1, 2 or 3; 2 as a rule), and no picture is invented between two of them. `finish` enlarges them with a model made for drawings.
 4. **What an animator adds by hand** is code in `film/hand.py`: `blow` (two frames of ink on paper, two of paper on ink, two of the drawing in two tones), `lines` (wedges of ink towards a point). Two blows within a second are a fault: flashes can harm people with epilepsy.
 
-A blow and its sound name the same frame of the take, and come together with its drawing. Speed lines are black on a bright picture and white on a dark one.
+A blow and its sound name the same frame of the take, and come together with its drawing. Speed lines are black in a part whose picture is bright, and white in a dark one.
 
 `the_winner_anime.json` is the film as it was made on 29 December 2026: six shots of one take each, 12.8 s, 1920x1080. The estimates of this
 tool for it: 0.16 dollars for the start pictures, 1.60 for the takes, 0.11 for the finish; trying out how to draw came on top.
@@ -52,6 +52,7 @@ tool for it: 0.16 dollars for the start pictures, 1.60 for the takes, 0.11 for t
 
 - Everything is known by what it was made from: the words, the seed, and the very pictures and clips behind it. In the cloud it lies under that mark. So what lies there is not paid for again: not in a new folder, not under another name, not when a change is taken back. A job whose connection breaks goes on by itself in the cloud: run the same command again, and it fetches the result or waits for it.
 - Changed words make the old pictures and takes out of date. `takes`, `finish` and `cut` name them, already when they only say the price, and use them as they are: whether to pay for new ones is your choice.
+- Keep everything in `DIR`, also the `.photo.png` files and the portraits: a drawing is known by the picture it was made from. Without that picture it counts as out of date, and `start` makes both again.
 - What is replaced goes to `DIR/old` and comes back when the plan wants it again.
 - A file you put into `DIR` yourself stays, and is used.
 - One run at a time in a folder. Two films may share a folder, but each then puts its own pictures in place of the other's: a folder for each film is better.
@@ -60,7 +61,7 @@ tool for it: 0.16 dollars for the start pictures, 1.60 for the takes, 0.11 for t
 ## Setting it up, once
 
 `python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B, AnimeGen I2V and FLUX.2 klein
-4B, all Apache 2.0), then `modal deploy film/cloud.py`. Real-ESRGAN and RIFE are fetched by the first `finish`.
+4B, all Apache 2.0), then `modal deploy film/cloud.py`. Whoever set V49 up before it made anime runs both once more. Real-ESRGAN and RIFE are fetched by the first `finish`.
 
 ## Why a video model
 
