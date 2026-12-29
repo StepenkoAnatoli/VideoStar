@@ -10,6 +10,7 @@ import base64, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, temp
 from . import make, plan
 
 NOTE, LATER = "kaggle.json", 3
+TOOL = "videostar.tool"                             # a zip, under a name that Kaggle does not unpack
 HOURS = 11                                          # Kaggle stops a notebook after 12
 PIP = {"takes": "diffusers>=0.38 transformers>=4.57,<6 accelerate gguf ftfy sentencepiece imageio imageio-ffmpeg", "finish": "ccvfi ccrestoration"}; PIP["start"] = PIP["takes"]
 
@@ -17,11 +18,12 @@ PIP = {"takes": "diffusers>=0.38 transformers>=4.57,<6 accelerate gguf ftfy sent
 SCRIPT = '''import base64, io, json, os, shutil, subprocess, sys, tarfile, time, traceback, zipfile
 T0 = time.time(); W = json.loads(base64.b64decode("%s")); OUT = "/kaggle/working"; D = "/kaggle/tmp/film"
 try:
-    os.makedirs(D + "/work", exist_ok=True); zipfile.ZipFile(io.BytesIO(base64.b64decode(W["tool"]))).extractall(D)
+    os.makedirs(D + "/work", exist_ok=True)
     for at, _, F in os.walk("/kaggle/input"):
         for f in F:
+            if f == "%s": zipfile.ZipFile(os.path.join(at, f)).extractall(D)
             if f in W["needs"]: shutil.copyfile(os.path.join(at, f), D + "/work/" + f)
-    gone = [f for f in W["needs"] if not os.path.exists(D + "/work/" + f)]
+    gone = [f for f in W["needs"] if not os.path.exists(D + "/work/" + f)] + ([] if os.path.exists(D + "/film") else ["the tool"])
     if gone: raise ValueError("did not arrive: " + ", ".join(gone))
     pip = subprocess.run([sys.executable, "-m", "pip", "install", "-q"] + W["pip"].split(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if pip.returncode: raise RuntimeError("the libraries did not come. Kaggle gives internet and cards only to an account whose phone number is confirmed. pip said: " + pip.stdout[-900:])
@@ -89,35 +91,35 @@ def fetch(note, folder, ask):
 
 
 def tool():
-    """This tool itself, packed."""
+    """This tool itself, packed. It goes along with the pictures: Kaggle refuses a script of more than a megabyte, and the human body alone has one."""
     at = os.path.dirname(os.path.abspath(__file__)); b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         for n in sorted(os.listdir(at)):
             if n.endswith((".py", ".npz")): z.write(os.path.join(at, n), "film/" + n)
         z.write(os.path.join(os.path.dirname(at), "synth.py"), "synth.py")
-    return base64.b64encode(b.getvalue()).decode()
+    return b.getvalue()
 
 
 def send(left, part, folder, ask, wait, note):
     """Starts a private notebook with this work. Its name. note(name, sure): written before it starts, so that it is not forgotten if the answer is lost."""
     who = owner(ask); needs = sorted({n for j in left for n in make.needs(j)} - {j["out"] for j in left}); W = make.unfit(left, folder)
     if W: raise ValueError(f"{folder}: " + "; ".join(W))
-    word = hashlib.sha256(json.dumps([left, [make.digest(make.read(os.path.join(folder, n))) for n in needs]]).encode()).hexdigest()[:10]; data = []
+    pack = tool(); word = hashlib.sha256(json.dumps([left, [make.digest(make.read(os.path.join(folder, n))) for n in needs], make.digest(pack)]).encode()).hexdigest()[:10]
     with tempfile.TemporaryDirectory() as d:
-        if needs:
-            i = os.path.join(d, "in"); os.mkdir(i); data = [f"{who}/videostar-in-{word}"]
-            for n in needs: shutil.copyfile(os.path.join(folder, n), os.path.join(i, n))
-            with open(os.path.join(i, "dataset-metadata.json"), "w") as f: json.dump({"title": f"videostar in {word}", "id": data[0], "licenses": [{"name": "other"}]}, f)
-            def ready():
-                try: return "ready" in ask("datasets", "status", data[0]).lower()
-                except ValueError: return False                        # it does not know them yet
-            if not ready(): ask("datasets", "create", "-p", i)          # they are there if an earlier try got this far
-            for _ in range(60):                                        # a notebook does not see pictures that Kaggle is still taking in
-                if ready(): break
-                wait(10)
-            else: raise ValueError(f"Kaggle did not take in the pictures within ten minutes ({data[0]}). Nothing was started; try again")
+        i = os.path.join(d, "in"); os.mkdir(i); data = [f"{who}/videostar-in-{word}"]
+        for n in needs: shutil.copyfile(os.path.join(folder, n), os.path.join(i, n))
+        with open(os.path.join(i, TOOL), "wb") as f: f.write(pack)
+        with open(os.path.join(i, "dataset-metadata.json"), "w") as f: json.dump({"title": f"videostar in {word}", "id": data[0], "licenses": [{"name": "other"}]}, f)
+        def ready():
+            try: return "ready" in ask("datasets", "status", data[0]).lower()
+            except ValueError: return False                        # it does not know them yet
+        if not ready(): ask("datasets", "create", "-p", i)          # they are there if an earlier try got this far
+        for _ in range(60):                                        # a notebook does not see pictures that Kaggle is still taking in
+            if ready(): break
+            wait(10)
+        else: raise ValueError(f"Kaggle did not take in the pictures within ten minutes ({data[0]}). Nothing was started; try again")
         k = os.path.join(d, "notebook"); os.mkdir(k); name = f"{who}/videostar-{part}-{word}"
-        with open(os.path.join(k, "run.py"), "w") as f: f.write(SCRIPT % base64.b64encode(json.dumps({"jobs": left, "part": part, "needs": needs, "guess": [seconds(part, j) for j in left], "pip": PIP[part], "hours": HOURS, "tool": tool()}).encode()).decode())
+        with open(os.path.join(k, "run.py"), "w") as f: f.write(SCRIPT % (base64.b64encode(json.dumps({"jobs": left, "part": part, "needs": needs, "guess": [seconds(part, j) for j in left], "pip": PIP[part], "hours": HOURS}).encode()).decode(), TOOL))
         with open(os.path.join(k, "kernel-metadata.json"), "w") as f: json.dump({"id": name, "title": f"videostar {part} {word}", "code_file": "run.py", "language": "python", "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_internet": True, "machine_shape": "NvidiaTeslaT4", "dataset_sources": data, "competition_sources": [], "kernel_sources": [], "model_sources": []}, f)
         note(name, False); say = ask("kernels", "push", "-p", k)
         if "successfully pushed" not in say: note(None, False); raise ValueError("Kaggle did not start the notebook: " + say.splitlines()[-1])

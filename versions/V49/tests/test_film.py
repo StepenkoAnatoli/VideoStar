@@ -274,6 +274,7 @@ class Notebook:
             if a[2] not in s.data: raise ValueError("Kaggle: 403")
             s.slow -= 1; return "pending" if s.slow >= 0 else "ready"
         if a[:2] == ("kernels", "push") and s.lost == "before": s.lost = None; raise ValueError("Kaggle: no connection")
+        if a[:2] == ("kernels", "push") and os.path.getsize(at + "/run.py") > 1e6: raise ValueError("Kaggle: 400 Client Error: Bad Request for url: SaveKernel")          # seen on 29 December 2026
         if a[:2] == ("kernels", "push"): s.meta = plan.load(at + "/kernel-metadata.json"); s.script = data(at + "/run.py").decode(); s.state = "RUNNING"
         if a[:2] == ("kernels", "push") and s.lost == "after": s.lost = None; raise ValueError("Kaggle: no connection")
         if a[:2] == ("kernels", "push"): return "Kernel version 1 successfully pushed.  Please check progress at x"
@@ -306,9 +307,9 @@ class Free(unittest.TestCase):
 
     def test_a_film_is_made_in_notebooks(self):
         f = drawn(); r, o = self.go(f, "start"); self.assertEqual(r, 3); self.assertIn("sent: 8 to make", o); m = self.k.meta
-        self.assertEqual((m["is_private"], m["enable_gpu"], m["enable_internet"], m["machine_shape"], m["dataset_sources"]), (True, True, True, "NvidiaTeslaT4", [])); self.assertEqual(m["id"].split("/")[1], m["title"].replace(" ", "-"))
+        self.assertEqual((m["is_private"], m["enable_gpu"], m["enable_internet"], m["machine_shape"], m["dataset_sources"]), (True, True, True, "NvidiaTeslaT4", [m["id"].replace("-start-", "-in-")])); self.assertEqual(m["id"].split("/")[1], m["title"].replace(" ", "-"))
         r, o = self.go(f, "start", 7200); self.assertEqual(r, 3); self.assertIn("for 2.0 hours", o); self.assertEqual(len(self.k.work()), 8); r, o = self.go(f, "start"); self.assertEqual(r, 0, o); self.assertIsNotNone(look.picture(self.d + "/run_2.png"))
-        self.assertEqual(self.go(f, "takes")[0], 3); self.assertEqual(sorted(sum((list(x) for x in self.k.data.values()), [])), ["run_2.png", "run_end7.png"]); self.assertEqual(len(self.k.work()), 2); self.assertEqual(self.go(f, "takes")[0], 0)
+        self.assertEqual(self.go(f, "takes")[0], 3); self.assertEqual(sorted(sum((list(x) for x in self.k.data.values()), [])), ["run_2.png", "run_end7.png", kaggle.TOOL, kaggle.TOOL]); self.assertEqual(len(self.k.work()), 2); self.assertEqual(self.go(f, "takes")[0], 0)
         self.assertEqual(self.go(f, "finish")[0], 3); self.k.work(); self.assertEqual(self.go(f, "finish")[0], 0); self.assertTrue(all(cut.finished(f, q, self.d) for q in (0, 1))); n = self.k.said.count(("kernels", "push")); self.assertEqual(n, 3)
         self.assertEqual([self.go(f, q)[0] for q in ("start", "takes", "finish")], [0, 0, 0]); self.assertEqual([go(f, q, self.d) for q in ("start", "takes", "finish")], [0, 0, 0]); self.assertEqual(self.k.said.count(("kernels", "push")), n)          # Modal would not be paid for them either
 
@@ -583,8 +584,8 @@ class Stage(unittest.TestCase):
         P = list(S.values()); self.assertTrue(all(np.abs(a.astype(int) - b).mean() > .2 for i, a in enumerate(P) for b in P[:i]))
 
     def test_the_body_goes_along_to_kaggle_and_modal(self):
-        import base64, io, zipfile
-        self.assertLessEqual({"film/human.py", "film/human.npz", "film/stage.py", "film/hands.py"}, set(zipfile.ZipFile(io.BytesIO(base64.b64decode(kaggle.tool()))).namelist())); c = data(os.path.join(HERE, "film", "cloud.py")).decode(); self.assertTrue(all(f'"{n}"' in c for n in ("stage.py", "hands.py", "human.py", "human.npz")))
+        import zipfile
+        self.assertLessEqual({"film/human.py", "film/human.npz", "film/stage.py", "film/hands.py"}, set(zipfile.ZipFile(io.BytesIO(kaggle.tool())).namelist())); c = data(os.path.join(HERE, "film", "cloud.py")).decode(); self.assertTrue(all(f'"{n}"' in c for n in ("stage.py", "hands.py", "human.py", "human.npz")))
 
     def test_what_cannot_be_is_a_fault(self):
         def bad(word, f):

@@ -107,7 +107,7 @@ def dressed():
             elif n.startswith(("upperleg", "lowerleg")): piece[i], part[i] = 2, 6 + x
             elif n.startswith("eye"): piece[i], part[i] = 1, 1
             elif n.startswith(("neck", "head")): part[i] = 1
-            else: piece[i] = 2 if u[i] < .53 else 4
+            else: piece[i] = 2 if u[i] < .575 else 4
         thick[(piece == 2) | (piece == 3)] = .009; head = np.array([n == "head" for n in main]); side = np.abs(v[:, 0])
         piece[head & (((u > .955 + .3 * (f - .05)) & (u > .95)) | ((f < -.002) & (u > .892)) | ((f < .012) & (u > .93)))] = 6                                           # hair, with the ear and the forehead free
         piece[head & (((u < .889) & (f > .042)) | ((u < .907) & (side > .021) & (f > .024)) | ((u < .925) & (side > .034) & (f > .02) & (f < .04)) | ((u > .8995) & (u < .907) & (side < .022) & (f > .08)))] = 5; dressed.known = piece, thick, part
