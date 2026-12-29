@@ -70,7 +70,10 @@ def moments(g, n):
     return L
 
 
-def order(g, k, n): return g["bodies"][int(k >= n / 2)]
+def order(g, k, n):
+    """The words for the bodies in picture k: whom they touch and who stands in front, as in the nearer of the two pictures; how far back, little by little."""
+    a, b = g.get("when", WHEN); u = pace(k / (n - 1), (max(a, 1 / (n - 1)), min(b, 1 - 1 / (n - 1))), lands(*g["bodies"])); A, B = g["bodies"]; back = {q: A[q].get("back", 0) * (1 - u) + B[q].get("back", 0) * u for q in A}
+    return {q: dict(p, back=back[q]) if back[q] or "back" in p else p for q, p in g["bodies"][int(k >= n / 2)].items()}
 
 
 def near(M, bodies, people, see, size):

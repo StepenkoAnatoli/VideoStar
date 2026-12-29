@@ -10,6 +10,7 @@ from . import look, plan
 
 NOTE, AWAY = "made.json", "kaggle.json"              # what was made here; the notebook that works for this folder
 ENGINE = 1                                          # goes up when cloud.py makes other pictures from the same job
+FIGURES = 1                                         # goes up when stage.py, human.py or moves.py draw other figures from the same plan
 
 
 FILES = ("first", "last", "clip", "plate")             # what a job names beside "refs" that is a file
@@ -42,7 +43,7 @@ def mark(job, folder, data=None):
     """What the result is made from, in one word; none while something it needs is missing. data: {name: bytes}, if read before."""
     P = {n: os.path.join(folder, n) for n in needs(job)}
     if data is None and not all(map(os.path.exists, P.values())): return None
-    return digest(json.dumps([ENGINE, {k: v for k, v in job.items() if k not in ("out", "refs", *FILES)}, [digest(data[n] if data else read(P[n])) for n in needs(job)]], sort_keys=True).encode())[:24]
+    return digest(json.dumps([ENGINE] + [FIGURES] * (FIGURES > 1 and ("stage" in job or "guide" in job)) + [{k: v for k, v in job.items() if k not in ("out", "refs", *FILES)}, [digest(data[n] if data else read(P[n])) for n in needs(job)]], sort_keys=True).encode())[:24]
 
 
 def there(job, folder, made):

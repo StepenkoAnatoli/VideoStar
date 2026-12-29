@@ -51,7 +51,7 @@ every shot, and a flash covered the hits that never came. So now:
 - **The bodies are placed by code, not by words.** `bodies` says in metres where hips, hands and feet are, or what they touch (`"boy.stomach"`), and
   `film/stage.py` draws human bodies with true sizes into the place. The painter only turns them into the people. Told in words, he did not land one
   of the hits in the first real storyboard; painted over figures, they are where the plan says. See "Placing the bodies".
-- **`begins` and `ends`** say of every shot who is where. `look` prints them one after the other: each shot has to begin where the last one ended. Keep everybody on his side of the picture.
+- **`begins` and `ends`** say of every shot who is where. Every shot needs both, also in a plan written before they existed, realistic or drawn. `look` prints them one after the other: each shot has to begin where the last one ended. Keep everybody on his side of the picture.
 - **The storyboard before the takes.** `look` lays the first and last picture of every shot into `board.jpg`. What is wrong there will be wrong in the film, and there it costs nearly nothing. `takes` of an anime film does not start before every shot says in `"checked"` what is seen: what touches what, how tall they are beside a door, how it follows from the shot before. Paint again with other seeds or other words until it is right.
 - **After the takes** look at every frame around a hit and at both sides of every cut. A face that melts, a hand that passes through, a stranger in the back, water from nowhere: another take, or cut before it. Never put a flash or a sound over a hit that is not there.
 
@@ -88,7 +88,7 @@ marked 11 of 11 bad ones and one good one; one of the 11, an empty third sleeve,
 marked 7 of 9 bad ones and 3 good ones; the two it missed were a sleeve without a hand and a third arm beside another hand. It counts hands, not fingers, heads or people: look yourself as well.
 
 What was learned from 47 trial pictures: **keep every hand in the open.** Where one is hidden behind a body, or only peeps out, the painter adds a third; so a hidden hand is a fault. Keep the two heads apart. Portraits are shown to him before an empty wall: with a street behind them he mixed the
-streets, changed the two men over and added strangers. Bodies stand side by side in one line; a fight that goes away from the camera cannot be placed yet. All pictures so far were painted over simpler figures than those of `human.py`.
+streets, changed the two men over and added strangers. Bodies stand side by side in one line; a fight that goes away from the camera cannot be placed yet. The first 47 were painted over simpler figures than those of `human.py`.
 
 ### Leading the bodies through a shot
 
@@ -100,6 +100,7 @@ pictures are the painted ones. The same shot made this way had the right arm str
 - `stage` also draws `DIR/moves.jpg`: eight moments of every such shot, free. Look whether the right hand strikes and nobody passes through another, before a card is asked.
 - `"when": [.2, .8]` in a shot: between which parts of it the movement happens (`[.1, .9]`). A blow is fastest where it lands; other movements begin and end softly.
 - The path from pose to pose is the shortest one. If a fist should swing in a wide curve, or a movement goes there and back, make two shots of it.
+- A person goes 1.4 metres in one shot at most: that is one step. For more, make two shots.
 - `"guide": false` lets the model guess again, for instance for rain, hair or a face where no body moves.
 - Only with `--on kaggle` or `--on here`. The engine on Modal cannot do it yet and says so before it costs anything.
 - The models: [Wan 2.2 VACE Fun](https://huggingface.co/QuantStack/Wan2.2-VACE-Fun-A14B-GGUF), compressed to four bits, and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) for the empty place, both Apache 2.0.

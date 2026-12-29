@@ -22,7 +22,7 @@ def finder(shelf=None):
         if not os.path.exists(p):
             try:
                 with urllib.request.urlopen(URL, timeout=60) as r: b = r.read()
-            except OSError as e: raise ValueError(f"the finder of hands did not come from huggingface.co ({e})") from None
+            except OSError as e: raise ValueError(f'the finder of hands did not come from huggingface.co ({e}). Try again later, or count the hands yourself and say so: "hands": "counted" beside the "use" of every picture with bodies') from None
             if hashlib.sha256(b).hexdigest() != PRINT: raise ValueError("the finder of hands came damaged from huggingface.co")
             os.makedirs(shelf, exist_ok=True)
             with open(p + ".part", "wb") as f: f.write(b)
@@ -41,12 +41,12 @@ def find(im):
 
 def odd(im, bodies, people, place, view=None):
     """[(x, y)] of what is wrong: hands that belong to nobody (one too many, or far from where it should be), and places in the picture where a hand should be and is none near: an empty sleeve."""
-    J, _ = stage.joints(bodies, people); see = stage.camera(place, view, (1, 1)); W = 16 / 9 / place["metre"]; F = find(im); L = []; gone = []
+    J, _ = stage.joints(bodies, people); see = stage.camera(place, view, (1, 1)); W = 16 / 9 / place["metre"]; F = find(im); L = []; gone = []; behind = stage.covered(bodies, people, place, view)
     for n in bodies:
         for q in stage.SIDES:
             x, y = see(J[n]["hand_" + q], bodies[n].get("back", 0))
             l = [(np.hypot((f[0] - x) / see.full[0] * W, (f[1] - y) / see.metre()), i, (n, q)) for i, f in enumerate(F)]; L += l
-            if 0 < x < 1 and 0 < y < 1 and not any(d <= NEAR for d, *_ in l): gone.append((float(x), float(y)))          # two hands that touch are found as one
+            if 0 < x < 1 and 0 < y < 1 and (n, q) not in behind and not any(d <= NEAR for d, *_ in l): gone.append((float(x), float(y)))          # two hands that touch are found as one
     here, theirs = set(), set()
     for d, i, w in sorted(L):
         if d <= NEAR and i not in here and w not in theirs: here.add(i); theirs.add(w)

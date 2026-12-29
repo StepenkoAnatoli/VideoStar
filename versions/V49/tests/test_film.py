@@ -1,5 +1,5 @@
 """The realistic film section: a plan's faults, its price, the spending guard, the look, the sound and the cut. No model, no network."""
-import contextlib, copy, errno, functools, importlib.util, io, json, os, shutil, subprocess, sys, tempfile, types, unittest
+import contextlib, copy, errno, functools, importlib.util, inspect, io, json, os, shutil, subprocess, sys, tempfile, types, unittest
 from unittest import mock
 import cv2
 import numpy as np
@@ -508,6 +508,13 @@ class Free(unittest.TestCase):
             two = n > 1 and not new; self.assertEqual(p.enable_model_cpu_offload.called, not two); self.assertEqual("_execution_device" in vars(made[0]), two); self.assertEqual([c.args for c in p.text_encoder.to.call_args_list], [("cuda:2",)] if two else [])
             if not new: self.assertEqual(p.encode_prompt.call_args.kwargs["device"], "cuda:2" if two else "cuda")
 
+    def test_every_engine_is_called_as_it_wants_to_be(self):
+        """A merge had left the painter with a word that no longer existed: no picture could have been painted, and no test said so."""
+        for part, kind, name in (("start", "start", "painter"), ("takes", "anime", "mover"), ("takes", "bodies", "follower")):
+            for second in (None, "cuda:2"):
+                with mock.patch.object(here, "beside", return_value=second), mock.patch.dict(sys.modules, {"torch": mock.MagicMock()}), mock.patch.object(here, name, mock.create_autospec(getattr(here, name))) as f: here.Here(self.d + "/store", self.d + "/shelf").engine(part, kind)
+                b = inspect.signature(getattr(here, name)).bind(*f.call_args.args, **f.call_args.kwargs); self.assertEqual(b.arguments.get("second"), second)
+
     def test_the_own_card_does_the_work_of_cloud_py(self):
         os.makedirs(self.d); put(self.d + "/ann.png", some(".png", 0, 9)); got = []; before = sys.modules.get("modal")
 
@@ -762,6 +769,19 @@ class Stage(unittest.TestCase):
             m = make.mark(e, d); y = staged(); y["shots"][0]["last"]["bodies"]["ann"]["lean"] = 13; self.assertNotEqual(m, make.mark({j["out"]: j for j in plan.start_jobs(y)}["run_end7.png"], d))             # another pose is another picture
         x["kind"] = "real"; x.pop("photo"); x["cut"] = []; self.assertTrue(any("only the pictures of an anime film" in q for q in plan.faults(x)))
 
+    def test_a_drawn_ending_without_bodies_after_a_beginning_with_them(self):
+        for first, last in ((1, 1), (1, 0), (0, 1), (0, 0)):
+            x = staged(); s = x["shots"][0]; x["cut"] = []; first or s["first"].pop("bodies"); last or s["last"].pop("bodies"); self.assertEqual(plan.faults(x), []); made = set()
+            for j in plan.start_jobs(x): self.assertLessEqual(set(j["refs"]), made, (first, last)); made.add(j["out"])
+
+    def test_a_take_is_told_of_who_comes_in_at_its_end(self):
+        x = drawn(); x["cut"] = []; x["people"]["bob"] = {"is": "a small man in a red coat", "sheet": "Portrait of {bob}."}; before = plan.take_jobs(x)[0]["prompt"]; x["shots"][0]["last"]["see"] = ["ann", "bob", "yard"]
+        self.assertEqual(plan.faults(x), []); p = plan.take_jobs(x)[0]["prompt"]; self.assertIn("a tall woman; a small man in a red coat", p); x["shots"][0]["last"]["see"] = ["yard", "ann"]; self.assertEqual(plan.take_jobs(x)[0]["prompt"], before)
+
+    def test_the_place_can_be_measured_before_there_are_shots(self):
+        x = staged(); x.update(shots=[], cut=[])
+        with tempfile.TemporaryDirectory() as t: put(t + "/f.json", json.dumps(x).encode()); r, o = quiet(cli.main, ["stage", t + "/f.json", t]); self.assertEqual(r, 0, o); self.assertIsNotNone(look.picture(t + "/stage.jpg"))
+
     def test_a_hidden_hand_is_a_fault(self):
         """The painter gives a third one to whom he sees with one."""
         def said(f): x = staged(); x["cut"] = []; f(x["shots"][0]["last"]["bodies"]); return [q for q in plan.faults(x) if "hidden" in q]
@@ -777,6 +797,18 @@ class Stage(unittest.TestCase):
             with mock.patch.object(hands, "find", lambda im: F): return hands.odd(np.zeros((36, 64, 3), np.uint8), d["bodies"], P, x["places"]["yard"])
         a, b = at[2][:2]; self.assertEqual(odd(at), []); self.assertEqual(odd(at[1:]), []); self.assertEqual(odd([]), [q[:2] for q in at]); self.assertEqual(odd([(at[0][0], at[0][1] + .5, .3)]), [q[:2] for q in at]); self.assertEqual(odd([(*q[:2], .3) for q in at]), []); self.assertEqual(odd([q for q in at if q != at[2]] + [(a + .02, b, .8)]), []); self.assertEqual(odd(at + [(.05, .1, .8)]), [(.05, .1)]); self.assertEqual(odd(at + [(.05, .1, .3)]), [])      # far from everybody; and one the finder doubts
         self.assertEqual(len(odd([(q[0], q[1], .8) for q in at] + [(a + .01, b + .02, .7)])), 1)               # one too many in the right place
+
+    def test_a_hand_that_the_plan_covers_is_not_missed(self):
+        """An arm round a back: the picture painted as planned was called wrong, and painted four times."""
+        from film import hands
+        x = staged(); d = x["shots"][0]["last"]; x["cut"] = []; P = {n: x["people"][n] for n in ("ann", "bob")}; d["bodies"] = {"ann": {"looks": "right", "hip": [1.65, .9], "hands": [[1.5, 1.6], "bob.back"], "feet": [[1.55, 0], [1.8, 0]]}, "bob": {"looks": "us", "hip": [2.05, .9], "front": 1, "hands": [[1.9, .75], [2.6, 1.4]], "feet": [[1.95, 0], [2.15, 0]]}}; self.assertEqual(plan.faults(x), [])
+        J, _ = stage.joints(d["bodies"], P); see = stage.camera(x["places"]["yard"], None, (1, 1)); at = {(n, q): (*map(float, see(J[n]["hand_" + q])), .8) for n in J for q in stage.SIDES}; gone = stage.covered(d["bodies"], P, x["places"]["yard"]); self.assertEqual(gone, {("ann", "far")})
+        for F, wrong in (([v for k, v in at.items() if k not in gone], 0), (list(at.values()), 0), ([v for k, v in at.items() if k != ("bob", "far")], 1)):
+            with mock.patch.object(hands, "find", return_value=F): self.assertEqual(len(hands.odd(None, d["bodies"], P, x["places"]["yard"])), wrong)
+
+    def test_without_the_finder_the_way_out_is_named(self):
+        from film import hands
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(hands, "net", None), mock.patch.object(hands.urllib.request, "urlopen", side_effect=OSError("no way")), self.assertRaisesRegex(ValueError, '"hands": "counted"'): hands.finder(t)
 
     def test_the_finder_of_hands_is_fetched_whole_or_not_at_all(self):
         import io
@@ -819,6 +851,17 @@ class Stage(unittest.TestCase):
 
 class Moves(unittest.TestCase):
     """How the bodies get from the first picture of a shot to its last."""
+    def test_who_goes_away_grows_smaller_little_by_little(self):
+        x = staged(); s = x["shots"][0]; s["last"]["bodies"] = copy.deepcopy(s["first"]["bodies"]); s["last"]["bodies"]["bob"]["back"] = 2; g = plan.lead(x, s)["guide"]; B = [moves.order(g, k, 25)["bob"].get("back", 0) for k in range(25)]
+        self.assertEqual((B[0], B[-1]), (0, 2)); self.assertLess(max(np.diff(B)), .25); self.assertGreaterEqual(min(np.diff(B)), 0); D = moves.depths(g, 25, np.tile(np.linspace(.1, 3, 90)[:, None], (1, 160))); self.assertLess(max(np.abs(a.astype(int) - b).mean() for a, b in zip(D, D[1:])), 4)
+        self.assertNotIn("back", s["first"]["bodies"]["bob"])
+
+    def test_nobody_goes_further_in_a_shot_than_a_step(self):
+        x = staged(); s = x["shots"][0]; s["last"]["bodies"] = copy.deepcopy(s["first"]["bodies"]); x["cut"][0].pop("blow"); a = s["first"]["bodies"]["ann"]; b = s["last"]["bodies"]["ann"]
+
+        def by(m): b["hip"] = [a["hip"][0] - m, .9]; b["hands"] = [[p[0] - m, p[1]] for p in a["hands"]]; b["feet"] = [[p[0] - m, 0] for p in a["feet"]]; return plan.faults(x)
+        self.assertEqual(by(1), []); F = by(1.45); self.assertEqual(len(F), 1, F); self.assertIn("step", F[0]); s["guide"] = False; self.assertEqual(by(1.45), [])
+
     A = plan.load(os.path.join(HERE, "film", "films", "the_winner_anime.json"))
     def shot(self, i): s = next(s for s in self.A["shots"] if s["id"] == i); return s, plan.lead(self.A, s)["guide"]
 
@@ -860,12 +903,15 @@ class Moves(unittest.TestCase):
         x = staged(); s = x["shots"][0]; j = plan.take_jobs(x)[0]; self.assertEqual((j["model"], j["plate"]), ("bodies", "yard.drawn.png")); self.assertEqual(make.needs(j), ["run_2.png", "run_end7.png", "yard.drawn.png"]); self.assertEqual(j["guide"]["bodies"], [s["first"]["bodies"], s["last"]["bodies"]])
         with tempfile.TemporaryDirectory() as d:
             for k, n in enumerate(make.needs(j)): put(f"{d}/{n}", some(".png", 0, k))
+            m = make.mark(j, d)
+            with mock.patch.object(make, "FIGURES", make.FIGURES + 1): self.assertNotEqual(make.mark(j, d), m)            # the same words, drawn another way
             m = make.mark(j, d); s["last"]["bodies"]["ann"]["lean"] = 13; self.assertNotEqual(make.mark(plan.take_jobs(x)[0], d), m); s["last"]["bodies"]["ann"]["lean"] = 12; self.assertEqual(make.mark(plan.take_jobs(x)[0], d), m); s["when"] = [.2, 1]; self.assertNotEqual(make.mark(plan.take_jobs(x)[0], d), m); s.pop("when")
             put(d + "/yard.drawn.png", some(".png", 0, 9)); self.assertNotEqual(make.mark(j, d), m)
         s["guide"] = False; j = plan.take_jobs(x)[0]; self.assertEqual(j["model"], "anime"); self.assertNotIn("guide", j); self.assertNotIn("plate", j); self.assertEqual([j.get("model") for j in plan.take_jobs(small())], [None, None])
 
     def test_what_moves_nobody_is_a_fault(self):
         def bad(word, f): x = staged(); f(x["shots"][0]); F = plan.faults(x); self.assertTrue(any(word in q for q in F), (word, F))
+        for v in ([.8, 1], [.4, .6], [.1, .3]): x = staged(); x["shots"][0]["when"] = v; self.assertEqual(plan.faults(x), [])
         for v in ([.5, .6], [.9, .1], [0, 2], 3, [0], ["a", 1]): bad('"when" is [from, to]', lambda s: s.update(when=v))
         bad("true or false", lambda s: s.update(guide="no")); bad("for bodies that move", lambda s: s.update(when=[0, 1], guide=False)); x = staged(); x["shots"][0]["when"] = [.2, 1]; self.assertEqual(plan.faults(x), [])
 

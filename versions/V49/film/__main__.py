@@ -29,7 +29,7 @@ def main(a):
 def do(a, spend, on="modal", cast=False):
     film = plan.load(a[1])
     if cast and isinstance(film, dict): film = dict(film, shots=[], cut=[])                 # the shots may still have to be written: they need the measures of the place
-    F = [q for q in plan.faults(film, on == "modal" and a[0] not in ("stage", "look", "cut")) if not (cast and q == "no shots")]
+    F = [q for q in plan.faults(film, on == "modal" and a[0] not in ("stage", "look", "cut")) if not ((cast or a[0] == "stage") and q == "no shots")]
     if a[0] == "faults" or F: print("\n".join(F) or "no faults"); return int(bool(F))
     if a[0] == "cost": print(json.dumps({k: round(v, 2) for k, v in plan.cost(film).items()} | {"budget": film["budget"]})); return 0
     if a[0] in ("start", "takes", "finish"):

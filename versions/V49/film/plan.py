@@ -166,7 +166,7 @@ def faults(film, paid=True):
             else: words(f"{w}, {e}", s[e])
         if "checked" in s and not text(s["checked"]): add(f'{w}: "checked" has no words')
         words(f"{w}, move", s.get("move")); q = s.get("when", [0, 1])
-        if not (isinstance(q, list) and len(q) == 2 and all(num(x) and 0 <= x <= 1 for x in q) and q[1] - q[0] >= .2): add(f'{w}: "when" is [from, to], parts of the shot from 0 to 1, a fifth of it apart or more')
+        if not (isinstance(q, list) and len(q) == 2 and all(num(x) and 0 <= x <= 1 for x in q) and q[1] - q[0] > .2 - 1e-9): add(f'{w}: "when" is [from, to], parts of the shot from 0 to 1, a fifth of it apart or more')
         if not isinstance(s.get("guide", True), bool): add(f'{w}: "guide" is true or false')
         if film.get("kind") == "anime" and text(s.get("move")) and len(s["move"].split()) > WORDS: add(f'{w}: {len(s["move"].split())} words for the movement. One action for a shot, {WORDS} words at most; what comes after it is the next shot')
         f = s.get("frames")
@@ -219,7 +219,7 @@ def faults(film, paid=True):
     for k, low, high in (("rain", -90, 0), ("tail", 0, 10), ("beat", .1, 20)):
         if k in film and not (k == "rain" and film[k] is None) and not (num(film[k]) and low <= film[k] <= high): add(f"{k}: a number from {low} to {high}")
     if not F: F += [q for s in shots for e in ("first", "last") if e in s for q in stage.faults(f'shot {s["id"]}, {e}', s[e], film)]
-    if not F: F += [f'shot {s["id"]}: "when" is for bodies that move from "first" to "last"' for s in shots if "when" in s and not guided(film, s)] + stage.follows(film)
+    if not F: F += [f'shot {s["id"]}: "when" is for bodies that move from "first" to "last"' for s in shots if "when" in s and not guided(film, s)] + [q for s in shots if guided(film, s) for q in stage.strides(s)] + stage.follows(film)
     if not F:
         for p in ("start", "takes", "finish"):
             N = [j["out"] for j in jobs(film, p)]
@@ -266,7 +266,7 @@ def start_jobs(film):
                 words = "Image 1 is a rough layout" + f' with {len(N)} mannequin{"" if len(N) == 1 else "s"}. Turn it into a finished film frame. ' + " ".join(f'{w[n][0].upper() + w[n][1:]} becomes the person of image {k + 2}, {people[n]["is"]}.' + (" Seen from behind: we see the back of the clothes, and nothing of their front." if stage.behind(d["bodies"][n]) else "") for k, n in enumerate(N)) + POSES + (" Exactly one person" if len(N) == 1 else f" Exactly {len(N)} people, each") + " with two arms and two legs. "
                 J += [dict(out=f'{s["id"]}_{end}{q}.png', prompt=words + say(film, d["draw"].strip()) + " " + say(film, film["style"].strip()), seed=q, refs=[empty(film, r)] + [cast(n) for n in N], stage=how) for q in d["seeds"]]; continue
             refs = [f"{r}.png" for r in d.get("see", [])]; more = where(film, d)
-            if end: refs = [picture(s, "first", photo)] + [f"{r}.png" for r in d.get("see", []) if r in people]; more += " The same place, light, clothes and camera as in the first picture, a moment later."        # it shows the place already
+            if end: refs = [picture(s, "first", "" if "bodies" in s["first"] else photo)] + [f"{r}.png" for r in d.get("see", []) if r in people]; more += " The same place, light, clothes and camera as in the first picture, a moment later."        # it shows the place already
             J += [dict(out=f'{s["id"]}_{end}{q}{photo}.png', prompt=say(film, d["draw"].strip()) + more + st, seed=q, refs=refs) for q in d["seeds"]]
             if drawn: J += [dict(out=f'{s["id"]}_{end}{q}.png', prompt=REDRAW + say(film, film["style"].strip()) + seen(film, d) + " Keep the composition, the poses, the hair, its colour and the light.", seed=q, refs=[f'{s["id"]}_{end}{q}.photo.png']) for q in d["seeds"]]
     return J
@@ -330,7 +330,7 @@ def lead(film, s):
 
 def take_jobs(film):
     mo = " " + say(film, film["motion"].strip()); no = film.get("avoid", "")
-    return [dict(out=take(s["id"], q), first=picture(s), prompt=("Japanese anime style, " if anime(film) else "") + say(film, s["move"].strip()) + mo + seen(film, s["first"]), no=no, frames=s["frames"], seed=q, **({"last": picture(s, "last")} if "last" in s else {}), **(lead(film, s) if guided(film, s) else {"model": "anime"} if anime(film) else {}))
+    return [dict(out=take(s["id"], q), first=picture(s), prompt=("Japanese anime style, " if anime(film) else "") + say(film, s["move"].strip()) + mo + seen(film, dict(s["first"], see=list(dict.fromkeys(s["first"].get("see", []) + s.get("last", {}).get("see", []))))), no=no, frames=s["frames"], seed=q, **({"last": picture(s, "last")} if "last" in s else {}), **(lead(film, s) if guided(film, s) else {"model": "anime"} if anime(film) else {}))
             for s in film["shots"] for q in s["takes"]]
 
 

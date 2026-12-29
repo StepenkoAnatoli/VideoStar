@@ -184,4 +184,4 @@ class Here:
         if part == "takes" and kind == "bodies": return Follow(s.c, s.shelf, s.second)
         if part == "takes": e = s.c.Take(); e.p = mover(s.shelf, kind, s.second); return e
         if part == "finish": e = s.c.Finish(); e.up(); return e
-        e = s.c.Start(); e.p = painter(s.shelf, n=s.second); return e
+        e = s.c.Start(); e.p = painter(s.shelf, second=s.second); return e
