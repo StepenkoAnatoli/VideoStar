@@ -25,7 +25,7 @@ def main(a):
 
 
 def do(a, spend, on="modal"):
-    film = plan.load(a[1]); F = plan.faults(film, on == "modal")
+    film = plan.load(a[1]); F = plan.faults(film, on == "modal" and a[0] not in ("look", "cut"))
     if a[0] == "faults" or F: print("\n".join(F) or "no faults"); return int(bool(F))
     if a[0] == "cost": print(json.dumps({k: round(v, 2) for k, v in plan.cost(film).items()} | {"budget": film["budget"]})); return 0
     if a[0] in ("start", "takes", "finish"):

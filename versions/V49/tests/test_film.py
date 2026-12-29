@@ -338,6 +338,7 @@ class Free(unittest.TestCase):
         for w in (["--on"], ["--on", "moon"], ["--on", "kaggle", "--spend", "2"]): self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d] + w)[0], 2)
         with mock.patch.object(kaggle, "run", return_value=3) as r: self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d, "--on", "kaggle"])[0], 3); self.assertEqual(r.call_args[0][1:], ("start", self.d))          # the budget is Modal's
         self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d])[0], 1)
+        for w in (["look", self.d + "/f.json", self.d], ["cut", self.d + "/f.json", self.d, self.d + "/o.mp4"]): self.assertNotIn("budget", quiet(cli.main, w)[1])                 # these pay nobody
         c = Pretend(); c.free = True
         with mock.patch.object(here, "Here", return_value=c): self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d, "--on", "here"])[0], 0); self.assertEqual(len(c.did), 3)
 
