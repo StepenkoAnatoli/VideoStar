@@ -332,6 +332,15 @@ class Free(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Cannot access(.|\n)*delete .*kaggle.json"): self.go(small(), "start")
         self.assertTrue(os.path.exists(self.d + "/kaggle.json"))
 
+    def test_a_kaggle_that_does_not_answer_is_no_deleted_notebook(self):
+        k = self.k; self.go(small(), "start")
+        for say in ("429 Client Error: Too Many Requests for url: https://api.kaggle.com/v1/x\nYou have been rate limited.", "no connection"):
+            def busy(*a, say=say):
+                if a[:2] == ("kernels", "status"): raise ValueError("Kaggle: " + say)
+                return k(*a)
+            self.k = busy; r, o = self.go(small(), "start"); self.assertEqual(r, 3); self.assertIn(say, o); self.assertIn("later", o); self.assertNotIn("delete", o)
+        self.k = k; k.work(); self.assertEqual(self.go(small(), "start")[0], 0); self.assertEqual(k.said.count(("kernels", "push")), 1)
+
     def test_the_name_of_the_account_is_not_the_state(self):
         k = self.k; self.k = lambda *a: k(*a).replace(": me", ": terrorbird") if a[0] == "config" else k(*a); self.go(small(), "start"); self.assertEqual(self.go(small(), "start")[0], 3); self.k = k
 

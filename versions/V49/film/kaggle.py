@@ -142,8 +142,10 @@ def run(film, part, folder, ask=ask, wait=time.sleep, clock=time.time):
         if note:
             try: state = ask("kernels", "status", note["notebook"])
             except ValueError as e:
+                gone = re.search(r"cannot access|not found|\b40[34]\b", str(e), re.I)
+                if note["sure"] and not gone: print(f'{e}\nKaggle did not say how the notebook {note["notebook"]} is getting on; it is not lost. Run the same command again later'); return LATER
                 if note["sure"]: raise ValueError(f'{e}\nThe notebook {note["notebook"]} is not to be seen. If you deleted it, delete {p} too: then the work is sent anew') from None
-                if not re.search("cannot access|not found|40[34]", str(e), re.I): raise
+                if not gone: raise
                 os.remove(p); note = None                              # the answer to the sending was lost, and the notebook never came to be
         if note:
             state = (re.search(r'status "([^"]*)"', state) or [state, state])[1].lower()
