@@ -38,7 +38,7 @@ Each folder holds everything for one version: its code, its START or README guid
 | [V45](V45) | With pull request #38 | Director: an approved story brief, a spending guard, narrator and score, generated footage and code scenes in one film, and a blind keep-watching test | [README](V45/README.md) |
 | [V46](V46) | With pull request #39 | Script writer, attention rules as checks, the comic-to-film prototype and the working files of the painted films | [README](V46/README.md) |
 | [V47](V47) | – | The maker: one tool from a sentence or a script to a finished painted film, with two stops for the owner | [README](V47/README.md) |
-| [V48](V48) | – | The anime section: a film drawn by hand from one plan file, with storyboard, held drawings, blows in ink and its own sound | [README](V48/README.md) |
+| [V49](V49) | – | Realistic films: an open video model (Wan 2.2) on a rented card, with a price before every step, takes to choose from, and sound made by code | [README](V49/README.md) |
 
 V34, V35 and V36 were merged into each other's release branches (`release/v33` ← `release/v34` ← `release/v35` ← `release/v36`) and never into main, so they have no folder here. Their files are on those branches.
 
@@ -53,6 +53,6 @@ V34, V35 and V36 were merged into each other's release branches (`release/v33` �
 - **V45** runs from its own folder (`cd V45`) and reaches V40's `studio` and renderer, V38's `videostar` package and V18's fonts by path.
 - **V46** runs from its own folder and reaches V45 by path.
 - **V47** runs from its own folder (`cd V47`) and reaches V46's `writer`, `comic` mixer and painter, and V45's `director`, by path.
-- **V48** runs from its own folder (`cd V48`) and needs no other version. Drawing and moving run on a rented graphics card.
+- **V49** runs from its own folder and needs no other version.
 
 Since V12, rendered video, audio, model weights and work folders stay outside Git.

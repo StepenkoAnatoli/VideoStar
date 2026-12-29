@@ -1,0 +1,4 @@
+numpy
+scipy
+opencv-python-headless
+# only for start, takes and finish, on a rented graphics card: modal
