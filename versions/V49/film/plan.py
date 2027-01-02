@@ -98,16 +98,17 @@ RATE = {"start": .000553 + 4 * .0000131 + 32 * .00000222, "takes": .001192 + 4 *
 
 
 DRAWN = .6                                          # seconds to enlarge one drawing of an anime film
-LED = 20 * 6.4 * 1.5                                # seconds to lead bodies through 57 pictures
+LED = 148, 50                                       # seconds to lead bodies through 57 pictures, and for what each such take needs besides
 
 
 def price(part, jobs, loaded=False):
     """About what these jobs cost, in dollars: the measured times, the loading of the models and the wait before the card is given back.
 
-    Measured: a step of 57 pictures 6.4 s and of 33 pictures 2.85 s; enlarging .07 s a picture taken, .17 s a picture given."""
+    Measured: a step of 57 pictures 6.4 s and of 33 pictures 2.85 s; enlarging .07 s a picture taken, .17 s a picture given.
+    Led bodies, on 2 January 2027: 33 pictures 115 s (a step 3.3 s, and of 25 pictures 2.4 s); what is longer than 33 is guessed."""
     if not jobs: return 0
     if part == "start": t = 4 * len(jobs); up = 90
-    elif part == "takes": t = sum((LED if j.get("model") == "bodies" else 24 * 6.4) * (j["frames"] / 57) ** 1.5 + 20 for j in jobs); up = 270 * len({j.get("model") for j in jobs})          # every kind of model is loaded by itself
+    elif part == "takes": t = sum(a * (j["frames"] / 57) ** 1.5 + b for j in jobs for a, b in [LED if j.get("model") == "bodies" else (24 * 6.4, 20)]); up = 270 * len({j.get("model") for j in jobs})          # every kind of model is loaded by itself
     else: t = sum(DRAWN * len(set(j["picks"])) if "picks" in j else .07 * (j["b"] - j["a"] + 1) + .17 * j["frames"] for j in jobs); up = 90
     return (t + (0 if loaded else up)) * RATE[part]
 

@@ -951,7 +951,7 @@ class Moves(unittest.TestCase):
 
     def test_led_takes_have_their_own_price_and_every_model_its_own_loading(self):
         j = plan.take_jobs(staged())[0]; led = lambda **k: dict(j, **k); R = plan.RATE["takes"]; p = lambda *J, **k: plan.price("takes", list(J), **k)
-        self.assertAlmostEqual(p(led(frames=57), loaded=True), (plan.LED + 20) * R); self.assertNotAlmostEqual(p(led(frames=57), loaded=True), p(led(frames=57, model="anime"), loaded=True))
+        self.assertAlmostEqual(p(led(frames=57), loaded=True), sum(plan.LED) * R); self.assertNotAlmostEqual(p(led(frames=57), loaded=True), p(led(frames=57, model="anime"), loaded=True))
         self.assertAlmostEqual(p(j, j) - p(j, j, loaded=True), 270 * R); self.assertAlmostEqual(p(j, led(model="anime")) - p(j, led(model="anime"), loaded=True), 540 * R)
 
     def test_one_model_is_used_after_the_other_and_its_loading_is_counted_when_it_comes(self):

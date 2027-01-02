@@ -102,7 +102,8 @@ pictures are the painted ones. The same shot made this way had the right arm str
 - The path from pose to pose is the shortest one. If a fist should swing in a wide curve, or a movement goes there and back, make two shots of it.
 - A person goes 1.4 metres in one shot at most: that is one step. For more, make two shots.
 - `"guide": false` lets the model guess again, for instance for rain, hair or a face where no body moves.
-- It works on Modal, on Kaggle and on a card of your own. TRIAL
+- It works on Modal, on Kaggle and on a card of your own. On Modal two shots of `the_winner_anime.json`, `duck` and `charge`, were made on 2 January 2027: the whole model loaded in about a minute,
+  33 pictures took less than two. The depth of the finished pictures was measured and laid beside the depth that had led them: in the middle of both takes every picture fits its own moment best. Nobody has looked at these two takes yet.
 - The models: [Wan 2.2 VACE Fun](https://huggingface.co/alibaba-pai/Wan2.2-VACE-Fun-A14B), whole on Modal and [compressed to four bits](https://huggingface.co/QuantStack/Wan2.2-VACE-Fun-A14B-GGUF) elsewhere, and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) for the empty place, both Apache 2.0.
 
 ## Without Modal
@@ -141,7 +142,7 @@ python -m film takes  film.json DIR --on kaggle                      # and so on
 
 - On Modal, `start`, `takes` and `finish` rent a card. Without `--spend` they only say what they would cost; above it they start nothing. While they work, the time used is counted as if the card had run all along, and no further job is begun that would pass the sum.
 - A plan has a `budget`; one that would cost more is a fault. The owner names the sums.
-- Every price is an estimate, from times measured on 28 December 2026 and the prices on modal.com/pricing that day. One job that hangs is cut off by its time limit in `cloud.py`: 25 minutes for a take, about 2.10 dollars. Nothing here reads the real bill: set a budget in the Modal workspace too.
+- Every price is an estimate, from times measured on 28 December 2026 (led bodies: 2 January 2027) and the prices on modal.com/pricing that day. One job that hangs is cut off by its time limit in `cloud.py`: 25 minutes for a take, about 2.10 dollars. Nothing here reads the real bill: set a budget in the Modal workspace too.
 - Modal's Starter plan includes 30 dollars of computing a month and needs a payment card.
 
 ## What is kept
@@ -158,7 +159,7 @@ python -m film takes  film.json DIR --on kaggle                      # and so on
 
 `python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B, AnimeGen I2V, FLUX.2 klein
 4B, Wan 2.2 VACE Fun A14B and Depth Anything V2 Small, all Apache 2.0), then `modal deploy film/cloud.py`. Whoever set V49 up before bodies were led on Modal runs both once more: without that, a take with led bodies stops
-with a message and costs nothing, and the figures are left out of the start pictures. Real-ESRGAN and RIFE are fetched by the first `finish`.
+with a message and is not paid for, and the figures are left out of the start pictures. Both steps, the start pictures over figures and the led takes were run on Modal on 2 January 2027, in an app of another name beside the real one; of `fetch`, only the three new models. Real-ESRGAN and RIFE are fetched by the first `finish`.
 
 ## Why a video model
 
@@ -204,4 +205,4 @@ drawings, a blow in black and white, wedges of ink. None of their drawings or ch
 - The sound models were measured, never heard by the one who made them. A person must listen.
 - The plan in the folder has the shots, seeds and cut of the film the owner saw. Its words were changed since: the portraits are described anew (their first words were not kept), the clothes are said in full, and every start picture has "No weapons, empty hands". Run again it gives other pictures, and the cut has to be chosen again.
 - Whether drawn endings, the fixed place and the one action really cure what the owner saw is not known: they came after the last film. A miniature of the video model takes the last picture in; the full one has not been asked.
-- What was run on the rented card: an anime film, from `start` to the finished `cut`, before `last`, `places` and `checked` existed; for realistic films a trial of one shot, with the commands above from `start` to the finished `cut`, and again into an empty folder, which took all five files from the store unpaid. `fetch`, and building the two images from the Dockerfiles in one go with `modal deploy`, were not run; the images were given by their ids.
+- What was run on the rented card: an anime film, from `start` to the finished `cut`, before `last`, `places` and `checked` existed; for realistic films a trial of one shot, with the commands above from `start` to the finished `cut`, and again into an empty folder, which took all five files from the store unpaid. `fetch` as a whole, and building the two images from the Dockerfiles in one go with `modal deploy`, were not run; the images were given by their ids.
