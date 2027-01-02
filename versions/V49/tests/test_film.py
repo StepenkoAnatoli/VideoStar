@@ -259,6 +259,7 @@ class Store(unittest.TestCase):
         c.do("takes", {"out": "film/4.mp4", "model": "anime"}); self.assertEqual([k for k, _ in sent], [{}, {"model": "anime"}])
         named = []; m.Cls.from_name = lambda app, name: (named.append(name), engine)[1]
         with self.assertRaisesRegex(ValueError, "models in the Modal account are not there"): c.do("takes", {"out": "film/5.mp4", "model": "bodies"})          # `fetch` was forgotten, or broke off
+        c.do("finish", {"out": "film/8.mp4", "guide": {}}); c.do("start", {"out": "film/9.png", "hands": "figure"}); self.assertEqual(named, ["FinishHands", "Hands"]); named.clear()                      # an older app would leave the hands out, and be paid
         self.assertEqual(named, []); t.names += ["depth/model.safetensors"]; c.do("takes", {"out": "film/5.mp4", "model": "bodies"}); self.assertEqual((named, sent[-1][0]), (["Lead"], {}))          # no model of Take: an older app would make an unled take
         m.Cls.from_name = lambda app, name: lambda **k: types.SimpleNamespace(go=types.SimpleNamespace(spawn=lambda jobs: (_ for _ in ()).throw(KeyError("no Lead")))); c.on.clear()
         with self.assertRaisesRegex(ValueError, "older than this tool"): c.do("takes", {"out": "film/6.mp4", "model": "bodies"})
@@ -1151,9 +1152,9 @@ class Hands(unittest.TestCase):
 
     def test_the_sheet_shows_the_hands_that_the_finished_part_will_have(self):
         from film import close
-        x = staged(); s = x["shots"][0]; x["cut"] = [dict(x["cut"][0], **{"from": a, "to": b, "sound": []}, **k) for a, b, k in ((0, 4, {"fingers": "figure"}), (10, 16, {"fingers": "counted"}))]; x["cut"][0].pop("blow", None); got = []
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(close, "redrawn", lambda F, g, m: got.append((sorted(F), m)) or {k: np.full_like(v, 255) for k, v in F.items()}):
-            write(f"{d}/run.5.mp4", [np.full((480, 832, 3), 20, np.uint8) for k in range(s["frames"])]); look.taken(x, d, d + "/t.jpg"); im = look.picture(d + "/t.jpg"); C = look.CLOSE; self.assertEqual(got, [([0, 1, 2, 3, 4], s["frames"])]); self.assertEqual([im[r * C + 60:r * C + 190].mean() > 200 for r in range(8)], [True] * 4 + [False] * 4)
+        x = staged(); s = x["shots"][0]; x["cut"] = [dict(x["cut"][0], **{"from": a, "to": b, "sound": []}, **k) for a, b, k in ((0, 4, {"fingers": "figure"}), (10, 16, {"fingers": "counted"}))]; x["cut"][0].pop("blow", None); got = []; fake = lambda F, g, m: got.append((sorted(F), m)) or {k: np.full_like(v, 255) for k, v in F.items()}; fake.missed = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(close, "redrawn", fake):
+            write(f"{d}/run.5.mp4", [np.full((480, 832, 3), 20, np.uint8) for k in range(s["frames"])]); look.taken(x, d, d + "/t.jpg"); im = look.picture(d + "/t.jpg"); C = look.CLOSE; self.assertEqual(got, [(sorted(set(plan.held(x["cut"][0]))), s["frames"])]); self.assertEqual([im[r * C + 60:r * C + 190].mean() > 200 for r in range(8)], [True] * 4 + [False] * 4)
 
     def test_the_hands_of_every_part_of_the_cut_are_shown(self):
         from film import hands
@@ -1181,20 +1182,45 @@ class Hands(unittest.TestCase):
         for e in ("first", "last"): s[e]["fingers"] = "figure"
         x["cut"] = [dict(x["cut"][0], fingers="figure")]; self.assertEqual(plan.faults(x), []); J = {j["out"]: j for j in plan.start_jobs(x)}; j = J[plan.picture(s)]; self.assertEqual((plan.picture(s), j["refs"], j["hands"]), ("run_2.figure.png", ["run_2.png"], "figure")); self.assertEqual(sorted(j["stage"]), ["bodies", "people", "place"])
         self.assertEqual(plan.take_jobs(x)[0]["first"], "run_2.figure.png"); f, = plan.finish_jobs(x); self.assertEqual(f["guide"], g); self.assertIn(".figure.", f["out"]); self.assertNotIn("guide", plan.finish_jobs(y)[0])
+        q = copy.deepcopy(x); q["shots"][0].pop("last"); q["shots"][0].pop("first"); q["shots"][0]["goes_on"] = True; self.assertTrue(any("no shot before it" in w for w in plan.faults(q)))
         for bad in (lambda q: q.update(kind="real"), lambda q: q["shots"][0]["first"].update(mend=["ann.near"]), lambda q: q["shots"][0].update(guide=False), lambda q: q["cut"][0].update(fingers="five")): q = copy.deepcopy(x); bad(q); self.assertTrue(any("fingers" in w for w in plan.faults(q)))
-        M = moves.moments(g, n); F = {k: stage.draw(None, moves.order(g, k, n), x["people"], x["places"]["yard"], M[k][1], (854, 480), M[k][0])[:, 11:843].copy() for k in (0, 8, n - 1)}; H = moves.hands(g, n); W = {}
+        M = moves.moments(g, n); F = {k: stage.draw(None, moves.order(g, k, n), x["people"], x["places"]["yard"], M[k][1], (854, 480), M[k][0])[:, 11:843].copy() for k in (0, 3, n - 1)}; H = moves.hands(g, n); W = {}
         for k in F:
             for m, (X, Y, w) in H[k].items(): r = round(w * 832 * .2); cv2.circle(F[k], (round(X * 832), round(Y * 480)), r, (40, 120, 190), -1); W.setdefault(k, np.zeros((480, 832), np.uint8)); cv2.circle(W[k], (round(X * 832), round(Y * 480)), round(w * 832 * .6), 1, -1)
-        R = close.redrawn(F, g, n); self.assertEqual(list(R), list(F)); S = close.Scene(g, n)
+        R = close.redrawn(F, g, n); self.assertLess(len(close.redrawn.missed), 3); self.assertEqual(list(R), list(F)); S = close.Scene(g, n)
         for k in F:
             self.assertEqual(np.abs(R[k].astype(int) - F[k])[W[k] == 0].max(), 0)                                                                # nothing changes but around the hands
             for m in H[k]:
                 t = close.track(g, n, m)[k]; f = close.figure(S, k, t, m); own = f["limb"] == f["own"]
-                if own.sum() < 4000: continue
+                if own.sum() < 4000 or (k, m) in close.redrawn.missed: continue
                 y, z = np.where(own); box = slice(y.min() + 12, y.max() - 12), slice(z.min() + 12, z.max() - 12); grey = lambda im: cv2.cvtColor(im, cv2.COLOR_BGR2GRAY); like = lambda im: float(cv2.matchTemplate(grey(close.cut([im], [t])[0]), grey(f["picture"])[box], cv2.TM_CCOEFF_NORMED).max())
                 self.assertGreater(like(R[k]), like(F[k]) + .15, (k, m))                     # a ball has no fingers, and this hand has those of the figure
-        big = close.redrawn({k: cv2.resize(v, (1664, 960)) for k, v in F.items()}, g, n); self.assertLess(np.abs(cv2.resize(big[8], (832, 480), interpolation=cv2.INTER_AREA).astype(int) - R[8]).mean(), 1.5)
+        big = close.redrawn({k: cv2.resize(v, (1664, 960)) for k, v in F.items()}, g, n); self.assertLess(np.abs(cv2.resize(big[3], (832, 480), interpolation=cv2.INTER_AREA).astype(int) - R[3]).mean(), 1.5)
         d = s["first"]; im = stage.draw(None, d["bodies"], x["people"], x["places"]["yard"]); self.assertEqual(close.still(im, **j["stage"]).shape, im.shape)
+
+    def test_the_painters_hand_is_found_beside_its_place(self):
+        from film import close
+        x = staged(); s = x["shots"][0]; g = plan.lead(x, s)["guide"]; n = s["frames"]; M = moves.moments(g, n); k = 2; wall = np.full((720, 1280, 3), (150, 90, 30), np.uint8); im = stage.draw(wall, moves.order(g, k, n), x["people"], x["places"]["yard"], M[k][1], (854, 480), M[k][0]); S = close.Scene(g, n); metre = S.see(k).metre(0); skin = close.lab(np.uint8([[stage.colour(stage.LOOK["skin"])]]))[0, 0]
+        for a, b in ((0, 0), (.03, 0), (0, .05), (-.05, 0)):
+            I = cv2.warpAffine(im, np.float32([[1, 0, a * metre], [0, 1, b * metre]]), (854, 480), borderMode=cv2.BORDER_REPLICATE)[:, 11:843].copy(); R = close.redrawn({k: I}, g, n)[k]; self.assertEqual(close.redrawn.missed, [], (a, b))
+            for m in moves.hands(g, n)[k]:
+                t = close.track(g, n, m)[k]; f = close.figure(S, k, t, m); z = close.SIDE / t[2] * metre; own = cv2.warpAffine((f["limb"] == f["own"]).astype(np.uint8), np.float32([[1, 0, a * z], [0, 1, b * z]]), (close.SIDE,) * 2); core = cv2.erode(own, np.ones((15, 15), np.uint8)) > 0; L = close.lab(close.cut([R], [t])[0])
+                self.assertLess(np.hypot(*(np.median(L[core], 0) - skin)[1:]), 8, (a, b, m)); self.assertGreater((np.hypot(*np.moveaxis(L[core] - skin, -1, 0)[1:]) < 20).mean(), .7, (a, b, m))                     # it has the colour of skin, and lies where the painted one lay
+        I[:] = (150, 90, 30); R = close.redrawn({k: I}, g, n); self.assertTrue(np.array_equal(R[k], I)); self.assertEqual(len(close.redrawn.missed), 4)                                                 # no hand is added where none was painted
+
+    def test_a_hand_outside_the_picture_spoils_nothing(self):
+        from film import close
+        x = staged(); s = x["shots"][0]; b = s["first"]["bodies"]["bob"]; b.update(hands=[[1.95, 1.0], [3.05, 1.35]], hip=[2.5, .9], feet=[[2.4, 0], [2.65, 0]]); how = dict(bodies={"bob": b}, people={"bob": x["people"]["bob"]}, place=x["places"]["yard"], view={"at": [1.85, 1.1], "wide": 1.9}); im = stage.draw(np.full((720, 1280, 3), (150, 90, 30), np.uint8), *how.values()); R = close.still(im, **how)
+        (X, Y, w), = [v for v in __import__("film.hands", fromlist=["x"]).where(*how.values()).values()][:1]; r = int(w * 1280 * .1); at = np.s_[round(Y * 720) - r:round(Y * 720) + r, round(X * 1280) - r:round(X * 1280) + r]; d = np.median(close.lab(R[at]), (0, 1)) - np.median(close.lab(im[at]), (0, 1)); self.assertLess(np.hypot(*d[1:]), 8); self.assertEqual(close.redrawn.missed, [])
+
+    def test_the_sheet_is_what_the_finished_part_will_be(self):
+        from film import close
+        x = staged(); s = x["shots"][0]; n = s["frames"]; x["cut"] = [{"shot": "run", "take": 5, "from": 2, "to": n - 1, "fingers": "figure"}]; g = plan.lead(x, s)["guide"]; M = moves.moments(g, n); got = []; real = close.redrawn; rng = np.random.default_rng(1)
+        F = [cv2.warpAffine(stage.draw(None, moves.order(g, k, n), x["people"], x["places"]["yard"], M[k][1], (854, 480), M[k][0]), np.float32([[1, 0, d[0]], [0, 1, d[1]]]), (854, 480), borderMode=cv2.BORDER_REPLICATE)[:, 11:843] for k, d in zip(range(n), rng.integers(-5, 6, (n, 2)))]
+        F = [cv2.copyMakeBorder(f, 72, 72, 0, 0, cv2.BORDER_REPLICATE) for f in F]                                          # a clip of 4:3, as somebody may supply it
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(close, "redrawn", lambda F, g, m: got.append(({k: v.shape for k, v in F.items()}, real(F, g, m))) or got[-1][1]):
+            write(f"{d}/run.5.mp4", F); close.redrawn.missed = []; look.taken(x, d, d + "/t.jpg"); j, = plan.finish_jobs(x); self.assertEqual(list(got[0][0]), sorted(set(j["picks"]))); self.assertTrue(all(v == (624, 832, 3) for v in got[0][0].values()))
+            c = look.frames(f"{d}/run.5.mp4"); P = {k: c[k] for k in sorted(set(j["picks"]))}; same = real(P, j["guide"], j["of"]); self.assertTrue(all(np.array_equal(same[k], got[0][1][k]) for k in P)); self.assertTrue(all(np.array_equal(same[k][:72], P[k][:72]) for k in P))
 
     def test_a_hand_is_painted_anew_and_nothing_else(self):
         try: from PIL import Image
@@ -1237,8 +1263,7 @@ class Card(unittest.TestCase):
         x = staged(); s = x["shots"][0]; n = s["frames"]; x["cut"] = [{"shot": "run", "take": 5, "from": 3, "to": 9, "fingers": "figure"}]; self.assertEqual(plan.faults(x), []); self.f.lines = types.SimpleNamespace(inference_image=lambda im: cv2.resize(im, None, fx=4, fy=4)); write(self.v + "/t.mp4", [np.full((480, 832, 3), 8 * k, np.uint8) for k in range(n + 4)]); got = []                       # a clip may be longer than its shot
         with mock.patch.object(close, "redrawn", lambda F, g, m: got.append((sorted(F), g, m)) or {k: 255 - v for k, v in F.items()}): j = dict(plan.finish_jobs(x)[0], clip="t.mp4"); self.f.go([j])
         self.assertEqual(got, [(sorted(set(j["picks"])), plan.lead(x, s)["guide"], n)]); F = look.frames(f"{self.v}/{j['out']}"); self.assertEqual([round((255 - q.mean()) / 8) for q in F], j["picks"])
-        d = s["first"]; d["fingers"] = "figure"; j = next(j for j in plan.start_jobs(x) if j["out"] == "run_2.figure.png"); look.save(self.v + "/run_2.png", stage.draw(None, d["bodies"], x["people"], x["places"]["yard"])); e = self.c.Start(); e.p = None
-        with mock.patch.dict(sys.modules, {"torch": mock.MagicMock()}): e.go([j])
+        d = s["first"]; d["fingers"] = "figure"; j = next(j for j in plan.start_jobs(x) if j["out"] == "run_2.figure.png"); look.save(self.v + "/run_2.png", stage.draw(None, d["bodies"], x["people"], x["places"]["yard"])); self.c.Hands().go([j])
         self.assertEqual(look.picture(self.v + "/run_2.figure.png").shape, (720, 1280, 3))
 
     def test_a_job_that_is_asked_for_twice_is_done_once(self):

@@ -186,11 +186,11 @@ def taken(film, folder, out, n=8):
         for q in s["takes"]:
             p = os.path.join(folder, plan.take(s["id"], q)); F = frames(p)[:s["frames"]] if os.path.exists(p) else []
             if not F: continue
-            cuts = sorted({(c["from"], min(c["to"], len(F) - 1), c.get("fingers") == "figure") for c in film.get("cut", []) if (c["shot"], c["take"]) == (s["id"], q) and c["from"] < len(F)}) or [(0, len(F) - 1, False)]          # every part that goes into the film
             T = M.hands(plan.lead(film, s)["guide"], s["frames"]) if plan.guided(film, s) else None; raw = F
-            for a, b, own in cuts:
-                ids = np.linspace(a, b, n).round().astype(int); F = raw
-                if own and T: from . import close; F = close.redrawn({int(i): level(raw[i]) for i in ids}, plan.lead(film, s)["guide"], s["frames"])                    # as the finished part will have them
+            cuts = sorted({(c["from"], min(c["to"], len(F) - 1), c.get("fingers") == "figure", tuple(sorted(set(plan.held(c)))) if c.get("fingers") == "figure" else ()) for c in film.get("cut", []) if (c["shot"], c["take"]) == (s["id"], q) and c["from"] < len(F)}) or [(0, len(F) - 1, False, ())]          # every part that goes into the film
+            for a, b, own, held in cuts:
+                F = raw; held = [k for k in held if k < len(raw)]; ids = np.array(held)[np.linspace(0, len(held) - 1, n).round().astype(int)] if own and T and held else np.linspace(a, b, n).round().astype(int)
+                if own and T and held: from . import close; F = close.redrawn({k: raw[k] for k in held}, plan.lead(film, s)["guide"], s["frames"]); [print(f'{s["id"]}.{q}: the painted {m} is not near its place in picture {k}, and stays as it is') for k, m in close.redrawn.missed]                    # as the finished part will have them
                 if T: R += [tag(H.window(level(F[i]), *T[i][m], CLOSE), f'{s["id"]}.{q} {i}' + ("" if k else f" {m}")) if m in T[i] else np.zeros((CLOSE, CLOSE, 3), np.uint8) for m in sorted({m for i in ids for m in T[i]}) for k, i in enumerate(ids)]
                 else:
                     L = [[tag(H.window(F[i], x, y, .15, CLOSE), f'{s["id"]}.{q} {i}') for x, y, _ in H.find(F[i])[:4]] for i in ids]

@@ -154,10 +154,6 @@ class Start:
         if todo: import torch; from PIL import Image
         for j in todo:
             refs = [Image.open(f"{STORE}/{r}").convert("RGB") for r in j["refs"]]
-            if "hands" in j:
-                try: from film import close
-                except ImportError: import close
-                import numpy as np; i = Image.fromarray(close.still(np.array(refs[0])[:, :, ::-1].copy(), **j["stage"])[:, :, ::-1].copy()); p = half(j["out"]); i.save(p); keep(p, j["out"]); continue
             if "mend" in j: i = mend(s.p, refs[0], j); p = half(j["out"]); i.save(p); keep(p, j["out"]); continue
             if "stage" in j: refs[0] = figures(refs[0], **j["stage"])
             best = None
@@ -219,8 +215,19 @@ class Lead:
         return [j["out"] for j in jobs]
 
 
-@app.cls(image=FINISH, gpu="L40S", cpu=4, memory=16384, timeout=1800, **kw)
-class Finish:
+@app.cls(image=IMAGE, cpu=4, memory=8192, timeout=900, **kw)
+class Hands:
+    """Lays the hands of the figures into painted pictures of a drawn film (close.py). It needs no card."""
+    @modal.method()
+    def go(s, jobs):
+        import cv2
+        try: from film import close
+        except ImportError: import close
+        for j in open_jobs(jobs): p = half(j["out"]); cv2.imwrite(p, close.still(cv2.imread(f"{STORE}/{j['refs'][0]}"), **j["stage"])); keep(p, j["out"])
+        return [j["out"] for j in jobs]
+
+
+class Enlarge:
     @modal.enter()
     def up(s):
         import torch, ccvfi, ccrestoration as R
@@ -267,3 +274,13 @@ class Finish:
             if p.wait(): raise RuntimeError("ffmpeg failed on " + j["out"])
             keep(to, j["out"], j["frames"])
         return [j["out"] for j in jobs]
+
+
+@app.cls(image=FINISH, gpu="L40S", cpu=4, memory=16384, timeout=1800, **kw)
+class Finish(Enlarge):
+    """Parts as they are."""
+
+
+@app.cls(image=FINISH, gpu="L40S", cpu=4, memory=16384, timeout=1800, **kw)
+class FinishHands(Enlarge):
+    """Parts into which the hands of the figures are laid. It does what Finish does: but an app that was deployed before these hands existed does not know this name and refuses, where its Finish would leave them out and be paid."""

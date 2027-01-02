@@ -115,7 +115,8 @@ streets, changed the two men over and added strangers. Bodies stand side by side
 3. `look` counts the hands in every third picture of each take, and names one with more hands than its people have. In the 58 pictures of the two takes of 2 January 2027 there were never more.
 4. **In an anime film over bodies nobody has to count:** write `"fingers": "figure"` instead. Then the painted hands are taken out and those of the figures laid in (`film/close.py`), in the colours of the picture, with a line
    between every two fingers. In a `first` or `last` picture `start` does it, and in a part of the `cut` whose bodies are led `finish` does it in every drawing. They have five fingers because the model has five. `look` shows
-   them in `taken.jpg` before you pay. Tried without a card, on figures whose hands were melted on purpose; not yet on takes of the real painter, where an arm may lie a little beside its figure.
+   them in `taken.jpg` before you pay. A hand that the painter put up to 7 cm beside its place is looked for, by the colour that has its shape; one that is not found stays as it was painted, and `look` names it. Tried without a
+   card, on figures whose hands were melted or moved on purpose; not yet on takes of the real painter.
 5. In other takes nothing is mended: cut before the bad picture, take another seed, or bring the camera nearer with `view`.
 
 Why no program counts them: a free hand reader (MediaPipe, Apache 2.0) was tried on 2422 hands of generated pictures, 1757 of them marked as wrong in the [AbHuman](https://huggingface.co/datasets/Enderfga/HumanRefiner) collection (MIT). It told wrong
@@ -207,7 +208,7 @@ python -m film takes  film.json DIR --on kaggle                      # and so on
 
 `python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B, AnimeGen I2V, FLUX.2 klein
 4B, Wan 2.2 VACE Fun A14B and Depth Anything V2 Small, all Apache 2.0), then `modal deploy film/cloud.py`. Whoever set V49 up before bodies were led on Modal runs both once more: without that, a take with led bodies stops
-with a message and is not paid for; an app from before bodies were placed also leaves the figures out of the start pictures. Both steps, the start pictures over figures and the led takes were run on Modal on 2 January 2027, in an app of another name beside the real one; of `fetch`, only the three new models. Real-ESRGAN and RIFE are fetched by the first `finish`.
+with a message and is not paid for; so does a picture or a part with `"fingers": "figure"`, for which `modal deploy film/cloud.py` is enough; an app from before bodies were placed also leaves the figures out of the start pictures. Both steps, the start pictures over figures and the led takes were run on Modal on 2 January 2027, in an app of another name beside the real one; of `fetch`, only the three new models. Real-ESRGAN and RIFE are fetched by the first `finish`.
 
 ## Why a video model
 

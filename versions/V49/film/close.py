@@ -69,37 +69,48 @@ def figure(S, k, t, who, side=SIDE):
 def lab(im): return cv2.cvtColor(np.float32(im) / 255, cv2.COLOR_BGR2Lab)
 
 
-def likely(im, own, c=None):
-    """How much every point has the colour of the skin that the picture itself shows where the hand should be (0..1), and that colour."""
-    L = lab(im)
+REACH = .07                                         # metres: so far beside its place the painter may have put a hand
+
+
+def likely(L, c):
+    """How much every point of a picture (as the eye tells colours apart) has the colour c, 0..1. Light and shadow count for less than the hue."""
+    return np.exp(-(((L - c) * (.35, 1, 1)) ** 2).sum(2) / 2 / 9 ** 2)
+
+
+def fits(p, T, most):
+    """(how well, (x, y)): where the hand T covers what may be skin best, and least skin is left around it, at most `most` steps from its place. 1: all of it is skin, and nothing beside it."""
+    m = max(1, most); R = cv2.matchTemplate(cv2.copyMakeBorder(np.float32(p), m, m, m, m, cv2.BORDER_CONSTANT), np.float32(T), cv2.TM_CCORR); y, x = np.mgrid[-m:m + 1, -m:m + 1]; R = R - .15 * np.hypot(x, y) / m; i = np.unravel_index(R.argmax(), R.shape); return float(R[i]), (int(i[1]) - m, int(i[0]) - m)
+
+
+def found(W, f, there, hue, c=None):
+    """(how sure, the colour of the skin, (x, y): how far the painter put the hand from where it should be) in the window W. Skin is the colour that has the shape of the hand: a wall and a coat have that colour all around too.
+    there: which points lie in the picture. hue: the skin in the plan, which decides between two that fit as well. c: the colour, if it is known."""
+    k = 4; e = lambda n: np.ones((n, n), np.uint8); less = lambda a, h=cv2.INTER_AREA: cv2.resize(np.float32(a), None, fx=1 / k, fy=1 / k, interpolation=h); own = (f["limb"] == f["own"]) & there; L = less(lab(W)); ring = cv2.dilate(own.astype(np.uint8), e(41)) - own
+    free = less(there & ~(cv2.dilate(f["skin"].astype(np.uint8), e(9)) > own)) > .5; o, r = less(own), less(ring & (cv2.dilate(f["skin"].astype(np.uint8), e(9)) == 0) & there); T = o / max(o.sum(), 1) - .85 * r / max(r.sum(), 1); most = int(REACH * f["metre"] / k)
     if c is None:
-        core = cv2.erode(own.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0; P = L[core if core.sum() > 50 else own]; c = np.median(P, 0)
-        for _ in range(3): d = np.linalg.norm((P - c) * (.4, 1, 1), axis=1); c = np.median(P[d <= np.quantile(d, .6)], 0)
-    return np.exp(-(((L - c) * (.35, 1, 1)) ** 2).sum(2) / 2 / 9 ** 2), c
+        near = (cv2.dilate(np.uint8(o > .5), e(3), iterations=most) > 0) & free; P = np.float32(L[near])
+        if len(P) < 30: return 0., None, (0, 0)
+        cv2.setRNGSeed(1); _, _, C = cv2.kmeans(P, min(7, len(P)), None, (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, .5), 2, cv2.KMEANS_PP_CENTERS)
+    else: C = [c]
+    best = max(((v - .004 * min(60, np.hypot(*(q[1:] - hue[1:]))), v, tuple(q), at) for q in C for v, at in [fits(likely(L, q) * free, T, most)]), key=lambda t: t[0]); _, v, q, (x, y) = best; q = np.array(q)
+    if c is None: m = cv2.warpAffine(np.uint8(cv2.erode(np.uint8(o > .5), e(3))), np.float32([[1, 0, x], [0, 1, y]]), L.shape[1::-1]) > 0; m &= free & (likely(L, q) > .2); q = np.median(L[m], 0) if m.sum() > 8 else q
+    return v, q, (x * k, y * k)
 
 
-def moved(p, own, most, others):
-    """(x, y): how far the painter put the hand from where it should be, at most `most` pixels: where it covers the skin best, and little skin is left around it. others: where skin is that is not this hand; what lies there tells nothing."""
-    p = np.where(cv2.dilate(others.astype(np.uint8), np.ones((9, 9), np.uint8)) > own, 0, p)
-    ring = cv2.dilate(own.astype(np.uint8), np.ones((31, 31), np.uint8)) - own; k = 4; f = lambda a: cv2.resize(a.astype(np.float32), None, fx=1 / k, fy=1 / k, interpolation=cv2.INTER_AREA); P, T = f(p), f(own) / own.sum() - .5 * f(ring) / max(1, ring.sum()); m = int(most / k)
-    R = cv2.matchTemplate(cv2.copyMakeBorder(P, m, m, m, m, cv2.BORDER_CONSTANT), np.float32(T), cv2.TM_CCORR); y, x = np.mgrid[-m:m + 1, -m:m + 1]; R = R / max(R.max(), 1e-9) - .3 * np.hypot(x, y) / max(m, 1); i = np.unravel_index(R.argmax(), R.shape); return (i[1] - m) * k, (i[0] - m) * k
+def placed(W, f, c, at):
+    """The hand of the figure f where the painter put his in the window W: (where it is, its picture, where the sleeve and the heads are). c: the colour of the skin; at: how far it lies from its place."""
+    A = np.float32([[1, 0, at[0]], [0, 1, at[1]]]); go = lambda a, how=cv2.INTER_NEAREST: cv2.warpAffine(np.uint8(a), A, (len(W),) * 2, flags=how); return go(f["limb"] == f["own"]) > 0, go(f["picture"], cv2.INTER_LINEAR), (go(f["limb"] == f["own"] - 2) > 0) | (f["limb"] % 16 == 2)
 
 
-def placed(W, f, c=None, at=None):
-    """The hand of the figure f where the painter put his in the window W: (where it is, its picture, where the sleeve and the heads are, the skin of the picture, its colour)."""
-    own = f["limb"] == f["own"]; p, c = likely(W, own, c); dx, dy = moved(p, own, .07 * f["metre"], f["skin"]) if at is None else at; A = np.float32([[1, 0, dx], [0, 1, dy]]); go = lambda a, how=cv2.INTER_NEAREST: cv2.warpAffine(np.uint8(a), A, (len(W),) * 2, flags=how)
-    return go(own) > 0, go(f["picture"], cv2.INTER_LINEAR), (go(f["limb"] == f["own"] - 2) > 0) | (f["limb"] % 16 == 2), p, c
-
-
-def wiped(W, f, c=None, at=None):
+def wiped(W, f, c, at):
     """(the window without the painter's hand, where that was)."""
-    own, _, stays, p, _ = placed(W, f, c, at); e = np.ones((3, 3), np.uint8); near = cv2.dilate(own.astype(np.uint8), e, iterations=int(ROOM * f["metre"])) > 0; n, l = cv2.connectedComponents(cv2.morphologyEx(((p > .35) & near).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)))
+    own, _, stays = placed(W, f, c, at); p = likely(lab(W), c); e = np.ones((3, 3), np.uint8); near = cv2.dilate(own.astype(np.uint8), e, iterations=int(ROOM * f["metre"])) > 0; n, l = cv2.connectedComponents(cv2.morphologyEx(((p > .35) & near).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)))
     old = np.isin(l, [i for i in range(1, n) if (own & (l == i)).sum() > 20]); old = (cv2.dilate(old.astype(np.uint8), e, iterations=max(3, int(.016 * f["metre"]))) > 0) & ~stays; hole = old | own; return cv2.inpaint(W, hole.astype(np.uint8), 5, cv2.INPAINT_TELEA), hole
 
 
-def drawn(W, f, c=None, at=None, line=3):
+def drawn(W, f, c, at, line=3):
     """(the window W of a drawn film with the hand of the figure f in it, where it was changed): the hand has five fingers because the model has. Its colours are those of the picture. line: how thick the ink is."""
-    own, fig, _, _, c = placed(W, f, c, at); e = np.ones((3, 3), np.uint8); wide = cv2.dilate(own.astype(np.uint8), e, iterations=max(1, line // 2)); rim = (wide > 0) & ~(cv2.erode(own.astype(np.uint8), e, iterations=max(1, line // 2)) > 0)
+    own, fig, _ = placed(W, f, c, at); e = np.ones((3, 3), np.uint8); wide = cv2.dilate(own.astype(np.uint8), e, iterations=max(1, line // 2)); rim = (wide > 0) & ~(cv2.erode(own.astype(np.uint8), e, iterations=max(1, line // 2)) > 0)
     g = lab(fig); ink = own & (g[..., 0] < 22) | rim; mid = np.median(g[own & ~ink], 0) if (own & ~ink).any() else c; L = np.where(ink[..., None], (min(10., c[0]), 0, 0), c + (g - mid) * (.6, .3, .3)); new = np.clip(cv2.cvtColor(np.float32(L), cv2.COLOR_Lab2BGR) * 255, 0, 255); a = cv2.GaussianBlur(np.float32(wide), (0, 0), .8)[..., None]
     return np.uint8(W * (1 - a) + new * a), wide
 
@@ -109,24 +120,42 @@ def back(f, W, t, where):
     A = lens(t, len(W)); h, w = f.shape[:2]; s = max(.01, .45 * A[0, 0]); lay = lambda q: cv2.warpAffine(cv2.GaussianBlur(np.float32(q), (0, 0), s), A, (w, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP); a = np.clip(lay(where), 0, 1)[..., None]; return np.uint8(np.clip(f * (1 - a) + lay(W) * a, 0, 255).round())
 
 
+SURE = .3                                           # a hand that fits worse than this is not where the plan has it: the painted one stays
+
+
 def redrawn(F, g, n):
-    """Pictures F = {number: picture} of a led take of n pictures, in a drawn film, with the figure's own hands over the painter's, wherever one is seen. Where a hand lies and its colours are smoothed over time, so that it does not tremble."""
-    F = dict(F); size = next(iter(F.values())).shape[1::-1]; S = Scene(g, n, size); mid = lambda X, i, r: np.stack([np.median(X[abs(i - a) <= r], 0) for a in i]); todo = []
+    """Pictures F = {number: picture} of a led take of n pictures, in a drawn film, with the figure's own hands over the painter's, wherever one is seen. Where a hand lies and its colours are smoothed over time, so that it does not tremble.
+    redrawn.missed: [(number, "person.near")] of the hands that were not found near their place, and stay as they were painted."""
+    full = F; h, w = next(iter(F.values())).shape[:2]; tall = min(h, round(w * 480 / 832)); y0 = (h - tall) // 2; F = {k: v[y0:y0 + tall].copy() for k, v in full.items()}; size = w, tall           # of a taller clip the middle was led
+    S = Scene(g, n, size); mid = lambda X, i, r: np.stack([np.median(X[abs(i - a) <= r], 0) for a in i]); todo = []; missed = []; white = np.ones((tall, w), np.uint8)
     for p in sorted(g["people"]):
-        A = {}
+        A = {}; hue = lab(np.uint8([[stage.colour(S.g["people"][p].get("body", {}).get("skin") or stage.LOOK["skin"])]]))[0, 0]
         for q in ("far", "near"):
             T = track(g, n, f"{p}.{q}", size)
             for k in sorted(F):
-                f = figure(S, k, T[k], f"{p}.{q}"); own = f["limb"] == f["own"]
-                if own.sum() >= 60: W = cut([F[k]], [T[k]])[0]; A.setdefault(q, []).append((k, f, T[k], likely(W, own)[1], W))
-        C = [(s[0], s[3]) for L in A.values() for s in L]                        # one skin for both hands
-        for L in A.values():
-            i = np.array([s[0] for s in L]); c = np.stack([np.median([v for j, v in C if abs(j - a) <= 6], 0) for a in i])
-            D = np.array([moved(likely(w, f["limb"] == f["own"], v)[0], f["limb"] == f["own"], .07 * f["metre"], f["skin"]) for (_, f, _, _, w), v in zip(L, c)], float); D = mid(D, i, 2); D = np.stack([np.average(D, 0, np.exp(-.5 * ((i - a) / 1.2) ** 2)) for a in i])
-            todo += [(k, f, t, v, d) for (k, f, t, *_), v, d in zip(L, c, D)]
-    for work in (wiped, lambda *a: drawn(*a, line=max(3, round(1.6 * size[0] / 832 * SIDE / t[2])))):               # first all the old hands go, then the new ones come
+                f = figure(S, k, T[k], f"{p}.{q}"); there = cv2.warpAffine(white, lens(T[k]), (SIDE, SIDE)) > 0
+                if ((f["limb"] == f["own"]) & there).sum() >= 200: W = cut([F[k]], [T[k]])[0]; A.setdefault(q, []).append((k, f, T[k], there, W, *found(W, f, there, hue)[:2]))
+        C = [(v * (f["limb"] == f["own"]).sum(), c) for L in A.values() for _, f, _, _, _, v, c in L if c is not None and v >= SURE]
+        if not C: missed += [(s[0], f"{p}.{q}") for q, L in A.items() for s in L]; continue
+        C.sort(key=lambda t: t[1][0]); V = np.array([v for v, _ in C]); X = np.array([c for _, c in C]); c = X[np.searchsorted(np.cumsum(V), V.sum() / 2)]; like = np.linalg.norm((X - c) * (.35, 1, 1), axis=1) < 20; c = np.median(X[like], 0); P = {}          # one skin for both hands and the whole take: who fits best and is largest counts most
+        for q, L in A.items():
+            i = np.array([s[0] for s in L]); R = [found(W, f, there, hue, c) for _, f, _, there, W, *_ in L]; ok = np.array([v >= SURE for v, *_ in R]); near = np.array([ok.any() and abs(i[ok] - a).min() <= 4 for a in i]); missed += [(int(a), f"{p}.{q}") for a in i[~near]]
+            if not ok.any(): continue
+            D = mid(np.array([d for *_, d in R], float)[ok], i[ok], 2); go = lambda a: np.average(D, 0, np.exp(-.5 * ((i[ok] - a) / 1.2) ** 2) + 1e-6 * (abs(i[ok] - a) == abs(i[ok] - a).min()))                     # where it was not found for a few pictures it lies between
+            for (k, f, t, *_), o in zip(L, near):
+                if o: P[k, q] = f, t, go(k), int((f["limb"] == f["own"]).sum())
+        for (k, q), (f, t, d, m) in sorted(P.items(), key=lambda s: s[0]):
+            o = P.get((k, "near" if q == "far" else "far"))
+            if o and np.hypot(*(t[:2] - o[1][:2])) < .5 * t[2]: d = (d * m + o[2] * o[3]) / (m + o[3])                                     # two hands that touch were moved together
+            todo.append((k, f, t, c, d))
+    for work in (wiped, lambda *a: drawn(*a, line=max(3, round(1.6 * w / 832 * SIDE / t[2])))):               # first all the old hands go, then the new ones come
         for k, f, t, c, d in todo: F[k] = back(F[k], *(lambda r: (r[0], t, r[1]))(work(cut([F[k]], [t])[0], f, c, d)))
-    return F
+    redrawn.missed = sorted(missed); R = {}
+    for k, v in full.items(): R[k] = v.copy(); R[k][y0:y0 + tall] = F[k]
+    return R
+
+
+redrawn.missed = []
 
 
 def still(im, bodies, people, place, view=None):

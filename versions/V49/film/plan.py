@@ -103,6 +103,7 @@ RATE = {"start": .000553 + 4 * .0000131 + 32 * .00000222, "takes": .001192 + 4 *
 
 
 DRAWN = .6                                          # seconds to enlarge one drawing of an anime film
+LAID = .6                                           # seconds to lay the two hands of one person into a drawing, measured without a card
 WAIT = 30                                           # seconds a card is paid after its last job (scaledown_window in cloud.py); price() has them in the loading
 LED = 148, 50                                       # seconds to lead bodies through 57 pictures, and for what each such take needs besides
 
@@ -115,7 +116,7 @@ def price(part, jobs, loaded=False):
     if not jobs: return 0
     if part == "start": t = 4 * len(jobs); up = 90
     elif part == "takes": t = sum(a * (j["frames"] / 57) ** 1.5 + b for j in jobs for a, b in [LED if j.get("model") == "bodies" else (24 * 6.4, 20)]); up = 270 * sum(1 for _ in itertools.groupby(j.get("model") for j in ordered(jobs)))          # every kind of model is loaded by itself, and again when another one worked in between
-    else: t = sum(DRAWN * len(set(j["picks"])) if "picks" in j else .07 * (j["b"] - j["a"] + 1) + .17 * j["frames"] for j in jobs); up = 90
+    else: t = sum((DRAWN + LAID * len(j.get("guide", {}).get("people", ()))) * len(set(j["picks"])) if "picks" in j else .07 * (j["b"] - j["a"] + 1) + .17 * j["frames"] for j in jobs); up = 90
     return (t + (0 if loaded else up)) * RATE[part]
 
 
@@ -398,7 +399,7 @@ def guided(film, s):
 def led(film, s):
     """guided(), for a plan that may still have faults."""
     try: return guided(film, s)
-    except (KeyError, TypeError, AttributeError, StopIteration, IndexError, ValueError): return False
+    except (KeyError, TypeError, AttributeError, StopIteration, IndexError, ValueError, RecursionError): return False
 
 
 def lead(film, s):
