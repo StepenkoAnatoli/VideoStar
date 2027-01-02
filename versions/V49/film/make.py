@@ -202,7 +202,7 @@ class Modal:
     def do(s, part, job):
         k = part, job.get("model"); led = k[1] == "bodies"
         try:
-            if led and k not in s.on: s.m.Volume.from_name("videostar-models").listdir("depth")               # what `fetch` stores last: without it the card would start for nothing
+            if led and k not in s.on: s.m.Volume.from_name("videostar-models").listdir("depth/model.safetensors")               # what `fetch` stores last: without it the card would start for nothing
             if k not in s.on: s.on[k] = s.m.Cls.from_name("videostar-film", "Lead" if led else {"start": "Start", "takes": "Take", "finish": "Finish"}[part])(**({"model": k[1]} if k[1] and not led else {}))
             s.on[k].go.spawn([job]).get()
         except s.m.exception.NotFoundError as e: raise ValueError(f'Modal: {e}\nThe engines or the models in the Modal account are not there, or older than this tool: README, "Setting Modal up, once"') from None
