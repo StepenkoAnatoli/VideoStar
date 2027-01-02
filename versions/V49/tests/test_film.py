@@ -955,13 +955,13 @@ class Moves(unittest.TestCase):
         self.assertAlmostEqual(p(j, j) - p(j, j, loaded=True), 270 * R); self.assertAlmostEqual(p(j, led(model="anime")) - p(j, led(model="anime"), loaded=True), 540 * R)
 
     def test_one_model_is_used_after_the_other_and_its_loading_is_counted_when_it_comes(self):
-        x = staged(); J = plan.take_jobs(x); J = [dict(J[0], out=f"{k}.mp4", model=m) for k, m in enumerate(("bodies", "anime", "bodies", "anime"))]; now = [0]; did = []
+        x = staged(); J = plan.take_jobs(x); J = [dict(J[0], out=f"{k}.mp4", seed=k, model=m) for k, m in enumerate(("bodies", "anime", "bodies", "anime"))]; now = [0]; did = []
 
         class Slow(Pretend):
             def do(s, part, job): did.append(job["model"]); now[0] += 60; super().do(part, job)
         with tempfile.TemporaryDirectory() as d:
             for k, n in enumerate(make.needs(J[0])): put(f"{d}/{n}", some(".png", 0, k))
-            first = lambda k: plan.price("takes", J[1:2] * k, loaded=True); enough = plan.price("takes", J); R = plan.RATE["takes"]
+            enough = plan.price("takes", J); R = plan.RATE["takes"]
             r, o = quiet(make.work, J, "takes", d, enough, Slow(), lambda: now[0]); self.assertEqual((r, did), (0, ["anime", "anime", "bodies", "bodies"]), o)
         now[0] = 0; did.clear()
         with tempfile.TemporaryDirectory() as d:

@@ -102,8 +102,8 @@ pictures are the painted ones. The same shot made this way had the right arm str
 - The path from pose to pose is the shortest one. If a fist should swing in a wide curve, or a movement goes there and back, make two shots of it.
 - A person goes 1.4 metres in one shot at most: that is one step. For more, make two shots.
 - `"guide": false` lets the model guess again, for instance for rain, hair or a face where no body moves.
-- Only with `--on kaggle` or `--on here`. The engine on Modal cannot do it yet and says so before it costs anything.
-- The models: [Wan 2.2 VACE Fun](https://huggingface.co/QuantStack/Wan2.2-VACE-Fun-A14B-GGUF), compressed to four bits, and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) for the empty place, both Apache 2.0.
+- It works on Modal, on Kaggle and on a card of your own. TRIAL
+- The models: [Wan 2.2 VACE Fun](https://huggingface.co/alibaba-pai/Wan2.2-VACE-Fun-A14B), whole on Modal and [compressed to four bits](https://huggingface.co/QuantStack/Wan2.2-VACE-Fun-A14B-GGUF) elsewhere, and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) for the empty place, both Apache 2.0.
 
 ## Without Modal
 
@@ -127,6 +127,7 @@ python -m film start  film.json DIR --on kaggle                      # the same 
 python -m film takes  film.json DIR --on kaggle                      # and so on, with `look` and the free `cut` in between
 ```
 
+- **Not for business.** Kaggle's [terms](https://www.kaggle.com/terms) allow only personal, non-commercial use. Write `"business": true` into the plan of an ad or of any film for a business: `--on kaggle` then refuses it, Modal and a card of your own do not. Give such a film a folder into which nothing came from Kaggle. Nothing but that line tells the tool what a film is for.
 - **It is slow.** A take of 25 pictures (1.5 seconds) took 32 minutes; from that, one of 49 pictures (3 seconds) is guessed at 1.3 hours, so about 22 a week. With led bodies 25 pictures took 28 minutes, and 33 (2 seconds) took 47. One take of each of the nine shots of `the_winner_anime.json` is guessed at 4.6 hours. Kaggle gives about 30 hours a week, and now and then a notebook waits an hour or two before it starts. Choose shots with care, and one take of each first.
 - The notebook and the pictures it gets are private in the owner's account. Delete them there when a film is done.
 - A notebook starts nothing that would end after 11 hours; Kaggle's limit is 12. The next call sends what is left. If something breaks in it, what was finished is kept, the reason is shown, and nothing is sent again until you call once more. One that fails does not keep back the others; after two failed takes of a shot the rest of that shot is left out, and when two different shots fail one after the other it stops.
@@ -155,8 +156,9 @@ python -m film takes  film.json DIR --on kaggle                      # and so on
 
 ## Setting Modal up, once
 
-`python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B, AnimeGen I2V and FLUX.2 klein
-4B, all Apache 2.0), then `modal deploy film/cloud.py`. Whoever set V49 up before it made anime runs both once more, and whoever did so before bodies were placed runs `modal deploy` again: the older one leaves the figures out. This last step has not been tried on Modal. Real-ESRGAN and RIFE are fetched by the first `finish`.
+`python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B, AnimeGen I2V, FLUX.2 klein
+4B, Wan 2.2 VACE Fun A14B and Depth Anything V2 Small, all Apache 2.0), then `modal deploy film/cloud.py`. Whoever set V49 up before bodies were led on Modal runs both once more: without that, a take with led bodies stops
+with a message and costs nothing, and the figures are left out of the start pictures. Real-ESRGAN and RIFE are fetched by the first `finish`.
 
 ## Why a video model
 
