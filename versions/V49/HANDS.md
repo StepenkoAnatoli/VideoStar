@@ -22,3 +22,10 @@ Hands drawn from the body model itself have a known truth, so that they can be c
 | 3 | Anime, bodies led: the figure's own hand instead of the painter's (`film/close.py`) | two clips of figures whose hands were melted on purpose, `duck` and `charge`, 9 moments and 4 hands each | every hand that is seen has the fingers of the model. What is left are small remains of the old outline beside some hands |
 | 4 | The same on whole led shots over coloured walls, every hand painted up to 4 cm beside its place | 276 hands in 6 shots | 4 stayed as they were painted and were named. The rest got the model's hand in the colour of the skin; some keep a smudge at the cuff |
 | 5 | A small network that compares two pictures, the figure's hand and the painted one | 24,000 pairs to learn from, 2000 to be asked about | learned nothing in two rounds: in windows of 128 pixels a finger was 5 wide. Given larger hands instead, see 6 |
+| 6 | The same network with hands twice as large, which also learns where each finger is and where the fault lies | 14 rounds on 24,000 pairs, asked about 2000 others | 0.85, where 0.5 is chance: names 63 of 100 wrong ones with 10 of 100 false alarms, 75 with 20. One finger too many is its weak side (33 of 100), one far too long its strong one (92). The last two rounds brought nothing more |
+| 7 | Both eyes, 2 and 6 together: a hand is named if either names it | the 48 hands of 2 | 22 of 25 wrong ones, 4 of 23 right ones. The false alarms are within the mark, 3 in 25 still pass where 1 in 20 may |
+
+## Where this stands, 2 January 2027
+
+- Anime, over led bodies: the hands come from the model, so that nobody needs to count. Shown on stand-ins, not yet on a take of the real painter.
+- Realistic films: no check reaches 95 of 100 yet, and a hand in a moving take is not repaired. Next, and only on a card: each hand and face made again in a large window of its own, led by the figure's hand, and more rounds for the network, with painted hands among its examples.
