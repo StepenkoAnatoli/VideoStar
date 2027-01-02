@@ -75,7 +75,7 @@ def owner(ask):
 
 def seconds(part, j):
     """A rough guess. "start" and "takes" (one of 25 pictures: 1924 seconds, with led bodies 1673; one of 33 with led bodies: 2798) were measured on Kaggle's cards on 29 December 2026; "finish" is guessed from the times on Modal's."""
-    return {"start": lambda: 15 + 18 * len(j["refs"]), "takes": lambda: (7450 * (j["frames"] / 57) ** 2 if j.get("model") == "bodies" else 5600 * (j["frames"] / 57) ** 1.5) + 300, "finish": lambda: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]()
+    return {"start": lambda: 15 + 18 * len(j["refs"]), "takes": lambda: (7450 * (j["frames"] / 57) ** 2 if "guide" in j or "before" in j else 5600 * (j["frames"] / 57) ** 1.5) + 300, "finish": lambda: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]()
 
 
 def bring(J, folder):

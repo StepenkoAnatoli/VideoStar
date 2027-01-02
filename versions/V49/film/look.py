@@ -93,14 +93,50 @@ def likeness(film, folder):
     return {", ".join(k): sorted(((n, round(changed(v, np.median([x for _, x in V], 0)), 1)) for n, v in V), key=lambda t: -t[1]) for k, V in C.items() if len(V) > 2}
 
 
-def drift(film, s, F, n=7):
-    """{"person, what": how far its colour moves from the first picture of a led take, at the most}, and the same for the "place" around the bodies."""
+STRANGE = 14                                        # a colour that is further from its like than this is named. Good pictures and takes of one film stayed below 11
+
+
+def drift(film, s, F, n=9):
+    """{"person, what": (how far its colour moves from the first picture of a led take, at which picture)}, at the most; and "place": how much of what stands still around the bodies becomes something else, in parts of 1."""
     from . import moves as M, plan, stage
-    g = plan.lead(film, s)["guide"]; T = M.moments(g, len(F)); w, h = 854, 480; cut = (w - 832) // 2; first = None; D = {}
+    g = plan.lead(film, s)["guide"]; T = M.moments(g, len(F)); w, h = 854, 480; cut = (w - 832) // 2; first = ground = None; D = {}; G = []; soft = lambda im: cv2.cvtColor(cv2.GaussianBlur(im, (0, 0), 6).astype(np.float32) / 255, cv2.COLOR_BGR2Lab); stays = len({str(v) for v in g.get("views", [0])}) == 1
     for k in np.linspace(0, len(F) - 1, n).round().astype(int):
-        B, view = T[k]; see = stage.camera(g["place"], view, (w, h)); W = {p: {c: m[:, cut:cut + 832] for c, m in q.items()} for p, q in stage.worn(M.order(g, k, len(F)), g["people"], see, (w, h), B).items()}; C = colours(F[k], W)
-        first = first or C; D.update({x: max(D.get(x, 0), changed(C[x], first[x])) for x in C if x in first})
-    return {", ".join(k): round(v, 1) for k, v in D.items()}
+        B, view = T[k]; see = stage.camera(g["place"], view, (w, h)); O = M.order(g, k, len(F)); C = colours(F[k], {p: {c: m[:, cut:cut + 832] for c, m in q.items()} for p, q in stage.worn(O, g["people"], see, (w, h), B).items()}); first = first or C
+        for x in C:
+            if x in first and changed(C[x], first[x]) > D.get(x, (0, 0))[0]: D[x] = round(changed(C[x], first[x]), 1), int(k)
+        if stays: q, _, m, _ = stage.pieces(O, g["people"], see, B); G.append((soft(F[k]), cv2.dilate(stage.fill(np.zeros((h, w), np.uint8), q, (m > 0).astype(np.uint8)), np.ones((41, 41), np.uint8))[:, cut:cut + 832] == 0))
+    R = {", ".join(x): v for x, v in D.items()}
+    if G: still = np.logical_and.reduce([m for _, m in G]); V = [float((np.linalg.norm(L[still] - G[0][0][still], axis=1) > STRANGE).mean()) for L, _ in G] if still.mean() > .05 else [0]; R["place"] = round(max(V), 2), int(np.linspace(0, len(F) - 1, n).round()[int(np.argmax(V))])
+    return R
+
+
+def strayed(film, folder):
+    """[sentence] for what no longer looks like itself: from picture to picture, and within the takes whose bodies are led. A hint where to look; light, smoke and a flash change colours too."""
+    from . import plan
+    L = [f"{n}: the {k.split(', ')[1]} of {k.split(', ')[0]} has another colour than in the other pictures ({v})" for k, V in likeness(film, folder).items() for n, v in V if v > STRANGE]
+    for s in film["shots"]:
+        for q in s["takes"] if plan.guided(film, s) else []:
+            p = os.path.join(folder, plan.take(s["id"], q)); F = frames(p) if os.path.exists(p) else []
+            if len(F) != s["frames"]: continue
+            for k, (v, at) in drift(film, s, F).items():
+                if k == "place": L += [f'{s["id"]}.{q}: {v:.0%} of the place around the bodies is something else by picture {at}'] if v > .1 else []
+                elif v > STRANGE: L.append(f'{s["id"]}.{q}: the {k.split(", ")[1]} of {k.split(", ")[0]} changes its colour by picture {at} ({v})')
+    return L
+
+
+def seams(film, folder):
+    """[sentence] for every shot that goes on from another take: how far its beginning is from the pictures it was given, which the eye sees as a jump."""
+    from . import plan
+    L = []
+    for s in film["shots"]:
+        if "goes_on" not in s: continue
+        q, to = plan.joined(film, s); a = os.path.join(folder, plan.take(plan.before(film, s)["id"], q)); A = frames(a, 416) if os.path.exists(a) else []
+        for t in s["takes"]:
+            b = os.path.join(folder, plan.take(s["id"], t)); N = frames(b, 416) if os.path.exists(b) else []
+            if len(A) <= to or len(N) <= plan.KEEP: continue
+            d = lambda x, y: float(np.abs(cv2.GaussianBlur(x, (0, 0), 1.5).astype(int) - cv2.GaussianBlur(y, (0, 0), 1.5)).mean()); jump, usual = d(A[to], N[plan.KEEP]), max(d(A[to - 1], A[to]), d(N[plan.KEEP], N[plan.KEEP + 1]), .5)
+            L.append(f'{s["id"]}.{t} goes on from {os.path.basename(a)}, picture {to}: ' + ("smoothly" if jump < 2.5 * usual else f"with a jump, {jump / usual:.1f} times the step between two pictures; try another take"))
+    return L
 
 
 CLOSE = 200                                         # pixels: a hand on the sheets
@@ -118,7 +154,7 @@ def hands(film, folder, out):
             if "bodies" in d:
                 g = d["bodies"], film["people"], film["places"][plan.stands(film, d)], d.get("view"); F = stage.draw(None, *g, size=(1920, 1080))
                 for m, at in H.where(*g).items(): R += [show(im, at, f'{s["id"]} {e}'), show(F, at, m)]
-            elif any(r in film["people"] for r in d.get("see", [])):
+            elif plan.peopled(film, d):
                 L = [show(im, (x, y, .15), f'{s["id"]} {e} {x:.2f} {y:.2f}') for x, y, _ in H.find(im)[:8]]; R += L + [np.zeros_like(L[0])] * (len(L) % 2) if L else []
     if R: save(out, grid(R, 8))
     return len(R)
@@ -169,8 +205,9 @@ def board(film, folder, out, w=800, odd={}):
     h = w * 9 // 16; R = []
     for k, s in enumerate(film["shots"]):
         for e in ("first", "last"):
-            im = picture(os.path.join(folder, plan.picture(s, e))) if e in s else None
-            R.append(tag(np.zeros((h, w, 3), np.uint8) if im is None else ring(cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA), odd.get(plan.picture(s, e), [])), f'{k + 1} {s["id"]}: {e}' + ("" if e in s else ", not drawn")))
+            im = picture(os.path.join(folder, plan.picture(s, e))) if e in s else None; words = "" if e in s else ", not drawn"
+            if e == "first" and "goes_on" in s: q, to = plan.joined(film, s); p = os.path.join(folder, plan.take(plan.before(film, s)["id"], q)); F = frames(p) if os.path.exists(p) else []; im = F[to] if len(F) > to else None; words = f", goes on from picture {to} of {os.path.basename(p)}" + ("" if F else ", not made yet")
+            R.append(tag(np.zeros((h, w, 3), np.uint8) if im is None else ring(cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA), odd.get(plan.picture(s, e), []) if e in s else []), f'{k + 1} {s["id"]}: {e}{words}'))
     save(out, grid(R, 2))
 
 
@@ -180,7 +217,7 @@ def figures(film, folder, out, w=800):
     h = w * 9 // 16; R = [tag(cv2.resize(stage.ruler(picture(os.path.join(folder, plan.empty(film, n))), p), (w, h), interpolation=cv2.INTER_AREA), f"{n}: metres, horizon, people of 1.80") for n, p in film.get("places", {}).items() if "metre" in p]; R += [np.zeros((h, w, 3), np.uint8)] * (len(R) % 2)
     for k, s in enumerate(film["shots"]):
         for e in ("first", "last"):
-            d = s.get(e, {}); im = np.zeros((h, w, 3), np.uint8); words = "" if e in s else ", not drawn"
+            d = plan.opens(film, s) if e == "first" else s.get(e, {}); im = np.zeros((h, w, 3), np.uint8); words = ", goes on" if e == "first" and "goes_on" in s else "" if e in s else ", not drawn"
             if "bodies" in d: r = plan.stands(film, d); im = cv2.resize(stage.draw(picture(os.path.join(folder, plan.empty(film, r))), d["bodies"], film["people"], film["places"][r], d.get("view")), (w, h), interpolation=cv2.INTER_AREA)
             elif e in s: words = ", no bodies"
             R.append(tag(im, f'{k + 1} {s["id"]}: {e}{words}'))
@@ -197,6 +234,16 @@ def moves(film, folder, out):
         j = plan.lead(film, s); row = M.strip(j["guide"], picture(os.path.join(folder, j["plate"])), s["frames"]); tag(row[0], f'{k + 1} {s["id"]}'); R += row
     if R: save(out, grid(R, 4))
     return bool(R)
+
+
+def doubts(film):
+    """[sentence] for what the figures do that a human body does not: a pose nobody can keep, a joint or a limb on its way through the impossible. Free, and before anything is painted."""
+    from . import moves as M, plan, stage
+    L = []
+    for s in film["shots"]:
+        L += [f'{s["id"]}, {e}: {w}' for e in ("first", "last") if "bodies" in s.get(e, {}) for w in stage.balance(stage.posed(s[e]["bodies"], film["people"])[0], s[e]["bodies"])]
+        if plan.guided(film, s): L += [f'{s["id"]}, {w}' for w in M.notes(plan.lead(film, s)["guide"], s["frames"])]
+    return L
 
 
 def takes(film, folder, out, n=16):

@@ -236,7 +236,6 @@ def num(v): return isinstance(v, (int, float)) and not isinstance(v, bool) and a
 def faults(w, d, film):
     """What is wrong with the figures of one picture. Its people and places have no faults of their own."""
     F = []; people, places = film.get("people", {}), film.get("places", {}); B = d.get("bodies"); see = d.get("see", []); point = lambda v: isinstance(v, list) and len(v) == 2 and all(num(x) and abs(x) < 100 for x in v)
-    if "bodies" in d and film.get("kind") != "anime": return [f"{w}: only the pictures of an anime film are painted over figures"]
     if "bodies" not in d: return [f'{w}: "view" needs "bodies"'] if "view" in d else []
     if not isinstance(B, dict) or not B or not all(isinstance(p, dict) for p in B.values()): return [f'{w}: bodies is {{person: {{"looks", "hip", "lean", "hands", "feet"}}}}']
     if set(B) != {r for r in see if r in people}: return [f'{w}: "bodies" are of those whom "see" names: {", ".join(sorted(set(B) ^ {r for r in see if r in people}))}']

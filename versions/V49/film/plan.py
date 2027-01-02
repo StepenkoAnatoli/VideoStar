@@ -113,7 +113,7 @@ def price(part, jobs, loaded=False):
     Led bodies, on 2 January 2027: 33 pictures 115 s (a step 3.3 s, and of 25 pictures 2.4 s); what is longer than 33 is guessed."""
     if not jobs: return 0
     if part == "start": t = 4 * len(jobs); up = 90
-    elif part == "takes": t = sum(a * (j["frames"] / 57) ** 1.5 + b for j in jobs for a, b in [LED if j.get("model") == "bodies" else (24 * 6.4, 20)]); up = 270 * sum(1 for _ in itertools.groupby(j.get("model") for j in jobs))          # every kind of model is loaded by itself, and again when another one worked in between
+    elif part == "takes": t = sum(a * (j["frames"] / 57) ** 1.5 + b for j in jobs for a, b in [LED if j.get("model") == "bodies" else (24 * 6.4, 20)]); up = 270 * sum(1 for _ in itertools.groupby(j.get("model") for j in ordered(jobs)))          # every kind of model is loaded by itself, and again when another one worked in between
     else: t = sum(DRAWN * len(set(j["picks"])) if "picks" in j else .07 * (j["b"] - j["a"] + 1) + .17 * j["frames"] for j in jobs); up = 90
     return (t + (0 if loaded else up)) * RATE[part]
 
@@ -124,14 +124,14 @@ def jobs(film, part):
 
 def ordered(J):
     """One model after the other, for each change costs the loading again; but what goes on from another take comes after it."""
-    at = {}; of = {j["out"]: j for j in J}
+    at = {}; of = {j.get("out"): j for j in J}
 
-    def depth(j): n = j["out"]; at[n] = at[n] if n in at else 1 + depth(of[j["before"]]) if j.get("before") in of else 0; return at[n]
+    def depth(j): n = j.get("out"); at[n] = at[n] if n in at else 1 + depth(of[j["before"]]) if "before" in j and j["before"] in of else 0; return at[n]
     return sorted(J, key=lambda j: (depth(j), j.get("model", "")))
 
 
 def cost(film):
-    return {p: price(p, ordered(jobs(film, p))) for p in ("start", "takes", "finish")}
+    return {p: price(p, jobs(film, p)) for p in ("start", "takes", "finish")}
 
 
 def faults(film, paid=True):
@@ -250,7 +250,7 @@ def faults(film, paid=True):
         if k in film and not (k == "rain" and film[k] is None) and not (num(film[k]) and low <= film[k] <= high): add(f"{k}: a number from {low} to {high}")
     if not F: F += [q for s in shots for e in ("first", "last") if e in s for q in stage.faults(f'shot {s["id"]}, {e}', s[e], film)]
     if not F: F += [q for s in shots for q in carried(film, s)]
-    if not F: F += [f'shot {s["id"]}: "when" is for bodies that move from "first" to "last"' for s in shots if "when" in s and not guided(film, s)] + [q for s in shots if guided(film, s) for q in stage.strides(s)] + stage.follows(film)
+    if not F: F += [f'shot {s["id"]}: "when" is for bodies that move from "first" to "last"' for s in shots if "when" in s and not guided(film, s)] + [q for s in shots if guided(film, s) for q in stage.strides(dict(s, first=opens(film, s)))] + stage.follows(film)
     if not F:
         for p in ("start", "takes", "finish"):
             N = [j["out"] for j in jobs(film, p)]
@@ -349,6 +349,11 @@ def cast_jobs(film, names):
             if n in film.get("people", {}): J.append(dict(out=cast(n), prompt=f'The same photograph of the same person, {p["is"]}. Keep the face, the hair, the skin, the clothes and the pose exactly as they are. Replace the background with an empty plain light grey studio wall. {st}', seed=p.get("seed", 1), refs=[f"{n}.png"]))
         elif n in names: J.append(dict(out=cast(n), prompt=REDRAW + st + (" Keep the composition and the light. Nobody is there." if n in film.get("places", {}) else f' It is {p["is"]}. Keep the face, the hair and the clothes. Replace the background with an empty plain light grey studio wall.'), seed=p.get("seed", 1), refs=[f"{n}.png"]))
     return J
+
+
+def peopled(film, d):
+    """Whether somebody is seen in a picture."""
+    return any(r in film.get("people", {}) for r in d.get("see", []))
 
 
 def stands(film, d):

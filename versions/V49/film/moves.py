@@ -11,7 +11,7 @@ A shot whose "first" and "last" have the bodies of the same people is moved this
 A shot that "goes_on" begins with the last pictures of the take before it: the model sees how everybody was moving, and goes on with it.
 Each time something is made from what was made before, its colours drift a little. tuned() brings them back to those of the take before.
 A "last" picture ends the drift altogether: it is painted from the people and the place themselves, not from a copy of a copy."""
-import copy
+import copy, json
 import cv2
 import numpy as np
 try: from . import human, stage
@@ -77,7 +77,18 @@ def gone(g, k, n):
 
 
 def moments(g, n):
-    """[({person: body}, view)] for the n pictures of a take. g: a job's "guide"."""
+    """[({person: body}, view)] for the n pictures of a take. g: a job's "guide". The same ones are asked for by every sheet, and kept; nobody changes them."""
+    key = json.dumps([g, n], sort_keys=True)
+    if key not in moments.known:
+        if len(moments.known) > 20: moments.known.clear()
+        moments.known[key] = path(g, n)
+    return moments.known[key]
+
+
+moments.known = {}
+
+
+def path(g, n):
     A, B = (stage.posed(q, g["people"])[0] for q in g["bodies"]); L = []; V = g.get("views", [None, None])
     for k in range(n):
         u = gone(g, k, n); W = 16 / 9 / g["place"]["metre"]; v = [q or {"at": [W / 2, (g["place"]["ground"] - .5) / g["place"]["metre"]], "wide": W} for q in V]

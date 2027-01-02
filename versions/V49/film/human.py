@@ -4,7 +4,7 @@ The shape is Anny's (NAVER, Apache 2.0; its body comes from MakeHuman, CC0), bak
 which needs `pip install anny`; to use it numpy is enough. Here a body is put into a pose and seen from any side.
 
 World: x to the right, y up, z towards us, in metres. Body: l to its own left, u up, f to where it looks."""
-import os
+import math, os
 import numpy as np
 
 SHAPES = {"man": dict(gender=0., age=.67, muscle=.55, weight=.5, height=.5, proportions=.6), "strong": dict(gender=0., age=.67, muscle=.95, weight=.6, height=.5, proportions=.6),
@@ -32,12 +32,17 @@ def data():
     return _
 
 
-def unit(v): return v / max(1e-9, float(np.linalg.norm(v)))
+def unit(v): return v / max(1e-9, math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]))
+
+
+def cross(a, b):
+    """np.cross of two single vectors, many times as fast."""
+    return np.array([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]])
 
 
 def frame(a, h):
     """The rotation whose first axis is a, and whose third lies as near to h as it can."""
-    a = unit(a); h = unit(h - a * (a @ h)); return np.stack([a, np.cross(h, a), h], 1)
+    a = unit(a); h = unit(h - a * (a @ h)); return np.stack([a, cross(h, a), h], 1)
 
 
 def about(axis, deg):
@@ -63,8 +68,8 @@ def near(angle):
 def limb(a, b, l1, l2, pole):
     """The middle joint and the end of a limb from a towards b; the middle joint goes to where the pole points. How much too far b lies."""
     d = b - a; r = float(np.linalg.norm(d)); far = max(0., r - l1 - l2); u = d / r if r > 1e-6 else np.array([0., -1., 0]); r = min(max(r, abs(l1 - l2) + 1e-3), (l1 + l2) * .998)
-    p = pole - u * (pole @ u); p = unit(p) if np.linalg.norm(p) > 1e-3 else unit(np.cross(u, [0, 0, 1.]) + 1e-6); c = (l1 * l1 + r * r - l2 * l2) / (2 * l1 * r)
-    return a + u * l1 * c + p * l1 * max(0, 1 - c * c) ** .5, a + u * r, far, unit(np.cross(p, u))
+    p = pole - u * (pole @ u); p = unit(p) if np.linalg.norm(p) > 1e-3 else unit(cross(u, [0, 0, 1.]) + 1e-6); c = (l1 * l1 + r * r - l2 * l2) / (2 * l1 * r)
+    return a + u * l1 * c + p * l1 * max(0, 1 - c * c) ** .5, a + u * r, far, unit(cross(p, u))
 
 
 class Body:
@@ -112,7 +117,7 @@ class Body:
         aim = lambda F: (lambda q: (q[:, 0] * c + q[:, 2] * i, q[:, 2] * c - q[:, 0] * i))(frame(F, inward))                       # where the hand points and its palm looks, at the end of a forearm
 
         def reach(end, g=0):
-            d = unit(end - S0); back = np.cross(s.C[:, 0], d) * (-1 if up else 1); pole = about(d, g) @ (back + .35 * out * (1 - abs(d @ out)) - np.array([0, .6, 0]) * abs(d @ s.C[:, 0]) * (-1 if up else 1))
+            d = unit(end - S0); back = cross(s.C[:, 0], d) * (-1 if up else 1); pole = about(d, g) @ (back + .35 * out * (1 - abs(d @ out)) - np.array([0, .6, 0]) * abs(d @ s.C[:, 0]) * (-1 if up else 1))
             e, w, far, h = limb(S0, end - d * m, np.linalg.norm(a0), np.linalg.norm(b0), pole)
             for _ in range(20 if wrist else 4): e, w, far, h = limb(S0, end - aim(w - e)[0] * m, np.linalg.norm(a0), np.linalg.norm(b0), pole)              # without a bend the hand goes on in the line of the forearm
             return e, w, far, h
@@ -124,22 +129,22 @@ class Body:
             Q = [(abs(g) + 150 * max(0, (q[0] - S0)[1] / np.linalg.norm(a0) + .3) + (300 * z if z > 0 else -900 * z) + 1000 * max(0, q[2] - best[2]), over(q), q) for z in ((0, .08, -.08, .16, -.16, .24, -.24) if free else (0,)) for g in range(-170, 180, 10) for q in [reach(end + np.array([0, 0, z]) * s.tall / 1.78, g)]]
             best = min(Q, key=lambda t: (max(t[1], -2), t[0]))[2]
         e, w, far, h = best
-        h0 = unit(np.cross(a0, b0)); A, F = e - S0, w - e; bend = np.cross(A, F); h = unit(bend) if np.linalg.norm(bend) > 1e-6 else h; s.R[S] = frame(A, h) @ frame(a0, h0).T; fore = frame(F, h) @ frame(b0, h0).T
+        h0 = unit(cross(a0, b0)); A, F = e - S0, w - e; bend = cross(A, F); h = unit(bend) if np.linalg.norm(bend) > 1e-6 else h; s.R[S] = frame(A, h) @ frame(a0, h0).T; fore = frame(F, h) @ frame(b0, h0).T
         K, N = aim(F); t = s.twisted(x, A, F, N); t = 0 if t is None or abs(t) <= LIMITS["forearm"] else np.sign(t) * LIMITS["forearm"] - t                       # a forearm turns no further: the palm then looks where it can
         K, N = (about(F, t * SIDE[x]) @ v for v in (K, N)); hand = frame(K, N) @ frame(palm[0], palm[1]).T
         s.R[E] = fore; s.R["lowerarm02." + x] = half(fore, frame(F, about(F, t * SIDE[x]) @ inward if t else inward) @ frame(palm[0], palm[1]).T); s.R[H] = hand; s.fingers(x, fingers); s.chain(); return far
 
     def palm(s, x):
         """At rest: from the wrist to the middle of the hand, and where the palm looks."""
-        b = lambda n: s.bone(f"finger{n}.{x}"); w = s.bone("wrist." + x); k = b("3-1") - w; n = np.cross(b("2-1") - b("5-1"), k) * SIDE[x]; n = unit(n); tip = (b("3-3") - b("3-2")) - unit(b("3-2") - b("3-1")) * ((b("3-3") - b("3-2")) @ unit(b("3-2") - b("3-1"))); return k * .95, n if n @ tip > 0 else -n
+        b = lambda n: s.bone(f"finger{n}.{x}"); w = s.bone("wrist." + x); k = b("3-1") - w; n = cross(b("2-1") - b("5-1"), k) * SIDE[x]; n = unit(n); tip = (b("3-3") - b("3-2")) - unit(b("3-2") - b("3-1")) * ((b("3-3") - b("3-2")) @ unit(b("3-2") - b("3-1"))); return k * .95, n if n @ tip > 0 else -n
 
     def fingers(s, x, how):
         (bend, thumb, *side), W = FINGERS[how], s.R["wrist." + x]; n = s.palm(x)[1]; b = lambda q: s.bone(f"finger{q}.{x}"); bend = bend if isinstance(bend[0], tuple) else (bend,) * 4
         for f in range(2, 6):
-            t = 0; axis = np.cross(b(f"{f}-2") - b(f"{f}-1"), n); Q = W @ about(n, side[0][f - 2] * SIDE[x]) if side else W
+            t = 0; axis = cross(b(f"{f}-2") - b(f"{f}-1"), n); Q = W @ about(n, side[0][f - 2] * SIDE[x]) if side else W
             for k in range(3): t += bend[f - 2][k]; s.R[f"finger{f}-{k + 1}.{x}"] = Q @ about(axis, t)
-        k, n = unit(s.palm(x)[0]), s.palm(x)[1]; A = np.stack([k, unit(np.cross(n, k)) * SIDE[x], n], 1); (u, v, w), *more = thumb; t = 0; q = np.array([u, -v, w], float) * SIDE[x]               # a left hand is a right one in the mirror
-        root = about(A @ q, np.linalg.norm(q)) if np.any(q) else np.eye(3); s.R["finger1-1." + x] = W @ root; axis = np.cross(b("1-3") - b("1-2"), n)
+        k, n = unit(s.palm(x)[0]), s.palm(x)[1]; A = np.stack([k, unit(cross(n, k)) * SIDE[x], n], 1); (u, v, w), *more = thumb; t = 0; q = np.array([u, -v, w], float) * SIDE[x]               # a left hand is a right one in the mirror
+        root = about(A @ q, np.linalg.norm(q)) if np.any(q) else np.eye(3); s.R["finger1-1." + x] = W @ root; axis = cross(b("1-3") - b("1-2"), n)
         for g, m in zip((2, 3), more): t += m; s.R[f"finger1-{g}.{x}"] = W @ root @ about(axis, t)
 
     def leg(s, x, end, back=False, flat=None):
@@ -148,12 +153,12 @@ class Body:
         for lift in range(0, 65, 4):
             if lift: to = end + sole @ ball - about(L, lift) @ sole @ ball
             else: to = end
-            d = unit(to - S0); pole = -np.cross(s.T[:, 0], d) * (-1 if back else 1) + .12 * s.T[:, 0] * SIDE[x]; k, w, far, L = limb(S0, to, np.linalg.norm(a0), np.linalg.norm(b0), pole)
+            d = unit(to - S0); pole = -cross(s.T[:, 0], d) * (-1 if back else 1) + .12 * s.T[:, 0] * SIDE[x]; k, w, far, L = limb(S0, to, np.linalg.norm(a0), np.linalg.norm(b0), pole)
             turn = lambda v, r: frame(v, L) @ frame(r, h0).T
-            s.R[S], s.R[K] = turn(k - S0, a0), turn(w - k, b0); shin = unit(k - w); toe = unit(-np.cross(s.T[:, 0], shin)) if abs(shin @ s.T[:, 0]) < .95 else s.T[:, 2]; toe = toe if toe @ (s.T[:, 2] + .8 * unit(pole)) >= 0 else -toe
+            s.R[S], s.R[K] = turn(k - S0, a0), turn(w - k, b0); shin = unit(k - w); toe = unit(-cross(s.T[:, 0], shin)) if abs(shin @ s.T[:, 0]) < .95 else s.T[:, 2]; toe = toe if toe @ (s.T[:, 2] + .8 * unit(pole)) >= 0 else -toe
             if flat: up = np.array([0, 1., 0]); toe = unit(np.array([toe[0], 0, toe[2]]) + 1e-6)
             else: up = unit(shin - toe * (shin @ toe))
-            if not lift: sole = np.stack([np.cross(up, toe), up, toe], 1); L = sole[:, 0]                    # flat on the ground; it turns about the ball of the foot
+            if not lift: sole = np.stack([cross(up, toe), up, toe], 1); L = sole[:, 0]                    # flat on the ground; it turns about the ball of the foot
             else: L = sole[:, 0]
             s.R[A] = about(L, lift) @ sole if lift else sole
             if not flat or np.degrees(np.arcsin(np.clip(s.R[A][:, 2] @ shin, -1, 1))) <= LIMITS["ankle"][1] - 2: break
@@ -176,13 +181,13 @@ class Body:
         """How far an upper arm A is turned about itself, by where its forearm F goes: 0 forwards, as at a desk, 90 outwards, below 0 inwards. None where that cannot be told: a straight arm, or one held up."""
         A, F, down, out = unit(A), unit(F), -s.C[:, 1], s.C[:, 0] * SIDE[x]
         if A @ F > .94 or A @ down < -.7: return None
-        v = np.cross(A, down); q = unit(F - A * (A @ F)); q = about(v, np.degrees(np.arctan2(np.linalg.norm(v), A @ down))) @ q if np.linalg.norm(v) > 1e-6 else q; return float(np.degrees(np.arctan2(q @ out, q @ s.C[:, 2])))
+        v = cross(A, down); q = unit(F - A * (A @ F)); q = about(v, np.degrees(np.arctan2(np.linalg.norm(v), A @ down))) @ q if np.linalg.norm(v) > 1e-6 else q; return float(np.degrees(np.arctan2(q @ out, q @ s.C[:, 2])))
 
     def twisted(s, x, A, F, palm):
         """How far a forearm F is turned about itself, by where the palm looks: 0 with the thumb up. None of a straight arm."""
-        A, F = unit(A), unit(F); h = np.cross(A, F) * SIDE[x]
+        A, F = unit(A), unit(F); h = cross(A, F) * SIDE[x]
         if A @ F > .94: return None
-        h, p = unit(h), unit(palm - F * (palm @ F)); return float(np.degrees(np.arctan2(np.cross(h, p) @ F * SIDE[x], h @ p)))
+        h, p = unit(h), unit(palm - F * (palm @ F)); return float(np.degrees(np.arctan2(cross(h, p) @ F * SIDE[x], h @ p)))
 
     def strain(s):
         """[(joint, side, degrees, limit)] of the joints that would have to go further than a human joint does."""
