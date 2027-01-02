@@ -424,7 +424,7 @@ def take_jobs(film):
 def finish_job(c, film=None):
     """Named by what it shows, not by its place: a part that moves in the cut is not made again."""
     fps = float(c.get("fps", FPS)); how = dict(picks=held(c)) if anime(film) else {}; name = f'{fps:g}' + (f'.on{c.get("step", 2)}{"b" if c.get("blow") else ""}' if how else "")
-    if how and c.get("fingers") == "figure": how["guide"] = lead(film, next(s for s in film["shots"] if s["id"] == c["shot"]))["guide"]; name += ".figure"
+    if how and c.get("fingers") == "figure": s = next(s for s in film["shots"] if s["id"] == c["shot"]); how.update(guide=lead(film, s)["guide"], of=s["frames"]); name += ".figure"          # of: how many pictures the movement has, whatever the clip has
     return dict(how, out=f'{c["shot"]}.{c["take"]}.{c["from"]}-{c["to"]}.{name}.mp4', clip=take(c["shot"], c["take"]), a=c["from"], b=c["to"], fps=fps, frames=length(c))
 
 

@@ -186,10 +186,11 @@ def taken(film, folder, out, n=8):
         for q in s["takes"]:
             p = os.path.join(folder, plan.take(s["id"], q)); F = frames(p)[:s["frames"]] if os.path.exists(p) else []
             if not F: continue
-            cuts = sorted({(c["from"], min(c["to"], len(F) - 1)) for c in film.get("cut", []) if (c["shot"], c["take"]) == (s["id"], q) and c["from"] < len(F)}) or [(0, len(F) - 1)]          # every part that goes into the film
-            T = M.hands(plan.lead(film, s)["guide"], s["frames"]) if plan.guided(film, s) else None
-            if T and any(c.get("fingers") == "figure" and (c["shot"], c["take"]) == (s["id"], q) for c in film.get("cut", [])): from . import close; F = dict(enumerate(map(level, F))); F.update(close.redrawn({int(i): F[i] for a, b in cuts for i in np.linspace(a, b, n).round()}, plan.lead(film, s)["guide"], s["frames"]))
-            for ids in (np.linspace(a, b, n).round().astype(int) for a, b in cuts):
+            cuts = sorted({(c["from"], min(c["to"], len(F) - 1), c.get("fingers") == "figure") for c in film.get("cut", []) if (c["shot"], c["take"]) == (s["id"], q) and c["from"] < len(F)}) or [(0, len(F) - 1, False)]          # every part that goes into the film
+            T = M.hands(plan.lead(film, s)["guide"], s["frames"]) if plan.guided(film, s) else None; raw = F
+            for a, b, own in cuts:
+                ids = np.linspace(a, b, n).round().astype(int); F = raw
+                if own and T: from . import close; F = close.redrawn({int(i): level(raw[i]) for i in ids}, plan.lead(film, s)["guide"], s["frames"])                    # as the finished part will have them
                 if T: R += [tag(H.window(level(F[i]), *T[i][m], CLOSE), f'{s["id"]}.{q} {i}' + ("" if k else f" {m}")) if m in T[i] else np.zeros((CLOSE, CLOSE, 3), np.uint8) for m in sorted({m for i in ids for m in T[i]}) for k, i in enumerate(ids)]
                 else:
                     L = [[tag(H.window(F[i], x, y, .15, CLOSE), f'{s["id"]}.{q} {i}') for x, y, _ in H.find(F[i])[:4]] for i in ids]

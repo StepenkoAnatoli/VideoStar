@@ -255,7 +255,7 @@ class Finish:
             if G and "guide" in j:
                 try: from film import close
                 except ImportError: import close
-                G = close.redrawn(G, j["guide"], len(F))                 # after enlarging: the lines of the new hands are as fine as those around them
+                G = close.redrawn(G, j["guide"], j["of"])                 # after enlarging: the lines of the new hands are as fine as those around them
             for x in [] if G else F[j["a"]:j["b"] + 1]:                   # a third of the plain enlargement stays in: the skin keeps its grain
                 y = s.big.inference_image(x); B.append(cv2.addWeighted(y, .62, cv2.resize(x, (y.shape[1], y.shape[0]), interpolation=cv2.INTER_LANCZOS4), .38, 0))
             p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p", to], stdin=subprocess.PIPE)

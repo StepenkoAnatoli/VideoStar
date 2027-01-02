@@ -1149,6 +1149,12 @@ class Hands(unittest.TestCase):
             write(f"{d}/run.5.mp4", F); self.assertIn("the top of ann changes its colour", " ".join(look.strayed(x, d)))
         im = np.zeros((720, 1280, 3), np.uint8); self.assertEqual([look.level(im).shape, look.level(im, 832).shape, look.level(im[:, :300], 832).shape, look.level(im[:480, :832]).shape], [(720, 1248, 3), (480, 832, 3), (480, 832, 3), (480, 832, 3)])
 
+    def test_the_sheet_shows_the_hands_that_the_finished_part_will_have(self):
+        from film import close
+        x = staged(); s = x["shots"][0]; x["cut"] = [dict(x["cut"][0], **{"from": a, "to": b, "sound": []}, **k) for a, b, k in ((0, 4, {"fingers": "figure"}), (10, 16, {"fingers": "counted"}))]; x["cut"][0].pop("blow", None); got = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(close, "redrawn", lambda F, g, m: got.append((sorted(F), m)) or {k: np.full_like(v, 255) for k, v in F.items()}):
+            write(f"{d}/run.5.mp4", [np.full((480, 832, 3), 20, np.uint8) for k in range(s["frames"])]); look.taken(x, d, d + "/t.jpg"); im = look.picture(d + "/t.jpg"); C = look.CLOSE; self.assertEqual(got, [([0, 1, 2, 3, 4], s["frames"])]); self.assertEqual([im[r * C + 60:r * C + 190].mean() > 200 for r in range(8)], [True] * 4 + [False] * 4)
+
     def test_the_hands_of_every_part_of_the_cut_are_shown(self):
         from film import hands
         for x in (small(), staged()):
@@ -1228,7 +1234,7 @@ class Card(unittest.TestCase):
 
     def test_the_hands_of_the_figures_are_laid_into_the_drawings(self):
         from film import close
-        x = staged(); s = x["shots"][0]; n = s["frames"]; x["cut"] = [{"shot": "run", "take": 5, "from": 3, "to": 9, "fingers": "figure"}]; self.assertEqual(plan.faults(x), []); self.f.lines = types.SimpleNamespace(inference_image=lambda im: cv2.resize(im, None, fx=4, fy=4)); write(self.v + "/t.mp4", [np.full((480, 832, 3), 8 * k, np.uint8) for k in range(n)]); got = []
+        x = staged(); s = x["shots"][0]; n = s["frames"]; x["cut"] = [{"shot": "run", "take": 5, "from": 3, "to": 9, "fingers": "figure"}]; self.assertEqual(plan.faults(x), []); self.f.lines = types.SimpleNamespace(inference_image=lambda im: cv2.resize(im, None, fx=4, fy=4)); write(self.v + "/t.mp4", [np.full((480, 832, 3), 8 * k, np.uint8) for k in range(n + 4)]); got = []                       # a clip may be longer than its shot
         with mock.patch.object(close, "redrawn", lambda F, g, m: got.append((sorted(F), g, m)) or {k: 255 - v for k, v in F.items()}): j = dict(plan.finish_jobs(x)[0], clip="t.mp4"); self.f.go([j])
         self.assertEqual(got, [(sorted(set(j["picks"])), plan.lead(x, s)["guide"], n)]); F = look.frames(f"{self.v}/{j['out']}"); self.assertEqual([round((255 - q.mean()) / 8) for q in F], j["picks"])
         d = s["first"]; d["fingers"] = "figure"; j = next(j for j in plan.start_jobs(x) if j["out"] == "run_2.figure.png"); look.save(self.v + "/run_2.png", stage.draw(None, d["bodies"], x["people"], x["places"]["yard"])); e = self.c.Start(); e.p = None
