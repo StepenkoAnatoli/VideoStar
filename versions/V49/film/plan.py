@@ -9,13 +9,14 @@
     "first": {"draw": the start picture, "see": [people and the place to keep to], "seeds": [one picture each], "use": the chosen seed},
              and "bodies", "view": where everybody stands and what he touches, see stage.py. The picture is then painted over these figures;
              "mend": hands to be painted anew, large: "person.near", "person.far", or without bodies [x, y] in parts of the picture;
-             "fingers": "counted": after looking at hands.jpg: every hand has four fingers and a thumb, and grows out of its own arm},
+             "fingers": "counted": after looking at hands.jpg: every hand has four fingers and a thumb, and grows out of its own arm
+                     or "figure": in an anime film, over bodies: the hands of the figures are laid over the painted ones, see close.py},
     or instead of "first" "goes_on": {"take": seed, "to": picture}: this shot begins with the very last pictures of that take of the shot before it, see moves.py (true: of its first take, up to its end),
     "last": the same for the picture it ends on; without bodies it is painted from the chosen first one, and the movement arrives there,
     "move": what happens, "frames": 4n+1 at 16 a second, "takes": [seeds, one clip each],
     "when": [from, to], "guide": false: how bodies get from "first" to "last", see moves.py,
     "checked": after looking at board.jpg: what touches what, how tall they are beside a door, how it follows from the shot before}],
- "cut": [{"shot", "take", "from", "to": frames of the take, both shown, "fps": 16 (less: slower), "fingers": "counted": the same for the hands of this part, after looking at taken.jpg,
+ "cut": [{"shot", "take", "from", "to": frames of the take, both shown, "fps": 16 (less: slower), "fingers": "counted": the same for the hands of this part, after looking at taken.jpg, or "figure", where the bodies are led,
     "sound": [{"what": see sound.WHAT, "frame": of the take, or "at": seconds after the cut, "db", "pan", ...}],
     and in an anime film "step": frames each drawing is held at least, 1, 2 (as a rule) or 3 (a slowed part holds them longer), "blow": where a blow lands in the "last" picture, [x, y] or with bodies "person.part":
     the part then ends on it, and it stands there for a moment in ink; "lines": {"at": [x, y], "from", "to"}, speed lines towards a point;
@@ -202,13 +203,14 @@ def faults(film, paid=True):
             d = s.get(e)
             if e not in s and (e == "last" or on): continue
             if not isinstance(d, dict): add(f"{w}: no {'start' if e == 'first' else 'last'} picture"); continue
-            keys(f"{w}, {e}", d, FIRST); F.extend(f'{w}, {e}, {x} is "counted", or is left out' for x in ("hands", "fingers") if d.get(x, "counted") != "counted"); words(f"{w}, {e}", d.get("draw")); see = d.get("see", [])
+            keys(f"{w}, {e}", d, FIRST); F.extend(f'{w}, {e}, {x} is "counted", or is left out' for x in ("hands", "fingers") if d.get(x, "counted") != "counted" and (x, d[x]) != ("fingers", "figure")); words(f"{w}, {e}", d.get("draw")); see = d.get("see", [])
             if not isinstance(see, list) or not all(isinstance(r, str) for r in see) or len(set(see)) != len(see): add(f"{w}: see is a list of different people and places"); see = []
             for r in see:
                 if r not in people and r not in places: add(f'{w}: looks at "{r}", who is not among the people, nor a place')
             if "mend" in d:
                 B = d.get("bodies"); ok = lambda m: isinstance(m, str) and m.split(".")[0] in B and m.split(".")[1:] in (["near"], ["far"]) if isinstance(B, dict) else isinstance(m, list) and len(m) == 2 and all(num(x) and 0 <= x <= 1 for x in m)
                 if not (isinstance(d["mend"], list) and 0 < len(d["mend"]) <= 8 and all(map(ok, d["mend"]))): add(f'{w}, {e}: mend is a list of hands: {"person.near or person.far" if isinstance(B, dict) else "[x, y] in parts of the picture, without bodies"}')
+            if d.get("fingers") == "figure" and (film.get("kind") != "anime" or "bodies" not in d or "mend" in d): add(f'{w}, {e}: fingers "figure" is for an anime picture over "bodies", and without "mend": a drawn hand can be laid in, a photographed one cannot')
             if "use" in d and not (whole(d["use"]) and isinstance(d.get("seeds"), list) and d["use"] in d["seeds"]): add(f'{w}: "use" is not one of the seeds')
     cut = film.get("cut", [])
     if not isinstance(cut, list): add("cut is not a list"); cut = []
@@ -229,7 +231,8 @@ def faults(film, paid=True):
             if not isinstance(l, dict) or not {"at"} <= set(l) <= {"at", "from", "to"} or not point(l["at"]) or not all(num(l.get(e, 0)) and 0 <= l.get(e, 0) <= 81 for e in ("from", "to")): add(f'{w}: lines are {{"at": [x, y], "from", "to"}}')
         if not isinstance(s.get("takes"), list) or not whole(c.get("take")) or c["take"] not in s["takes"]: add(f"{w}: no such take")
         if not whole(c.get("from")) or not whole(c.get("to")) or c["from"] >= c["to"] or (whole(s.get("frames")) and c["to"] >= s["frames"]): add(f'{w}: "from" and "to" lie inside the take, in this order')
-        if c.get("fingers", "counted") != "counted": add(f'{w}: fingers is "counted", or is left out')
+        if c.get("fingers", "counted") not in ("counted", "figure"): add(f'{w}: fingers is "counted" or "figure", or is left out')
+        elif c.get("fingers") == "figure" and (film.get("kind") != "anime" or not led(film, s)): add(f'{w}: fingers "figure" is for an anime shot whose bodies are led: "first" and "last" with "bodies" of the same people')
         if "goes_on" in s and whole(c.get("from")) and c["from"] < KEEP: add(f'{w}: pictures 0 to {KEEP - 1} of shot {s["id"]} are those of the shot before: "from" is {KEEP} or more')
         if not num(c.get("fps", FPS)) or not 6 <= c.get("fps", FPS) <= 32 or c.get("fps", FPS) % .5: add(f"{w}: fps from 6 to 32, in halves")
         Q = c.get("sound", [])
@@ -319,6 +322,7 @@ def start_jobs(film):
         for e, end in (("first", ""), ("last", "end")):
             if e not in s: continue
             d = s[e]; mend = [dict(out=picture(s, e), prompt=MEND % (" Image 2 is the same place with a mannequin: the hand has the pose, the size and the fingers of the mannequin's hand." if "bodies" in d else "") + say(film, film["style"].strip()), seed=d.get("use", d["seeds"][0]), refs=[picture(s, e, whole=False)], mend=d["mend"])] if "mend" in d else []
+            if d.get("fingers") == "figure": mend = [dict(out=picture(s, e), seed=0, refs=[picture(s, e, whole=False)], hands="figure")]
             if "bodies" in d:
                 r = stands(film, d); N = sorted(d["bodies"], key=lambda n: d["see"].index(n)); w = stage.who(d["bodies"], people); how = dict(bodies=d["bodies"], people={n: {"body": people[n].get("body", {})} for n in N}, place={k: film["places"][r][k] for k in sorted(stage.GROUND)}, **({"view": d["view"]} if "view" in d else {}))
                 words = "Image 1 is a rough layout" + f' with {len(N)} mannequin{"" if len(N) == 1 else "s"}. Turn it into a finished film frame. ' + " ".join(f'{w[n][0].upper() + w[n][1:]} becomes the person of image {k + 2}, {people[n]["is"]}.' + (" Seen from behind: we see the back of the clothes, and nothing of their front." if stage.behind(d["bodies"][n]) else "") for k, n in enumerate(N)) + POSES + (" Exactly one person" if len(N) == 1 else f" Exactly {len(N)} people, each") + " with two arms and two legs. "
@@ -367,8 +371,8 @@ def empty(film, place):
 
 
 def picture(s, e="first", photo="", whole=True):
-    """The chosen picture on which a shot begins, or ends. whole: with its mended hands."""
-    return f'{s["id"]}_{"end" if e == "last" else ""}{s[e].get("use", s[e]["seeds"][0])}{photo or (".mended" if whole and "mend" in s[e] else "")}.png'
+    """The chosen picture on which a shot begins, or ends. whole: with its mended hands, or those of the figures."""
+    return f'{s["id"]}_{"end" if e == "last" else ""}{s[e].get("use", s[e]["seeds"][0])}{photo or (".figure" if whole and s[e].get("fingers") == "figure" else ".mended" if whole and "mend" in s[e] else "")}.png'
 
 
 def where(film, d):
@@ -389,6 +393,12 @@ def take(shot, seed): return f"{shot}.{seed}.mp4"
 def guided(film, s):
     """Whether the bodies are led from the first picture to the last (moves.py): the same people, in the same place."""
     d, e = opens(film, s), s.get("last", {}); return s.get("guide", True) and "bodies" in d and "bodies" in e and set(d["bodies"]) == set(e["bodies"]) and stands(film, d) == stands(film, e)
+
+
+def led(film, s):
+    """guided(), for a plan that may still have faults."""
+    try: return guided(film, s)
+    except (KeyError, TypeError, AttributeError, StopIteration, IndexError, ValueError): return False
 
 
 def lead(film, s):
@@ -414,6 +424,7 @@ def take_jobs(film):
 def finish_job(c, film=None):
     """Named by what it shows, not by its place: a part that moves in the cut is not made again."""
     fps = float(c.get("fps", FPS)); how = dict(picks=held(c)) if anime(film) else {}; name = f'{fps:g}' + (f'.on{c.get("step", 2)}{"b" if c.get("blow") else ""}' if how else "")
+    if how and c.get("fingers") == "figure": how["guide"] = lead(film, next(s for s in film["shots"] if s["id"] == c["shot"]))["guide"]; name += ".figure"
     return dict(how, out=f'{c["shot"]}.{c["take"]}.{c["from"]}-{c["to"]}.{name}.mp4', clip=take(c["shot"], c["take"]), a=c["from"], b=c["to"], fps=fps, frames=length(c))
 
 

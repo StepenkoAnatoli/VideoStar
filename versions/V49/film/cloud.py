@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def image(var, name):
     if not modal.is_local(): return modal.Image.debian_slim()
     i = os.environ.get(var); i = modal.Image.from_id(i) if i else modal.Image.from_dockerfile(os.path.join(HERE, name))
-    for n in ("stage.py", "hands.py", "human.py", "human.npz", "moves.py"): i = i.add_local_file(os.path.join(HERE, n), "/root/" + n)
+    for n in ("stage.py", "hands.py", "human.py", "human.npz", "moves.py", "close.py"): i = i.add_local_file(os.path.join(HERE, n), "/root/" + n)
     return i
 
 
@@ -154,6 +154,10 @@ class Start:
         if todo: import torch; from PIL import Image
         for j in todo:
             refs = [Image.open(f"{STORE}/{r}").convert("RGB") for r in j["refs"]]
+            if "hands" in j:
+                try: from film import close
+                except ImportError: import close
+                import numpy as np; i = Image.fromarray(close.still(np.array(refs[0])[:, :, ::-1].copy(), **j["stage"])[:, :, ::-1].copy()); p = half(j["out"]); i.save(p); keep(p, j["out"]); continue
             if "mend" in j: i = mend(s.p, refs[0], j); p = half(j["out"]); i.save(p); keep(p, j["out"]); continue
             if "stage" in j: refs[0] = figures(refs[0], **j["stage"])
             best = None
@@ -248,6 +252,10 @@ class Finish:
             B = []; to = half(j["out"])
             if len(F) <= j["b"]: raise ValueError(f'{j["clip"]} has {len(F)} pictures')
             G = {i: s.draw(F[i]) for i in sorted(set(j["picks"]))} if "picks" in j else {}
+            if G and "guide" in j:
+                try: from film import close
+                except ImportError: import close
+                G = close.redrawn(G, j["guide"], len(F))                 # after enlarging: the lines of the new hands are as fine as those around them
             for x in [] if G else F[j["a"]:j["b"] + 1]:                   # a third of the plain enlargement stays in: the skin keeps its grain
                 y = s.big.inference_image(x); B.append(cv2.addWeighted(y, .62, cv2.resize(x, (y.shape[1], y.shape[0]), interpolation=cv2.INTER_LANCZOS4), .38, 0))
             p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p", to], stdin=subprocess.PIPE)

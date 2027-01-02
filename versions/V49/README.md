@@ -113,7 +113,10 @@ streets, changed the two men over and added strangers. Bodies stand side by side
 2. `"mend": ["man.near"]` beside a `use` paints that hand anew, alone and large, with the hand of the figure as its model, and lays it into the picture (`[[x, y]]` in a picture without bodies). Small in a wide picture a hand has no room for five
    fingers. Run `start` again, and `look`.
 3. `look` counts the hands in every third picture of each take, and names one with more hands than its people have. In the 58 pictures of the two takes of 2 January 2027 there were never more.
-4. In a take nothing is mended: cut before the bad picture, take another seed, or bring the camera nearer with `view`.
+4. **In an anime film over bodies nobody has to count:** write `"fingers": "figure"` instead. Then the painted hands are taken out and those of the figures laid in (`film/close.py`), in the colours of the picture, with a line
+   between every two fingers. In a `first` or `last` picture `start` does it, and in a part of the `cut` whose bodies are led `finish` does it in every drawing. They have five fingers because the model has five. `look` shows
+   them in `taken.jpg` before you pay. Tried without a card, on figures whose hands were melted on purpose; not yet on takes of the real painter, where an arm may lie a little beside its figure.
+5. In other takes nothing is mended: cut before the bad picture, take another seed, or bring the camera nearer with `view`.
 
 Why no program counts them: a free hand reader (MediaPipe, Apache 2.0) was tried on 2422 hands of generated pictures, 1757 of them marked as wrong in the [AbHuman](https://huggingface.co/datasets/Enderfga/HumanRefiner) collection (MIT). It told wrong
 from right little better than a coin: 0.59, where 0.5 is chance. Asked to name the wrong ones it named 57 of 100 wrong ones and 44 of 100 good ones. The best detector found (HADM) has no licence, weighs 5.7 GB, and in [somebody else's test](https://github.com/tablesizedogo/ai-hand-defect-detector) caught about a third of the bad hands when one good hand in ten was named too.
