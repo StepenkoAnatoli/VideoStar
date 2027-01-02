@@ -34,10 +34,10 @@ def beside():
     """The name of a second card that will do beside the first, or none; a sentence if the first will not do."""
     try: import torch
     except ImportError: raise ValueError("this needs torch and the model libraries (README, \"Without Modal\")") from None
-    if not torch.cuda.is_available(): raise ValueError("there is no NVIDIA card here (`nvidia-smi` names it where there is one). Without a card: --on kaggle, which is free")
+    if not torch.cuda.is_available(): raise ValueError("there is no NVIDIA card here (`nvidia-smi` names it where there is one). Without a card: --on kaggle, which is free, but not for a business")
     big = [torch.cuda.get_device_properties(k).total_memory / 1e9 for k in range(torch.cuda.device_count())]
     if big[0] < 14 <= max(big): raise ValueError(f"the first card here is too small. Name one that will do: CUDA_VISIBLE_DEVICES={dict(enumerate(filter(None, os.environ.get('CUDA_VISIBLE_DEVICES', '').split(',')))).get(big.index(max(big)), big.index(max(big)))}")
-    if big[0] < 14: raise ValueError(f"the card here has {big[0]:.0f} GB, and 16 are needed. Without such a card: --on kaggle, which is free")
+    if big[0] < 14: raise ValueError(f"the card here has {big[0]:.0f} GB, and 16 are needed. Without such a card: --on kaggle, which is free, but not for a business")
     return next((f"cuda:{k}" for k, b in enumerate(big) if k and b >= 14), None)
 
 

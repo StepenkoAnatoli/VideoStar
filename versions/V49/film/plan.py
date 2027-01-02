@@ -98,6 +98,7 @@ RATE = {"start": .000553 + 4 * .0000131 + 32 * .00000222, "takes": .001192 + 4 *
 
 
 DRAWN = .6                                          # seconds to enlarge one drawing of an anime film
+WAIT = 30                                           # seconds a card is paid after its last job (scaledown_window in cloud.py); price() has them in the loading
 LED = 148, 50                                       # seconds to lead bodies through 57 pictures, and for what each such take needs besides
 
 

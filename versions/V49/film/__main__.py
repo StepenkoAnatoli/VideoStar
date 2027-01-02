@@ -33,6 +33,10 @@ def do(a, spend, on="modal", cast=False):
     F = [q for q in plan.faults(film, on == "modal" and a[0] not in ("stage", "look", "cut")) if not ((cast or a[0] == "stage") and q == "no shots")]
     if a[0] == "faults" or F: print("\n".join(F) or "no faults"); return int(bool(F))
     if a[0] == "cost": print(json.dumps({k: round(v, 2) for k, v in plan.cost(film).items()} | {"budget": film["budget"]})); return 0
+    if film.get("business") and a[0] in ("start", "takes", "finish", "cut"):
+        from . import make
+        W = [n for n in (make.AWAY, make.WAS) if os.path.exists(os.path.join(a[2], n))]
+        if W: print(f'the plan says "business": true, and Kaggle worked for this folder ({", ".join(W)}). Its terms allow only personal, non-commercial use (kaggle.com/terms), so nothing that lies here is used. Take a new folder'); return 1
     if a[0] in ("start", "takes", "finish"):
         if a[0] == "takes" and plan.anime(film):
             W = [s["id"] for s in film["shots"] if "checked" not in s]

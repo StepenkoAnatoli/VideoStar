@@ -257,7 +257,9 @@ class Store(unittest.TestCase):
         self.assertEqual([c.has("film/a.png")] + [c.has(f"film/{k}.png") for k in range(40)], [True] + [False] * 40); self.assertEqual(t.asked, 1)       # Modal refuses who asks too often
         c.do("start", {"out": "film/3.png"}); self.assertTrue(c.has("film/3.png")); self.assertEqual(t.asked, 1)
         c.do("takes", {"out": "film/4.mp4", "model": "anime"}); self.assertEqual([k for k, _ in sent], [{}, {"model": "anime"}])
-        named = []; m.Cls.from_name = lambda app, name: (named.append(name), engine)[1]; c.do("takes", {"out": "film/5.mp4", "model": "bodies"}); self.assertEqual((named, sent[-1][0]), (["Lead"], {}))          # no model of Take: an older app would make an unled take
+        named = []; m.Cls.from_name = lambda app, name: (named.append(name), engine)[1]
+        with self.assertRaisesRegex(ValueError, "models in the Modal account are not there"): c.do("takes", {"out": "film/5.mp4", "model": "bodies"})          # `fetch` was forgotten, or broke off
+        self.assertEqual(named, []); t.names += ["depth/model.safetensors"]; c.do("takes", {"out": "film/5.mp4", "model": "bodies"}); self.assertEqual((named, sent[-1][0]), (["Lead"], {}))          # no model of Take: an older app would make an unled take
         m.Cls.from_name = lambda app, name: lambda **k: types.SimpleNamespace(go=types.SimpleNamespace(spawn=lambda jobs: (_ for _ in ()).throw(KeyError("no Lead")))); c.on.clear()
         with self.assertRaisesRegex(ValueError, "older than this tool"): c.do("takes", {"out": "film/6.mp4", "model": "bodies"})
         self.assertFalse(c.has("film/6.mp4")); t.names = []
@@ -497,7 +499,7 @@ class Free(unittest.TestCase):
         import tarfile
         self.go(small(), "start"); w = self.k.root + "/kaggle/working"; os.makedirs(w); put(w + "/x", b"x")
         with tarfile.open(w + "/made.tar", "w") as t: [t.add(w + "/x", n) for n in ("../../bad.png", "a" * 24 + ".sh", "b" * 24 + ".png")]
-        self.k.state = "COMPLETE"; self.assertEqual(self.go(small(), "start")[0], 3); self.assertEqual(os.listdir(self.d + "/store/film"), ["b" * 24 + ".png"]); self.assertFalse(os.path.exists(self.k.root + "/bad.png"))
+        self.k.state = "COMPLETE"; self.assertEqual(self.go(small(), "start")[0], 3); self.assertEqual(os.listdir(self.d + "/store/film"), ["b" * 24 + ".png"]); self.assertTrue(os.path.exists(f"{self.d}/{make.WAS}")); self.assertFalse(os.path.exists(self.k.root + "/bad.png"))
 
     def test_the_command(self):
         os.makedirs(self.d); f = small(); f["budget"] = .01
@@ -505,7 +507,12 @@ class Free(unittest.TestCase):
         for w in (["--on"], ["--on", "moon"], ["--on", "kaggle", "--spend", "2"]): self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d] + w)[0], 2)
         put(self.d + "/b.json", json.dumps(dict(small(), business=True)).encode())
         with mock.patch.object(kaggle, "run", return_value=3) as r: z, o = quiet(cli.main, ["start", self.d + "/b.json", self.d, "--on", "kaggle"]); self.assertEqual((z, r.call_count), (1, 0)); self.assertIn("non-commercial", o)          # an ad is not for Kaggle
-        self.assertEqual(quiet(cli.main, ["start", self.d + "/b.json", self.d, "--spend", "0.01"])[0], 1); self.assertTrue(any("business" in q for q in plan.faults(dict(small(), business="no")))); self.assertEqual(plan.faults(dict(small(), business=True)), [])
+        r, o = quiet(cli.main, ["start", self.d + "/b.json", self.d]); self.assertEqual(r, 1); self.assertIn("about", o)
+        for n in (make.AWAY, make.WAS):                                                                       # what Kaggle made is not for a business either, whoever goes on with it
+            put(f"{self.d}/{n}", b"{}")
+            for w in (["start"], ["takes"], ["finish"], ["cut"]): r, o = quiet(cli.main, w + [self.d + "/b.json", self.d] + [self.d + "/o.mp4"] * (w == ["cut"])); self.assertEqual(r, 1); self.assertIn("new folder", o)
+            os.remove(f"{self.d}/{n}")
+        self.assertTrue(any("business" in q for q in plan.faults(dict(small(), business="no")))); self.assertEqual(plan.faults(dict(small(), business=True)), [])
         with mock.patch.object(kaggle, "run", return_value=3) as r: self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d, "--on", "kaggle"])[0], 3); self.assertEqual(r.call_args[0][1:], ("start", self.d))          # the budget is Modal's
         self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d])[0], 1)
         for w in (["look", self.d + "/f.json", self.d], ["cut", self.d + "/f.json", self.d, self.d + "/o.mp4"]): self.assertNotIn("budget", quiet(cli.main, w)[1])                 # these pay nobody
@@ -970,6 +977,19 @@ class Moves(unittest.TestCase):
             class Slower(Slow):
                 def do(s, part, job): now[0] += 200; super().do(part, job)
             self.assertLess(520 * R + plan.price("takes", J[:1], loaded=True), enough); r, o = quiet(make.work, J, "takes", d, enough, Slower(), lambda: now[0]); self.assertEqual((r, did), (1, ["anime", "anime"]), o); self.assertIn("2 are left", o)
+
+    def test_the_cards_are_paid_until_they_are_given_back(self):
+        x = staged(); J = plan.take_jobs(x); J = [dict(J[0], out=f"{k}.mp4", seed=k, model=m) for k, m in enumerate(("anime", "anime", "bodies", "bodies"))]; R = plan.RATE["takes"]
+        for load in (100, 239, 255, 270):
+            now = [0]; up = set()
+
+            class Real(Pretend):
+                def do(s, part, job): now[0] += plan.price(part, [job], loaded=job["model"] in up) / R - (0 if job["model"] in up else 270 - load); up.add(job["model"]); super().do(part, job)
+            with tempfile.TemporaryDirectory() as d:
+                for k, n in enumerate(make.needs(J[0])): put(f"{d}/{n}", some(".png", 0, k))
+                spend = plan.price("takes", J); r, o = quiet(make.work, J, "takes", d, spend, Real(), lambda: now[0]); bill = (now[0] + plan.WAIT * len(up)) * R
+                self.assertLessEqual(bill, spend + 1e-9)
+                if load < 240: self.assertEqual(r, 0, o)
 
     def test_the_painter_is_told_whose_back_we_see(self):
         x = staged(); f = x["shots"][0]["first"]["bodies"]["ann"]; P = lambda: {j["out"]: j["prompt"] for j in plan.start_jobs(x)}["run_2.png"]; self.assertNotIn("from behind", P()); f["chest"] = 325; self.assertIn("a tall woman. Seen from behind", P()); f["chest"] = 30; self.assertNotIn("from behind", P())
