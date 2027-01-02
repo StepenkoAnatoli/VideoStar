@@ -1139,6 +1139,23 @@ class Hands(unittest.TestCase):
             for q in G[9:]: q[..., 1] = np.where(np.ptp(q, 2) < 9, q[..., 1] // 2, q[..., 1])                            # what was grey turns violet: both tops, and the yard
             write(f"{d}/run.5.mp4", G); S = " ".join(look.strayed(x, d)); self.assertIn("the top of ann changes its colour", S); self.assertIn("of the place around the bodies", S); self.assertNotIn("skin", S)
 
+    def test_a_clip_of_another_size_or_length_is_looked_at_too(self):
+        x = staged(); s = x["shots"][0]; g = plan.lead(x, s)["guide"]; n = s["frames"]
+        with tempfile.TemporaryDirectory() as d:
+            F = [stage.draw(None, moves.order(g, k, n), x["people"], x["places"]["yard"], v, (1280, 720), M) for k, (M, v) in enumerate(moves.moments(g, n))]; write(f"{d}/run.5.mp4", F + F[-1:] * 3); self.assertEqual(look.strayed(x, d), []); self.assertEqual(look.taken(x, d, d + "/t.jpg"), 32); big = look.picture(d + "/t.jpg").astype(int)
+            write(f"{d}/run.5.mp4", [cv2.resize(q, (854, 480), interpolation=cv2.INTER_AREA)[:, 11:843] for q in F]); look.taken(x, d, d + "/t.jpg"); self.assertLess(np.abs(big - look.picture(d + "/t.jpg")).mean(), 4)
+            for q in F[9:]: q[..., 1] = np.where(np.ptp(q, 2) < 9, q[..., 1] // 2, q[..., 1])
+            write(f"{d}/run.5.mp4", F); self.assertIn("the top of ann changes its colour", " ".join(look.strayed(x, d)))
+        im = np.zeros((720, 1280, 3), np.uint8); self.assertEqual([look.level(im).shape, look.level(im, 832).shape, look.level(im[:, :300], 832).shape, look.level(im[:480, :832]).shape], [(720, 1248, 3), (480, 832, 3), (480, 832, 3), (480, 832, 3)])
+
+    def test_the_hands_of_every_part_of_the_cut_are_shown(self):
+        from film import hands
+        for x in (small(), staged()):
+            s = x["shots"][0]; x["cut"] = [dict(x["cut"][0], **{"from": a, "to": b, "sound": []}) for a, b in ((0, 4), (10, 16), (0, 4))]; told = []
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(hands, "find", lambda im: [(.5, .5, .9)]), mock.patch.object(look, "tag", lambda im, words: told.append(words) or im):
+                write(f"{d}/run.5.mp4", [np.full((480, 832, 3), 10 * k, np.uint8) for k in range(s["frames"])]); N = look.taken(x, d, d + "/t.jpg"); self.assertEqual(N, 2 * 8 * (4 if x.get("places") else 1))
+            self.assertEqual({int(w.split()[1]) for w in told}, {0, 1, 2, 3, 4, 10, 11, 12, 13, 14, 15, 16})
+
     def test_a_third_hand_in_a_take_is_named(self):
         from film import hands
         with tempfile.TemporaryDirectory() as d:

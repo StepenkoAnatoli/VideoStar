@@ -31,6 +31,12 @@ def frames(path, width=None):
         F.append(cv2.resize(x, (width, round(width * x.shape[0] / x.shape[1])), interpolation=cv2.INTER_AREA) if width else x)
 
 
+def level(im, width=None):
+    """A picture of a take in the shape in which bodies are led (832 by 480), whatever was supplied: the middle of it, and nothing stretched. width: made that wide."""
+    h, w = im.shape[:2]; a, b = min(w, round(h * 832 / 480)), min(h, round(w * 480 / 832)); im = im[(h - b) // 2:(h - b) // 2 + b, (w - a) // 2:(w - a) // 2 + a]
+    return im if not width or a == width else cv2.resize(im, (width, round(width * 480 / 832)), interpolation=cv2.INTER_AREA if width < a else cv2.INTER_CUBIC)
+
+
 def moving(path):
     """{"moves": share of the picture that moves on its own, "still": share of the time in which almost nothing does}.
 
@@ -101,10 +107,10 @@ def drift(film, s, F, n=9):
     from . import moves as M, plan, stage
     g = plan.lead(film, s)["guide"]; T = M.moments(g, len(F)); w, h = 854, 480; cut = (w - 832) // 2; first = ground = None; D = {}; G = []; soft = lambda im: cv2.cvtColor(cv2.GaussianBlur(im, (0, 0), 6).astype(np.float32) / 255, cv2.COLOR_BGR2Lab); stays = len({str(v) for v in g.get("views", [0])}) == 1
     for k in np.linspace(0, len(F) - 1, n).round().astype(int):
-        B, view = T[k]; see = stage.camera(g["place"], view, (w, h)); O = M.order(g, k, len(F)); C = colours(F[k], {p: {c: m[:, cut:cut + 832] for c, m in q.items()} for p, q in stage.worn(O, g["people"], see, (w, h), B).items()}); first = first or C
+        im = level(F[k], 832); B, view = T[k]; see = stage.camera(g["place"], view, (w, h)); O = M.order(g, k, len(F)); C = colours(im, {p: {c: m[:, cut:cut + 832] for c, m in q.items()} for p, q in stage.worn(O, g["people"], see, (w, h), B).items()}); first = first or C
         for x in C:
             if x in first and changed(C[x], first[x]) > D.get(x, (0, 0))[0]: D[x] = round(changed(C[x], first[x]), 1), int(k)
-        if stays: q, _, m, _ = stage.pieces(O, g["people"], see, B); G.append((soft(F[k]), cv2.dilate(stage.fill(np.zeros((h, w), np.uint8), q, (m > 0).astype(np.uint8)), np.ones((41, 41), np.uint8))[:, cut:cut + 832] == 0))
+        if stays: q, _, m, _ = stage.pieces(O, g["people"], see, B); G.append((soft(im), cv2.dilate(stage.fill(np.zeros((h, w), np.uint8), q, (m > 0).astype(np.uint8)), np.ones((41, 41), np.uint8))[:, cut:cut + 832] == 0))
     R = {", ".join(x): v for x, v in D.items()}
     if G: still = np.logical_and.reduce([m for _, m in G]); V = [float((np.linalg.norm(L[still] - G[0][0][still], axis=1) > STRANGE).mean()) for L, _ in G] if still.mean() > .05 else [0]; R["place"] = round(max(V), 2), int(np.linspace(0, len(F) - 1, n).round()[int(np.argmax(V))])
     return R
@@ -117,8 +123,8 @@ def strayed(film, folder):
     for s in film["shots"]:
         for q in s["takes"] if plan.guided(film, s) else []:
             p = os.path.join(folder, plan.take(s["id"], q)); F = frames(p) if os.path.exists(p) else []
-            if len(F) != s["frames"]: continue
-            for k, (v, at) in drift(film, s, F).items():
+            if len(F) < s["frames"]: continue
+            for k, (v, at) in drift(film, s, F[:s["frames"]]).items():
                 if k == "place": L += [f'{s["id"]}.{q}: {v:.0%} of the place around the bodies is something else by picture {at}'] if v > .1 else []
                 elif v > STRANGE: L.append(f'{s["id"]}.{q}: the {k.split(", ")[1]} of {k.split(", ")[0]} changes its colour by picture {at} ({v})')
     return L
@@ -142,9 +148,9 @@ def seams(film, folder):
     L = []
     for s in film["shots"]:
         if "goes_on" not in s: continue
-        q, to = plan.joined(film, s); a = os.path.join(folder, plan.take(plan.before(film, s)["id"], q)); A = frames(a, 416) if os.path.exists(a) else []
+        q, to = plan.joined(film, s); a = os.path.join(folder, plan.take(plan.before(film, s)["id"], q)); A = [level(x, 416) for x in frames(a, 832)] if os.path.exists(a) else []
         for t in s["takes"]:
-            b = os.path.join(folder, plan.take(s["id"], t)); N = frames(b, 416) if os.path.exists(b) else []
+            b = os.path.join(folder, plan.take(s["id"], t)); N = [level(x, 416) for x in frames(b, 832)] if os.path.exists(b) else []
             if len(A) <= to or len(N) <= plan.KEEP: continue
             d = lambda x, y: float(np.abs(cv2.GaussianBlur(x, (0, 0), 1.5).astype(int) - cv2.GaussianBlur(y, (0, 0), 1.5)).mean()); jump, usual = d(A[to], N[plan.KEEP]), max(d(A[to - 1], A[to]), d(N[plan.KEEP], N[plan.KEEP + 1]), .5)
             L.append(f'{s["id"]}.{t} goes on from {os.path.basename(a)}, picture {to}: ' + ("smoothly" if jump < 2.5 * usual else f"with a jump, {jump / usual:.1f} times the step between two pictures; try another take"))
@@ -178,14 +184,15 @@ def taken(film, folder, out, n=8):
     R = []
     for s in film["shots"]:
         for q in s["takes"]:
-            p = os.path.join(folder, plan.take(s["id"], q)); F = frames(p) if os.path.exists(p) else []
+            p = os.path.join(folder, plan.take(s["id"], q)); F = frames(p)[:s["frames"]] if os.path.exists(p) else []
             if not F: continue
-            c = next((c for c in film.get("cut", []) if (c["shot"], c["take"]) == (s["id"], q)), None); a, b = (c["from"], min(c["to"], len(F) - 1)) if c else (0, len(F) - 1); ids = np.linspace(a, b, n).round().astype(int)
-            if plan.guided(film, s):
-                g = plan.lead(film, s)["guide"]; T = M.hands(g, s["frames"]); R += [tag(H.window(F[i], *T[i][m], CLOSE), f'{s["id"]}.{q} {i}' if k else m) if m in T[i] else np.zeros((CLOSE, CLOSE, 3), np.uint8) for m in sorted({m for i in ids for m in T[i]}) for k, i in enumerate(ids)]
-            else:
-                L = [[tag(H.window(F[i], x, y, .15, CLOSE), f'{s["id"]}.{q} {i}') for x, y, _ in H.find(F[i])[:4]] for i in ids]
-                for k in range(max(map(len, L))): R += [l[k] if k < len(l) else np.zeros((CLOSE, CLOSE, 3), np.uint8) for l in L]
+            cuts = sorted({(c["from"], min(c["to"], len(F) - 1)) for c in film.get("cut", []) if (c["shot"], c["take"]) == (s["id"], q) and c["from"] < len(F)}) or [(0, len(F) - 1)]          # every part that goes into the film
+            T = M.hands(plan.lead(film, s)["guide"], s["frames"]) if plan.guided(film, s) else None
+            for ids in (np.linspace(a, b, n).round().astype(int) for a, b in cuts):
+                if T: R += [tag(H.window(level(F[i]), *T[i][m], CLOSE), f'{s["id"]}.{q} {i}' + ("" if k else f" {m}")) if m in T[i] else np.zeros((CLOSE, CLOSE, 3), np.uint8) for m in sorted({m for i in ids for m in T[i]}) for k, i in enumerate(ids)]
+                else:
+                    L = [[tag(H.window(F[i], x, y, .15, CLOSE), f'{s["id"]}.{q} {i}') for x, y, _ in H.find(F[i])[:4]] for i in ids]
+                    for k in range(max(map(len, L))): R += [l[k] if k < len(l) else np.zeros((CLOSE, CLOSE, 3), np.uint8) for l in L]
     if R: save(out, grid(R, n))
     return len(R)
 

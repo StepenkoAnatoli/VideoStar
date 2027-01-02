@@ -50,9 +50,9 @@ def keep(path, out, n=0):
 
 
 def fitted(name, w=832, h=480):
-    """A picture of the store, cut to the shape of a take."""
+    """A picture of the store, or one already open, cut to the shape of a take."""
     from PIL import Image
-    i = Image.open(f"{STORE}/{name}").convert("RGB"); k = max(w / i.width, h / i.height); q = i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
+    i = Image.open(f"{STORE}/{name}").convert("RGB") if isinstance(name, str) else name; k = max(w / i.width, h / i.height); q = i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
     x, y = (q.width - w) // 2, (q.height - h) // 2; return q.crop((x, y, x + w, y + h))
 
 
@@ -89,7 +89,7 @@ def tail(j):
         ok, x = c.read()
         if not ok: raise ValueError(f'{j["before"]} has {len(F)} pictures')
         F.append(x)
-    return [Image.fromarray(cv2.resize(x, (832, 480), interpolation=cv2.INTER_AREA)[:, :, ::-1].copy()) for x in F[j["to"] + 1 - j["keep"]:]]
+    return [fitted(Image.fromarray(x[:, :, ::-1].copy())) for x in F[j["to"] + 1 - j["keep"]:]]
 
 
 def led(p, j, known):
