@@ -146,6 +146,7 @@ def work(J, part, folder, spend, cloud, clock):
         p = kept(j, m, folder) if m else None
         if p: a, b = os.path.splitext(j["out"]); shutil.copyfile(p, here(a + ".part" + b)); place(here(a + ".part" + b), j["out"], m, folder, made); print(f'{j["out"]}: the earlier one is back'); continue
         todo.append(j)
+    todo.sort(key=lambda j: j.get("model", ""))                                                       # one model after the other: each change costs the loading again
     if not todo: print(f"all {len(J)} are there" + (f", {hand} of them put there by hand" if hand else "")); return 0
     new = {j["out"] for j in todo}; W = unfit(todo, folder); free = getattr(cloud, "free", False)         # nothing that cannot work is sent to a card
     if W: raise ValueError(f"{folder}: " + "; ".join(W))
@@ -156,15 +157,15 @@ def work(J, part, folder, spend, cloud, clock):
     c = plan.price(part, pay)
     if spend is None and not free: print(f'"{part}": {len(todo)} to make, about {c:.2f} dollars on Modal; what the store has already is free. Say --spend {math.ceil(c * 150) / 100:.2f} to do it. Without Modal and without paying: --on kaggle, or --on here'); return 1
     if not free and c > spend: print(f'"{part}" would cost about {c:.2f} dollars, more than --spend {spend:.2f}. Nothing was started.'); return 1
-    t0 = None
+    t0 = None; up = set()                                                                             # the models that are loaded
     for k, j in enumerate(todo):                                                                      # one at a time: what is paid for is kept
         if by_hand(j["out"], folder, made): continue                                                  # it came while the others were made
         B = {n: read(here(n)) for n in needs(j)}; m = mark(j, folder, B); a, b = os.path.splitext(j["out"]); far = f"film/{m}{b}"; at = {n: f"film/in/{digest(x)[:24]}{os.path.splitext(n)[1]}" for n, x in B.items()}
         if not cloud.has(far):
             used = 0 if t0 is None else (clock() - t0) * plan.RATE[part]                              # as if the card had run all this time
-            if used and not free and used + plan.price(part, [j], loaded=True) > spend: print(f"stopped: about {used:.2f} dollars are used, and one more would pass --spend {spend:.2f}. {len(todo) - k} are left; run again to go on."); return 1
+            if used and not free and used + plan.price(part, [j], loaded=j.get("model") in up) > spend: print(f"stopped: about {used:.2f} dollars are used, and one more would pass --spend {spend:.2f}. {len(todo) - k} are left; run again to go on."); return 1
             t0 = clock() if t0 is None else t0; cloud.put({at[n]: x for n, x in B.items()})
-            q = dict(j, out=far); q.update({"refs": [at[n] for n in j["refs"]]} if "refs" in j else {k: at[j[k]] for k in FILES if k in j}); cloud.do(part, q)
+            q = dict(j, out=far); q.update({"refs": [at[n] for n in j["refs"]]} if "refs" in j else {k: at[j[k]] for k in FILES if k in j}); cloud.do(part, q); up.add(j.get("model"))
         p = here(a + ".part" + b)
         for _ in range(2):                                                                            # the cloud gives a name only to what is whole, so the way here is at fault
             cloud.get(far, p); why = broken(p, j.get("frames", 0))
@@ -198,6 +199,9 @@ class Modal:
             for x in s.v.read_file(path): f.write(x)
 
     def do(s, part, job):
-        k = part, job.get("model")
-        if k not in s.on: s.on[k] = s.m.Cls.from_name("videostar-film", {"start": "Start", "takes": "Take", "finish": "Finish"}[part])(**({"model": k[1]} if k[1] else {}))
-        s.on[k].go.spawn([job]).get(); s.names = (s.names or set()) | {job["out"]}      # sent off by itself: it goes on when this end is lost, and is not done twice
+        k = part, job.get("model"); led = k[1] == "bodies"
+        try:
+            if k not in s.on: s.on[k] = s.m.Cls.from_name("videostar-film", "Lead" if led else {"start": "Start", "takes": "Take", "finish": "Finish"}[part])(**({"model": k[1]} if k[1] and not led else {}))
+            s.on[k].go.spawn([job]).get()
+        except s.m.exception.NotFoundError as e: raise ValueError(f'Modal: {e}\nThe engines in the Modal account are not there, or older than this tool: README, "Setting Modal up, once"') from None
+        s.names = (s.names or set()) | {job["out"]}      # sent off by itself: it goes on when this end is lost, and is not done twice

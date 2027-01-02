@@ -5,6 +5,7 @@ number is confirmed. No Modal and no payment card. It is slow: what an H100 does
 again asks how it goes, and when the notebook is done it brings everything into DIR (exit code 0). A notebook stops by itself
 before Kaggle's twelve hours are over; the same command then sends what is left.
 
+Kaggle's terms allow only personal, non-commercial use: a plan with "business": true is refused (__main__.py).
 Everything is private in the owner's own account. Kaggle's program signs in (`kaggle auth login`); nothing here sees a key."""
 import base64, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
 from . import make, plan
@@ -138,7 +139,7 @@ def send(left, part, folder, ask, wait, note):
     """Starts a private notebook with this work. Its name. note(name, sure): written before it starts, so that it is not forgotten if the answer is lost."""
     who = owner(ask); needs = sorted({n for j in left for n in make.needs(j)} - {j["out"] for j in left}); W = make.unfit(left, folder)
     if W: raise ValueError(f"{folder}: " + "; ".join(W))
-    print("Kaggle is asked to take the work; that can take some minutes", flush=True); pack = tool()
+    print("Kaggle allows only personal, non-commercial use (kaggle.com/terms). For a business, or for an ad: \"business\": true in the plan, and Modal. Kaggle is asked to take the work; that can take some minutes", flush=True); pack = tool()
     word = hashlib.sha256(json.dumps([left, [make.digest(make.read(os.path.join(folder, n))) for n in needs], make.digest(pack)]).encode()).hexdigest()[:10]
     with tempfile.TemporaryDirectory() as d:
         i = os.path.join(d, "in"); os.mkdir(i)

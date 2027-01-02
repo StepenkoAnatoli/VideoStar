@@ -104,27 +104,13 @@ def follower(shelf, second=None, first="cuda:0"):
     read = words(shelf); return lambda prompt, negative_prompt, **k: p(prompt_embeds=read(prompt).to(first), negative_prompt_embeds=read(negative_prompt).to(first), **k)
 
 
-def ground(shelf, picture):
-    """How near everything is in a picture of the empty place: 1 / distance, in no known measure."""
-    import numpy as np
-    from transformers import pipeline
-    return np.asarray(pipeline("depth-estimation", model=shelf + "/depth", device=-1)(picture)["predicted_depth"].squeeze().float().cpu(), dtype=np.float32)
-
-
 class Follow:
-    """Makes the takes whose bodies are led (moves.py): the two pictures stand at the ends, and between them the model sees the depth of the moving bodies."""
-    def __init__(s, c, shelf, second=None): s.c, s.shelf = c, shelf; s.p = follower(shelf, second); s.known = {}
+    """Makes the takes whose bodies are led, as cloud.Lead does."""
+    def __init__(s, c, shelf, second=None): s.c = c; s.p = follower(shelf, second); s.known = {}
 
     def go(s, jobs):
         import torch
-        from PIL import Image
-        from . import moves
-        for j in s.c.open_jobs(jobs):
-            n = j["frames"]; q = j["plate"]
-            if q not in s.known: s.known[q] = ground(s.shelf, Image.open(f"{s.c.STORE}/{q}").convert("RGB"))
-            D = [Image.fromarray(d).convert("RGB") for d in moves.depths(j["guide"], n, s.known[q])]; D[0] = D[1] = s.c.fitted(j["first"]); D[-1] = D[-2] = s.c.fitted(j["last"])          # two at each end: the model looks at every fourth of the masks, and not at the first
-            mask = [Image.new("L", (832, 480), 0 if k in (0, 1, n - 2, n - 1) else 255) for k in range(n)]
-            s.c.clip(s.p(video=D, mask=mask, prompt=j["prompt"], negative_prompt=j["no"], width=832, height=480, num_frames=n, guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=20, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0], j); torch.cuda.empty_cache()
+        for j in s.c.open_jobs(jobs): s.c.clip(s.c.led(s.p, j, s.known), j); torch.cuda.empty_cache()
 
 
 def painter(shelf, card="cuda", second=None):

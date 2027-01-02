@@ -41,12 +41,10 @@ def do(a, spend, on="modal", cast=False):
             W = look.odd(film, a[2], chosen=True)
             if W: print(f'a hand too many, or in the wrong place: {", ".join(W)}. `look` rings it in red. Choose another picture (`use`) or paint one (`seeds`). Only if you counted the hands and the ring is wrong: "hands": "counted" beside its "use"'); return 1
         if on == "kaggle":
+            if film.get("business"): print('the plan says "business": true, and Kaggle allows only personal, non-commercial use (kaggle.com/terms). Leave out --on kaggle: Modal\'s terms allow it, and so does a card of your own (--on here). Use a folder into which nothing came from Kaggle'); return 1
             from . import kaggle
             return kaggle.run(film, a[0], a[2])
         from . import make
-        if on == "modal" and a[0] == "takes":
-            W = [s["id"] for s in film["shots"] if plan.guided(film, s)]
-            if W: print(f'bodies are led through a take only with --on kaggle or --on here; the engine on Modal does not know how. Or let the model guess the movement: "guide": false in the shot. These have bodies: {", ".join(W)}'); return 1
         if on == "here":
             from . import here
             return make.run(film, a[0], a[2], None, here.Here(os.path.join(a[2], "store")))
