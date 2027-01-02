@@ -51,3 +51,27 @@ def odd(im, bodies, people, place, view=None):
     for d, i, w in sorted(L):
         if d <= NEAR and i not in here and w not in theirs: here.add(i); theirs.add(w)
     return [(x, y) for i, (x, y, sure) in enumerate(F) if i not in here and sure > SURE] + gone
+
+
+def where(bodies, people, place, view=None):
+    """{"person.near": (x, y, w)}: the middle of every hand that lies in the picture, and how wide the window around it is, in parts of the picture."""
+    J = stage.joints(bodies, people)[0]; see = stage.camera(place, view, (16, 9)); R = {}
+    for n, p in bodies.items():
+        for q in stage.SIDES:
+            x, y = see(J[n]["hand_" + q], p.get("back", 0)) / (16, 9)
+            if 0 < x < 1 and 0 < y < 1: R[f"{n}.{q}"] = float(x), float(y), float(stage.WIDE * see.metre(p.get("back", 0)) / 16)
+    return R
+
+
+def window(im, x, y, w, size):
+    """A square window of a picture around a point, size pixels wide. What lies beyond the edge repeats the edge."""
+    k = size / (w * im.shape[1]); M = np.float32([[k, 0, size / 2 - x * im.shape[1] * k], [0, k, size / 2 - y * im.shape[0] * k]])
+    if k < .5: f = 2 * k; im = cv2.resize(im, None, fx=f, fy=f, interpolation=cv2.INTER_AREA); return window(im, x, y, w, size)
+    return cv2.warpAffine(im, M, (size, size), flags=cv2.INTER_CUBIC if k > 1 else cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def mended(im, new, x, y, w):
+    """The picture with a window painted anew: it is laid in softly, in the light of what stands around it."""
+    h, W = im.shape[:2]; side = new.shape[0]; yy, xx = np.mgrid[:side, :side]; r = np.hypot(xx - side / 2 + .5, yy - side / 2 + .5) / (side / 2); soft = np.clip((.95 - r) / .25, 0, 1).astype(np.float32); old = window(im, x, y, w, side).astype(np.float32); rim = (r > .75) & (r < .97)
+    new = new.astype(np.float32) + np.clip(old[rim].mean(0) - new[rim].mean(0), -24, 24); k = w * W / side; M = np.float32([[k, 0, x * W - side / 2 * k], [0, k, y * h - side / 2 * k]])
+    lay = lambda q: cv2.warpAffine(cv2.GaussianBlur(q, (0, 0), max(.01, .4 / k)) if k < .8 else q, M, (W, h), flags=cv2.INTER_LINEAR); a = lay(soft)[..., None]; return np.clip(im * (1 - a) + lay(new) * a, 0, 255).round().astype(np.uint8)

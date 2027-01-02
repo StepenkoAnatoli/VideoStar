@@ -80,16 +80,46 @@ def ground(picture):
     return np.asarray(pipeline("depth-estimation", model=SHELF + "/depth", device=-1)(picture)["predicted_depth"].squeeze().float().cpu(), dtype=np.float32)
 
 
+def tail(j):
+    """The last pictures of the take from which this one goes on."""
+    import cv2
+    from PIL import Image
+    c = cv2.VideoCapture(f"{STORE}/{j['before']}"); F = []
+    while len(F) <= j["to"]:
+        ok, x = c.read()
+        if not ok: raise ValueError(f'{j["before"]} has {len(F)} pictures')
+        F.append(x)
+    return [Image.fromarray(cv2.resize(x, (832, 480), interpolation=cv2.INTER_AREA)[:, :, ::-1].copy()) for x in F[j["to"] + 1 - j["keep"]:]]
+
+
 def led(p, j, known):
-    """The pictures of a take whose bodies are led (moves.py): the two painted ones stand at the ends, and between them the model p sees the depth of the moving bodies. known: {plate: its ground}."""
+    """The pictures of a take that is shown more than its first one (moves.py): at its ends stand the painted ones, or the last ones of the take before it, and between them the model p sees
+    the depth of the moving bodies, or plain grey, where it may do what the words say. known: {plate: its ground}."""
     try: from film import moves
     except ImportError: import moves
     import torch; from PIL import Image
-    n = j["frames"]; q = j["plate"]
-    if q not in known: known[q] = ground(Image.open(f"{STORE}/{q}").convert("RGB"))
-    D = [Image.fromarray(d).convert("RGB") for d in moves.depths(j["guide"], n, known[q])]; D[0] = D[1] = fitted(j["first"]); D[-1] = D[-2] = fitted(j["last"])          # two at each end: the model looks at every fourth of the masks, and not at the first
-    mask = [Image.new("L", (832, 480), 0 if k in (0, 1, n - 2, n - 1) else 255) for k in range(n)]
-    return p(video=D, mask=mask, prompt=j["prompt"], negative_prompt=j["no"], width=832, height=480, num_frames=n, guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=20, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
+    n = j["frames"]; q = j.get("plate"); K = tail(j) if "before" in j else []; known_ones = set(range(len(K) or 2))
+    if q and q not in known: known[q] = ground(Image.open(f"{STORE}/{q}").convert("RGB"))
+    D = [Image.fromarray(d).convert("RGB") for d in moves.depths(j["guide"], n, known[q])] if q else [Image.new("RGB", (832, 480), (128, 128, 128))] * n
+    D[:len(known_ones)] = K or [fitted(j["first"])] * 2                                          # two at each end: the model looks at every fourth of the masks, and not at the first
+    if "last" in j: D[-1] = D[-2] = fitted(j["last"]); known_ones |= {n - 2, n - 1}
+    mask = [Image.new("L", (832, 480), 0 if k in known_ones else 255) for k in range(n)]
+    F = p(video=D, mask=mask, prompt=j["prompt"], negative_prompt=j["no"], width=832, height=480, num_frames=n, guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=20, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
+    return moves.tuned(F, K, "last" in j) if K else F
+
+
+def mend(p, im, j):
+    """A picture whose hands were painted anew, each in a large window of its own: small in a wide picture a hand has no room for five fingers. p: the painter. Where bodies stand in the plan, he is shown the hand of the figure beside it."""
+    try: from film import hands, stage
+    except ImportError: import hands, stage
+    import numpy as np, torch; from PIL import Image
+    S = 768; im = np.array(im)[:, :, ::-1].copy(); h, w = im.shape[:2]; g = j.get("stage"); W = hands.where(**g) if g else {}; F = stage.draw(None, size=(w * 2, h * 2), **g) if g else None; pic = lambda x: Image.fromarray(x[:, :, ::-1].copy())
+    for k, m in enumerate(j["mend"]):
+        if isinstance(m, str) and m not in W: continue                                       # it is outside the picture
+        at = W[m] if isinstance(m, str) else (*m, .15)
+        new = p(prompt=j["prompt"], image=[pic(hands.window(q, *at, S)) for q in ([im, F] if g else [im])], width=S, height=S, num_inference_steps=4, guidance_scale=1.0, generator=torch.Generator("cuda").manual_seed(j["seed"] + k)).images[0]
+        im = hands.mended(im, np.array(new.convert("RGB").resize((S, S)))[:, :, ::-1], *at)
+    return pic(im)
 
 
 TRIES = 4
@@ -124,6 +154,7 @@ class Start:
         if todo: import torch; from PIL import Image
         for j in todo:
             refs = [Image.open(f"{STORE}/{r}").convert("RGB") for r in j["refs"]]
+            if "mend" in j: i = mend(s.p, refs[0], j); p = half(j["out"]); i.save(p); keep(p, j["out"]); continue
             if "stage" in j: refs[0] = figures(refs[0], **j["stage"])
             best = None
             for k in range(TRIES if "stage" in j else 1):                  # a third hand is a matter of luck: another throw, but not for ever

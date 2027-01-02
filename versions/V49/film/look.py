@@ -64,10 +64,82 @@ def odd(film, folder, chosen=False):
         for e, end in (("first", ""), ("last", "end")):
             d = s.get(e, {})
             if "bodies" not in d or chosen and "hands" in d: continue
-            for n in [plan.picture(s, e)] if chosen else [f'{s["id"]}_{end}{q}.png' for q in d["seeds"]]:
+            for n in [plan.picture(s, e)] if chosen else dict.fromkeys([f'{s["id"]}_{end}{q}.png' for q in d["seeds"]] + [plan.picture(s, e)]):
                 im = picture(os.path.join(folder, n)); L = [] if im is None else hands.odd(im, d["bodies"], film["people"], film["places"][plan.stands(film, d)], d.get("view"))
                 if L: R[n] = L
     return R
+
+
+def colours(im, W):
+    """{(person, what): its colour}, as the eye tells colours apart (CIE Lab: lightness 0..100, red or green, yellow or blue)."""
+    L = cv2.cvtColor(im.astype(np.float32) / 255, cv2.COLOR_BGR2Lab); return {(n, c): np.median(L[m], 0) for n, w in W.items() for c, m in w.items() if m.sum() > im.size / 3 / 1500}
+
+
+def changed(a, b):
+    """How far two colours are apart. Light and shadow move the lightness in any film, so that it counts for less than the hue."""
+    return float(np.hypot(np.linalg.norm(a[1:] - b[1:]), .5 * (a[0] - b[0])))
+
+
+def likeness(film, folder):
+    """{"person, what": [(picture, how far its colour is from the middle one of all pictures)]} for the clothes, hair and skin of placed bodies, the furthest first."""
+    from . import plan, stage
+    C = {}
+    for s in film["shots"]:
+        for e in ("first", "last"):
+            d = s.get(e, {}); n = plan.picture(s, e) if "bodies" in d else ""; im = picture(os.path.join(folder, n)) if n else None
+            if im is None: continue
+            size = (640, 360); see = stage.camera(film["places"][plan.stands(film, d)], d.get("view"), size)
+            for k, v in colours(cv2.resize(im, size, interpolation=cv2.INTER_AREA), stage.worn(d["bodies"], film["people"], see, size)).items(): C.setdefault(k, []).append((n, v))
+    return {", ".join(k): sorted(((n, round(changed(v, np.median([x for _, x in V], 0)), 1)) for n, v in V), key=lambda t: -t[1]) for k, V in C.items() if len(V) > 2}
+
+
+def drift(film, s, F, n=7):
+    """{"person, what": how far its colour moves from the first picture of a led take, at the most}, and the same for the "place" around the bodies."""
+    from . import moves as M, plan, stage
+    g = plan.lead(film, s)["guide"]; T = M.moments(g, len(F)); w, h = 854, 480; cut = (w - 832) // 2; first = None; D = {}
+    for k in np.linspace(0, len(F) - 1, n).round().astype(int):
+        B, view = T[k]; see = stage.camera(g["place"], view, (w, h)); W = {p: {c: m[:, cut:cut + 832] for c, m in q.items()} for p, q in stage.worn(M.order(g, k, len(F)), g["people"], see, (w, h), B).items()}; C = colours(F[k], W)
+        first = first or C; D.update({x: max(D.get(x, 0), changed(C[x], first[x])) for x in C if x in first})
+    return {", ".join(k): round(v, 1) for k, v in D.items()}
+
+
+CLOSE = 200                                         # pixels: a hand on the sheets
+
+
+def hands(film, folder, out):
+    """Every hand of the chosen pictures, large; beside a hand of placed bodies the one of the figure. This is for the eye: no program that may be used here can count fingers (README)."""
+    from . import hands as H, plan, stage
+    R = []; show = lambda im, at, words: tag(H.window(im, *at, CLOSE), words)
+    for s in film["shots"]:
+        for e in ("first", "last"):
+            if e not in s: continue
+            d = s[e]; n = plan.picture(s, e); im = picture(os.path.join(folder, n))
+            if im is None: continue
+            if "bodies" in d:
+                g = d["bodies"], film["people"], film["places"][plan.stands(film, d)], d.get("view"); F = stage.draw(None, *g, size=(1920, 1080))
+                for m, at in H.where(*g).items(): R += [show(im, at, f'{s["id"]} {e}'), show(F, at, m)]
+            elif any(r in film["people"] for r in d.get("see", [])):
+                L = [show(im, (x, y, .15), f'{s["id"]} {e} {x:.2f} {y:.2f}') for x, y, _ in H.find(im)[:8]]; R += L + [np.zeros_like(L[0])] * (len(L) % 2) if L else []
+    if R: save(out, grid(R, 8))
+    return len(R)
+
+
+def taken(film, folder, out, n=8):
+    """The hands of every take at n moments: a row for each hand of bodies that are led, otherwise whatever hands are found."""
+    from . import hands as H, moves as M, plan
+    R = []
+    for s in film["shots"]:
+        for q in s["takes"]:
+            p = os.path.join(folder, plan.take(s["id"], q)); F = frames(p) if os.path.exists(p) else []
+            if not F: continue
+            c = next((c for c in film.get("cut", []) if (c["shot"], c["take"]) == (s["id"], q)), None); a, b = (c["from"], min(c["to"], len(F) - 1)) if c else (0, len(F) - 1); ids = np.linspace(a, b, n).round().astype(int)
+            if plan.guided(film, s):
+                g = plan.lead(film, s)["guide"]; T = M.hands(g, s["frames"]); R += [tag(H.window(F[i], *T[i][m], CLOSE), f'{s["id"]}.{q} {i}' if k else m) if m in T[i] else np.zeros((CLOSE, CLOSE, 3), np.uint8) for m in sorted({m for i in ids for m in T[i]}) for k, i in enumerate(ids)]
+            else:
+                L = [[tag(H.window(F[i], x, y, .15, CLOSE), f'{s["id"]}.{q} {i}') for x, y, _ in H.find(F[i])[:4]] for i in ids]
+                for k in range(max(map(len, L))): R += [l[k] if k < len(l) else np.zeros((CLOSE, CLOSE, 3), np.uint8) for l in L]
+    if R: save(out, grid(R, n))
+    return len(R)
 
 
 def ring(im, L):
