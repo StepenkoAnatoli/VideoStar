@@ -10,10 +10,10 @@ from . import look, plan
 
 NOTE, AWAY, WAS = "made.json", "kaggle.json", "from-kaggle.txt"              # what was made here; the notebook that works for this folder; that something came from one
 ENGINE = 1                                          # goes up when cloud.py makes other pictures from the same job
-FIGURES = 1                                         # goes up when stage.py, human.py or moves.py draw other figures from the same plan
+FIGURES = 2                                         # goes up when stage.py, human.py, moves.py or close.py draw other figures from the same plan
 
 
-FILES = ("first", "last", "clip", "plate")             # what a job names beside "refs" that is a file
+FILES = ("first", "last", "before", "clip", "plate")             # what a job names beside "refs" that is a file
 
 
 def digest(b): return hashlib.sha256(b).hexdigest()
@@ -132,7 +132,7 @@ def unfit(todo, folder):
     new = {j["out"] for j in todo}; W = []
     for j in todo:
         for n in set(needs(j)) - new:
-            p = os.path.join(folder, n); why = "is not there" if not os.path.exists(p) else broken(p, j.get("b", -1) + 1); W += [f"{n} {why}"] if why else []
+            p = os.path.join(folder, n); why = "is not there" if not os.path.exists(p) else broken(p, j.get("b", j.get("to", -1) if n == j.get("before") else -1) + 1); W += [f"{n} {why}"] if why else []
     return sorted(set(W))
 
 
@@ -146,7 +146,7 @@ def work(J, part, folder, spend, cloud, clock):
         p = kept(j, m, folder) if m else None
         if p: a, b = os.path.splitext(j["out"]); shutil.copyfile(p, here(a + ".part" + b)); place(here(a + ".part" + b), j["out"], m, folder, made); print(f'{j["out"]}: the earlier one is back'); continue
         todo.append(j)
-    todo.sort(key=lambda j: j.get("model", ""))                                                       # one model after the other: each change costs the loading again
+    todo = plan.ordered(todo)
     if not todo: print(f"all {len(J)} are there" + (f", {hand} of them put there by hand" if hand else "")); return 0
     new = {j["out"] for j in todo}; W = unfit(todo, folder); free = getattr(cloud, "free", False)         # nothing that cannot work is sent to a card
     if W: raise ValueError(f"{folder}: " + "; ".join(W))
@@ -200,10 +200,10 @@ class Modal:
             for x in s.v.read_file(path): f.write(x)
 
     def do(s, part, job):
-        k = part, job.get("model"); led = k[1] == "bodies"
+        k = part, job.get("model"), "hands" in job or part == "finish" and "guide" in job; led = k[1] == "bodies"
         try:
             if led and k not in s.on: s.m.Volume.from_name("videostar-models").listdir("depth/model.safetensors")               # what `fetch` stores last: without it the card would start for nothing
-            if k not in s.on: s.on[k] = s.m.Cls.from_name("videostar-film", "Lead" if led else {"start": "Start", "takes": "Take", "finish": "Finish"}[part])(**({"model": k[1]} if k[1] and not led else {}))
+            if k not in s.on: s.on[k] = s.m.Cls.from_name("videostar-film", "Lead" if led else "Hands" if "hands" in job else "FinishHands" if "guide" in job else {"start": "Start", "takes": "Take", "finish": "Finish"}[part])(**({"model": k[1]} if k[1] and not led else {}))
             s.on[k].go.spawn([job]).get()
         except s.m.exception.NotFoundError as e: raise ValueError(f'Modal: {e}\nThe engines or the models in the Modal account are not there, or older than this tool: README, "Setting Modal up, once"') from None
         s.names = (s.names or set()) | {job["out"]}      # sent off by itself: it goes on when this end is lost, and is not done twice

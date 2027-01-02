@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def image(var, name):
     if not modal.is_local(): return modal.Image.debian_slim()
     i = os.environ.get(var); i = modal.Image.from_id(i) if i else modal.Image.from_dockerfile(os.path.join(HERE, name))
-    for n in ("stage.py", "hands.py", "human.py", "human.npz", "moves.py"): i = i.add_local_file(os.path.join(HERE, n), "/root/" + n)
+    for n in ("stage.py", "hands.py", "human.py", "human.npz", "moves.py", "close.py"): i = i.add_local_file(os.path.join(HERE, n), "/root/" + n)
     return i
 
 
@@ -50,9 +50,9 @@ def keep(path, out, n=0):
 
 
 def fitted(name, w=832, h=480):
-    """A picture of the store, cut to the shape of a take."""
+    """A picture of the store, or one already open, cut to the shape of a take."""
     from PIL import Image
-    i = Image.open(f"{STORE}/{name}").convert("RGB"); k = max(w / i.width, h / i.height); q = i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
+    i = Image.open(f"{STORE}/{name}").convert("RGB") if isinstance(name, str) else name; k = max(w / i.width, h / i.height); q = i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS)
     x, y = (q.width - w) // 2, (q.height - h) // 2; return q.crop((x, y, x + w, y + h))
 
 
@@ -80,16 +80,46 @@ def ground(picture):
     return np.asarray(pipeline("depth-estimation", model=SHELF + "/depth", device=-1)(picture)["predicted_depth"].squeeze().float().cpu(), dtype=np.float32)
 
 
+def tail(j):
+    """The last pictures of the take from which this one goes on."""
+    import cv2
+    from PIL import Image
+    c = cv2.VideoCapture(f"{STORE}/{j['before']}"); F = []
+    while len(F) <= j["to"]:
+        ok, x = c.read()
+        if not ok: raise ValueError(f'{j["before"]} has {len(F)} pictures')
+        F.append(x)
+    return [fitted(Image.fromarray(x[:, :, ::-1].copy())) for x in F[j["to"] + 1 - j["keep"]:]]
+
+
 def led(p, j, known):
-    """The pictures of a take whose bodies are led (moves.py): the two painted ones stand at the ends, and between them the model p sees the depth of the moving bodies. known: {plate: its ground}."""
+    """The pictures of a take that is shown more than its first one (moves.py): at its ends stand the painted ones, or the last ones of the take before it, and between them the model p sees
+    the depth of the moving bodies, or plain grey, where it may do what the words say. known: {plate: its ground}."""
     try: from film import moves
     except ImportError: import moves
     import torch; from PIL import Image
-    n = j["frames"]; q = j["plate"]
-    if q not in known: known[q] = ground(Image.open(f"{STORE}/{q}").convert("RGB"))
-    D = [Image.fromarray(d).convert("RGB") for d in moves.depths(j["guide"], n, known[q])]; D[0] = D[1] = fitted(j["first"]); D[-1] = D[-2] = fitted(j["last"])          # two at each end: the model looks at every fourth of the masks, and not at the first
-    mask = [Image.new("L", (832, 480), 0 if k in (0, 1, n - 2, n - 1) else 255) for k in range(n)]
-    return p(video=D, mask=mask, prompt=j["prompt"], negative_prompt=j["no"], width=832, height=480, num_frames=n, guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=20, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
+    n = j["frames"]; q = j.get("plate"); K = tail(j) if "before" in j else []; known_ones = set(range(len(K) or 2))
+    if q and q not in known: known[q] = ground(Image.open(f"{STORE}/{q}").convert("RGB"))
+    D = [Image.fromarray(d).convert("RGB") for d in moves.depths(j["guide"], n, known[q])] if q else [Image.new("RGB", (832, 480), (128, 128, 128))] * n
+    D[:len(known_ones)] = K or [fitted(j["first"])] * 2                                          # two at each end: the model looks at every fourth of the masks, and not at the first
+    if "last" in j: D[-1] = D[-2] = fitted(j["last"]); known_ones |= {n - 2, n - 1}
+    mask = [Image.new("L", (832, 480), 0 if k in known_ones else 255) for k in range(n)]
+    F = p(video=D, mask=mask, prompt=j["prompt"], negative_prompt=j["no"], width=832, height=480, num_frames=n, guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=20, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
+    return moves.tuned(F, K, "last" in j) if K else F
+
+
+def mend(p, im, j):
+    """A picture whose hands were painted anew, each in a large window of its own: small in a wide picture a hand has no room for five fingers. p: the painter. Where bodies stand in the plan, he is shown the hand of the figure beside it."""
+    try: from film import hands, stage
+    except ImportError: import hands, stage
+    import numpy as np, torch; from PIL import Image
+    S = 768; im = np.array(im)[:, :, ::-1].copy(); h, w = im.shape[:2]; g = j.get("stage"); W = hands.where(**g) if g else {}; F = stage.draw(None, size=(w * 2, h * 2), **g) if g else None; pic = lambda x: Image.fromarray(x[:, :, ::-1].copy())
+    for k, m in enumerate(j["mend"]):
+        if isinstance(m, str) and m not in W: continue                                       # it is outside the picture
+        at = W[m] if isinstance(m, str) else (*m, .15)
+        new = p(prompt=j["prompt"], image=[pic(hands.window(q, *at, S)) for q in ([im, F] if g else [im])], width=S, height=S, num_inference_steps=4, guidance_scale=1.0, generator=torch.Generator("cuda").manual_seed(j["seed"] + k)).images[0]
+        im = hands.mended(im, np.array(new.convert("RGB").resize((S, S)))[:, :, ::-1], *at)
+    return pic(im)
 
 
 TRIES = 4
@@ -124,6 +154,7 @@ class Start:
         if todo: import torch; from PIL import Image
         for j in todo:
             refs = [Image.open(f"{STORE}/{r}").convert("RGB") for r in j["refs"]]
+            if "mend" in j: i = mend(s.p, refs[0], j); p = half(j["out"]); i.save(p); keep(p, j["out"]); continue
             if "stage" in j: refs[0] = figures(refs[0], **j["stage"])
             best = None
             for k in range(TRIES if "stage" in j else 1):                  # a third hand is a matter of luck: another throw, but not for ever
@@ -184,8 +215,19 @@ class Lead:
         return [j["out"] for j in jobs]
 
 
-@app.cls(image=FINISH, gpu="L40S", cpu=4, memory=16384, timeout=1800, **kw)
-class Finish:
+@app.cls(image=IMAGE, cpu=4, memory=8192, timeout=900, **kw)
+class Hands:
+    """Lays the hands of the figures into painted pictures of a drawn film (close.py). It needs no card."""
+    @modal.method()
+    def go(s, jobs):
+        import cv2
+        try: from film import close
+        except ImportError: import close
+        for j in open_jobs(jobs): p = half(j["out"]); cv2.imwrite(p, close.still(cv2.imread(f"{STORE}/{j['refs'][0]}"), **j["stage"])); keep(p, j["out"])
+        return [j["out"] for j in jobs]
+
+
+class Enlarge:
     @modal.enter()
     def up(s):
         import torch, ccvfi, ccrestoration as R
@@ -217,6 +259,10 @@ class Finish:
             B = []; to = half(j["out"])
             if len(F) <= j["b"]: raise ValueError(f'{j["clip"]} has {len(F)} pictures')
             G = {i: s.draw(F[i]) for i in sorted(set(j["picks"]))} if "picks" in j else {}
+            if G and "guide" in j:
+                try: from film import close
+                except ImportError: import close
+                G = close.redrawn(G, j["guide"], j["of"])                 # after enlarging: the lines of the new hands are as fine as those around them
             for x in [] if G else F[j["a"]:j["b"] + 1]:                   # a third of the plain enlargement stays in: the skin keeps its grain
                 y = s.big.inference_image(x); B.append(cv2.addWeighted(y, .62, cv2.resize(x, (y.shape[1], y.shape[0]), interpolation=cv2.INTER_LANCZOS4), .38, 0))
             p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "1920x1080", "-r", "24", "-i", "-", "-c:v", "libx264", "-crf", "13", "-preset", "medium", "-pix_fmt", "yuv420p", to], stdin=subprocess.PIPE)
@@ -228,3 +274,13 @@ class Finish:
             if p.wait(): raise RuntimeError("ffmpeg failed on " + j["out"])
             keep(to, j["out"], j["frames"])
         return [j["out"] for j in jobs]
+
+
+@app.cls(image=FINISH, gpu="L40S", cpu=4, memory=16384, timeout=1800, **kw)
+class Finish(Enlarge):
+    """Parts as they are."""
+
+
+@app.cls(image=FINISH, gpu="L40S", cpu=4, memory=16384, timeout=1800, **kw)
+class FinishHands(Enlarge):
+    """Parts into which the hands of the figures are laid. It does what Finish does: but an app that was deployed before these hands existed does not know this name and refuses, where its Finish would leave them out and be paid."""

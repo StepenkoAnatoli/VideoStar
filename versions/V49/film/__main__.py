@@ -38,12 +38,17 @@ def do(a, spend, on="modal", cast=False):
         W = [n for n in (make.AWAY, make.WAS) if os.path.exists(os.path.join(a[2], n))]
         if W: print(f'the plan says "business": true, and Kaggle worked for this folder ({", ".join(W)}). Its terms allow only personal, non-commercial use (kaggle.com/terms), so nothing that lies here is used. Take a new folder'); return 1
     if a[0] in ("start", "takes", "finish"):
-        if a[0] == "takes" and plan.anime(film):
-            W = [s["id"] for s in film["shots"] if "checked" not in s]
+        if a[0] == "takes":
+            W = [s["id"] for s in film["shots"] if "checked" not in s] if plan.anime(film) else []
             if W: print(f'look at {os.path.join(a[2], "board.jpg")} first (`look` makes it), and say in "checked" of every shot what you see: what touches what, how tall they are beside a door, how it follows from the shot before. Still to do: {", ".join(W)}'); return 1
             from . import look
             W = look.odd(film, a[2], chosen=True)
             if W: print(f'a hand too many, or in the wrong place: {", ".join(W)}. `look` rings it in red. Choose another picture (`use`) or paint one (`seeds`). Only if you counted the hands and the ring is wrong: "hands": "counted" beside its "use"'); return 1
+            W = [plan.picture(s, e) for s in film["shots"] for e in ("first", "last") if e in s and plan.peopled(film, s[e]) and "fingers" not in s[e] and os.path.exists(os.path.join(a[2], plan.picture(s, e)))]
+            if W: print(f'count the fingers first: {os.path.join(a[2], "hands.jpg")} shows every hand large (`look` makes it). Four fingers and a thumb on each, on the arm it belongs to: then write "fingers": "counted" beside the "use". A hand that is wrong is painted anew with "mend", or the whole picture with other "seeds"; over the bodies of an anime film "fingers": "figure" lays in the hands of the figures, which have five fingers because the model has. Still to do: {", ".join(W)}'); return 1
+        if a[0] == "finish":
+            W = [f'{c["shot"]}.{c["take"]}' for c in film["cut"] if "fingers" not in c and os.path.exists(os.path.join(a[2], plan.take(c["shot"], c["take"]))) and any(plan.peopled(film, d) for s in film["shots"] if s["id"] == c["shot"] for d in (plan.opens(film, s), s.get("last", {})))]
+            if W: print(f'look at the moving hands first: {os.path.join(a[2], "taken.jpg")} (`look` makes it). Where a hand has five fingers, and every arm and leg is whole, in all pictures of the part: write "fingers": "counted" into it. Otherwise cut before the bad picture, or make another take, or write "fingers": "figure" in an anime film whose bodies are led: then every hand is the one of the figure. Still to do: {", ".join(dict.fromkeys(W))}'); return 1
         if on == "kaggle":
             if film.get("business"): print('the plan says "business": true, and Kaggle allows only personal, non-commercial use (kaggle.com/terms). Leave out --on kaggle: Modal\'s terms allow it, and so does a card of your own (--on here). Use a folder into which nothing came from Kaggle'); return 1
             from . import kaggle
@@ -55,13 +60,20 @@ def do(a, spend, on="modal", cast=False):
         return make.run(film, a[0], a[2], spend)
     if a[0] == "stage":
         from . import look
-        os.makedirs(a[2], exist_ok=True); p = os.path.join(a[2], "stage.jpg"); look.figures(film, a[2], p); print("\n".join(look.story(film))); print(p); q = os.path.join(a[2], "moves.jpg"); print(q if look.moves(film, a[2], q) else "no bodies move from a first to a last picture"); return 0
+        os.makedirs(a[2], exist_ok=True); p = os.path.join(a[2], "stage.jpg"); look.figures(film, a[2], p); print("\n".join(look.story(film))); print(p); q = os.path.join(a[2], "moves.jpg"); print(q if look.moves(film, a[2], q) else "no bodies move from a first to a last picture"); print("\n".join(look.doubts(film))); return 0
     if a[0] == "look":
         from . import look
         try: W = look.odd(film, a[2])
         except ValueError as e: W = {}; print(f"the hands were not counted: {e}")
         if W: print(f'a hand too many, or in the wrong place, ringed in red: {", ".join(W)}')
-        look.starts(film, a[2], os.path.join(a[2], "starts.jpg"), W); look.board(film, a[2], os.path.join(a[2], "board.jpg"), odd=W); print("\n".join(look.story(film))); print(json.dumps(look.takes(film, a[2], os.path.join(a[2], "takes.jpg")), indent=1)); return 0
+        look.starts(film, a[2], os.path.join(a[2], "starts.jpg"), W); look.board(film, a[2], os.path.join(a[2], "board.jpg"), odd=W); print("\n".join(look.story(film)))
+        for make, name, what in ((look.hands, "hands.jpg", "every hand of the chosen pictures"), (look.taken, "taken.jpg", "the hands of every take")):
+            try: n = make(film, a[2], os.path.join(a[2], name))
+            except ValueError as e: print(f"{name} was not made: {e}"); continue
+            if n: print(f'{os.path.join(a[2], name)}: {what}, large. Count the fingers')
+        try: W = look.crowded(film, a[2])
+        except ValueError as e: W = [f"the hands of the takes were not counted: {e}"]
+        print("\n".join(W + look.strayed(film, a[2]) + look.seams(film, a[2]))); print(json.dumps(look.takes(film, a[2], os.path.join(a[2], "takes.jpg")), indent=1)); return 0
     from . import cut
     print(json.dumps(cut.film(film, a[2], a[3]))); return 0
 

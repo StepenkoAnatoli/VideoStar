@@ -156,6 +156,7 @@ class Here:
             with open(s.path(far), "wb") as f: f.write(x)
 
     def do(s, part, job):
+        if "hands" in job: s.c.Hands().go([job]); return                          # without a card
         k = part, job.get("model", "real") if part == "takes" else part
         if s.at != k: s.on = s.at = None; gc.collect(); s.fetch(k[1]); s.on = s.engine(part, k[1]); s.at = k                    # one at a time: a card holds no more
         s.on.go([job])

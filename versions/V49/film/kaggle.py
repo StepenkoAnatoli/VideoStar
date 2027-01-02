@@ -75,7 +75,7 @@ def owner(ask):
 
 def seconds(part, j):
     """A rough guess. "start" and "takes" (one of 25 pictures: 1924 seconds, with led bodies 1673; one of 33 with led bodies: 2798) were measured on Kaggle's cards on 29 December 2026; "finish" is guessed from the times on Modal's."""
-    return {"start": lambda: 15 + 18 * len(j["refs"]), "takes": lambda: (7450 * (j["frames"] / 57) ** 2 if "guide" in j else 5600 * (j["frames"] / 57) ** 1.5) + 300, "finish": lambda: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]()
+    return {"start": lambda: 15 + 18 * len(j["refs"]), "takes": lambda: (7450 * (j["frames"] / 57) ** 2 if "guide" in j or "before" in j else 5600 * (j["frames"] / 57) ** 1.5) + 300, "finish": lambda: 6 * plan.price("finish", [j], loaded=True) / plan.RATE["finish"]}[part]()
 
 
 def bring(J, folder):
@@ -203,7 +203,7 @@ def run(film, part, folder, ask=ask, wait=time.sleep, clock=time.time):
             if note["part"] != part:
                 bring(plan.jobs(film, note["part"]), folder)
                 if problem: print(f'In the notebook {note["notebook"]}, which worked on "{note["part"]}", this went wrong:\n{problem}'); problem = None
-        left = sorted(bring(J, folder), key=lambda j: j.get("model", ""))           # one model after the other, as make.work does
+        left = plan.ordered(bring(J, folder))
         if problem and left: print(f'{len(left)} are left. In the notebook {done["notebook"]} this went wrong:\n{problem}\nRun the same command again to send them once more.')
         if done: os.remove(p)                                                  # now that all it brought is placed, and its reason told
         if not left: print(f"all {len(J)} are there"); return 0

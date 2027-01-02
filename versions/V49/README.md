@@ -17,9 +17,9 @@ python -m film faults film/films/the_winner.json                     # what is w
 python -m film cost   film/films/the_winner.json                     # an estimate in dollars, step by step
 python -m film stage  film/films/the_winner_anime.json DIR           # free: the storyboard with figures (anime), before anything is painted
 python -m film start  film/films/the_winner.json DIR --spend 0.20    # the people, then the start pictures
-python -m film look   film/films/the_winner.json DIR                 # DIR/starts.jpg: choose "use" in every shot
+python -m film look   film/films/the_winner.json DIR                 # DIR/starts.jpg: choose "use" in every shot; DIR/hands.jpg: count the fingers
 python -m film takes  film/films/the_winner.json DIR --spend 5.00    # every shot, one clip for each seed in "takes"
-python -m film look   film/films/the_winner.json DIR                 # DIR/takes.jpg, numbered frames: write "cut"
+python -m film look   film/films/the_winner.json DIR                 # DIR/takes.jpg, numbered frames: write "cut"; DIR/taken.jpg: the moving hands
 python -m film cut    film/films/the_winner.json DIR preview.mp4     # free: plays the takes as they are
 python -m film finish film/films/the_winner.json DIR --spend 0.20    # enlarges the chosen parts to 1920x1080, 24 a second
 python -m film cut    film/films/the_winner.json DIR film.mp4        # it says which parts are not finished, or from an earlier plan
@@ -48,7 +48,7 @@ every shot, and a flash covered the hits that never came. So now:
 - **One action for a shot.** More than 30 words in `move` is a fault in an anime film. What comes after the hit is the next shot.
 - **The ending is drawn too.** `last` is painted from the chosen first picture, and the movement arrives there. A fist that is to land on a jaw lies on it in `last`. A `blow` is allowed only there.
 - **One place.** `places` works like `people`: one picture of it, seen by every shot, and its measures in words. The painter is told that people have their natural size in it and that nobody else is there.
-- **The bodies are placed by code, not by words.** `bodies` says in metres where hips, hands and feet are, or what they touch (`"boy.stomach"`), and
+- **The bodies are placed by code, not by words** (in a realistic film too). `bodies` says in metres where hips, hands and feet are, or what they touch (`"boy.stomach"`), and
   `film/stage.py` draws human bodies with true sizes into the place. The painter only turns them into the people. Told in words, he did not land one
   of the hits in the first real storyboard; painted over figures, they are where the plan says. See "Placing the bodies".
 - **`begins` and `ends`** say of every shot who is where. Every shot needs both, also in a plan written before they existed, realistic or drawn. `look` prints them one after the other: each shot has to begin where the last one ended. Keep everybody on his side of the picture.
@@ -77,9 +77,25 @@ left him, two who have changed sides. In the cut, `"blow": "boy.stomach"` flashe
 **The human body.** `film/human.py` holds a whole one: skin, 104 bones, joints that bend the way joints do, and two hands with five fingers each. `looks` turns it to any side: `right`, `left`,
 `us`, `away`, or degrees (45: half towards us); `chest` and `face` may look elsewhere, in the same words; `curl` bends the back, `wrists` the hands. Elbows, knees, thumbs and soles follow from where hands
 and feet are. A pose that no human joint allows is a fault, by the ranges that NASA holds for normal: it found nine shoulders in this very film that nobody has. A fist is wound up with the chest: turn it, and
-the arm gets there. What the body does not have yet: a head or trunk that tilts to the side, shoulders that rise, muscles that swell, a camera that looks from above or below, hair and clothes that move, and a
-check of its balance. The shape is that of [Anny](https://github.com/naver/anny) (NAVER, Apache 2.0), which comes from
+the arm gets there. `tilt` bends the back to the side, `ear` the head, `shoulders` lifts or lowers each shoulder; `fingers` may also be `spread` or `point`. What the body does not have yet: muscles that swell, a camera that looks from above or below,
+hair and clothes that move. The shape is that of [Anny](https://github.com/naver/anny) (NAVER, Apache 2.0), which comes from
 MakeHuman (CC0); `film/human.npz` (1 MB) is baked from it by `python film/human.py`. To use it nothing has to be installed.
+
+**What each joint may do** (`LIMITS` in `film/human.py`; degrees; the sources stand there):
+
+| | |
+|---|---|
+| Back | 80 forwards, 40 backwards, 35 to each side; the chest turns 40 against the hips |
+| Head | 60 down, 75 up, 45 to each shoulder, turns 80 |
+| Shoulder | the arm 60 behind the chest, half of that across the back; the upper arm turns 90 outwards and inwards about itself; the shoulder lifts 30 |
+| Elbow, forearm, wrist | bends 150; turns 80 each way; the hand bends 80 and 85 |
+| Hip, knee | the thigh 130 forwards, 20 backwards, 45 outwards, 30 inwards; the knee 155 |
+| Foot | 40 up under weight, 50 down |
+
+Until 2 January 2027 nobody looked whether an arm was turned about itself. In the anime film of this folder seven arms were, by up to 173 degrees, and seven feet were bent further than an ankle goes. Now the elbow goes where the shoulder
+lets it (where the plan gives a hand only `[x, y]`, it may also come nearer to us), a forearm stops at its end, and the heel comes up. Poses drawn this way are other pictures: a storyboard painted before counts as out of date.
+
+`stage` also says, before anything is painted: who stands so that he would fall, and where on the way from `first` to `last` a joint goes beyond its range, or a hand, arm or foot goes through somebody.
 
 **No third hand.** Three things keep it out: a plan in which more than half of a hand is covered is a fault, counted in the drawing itself; the painter counts the hands of every picture painted over figures and paints a wrong one again, up to
 four times; `look` rings in red what is still wrong, and `takes` does not start with such a picture. The count (`film/hands.py`, with a finder made for drawings, 45 MB, fetched once from
@@ -89,6 +105,22 @@ marked 7 of 9 bad ones and 3 good ones; the two it missed were a sleeve without 
 
 What was learned from 47 trial pictures: **keep every hand in the open.** Where one is hidden behind a body, or only peeps out, the painter adds a third; so a hidden hand is a fault. Keep the two heads apart. Portraits are shown to him before an empty wall: with a street behind them he mixed the
 streets, changed the two men over and added strangers. Bodies stand side by side in one line; a fight that goes away from the camera cannot be placed yet. The first 47 were painted over simpler figures than those of `human.py`.
+
+**Five fingers.** The figures have five, and the painter is told so. He still gets one wrong now and then, and so does the model that moves the picture. What helps:
+
+1. `look` lays every hand of the chosen pictures into `DIR/hands.jpg`, large, beside the hand of the figure; and the hands of every take at eight moments into `DIR/taken.jpg`. You count. `takes` does not start before every chosen picture says
+   `"fingers": "counted"`, and `finish` not before every part of the cut does.
+2. `"mend": ["man.near"]` beside a `use` paints that hand anew, alone and large, with the hand of the figure as its model, and lays it into the picture (`[[x, y]]` in a picture without bodies). Small in a wide picture a hand has no room for five
+   fingers. Run `start` again, and `look`.
+3. `look` counts the hands in every third picture of each take, and names one with more hands than its people have. In the 58 pictures of the two takes of 2 January 2027 there were never more.
+4. **In an anime film over bodies nobody has to count:** write `"fingers": "figure"` instead. Then the painted hands are taken out and those of the figures laid in (`film/close.py`), in the colours of the picture, with a line
+   between every two fingers. In a `first` or `last` picture `start` does it, and in a part of the `cut` whose bodies are led `finish` does it in every drawing. They have five fingers because the model has five. `look` shows
+   them in `taken.jpg` before you pay. A hand that the painter put up to 7 cm beside its place is looked for, by the colour that has its shape; one that is not found stays as it was painted, and `look` names it. Tried without a
+   card, on figures whose hands were melted or moved on purpose; not yet on takes of the real painter.
+5. In other takes nothing is mended: cut before the bad picture, take another seed, or bring the camera nearer with `view`.
+
+Why no program counts them: a free hand reader (MediaPipe, Apache 2.0) was tried on 2422 hands of generated pictures, 1757 of them marked as wrong in the [AbHuman](https://huggingface.co/datasets/Enderfga/HumanRefiner) collection (MIT). It told wrong
+from right little better than a coin: 0.59, where 0.5 is chance. Asked to name the wrong ones it named 57 of 100 wrong ones and 44 of 100 good ones. The best detector found (HADM) has no licence, weighs 5.7 GB, and in [somebody else's test](https://github.com/tablesizedogo/ai-hand-defect-detector) caught about a third of the bad hands when one good hand in ten was named too.
 
 ### Leading the bodies through a shot
 
@@ -105,6 +137,23 @@ pictures are the painted ones. The same shot made this way had the right arm str
 - It works on Modal, on Kaggle and on a card of your own. On Modal two shots of `the_winner_anime.json`, `duck` and `charge`, were made on 2 January 2027: the whole model loaded in about a minute,
   33 pictures took less than two. The depth of the finished pictures was measured and laid beside the depth that had led them: in the middle of both takes every picture fits its own moment best. Nobody has looked at these two takes yet.
 - The models: [Wan 2.2 VACE Fun](https://huggingface.co/alibaba-pai/Wan2.2-VACE-Fun-A14B), whole on Modal and [compressed to four bits](https://huggingface.co/QuantStack/Wan2.2-VACE-Fun-A14B-GGUF) elsewhere, and [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) for the empty place, both Apache 2.0.
+
+### Going on from the last picture
+
+`"goes_on": {"take": 2, "to": 32}` instead of `first` begins a shot with the last six pictures of that take of the shot before it, up to picture 32. The model sees the same people, the same place, and how they were moving, and goes on with it. So one scene can be longer than one take.
+
+- `true` means the first of its `takes`, up to its end. Look at the takes first and name the good one. Another take or another end before it makes this one out of date.
+- Its own pictures 0 to 5 are those of the shot before: in the cut the part before ends on `to`, and this one begins at 6 or later. Anything else is a fault.
+- Give it a `last` picture with `bodies` as often as you can. That picture is painted from the portraits and the place themselves. Without one, each shot is a copy of a copy, and faces and colours drift further with every shot. Its colours are brought back to those of the take before in any case.
+- Where both shots are led, the movement does not stop between them.
+- `look` says for every such take whether it goes on smoothly or with a jump.
+- It works for realistic and drawn films, on Modal, Kaggle and your own card, with the model that leads bodies. **Not yet run on a card.**
+
+### The same people, the same place
+
+Every start picture is painted from the same portraits and the same picture of the place. `look` also compares: the colour of each person's clothes, hair, beard and skin in all pictures over figures, and from the first to the last picture of every led take, and how much of the place around the bodies
+becomes something else. What is further apart than good pictures were is named, with the number of the picture. In four painted pictures and two takes of 2 January 2027 clothes stayed within 11, and one take was named: in `duck` the man's skin and the other's hair change for a moment.
+It knows colours, not faces or the cut of a collar: lay `board.jpg` beside the portraits and look.
 
 ## Without Modal
 
@@ -159,7 +208,7 @@ python -m film takes  film.json DIR --on kaggle                      # and so on
 
 `python -m pip install modal`, then `modal setup` signs in. In the owner's own Modal account: `modal run film/cloud.py::fetch` stores the models (Wan 2.2 I2V-A14B, AnimeGen I2V, FLUX.2 klein
 4B, Wan 2.2 VACE Fun A14B and Depth Anything V2 Small, all Apache 2.0), then `modal deploy film/cloud.py`. Whoever set V49 up before bodies were led on Modal runs both once more: without that, a take with led bodies stops
-with a message and is not paid for; an app from before bodies were placed also leaves the figures out of the start pictures. Both steps, the start pictures over figures and the led takes were run on Modal on 2 January 2027, in an app of another name beside the real one; of `fetch`, only the three new models. Real-ESRGAN and RIFE are fetched by the first `finish`.
+with a message and is not paid for; so does a picture or a part with `"fingers": "figure"`, for which `modal deploy film/cloud.py` is enough; an app from before bodies were placed also leaves the figures out of the start pictures. Both steps, the start pictures over figures and the led takes were run on Modal on 2 January 2027, in an app of another name beside the real one; of `fetch`, only the three new models. Real-ESRGAN and RIFE are fetched by the first `finish`.
 
 ## Why a video model
 
@@ -200,7 +249,10 @@ drawings, a blow in black and white, wedges of ink. None of their drawings or ch
 
 ## Known limits
 
-- Small things change from shot to shot: a collar, the cut of a beard. Nothing checks this but the eye.
+- Small things change from shot to shot: a collar, the cut of a beard, a face. Only colours are compared; for the rest there is nothing but the eye.
+- No way is known to make a video model draw every hand right. Here a wrong hand is made rarer, shown large, and kept out by whoever looks; a hand nobody looks at can still be wrong.
+- Not yet run on a card: `mend`, `goes_on`, and bodies in a realistic film (`"kind": "real"`), whose painter and model are the same ones.
+- The poses of `charge`, `duck`, `fall`, `knee` and `empty` in `the_winner_anime.json` were changed on 2 January 2027, so their pictures have to be painted and `checked` again.
 - No speech and no written words.
 - The sound models were measured, never heard by the one who made them. A person must listen.
 - The plan in the folder has the shots, seeds and cut of the film the owner saw. Its words were changed since: the portraits are described anew (their first words were not kept), the clothes are said in full, and every start picture has "No weapons, empty hands". Run again it gives other pictures, and the cut has to be chosen again.
