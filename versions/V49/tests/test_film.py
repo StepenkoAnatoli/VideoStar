@@ -1139,6 +1139,13 @@ class Hands(unittest.TestCase):
             for q in G[9:]: q[..., 1] = np.where(np.ptp(q, 2) < 9, q[..., 1] // 2, q[..., 1])                            # what was grey turns violet: both tops, and the yard
             write(f"{d}/run.5.mp4", G); S = " ".join(look.strayed(x, d)); self.assertIn("the top of ann changes its colour", S); self.assertIn("of the place around the bodies", S); self.assertNotIn("skin", S)
 
+    def test_a_third_hand_in_a_take_is_named(self):
+        from film import hands
+        with tempfile.TemporaryDirectory() as d:
+            write(d + "/run.5.mp4", [np.full((48, 84, 3), 10 * k, np.uint8) for k in range(17)]); two = [(.2, .5, .9), (.8, .5, .6), (.5, .5, .4)]
+            with mock.patch.object(hands, "find", lambda im: two): self.assertEqual(look.crowded(small(), d), [])                     # the finder is not sure of the third
+            with mock.patch.object(hands, "find", lambda im: two + [(.5, .9, .8)] * int(im.mean() > 85)): self.assertEqual(look.crowded(small(), d), ["run.5: 3 hands at picture 9, and one person has 2"]); self.assertEqual(look.crowded(staged(), d), [])
+
     def test_a_picture_that_differs_from_the_others_is_named(self):
         x = staged(); t = copy.deepcopy(x["shots"][0]); t["id"] = "two"; x["shots"].append(t)
         with tempfile.TemporaryDirectory() as d:

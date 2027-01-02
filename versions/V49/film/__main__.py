@@ -71,7 +71,9 @@ def do(a, spend, on="modal", cast=False):
             try: n = make(film, a[2], os.path.join(a[2], name))
             except ValueError as e: print(f"{name} was not made: {e}"); continue
             if n: print(f'{os.path.join(a[2], name)}: {what}, large. Count the fingers')
-        print("\n".join(look.strayed(film, a[2]) + look.seams(film, a[2]))); print(json.dumps(look.takes(film, a[2], os.path.join(a[2], "takes.jpg")), indent=1)); return 0
+        try: W = look.crowded(film, a[2])
+        except ValueError as e: W = [f"the hands of the takes were not counted: {e}"]
+        print("\n".join(W + look.strayed(film, a[2]) + look.seams(film, a[2]))); print(json.dumps(look.takes(film, a[2], os.path.join(a[2], "takes.jpg")), indent=1)); return 0
     from . import cut
     print(json.dumps(cut.film(film, a[2], a[3]))); return 0
 

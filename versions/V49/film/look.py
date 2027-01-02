@@ -124,6 +124,18 @@ def strayed(film, folder):
     return L
 
 
+def crowded(film, folder, every=3):
+    """[sentence] for every take in which more hands are found than its people have: a third arm, or a stranger."""
+    from . import hands as H, plan
+    L = []
+    for s in film["shots"]:
+        N = {r for d in (plan.opens(film, s), s.get("last", {})) for r in d.get("see", []) if r in film.get("people", {})}
+        for q in s["takes"] if N else []:
+            p = os.path.join(folder, plan.take(s["id"], q)); F = frames(p) if os.path.exists(p) else []; C = [(sum(v > H.SURE for *_, v in H.find(F[k])), k) for k in range(0, len(F), every)]; n, k = max(C, key=lambda c: c[0], default=(0, 0))
+            if n > 2 * len(N): L.append(f'{s["id"]}.{q}: {n} hands at picture {k}, and {"one person has" if len(N) == 1 else f"{len(N)} people have"} {2 * len(N)}')
+    return L
+
+
 def seams(film, folder):
     """[sentence] for every shot that goes on from another take: how far its beginning is from the pictures it was given, which the eye sees as a jump."""
     from . import plan
