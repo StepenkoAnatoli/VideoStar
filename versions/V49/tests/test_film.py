@@ -1108,6 +1108,7 @@ class Onward(unittest.TestCase):
         x = onward(); F = lambda a, n: [cv2.circle(np.full((120, 208, 3), 60, np.uint8), (30 + 4 * (a + k), 60), 20, (200, 200, 200), -1) for k in range(n)]
         with tempfile.TemporaryDirectory() as d:
             write(d + "/run.6.mp4", F(0, 17)); write(d + "/off.1.mp4", F(11, 21)); write(d + "/off.2.mp4", F(25, 21)); a, b = look.seams(x, d); self.assertIn("off.1 goes on from run.6.mp4, picture 16: smoothly", a); self.assertIn("with a jump", b)
+            write(d + "/off.2.mp4", F(11, 7)); self.assertEqual(look.seams(x, d), [a])                               # a clip that breaks off is passed over
             look.board(x, d, d + "/b.jpg"); im = look.picture(d + "/b.jpg"); self.assertGreater(im[450 + 60:900, :800].max(), 150); look.figures(x, d, d + "/s.jpg"); self.assertEqual(look.picture(d + "/s.jpg").shape[0], 450 * 3); self.assertEqual(look.seams(staged(), d), [])
 
 

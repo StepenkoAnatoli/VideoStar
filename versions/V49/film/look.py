@@ -151,7 +151,7 @@ def seams(film, folder):
         q, to = plan.joined(film, s); a = os.path.join(folder, plan.take(plan.before(film, s)["id"], q)); A = [level(x, 416) for x in frames(a, 832)] if os.path.exists(a) else []
         for t in s["takes"]:
             b = os.path.join(folder, plan.take(s["id"], t)); N = [level(x, 416) for x in frames(b, 832)] if os.path.exists(b) else []
-            if len(A) <= to or len(N) <= plan.KEEP: continue
+            if len(A) <= to or len(N) < plan.KEEP + 2: continue
             d = lambda x, y: float(np.abs(cv2.GaussianBlur(x, (0, 0), 1.5).astype(int) - cv2.GaussianBlur(y, (0, 0), 1.5)).mean()); jump, usual = d(A[to], N[plan.KEEP]), max(d(A[to - 1], A[to]), d(N[plan.KEEP], N[plan.KEEP + 1]), .5)
             L.append(f'{s["id"]}.{t} goes on from {os.path.basename(a)}, picture {to}: ' + ("smoothly" if jump < 2.5 * usual else f"with a jump, {jump / usual:.1f} times the step between two pictures; try another take"))
     return L
