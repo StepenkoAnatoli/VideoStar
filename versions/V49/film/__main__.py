@@ -33,6 +33,10 @@ def do(a, spend, on="modal", cast=False):
     F = [q for q in plan.faults(film, on == "modal" and a[0] not in ("stage", "look", "cut")) if not ((cast or a[0] == "stage") and q == "no shots")]
     if a[0] == "faults" or F: print("\n".join(F) or "no faults"); return int(bool(F))
     if a[0] == "cost": print(json.dumps({k: round(v, 2) for k, v in plan.cost(film).items()} | {"budget": film["budget"]})); return 0
+    if film.get("business") and a[0] in ("start", "takes", "finish", "cut"):
+        from . import make
+        W = [n for n in (make.AWAY, make.WAS) if os.path.exists(os.path.join(a[2], n))]
+        if W: print(f'the plan says "business": true, and Kaggle worked for this folder ({", ".join(W)}). Its terms allow only personal, non-commercial use (kaggle.com/terms), so nothing that lies here is used. Take a new folder'); return 1
     if a[0] in ("start", "takes", "finish"):
         if a[0] == "takes" and plan.anime(film):
             W = [s["id"] for s in film["shots"] if "checked" not in s]
@@ -41,12 +45,10 @@ def do(a, spend, on="modal", cast=False):
             W = look.odd(film, a[2], chosen=True)
             if W: print(f'a hand too many, or in the wrong place: {", ".join(W)}. `look` rings it in red. Choose another picture (`use`) or paint one (`seeds`). Only if you counted the hands and the ring is wrong: "hands": "counted" beside its "use"'); return 1
         if on == "kaggle":
+            if film.get("business"): print('the plan says "business": true, and Kaggle allows only personal, non-commercial use (kaggle.com/terms). Leave out --on kaggle: Modal\'s terms allow it, and so does a card of your own (--on here). Use a folder into which nothing came from Kaggle'); return 1
             from . import kaggle
             return kaggle.run(film, a[0], a[2])
         from . import make
-        if on == "modal" and a[0] == "takes":
-            W = [s["id"] for s in film["shots"] if plan.guided(film, s)]
-            if W: print(f'bodies are led through a take only with --on kaggle or --on here; the engine on Modal does not know how. Or let the model guess the movement: "guide": false in the shot. These have bodies: {", ".join(W)}'); return 1
         if on == "here":
             from . import here
             return make.run(film, a[0], a[2], None, here.Here(os.path.join(a[2], "store")))

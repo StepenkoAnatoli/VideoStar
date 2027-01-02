@@ -5,6 +5,7 @@ number is confirmed. No Modal and no payment card. It is slow: what an H100 does
 again asks how it goes, and when the notebook is done it brings everything into DIR (exit code 0). A notebook stops by itself
 before Kaggle's twelve hours are over; the same command then sends what is left.
 
+Kaggle's terms allow only personal, non-commercial use: a plan with "business": true is refused (__main__.py), also later in a folder into which something came from there.
 Everything is private in the owner's own account. Kaggle's program signs in (`kaggle auth login`); nothing here sees a key."""
 import base64, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, time, zipfile
 from . import make, plan
@@ -102,6 +103,8 @@ def fetch(note, folder, ask, ended):
                     for m in t:
                         if not (m.isfile() and re.fullmatch(r"[0-9a-f]{24}\.(png|mp4)", m.name)): continue
                         with open(os.path.join(d, m.name), "wb") as f: shutil.copyfileobj(t.extractfile(m), f)
+                        if not os.path.exists(os.path.join(folder, make.WAS)):           # before the first of them: a film for a business may not use it
+                            with open(os.path.join(folder, make.WAS), "w") as f: f.write("Something in this folder was made on Kaggle, for personal, non-commercial use only. So a plan with \"business\": true is refused here.\n")
                         os.replace(os.path.join(d, m.name), os.path.join(store, m.name))
             except (tarfile.TarError, EOFError): P.append("what it sent back is cut off; what was whole is kept")
         elif not os.path.exists(d + "/problem.txt"): P.append("nothing came back from it")
@@ -138,7 +141,7 @@ def send(left, part, folder, ask, wait, note):
     """Starts a private notebook with this work. Its name. note(name, sure): written before it starts, so that it is not forgotten if the answer is lost."""
     who = owner(ask); needs = sorted({n for j in left for n in make.needs(j)} - {j["out"] for j in left}); W = make.unfit(left, folder)
     if W: raise ValueError(f"{folder}: " + "; ".join(W))
-    print("Kaggle is asked to take the work; that can take some minutes", flush=True); pack = tool()
+    print("Kaggle allows only personal, non-commercial use (kaggle.com/terms). For a business, or for an ad: \"business\": true in the plan, and Modal. Kaggle is asked to take the work; that can take some minutes", flush=True); pack = tool()
     word = hashlib.sha256(json.dumps([left, [make.digest(make.read(os.path.join(folder, n))) for n in needs], make.digest(pack)]).encode()).hexdigest()[:10]
     with tempfile.TemporaryDirectory() as d:
         i = os.path.join(d, "in"); os.mkdir(i)
@@ -200,7 +203,7 @@ def run(film, part, folder, ask=ask, wait=time.sleep, clock=time.time):
             if note["part"] != part:
                 bring(plan.jobs(film, note["part"]), folder)
                 if problem: print(f'In the notebook {note["notebook"]}, which worked on "{note["part"]}", this went wrong:\n{problem}'); problem = None
-        left = bring(J, folder)
+        left = sorted(bring(J, folder), key=lambda j: j.get("model", ""))           # one model after the other, as make.work does
         if problem and left: print(f'{len(left)} are left. In the notebook {done["notebook"]} this went wrong:\n{problem}\nRun the same command again to send them once more.')
         if done: os.remove(p)                                                  # now that all it brought is placed, and its reason told
         if not left: print(f"all {len(J)} are there"); return 0

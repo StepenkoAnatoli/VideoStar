@@ -1,5 +1,6 @@
 """The engines, on a graphics card rented by the second in the owner's own Modal account:
 Start (FLUX.2 klein 4B) paints the start pictures, Take (Wan 2.2 I2V-A14B at full strength) makes them move,
+Lead (Wan 2.2 VACE Fun A14B) makes the takes in which placed bodies are led from the first picture to the last,
 Finish (Real-ESRGAN x2plus and RIFE) enlarges the chosen parts and brings 16 pictures a second to 24.
 
 `modal run film/cloud.py::fetch` once (it stores the models), then `modal deploy film/cloud.py`.
@@ -12,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def image(var, name):
     if not modal.is_local(): return modal.Image.debian_slim()
     i = os.environ.get(var); i = modal.Image.from_id(i) if i else modal.Image.from_dockerfile(os.path.join(HERE, name))
-    for n in ("stage.py", "hands.py", "human.py", "human.npz"): i = i.add_local_file(os.path.join(HERE, n), "/root/" + n)
+    for n in ("stage.py", "hands.py", "human.py", "human.npz", "moves.py"): i = i.add_local_file(os.path.join(HERE, n), "/root/" + n)
     return i
 
 
@@ -20,7 +21,9 @@ IMAGE, FINISH = image("VIDEOSTAR_IMAGE", "Dockerfile"), image("VIDEOSTAR_FINISH"
 app = modal.App("videostar-film")
 M = modal.Volume.from_name("videostar-models", create_if_missing=True); V = modal.Volume.from_name("videostar", create_if_missing=True)
 MODELS = (("Wan-AI/Wan2.2-I2V-A14B-Diffusers", None, "wan22"), ("black-forest-labs/FLUX.2-klein-4B", ["*.json", "*/*", "LICENSE*"], "klein"),
-          ("aidealab/AnimeGen-I2V", ["transformer/*", "transformer_2/*"], "animegen"))
+          ("aidealab/AnimeGen-I2V", ["transformer/*", "transformer_2/*"], "animegen"),
+          ("alibaba-pai/Wan2.2-VACE-Fun-A14B", ["high_noise_model/*", "low_noise_model/*"], "vace"), ("Wan-AI/Wan2.1-VACE-14B-diffusers", ["transformer/config.json"], "vace"),
+          ("depth-anything/Depth-Anything-V2-Small-hf", ["*.json", "*.safetensors"], "depth"))
 kw = dict(volumes={"/m": M, "/v": V}, restrict_modal_access=True, scaledown_window=30, max_containers=1, retries=0)
 
 
@@ -68,6 +71,25 @@ def figures(plate, bodies, people, place, view=None):
     except ImportError: import stage                                        # on Modal it lies beside this file
     import numpy as np; from PIL import Image
     return Image.fromarray(stage.draw(np.array(plate)[:, :, ::-1].copy(), bodies, people, place, view)[:, :, ::-1].copy())
+
+
+def ground(picture):
+    """How near everything is in a picture of the empty place: 1 / distance, in no known measure."""
+    import numpy as np
+    from transformers import pipeline
+    return np.asarray(pipeline("depth-estimation", model=SHELF + "/depth", device=-1)(picture)["predicted_depth"].squeeze().float().cpu(), dtype=np.float32)
+
+
+def led(p, j, known):
+    """The pictures of a take whose bodies are led (moves.py): the two painted ones stand at the ends, and between them the model p sees the depth of the moving bodies. known: {plate: its ground}."""
+    try: from film import moves
+    except ImportError: import moves
+    import torch; from PIL import Image
+    n = j["frames"]; q = j["plate"]
+    if q not in known: known[q] = ground(Image.open(f"{STORE}/{q}").convert("RGB"))
+    D = [Image.fromarray(d).convert("RGB") for d in moves.depths(j["guide"], n, known[q])]; D[0] = D[1] = fitted(j["first"]); D[-1] = D[-2] = fitted(j["last"])          # two at each end: the model looks at every fourth of the masks, and not at the first
+    mask = [Image.new("L", (832, 480), 0 if k in (0, 1, n - 2, n - 1) else 255) for k in range(n)]
+    return p(video=D, mask=mask, prompt=j["prompt"], negative_prompt=j["no"], width=832, height=480, num_frames=n, guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=20, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
 
 
 TRIES = 4
@@ -137,6 +159,28 @@ class Take:
         for j in todo:
             f = s.p(image=fitted(j["first"]), **({"last_image": fitted(j["last"])} if "last" in j else {}), prompt=j["prompt"], negative_prompt=j["no"], width=w, height=h, num_frames=j["frames"], guidance_scale=3.5, guidance_scale_2=3.5, num_inference_steps=24, generator=torch.Generator("cuda").manual_seed(j["seed"]), output_type="np").frames[0]
             clip(f, j); torch.cuda.empty_cache()                                 # each take is kept as soon as it is there
+        return [j["out"] for j in jobs]
+
+
+@app.cls(image=IMAGE, gpu="H100", cpu=4, memory=81920, timeout=1500, **kw)
+class Lead:
+    """A class of its own, not another model of Take: an app that was deployed before it existed then refuses such a take, and does not make another one under its name."""
+    @modal.enter()
+    def up(s):
+        import torch
+        from diffusers import AutoencoderKLWan, UniPCMultistepScheduler, WanVACEPipeline, WanVACETransformer3DModel
+        from transformers import AutoTokenizer, UMT5EncoderModel
+        half = lambda n: WanVACETransformer3DModel.from_single_file(f"{SHELF}/vace/{n}_noise_model/diffusion_pytorch_model.safetensors", config=SHELF + "/vace", subfolder="transformer", torch_dtype=torch.bfloat16)
+        w = SHELF + "/wan22"; v = AutoencoderKLWan.from_pretrained(w, subfolder="vae", torch_dtype=torch.float32); v.enable_tiling()
+        s.p = WanVACEPipeline(tokenizer=AutoTokenizer.from_pretrained(w + "/tokenizer"), text_encoder=UMT5EncoderModel.from_pretrained(w + "/text_encoder", torch_dtype=torch.bfloat16), vae=v,
+                              scheduler=UniPCMultistepScheduler.from_pretrained(w, subfolder="scheduler", flow_shift=5.0), transformer=half("high"), transformer_2=half("low"), boundary_ratio=.875)
+        s.p.enable_model_cpu_offload(); s.known = {}
+
+    @modal.method()
+    def go(s, jobs):
+        todo = open_jobs(jobs)
+        if todo: import torch
+        for j in todo: clip(led(s.p, j, s.known), j); torch.cuda.empty_cache()
         return [j["out"] for j in jobs]
 
 

@@ -2,7 +2,7 @@
 
 {"title", "kind": "real" (people who look real) or "anime",
  "style": words that end every start picture, "motion": words that end every movement, "avoid": what must not appear,
- "budget": dollars the whole film may cost,
+ "budget": dollars the whole film may cost, "business": true if it is for a business, an ad too (Kaggle is then refused: its terms do not allow that),
  "people": {name: {"is": the words that stand for this person everywhere, "sheet": the reference picture, "seed"}},
  "places": {name: the same for a place; "is" says its measures and what stands where. A shot that sees it keeps to it},
  "shots": [{"id", "why": what the shot is for, "begins", "ends": who is where and holds what at its first and its last moment,
@@ -36,7 +36,7 @@ KINDS = ("real", "anime")
 FIRST, PERSON = {"draw", "see", "seeds", "use", "bodies", "view", "hands"}, {"is", "sheet", "seed"}
 SEED = 2 ** 31 - 1
 TAKEN = {"con", "prn", "aux", "nul", *(a + str(i) for a in ("com", "lpt") for i in range(10))}         # names that Windows keeps for itself
-TOP = {"title", "kind", "photo", "style", "motion", "avoid", "budget", "people", "places", "shots", "cut", "score", "high", "rain", "tail", "beat"}
+TOP = {"title", "kind", "photo", "style", "motion", "avoid", "budget", "people", "places", "shots", "cut", "score", "high", "rain", "tail", "beat", "business"}
 
 
 def load(path):
@@ -98,15 +98,18 @@ RATE = {"start": .000553 + 4 * .0000131 + 32 * .00000222, "takes": .001192 + 4 *
 
 
 DRAWN = .6                                          # seconds to enlarge one drawing of an anime film
+WAIT = 30                                           # seconds a card is paid after its last job (scaledown_window in cloud.py); price() has them in the loading
+LED = 148, 50                                       # seconds to lead bodies through 57 pictures, and for what each such take needs besides
 
 
 def price(part, jobs, loaded=False):
     """About what these jobs cost, in dollars: the measured times, the loading of the models and the wait before the card is given back.
 
-    Measured: a step of 57 pictures 6.4 s and of 33 pictures 2.85 s; enlarging .07 s a picture taken, .17 s a picture given."""
+    Measured: a step of 57 pictures 6.4 s and of 33 pictures 2.85 s; enlarging .07 s a picture taken, .17 s a picture given.
+    Led bodies, on 2 January 2027: 33 pictures 115 s (a step 3.3 s, and of 25 pictures 2.4 s); what is longer than 33 is guessed."""
     if not jobs: return 0
     if part == "start": t = 4 * len(jobs); up = 90
-    elif part == "takes": t = sum(24 * 6.4 * (j["frames"] / 57) ** 1.5 + 20 for j in jobs); up = 270
+    elif part == "takes": t = sum(a * (j["frames"] / 57) ** 1.5 + b for j in jobs for a, b in [LED if j.get("model") == "bodies" else (24 * 6.4, 20)]); up = 270 * len({j.get("model") for j in jobs})          # every kind of model is loaded by itself
     else: t = sum(DRAWN * len(set(j["picks"])) if "picks" in j else .07 * (j["b"] - j["a"] + 1) + .17 * j["frames"] for j in jobs); up = 90
     return (t + (0 if loaded else up)) * RATE[part]
 
@@ -129,6 +132,7 @@ def faults(film, paid=True):
     if not text(film.get("title")): add("title: missing")
     if film.get("kind", "real") not in KINDS: add('kind: "real" or "anime"')
     if not num(film.get("budget")) or not 0 < film["budget"] <= 30: add("budget: dollars, above 0 and up to 30")
+    if not isinstance(film.get("business", False), bool): add('"business" is true or false')
     people, places = film.get("people", {}), film.get("places", {})
     if not isinstance(people, dict): add("people is not an object"); people = {}
     if not isinstance(places, dict): add("places is not an object"); places = {}

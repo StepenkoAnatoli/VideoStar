@@ -257,7 +257,12 @@ class Store(unittest.TestCase):
         self.assertEqual([c.has("film/a.png")] + [c.has(f"film/{k}.png") for k in range(40)], [True] + [False] * 40); self.assertEqual(t.asked, 1)       # Modal refuses who asks too often
         c.do("start", {"out": "film/3.png"}); self.assertTrue(c.has("film/3.png")); self.assertEqual(t.asked, 1)
         c.do("takes", {"out": "film/4.mp4", "model": "anime"}); self.assertEqual([k for k, _ in sent], [{}, {"model": "anime"}])
-        t.names = []
+        named = []; m.Cls.from_name = lambda app, name: (named.append(name), engine)[1]
+        with self.assertRaisesRegex(ValueError, "models in the Modal account are not there"): c.do("takes", {"out": "film/5.mp4", "model": "bodies"})          # `fetch` was forgotten, or broke off
+        self.assertEqual(named, []); t.names += ["depth/model.safetensors"]; c.do("takes", {"out": "film/5.mp4", "model": "bodies"}); self.assertEqual((named, sent[-1][0]), (["Lead"], {}))          # no model of Take: an older app would make an unled take
+        m.Cls.from_name = lambda app, name: lambda **k: types.SimpleNamespace(go=types.SimpleNamespace(spawn=lambda jobs: (_ for _ in ()).throw(KeyError("no Lead")))); c.on.clear()
+        with self.assertRaisesRegex(ValueError, "older than this tool"): c.do("takes", {"out": "film/6.mp4", "model": "bodies"})
+        self.assertFalse(c.has("film/6.mp4")); t.names = []
         with mock.patch.dict(sys.modules, {"modal": m}): self.assertFalse(make.Modal().has("film/a.png"))              # a store that is still empty
 
 
@@ -494,12 +499,20 @@ class Free(unittest.TestCase):
         import tarfile
         self.go(small(), "start"); w = self.k.root + "/kaggle/working"; os.makedirs(w); put(w + "/x", b"x")
         with tarfile.open(w + "/made.tar", "w") as t: [t.add(w + "/x", n) for n in ("../../bad.png", "a" * 24 + ".sh", "b" * 24 + ".png")]
-        self.k.state = "COMPLETE"; self.assertEqual(self.go(small(), "start")[0], 3); self.assertEqual(os.listdir(self.d + "/store/film"), ["b" * 24 + ".png"]); self.assertFalse(os.path.exists(self.k.root + "/bad.png"))
+        self.k.state = "COMPLETE"; self.assertEqual(self.go(small(), "start")[0], 3); self.assertEqual(os.listdir(self.d + "/store/film"), ["b" * 24 + ".png"]); self.assertTrue(os.path.exists(f"{self.d}/{make.WAS}")); self.assertFalse(os.path.exists(self.k.root + "/bad.png"))
 
     def test_the_command(self):
         os.makedirs(self.d); f = small(); f["budget"] = .01
         with open(self.d + "/f.json", "w") as q: json.dump(f, q)
         for w in (["--on"], ["--on", "moon"], ["--on", "kaggle", "--spend", "2"]): self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d] + w)[0], 2)
+        put(self.d + "/b.json", json.dumps(dict(small(), business=True)).encode())
+        with mock.patch.object(kaggle, "run", return_value=3) as r: z, o = quiet(cli.main, ["start", self.d + "/b.json", self.d, "--on", "kaggle"]); self.assertEqual((z, r.call_count), (1, 0)); self.assertIn("non-commercial", o)          # an ad is not for Kaggle
+        r, o = quiet(cli.main, ["start", self.d + "/b.json", self.d]); self.assertEqual(r, 1); self.assertIn("about", o)
+        for n in (make.AWAY, make.WAS):                                                                       # what Kaggle made is not for a business either, whoever goes on with it
+            put(f"{self.d}/{n}", b"{}")
+            for w in (["start"], ["takes"], ["finish"], ["cut"]): r, o = quiet(cli.main, w + [self.d + "/b.json", self.d] + [self.d + "/o.mp4"] * (w == ["cut"])); self.assertEqual(r, 1); self.assertIn("new folder", o)
+            os.remove(f"{self.d}/{n}")
+        self.assertTrue(any("business" in q for q in plan.faults(dict(small(), business="no")))); self.assertEqual(plan.faults(dict(small(), business=True)), [])
         with mock.patch.object(kaggle, "run", return_value=3) as r: self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d, "--on", "kaggle"])[0], 3); self.assertEqual(r.call_args[0][1:], ("start", self.d))          # the budget is Modal's
         self.assertEqual(quiet(cli.main, ["start", self.d + "/f.json", self.d])[0], 1)
         for w in (["look", self.d + "/f.json", self.d], ["cut", self.d + "/f.json", self.d, self.d + "/o.mp4"]): self.assertNotIn("budget", quiet(cli.main, w)[1])                 # these pay nobody
@@ -749,7 +762,7 @@ class Stage(unittest.TestCase):
 
     def test_the_body_goes_along_to_kaggle_and_modal(self):
         import zipfile
-        self.assertLessEqual({"film/human.py", "film/human.npz", "film/stage.py", "film/hands.py"}, set(zipfile.ZipFile(io.BytesIO(kaggle.tool())).namelist())); c = data(os.path.join(HERE, "film", "cloud.py")).decode(); self.assertTrue(all(f'"{n}"' in c for n in ("stage.py", "hands.py", "human.py", "human.npz")))
+        self.assertLessEqual({"film/human.py", "film/human.npz", "film/moves.py", "film/stage.py", "film/hands.py"}, set(zipfile.ZipFile(io.BytesIO(kaggle.tool())).namelist())); c = data(os.path.join(HERE, "film", "cloud.py")).decode(); self.assertTrue(all(f'"{n}"' in c for n in ("stage.py", "hands.py", "human.py", "human.npz", "moves.py")))
 
     def test_what_cannot_be_is_a_fault(self):
         def bad(word, f):
@@ -936,11 +949,47 @@ class Moves(unittest.TestCase):
         for v in ([.5, .6], [.9, .1], [0, 2], 3, [0], ["a", 1]): bad('"when" is [from, to]', lambda s: s.update(when=v))
         bad("true or false", lambda s: s.update(guide="no")); bad("for bodies that move", lambda s: s.update(when=[0, 1], guide=False)); x = staged(); x["shots"][0]["when"] = [.2, 1]; self.assertEqual(plan.faults(x), [])
 
-    def test_modal_does_not_lead_bodies_and_says_so_before_it_costs(self):
+    def test_modal_leads_bodies_too(self):
         with tempfile.TemporaryDirectory() as d:
-            x = staged(); x["shots"][0]["checked"] = "seen."; put(d + "/f.json", json.dumps(x).encode())
-            with mock.patch.object(look, "odd", lambda *a, **k: {}): r, o = quiet(cli.main, ["takes", d + "/f.json", d + "/x", "--spend", "2"])
-            self.assertEqual(r, 1); self.assertIn("--on kaggle", o); self.assertIn("run", o); self.assertFalse(os.path.exists(d + "/x"))
+            x = staged(); x["shots"][0]["checked"] = "seen."; put(d + "/f.json", json.dumps(x).encode()); J = plan.take_jobs(x); c = Pretend()
+            for k, n in enumerate(make.needs(J[0])): put(f"{d}/{n}", some(".png", 0, k))
+            with mock.patch.object(look, "odd", lambda *a, **k: {}), mock.patch.object(make, "Modal", lambda: c): r, o = quiet(cli.main, ["takes", d + "/f.json", d, "--spend", "2"])
+            self.assertEqual(r, 0, o); self.assertEqual(len(c.did), len(J)); self.assertTrue(all(os.path.exists(f"{d}/{j['out']}") for j in J))
+
+    def test_led_takes_have_their_own_price_and_every_model_its_own_loading(self):
+        j = plan.take_jobs(staged())[0]; led = lambda **k: dict(j, **k); R = plan.RATE["takes"]; p = lambda *J, **k: plan.price("takes", list(J), **k)
+        self.assertAlmostEqual(p(led(frames=57), loaded=True), sum(plan.LED) * R); self.assertNotAlmostEqual(p(led(frames=57), loaded=True), p(led(frames=57, model="anime"), loaded=True))
+        self.assertAlmostEqual(p(j, j) - p(j, j, loaded=True), 270 * R); self.assertAlmostEqual(p(j, led(model="anime")) - p(j, led(model="anime"), loaded=True), 540 * R)
+
+    def test_one_model_is_used_after_the_other_and_its_loading_is_counted_when_it_comes(self):
+        x = staged(); J = plan.take_jobs(x); J = [dict(J[0], out=f"{k}.mp4", seed=k, model=m) for k, m in enumerate(("bodies", "anime", "bodies", "anime"))]; now = [0]; did = []
+
+        class Slow(Pretend):
+            def do(s, part, job): did.append(job["model"]); now[0] += 60; super().do(part, job)
+        with tempfile.TemporaryDirectory() as d:
+            for k, n in enumerate(make.needs(J[0])): put(f"{d}/{n}", some(".png", 0, k))
+            enough = plan.price("takes", J); R = plan.RATE["takes"]
+            r, o = quiet(make.work, J, "takes", d, enough, Slow(), lambda: now[0]); self.assertEqual((r, did), (0, ["anime", "anime", "bodies", "bodies"]), o)
+        now[0] = 0; did.clear()
+        with tempfile.TemporaryDirectory() as d:
+            for k, n in enumerate(make.needs(J[0])): put(f"{d}/{n}", some(".png", 0, k))
+
+            class Slower(Slow):
+                def do(s, part, job): now[0] += 200; super().do(part, job)
+            self.assertLess(520 * R + plan.price("takes", J[:1], loaded=True), enough); r, o = quiet(make.work, J, "takes", d, enough, Slower(), lambda: now[0]); self.assertEqual((r, did), (1, ["anime", "anime"]), o); self.assertIn("2 are left", o)
+
+    def test_the_cards_are_paid_until_they_are_given_back(self):
+        x = staged(); J = plan.take_jobs(x); J = [dict(J[0], out=f"{k}.mp4", seed=k, model=m) for k, m in enumerate(("anime", "anime", "bodies", "bodies"))]; R = plan.RATE["takes"]
+        for load in (100, 239, 255, 270):
+            now = [0]; up = set()
+
+            class Real(Pretend):
+                def do(s, part, job): now[0] += plan.price(part, [job], loaded=job["model"] in up) / R - (0 if job["model"] in up else 270 - load); up.add(job["model"]); super().do(part, job)
+            with tempfile.TemporaryDirectory() as d:
+                for k, n in enumerate(make.needs(J[0])): put(f"{d}/{n}", some(".png", 0, k))
+                spend = plan.price("takes", J); r, o = quiet(make.work, J, "takes", d, spend, Real(), lambda: now[0]); bill = (now[0] + plan.WAIT * len(up)) * R
+                self.assertLessEqual(bill, spend + 1e-9)
+                if load < 240: self.assertEqual(r, 0, o)
 
     def test_the_painter_is_told_whose_back_we_see(self):
         x = staged(); f = x["shots"][0]["first"]["bodies"]["ann"]; P = lambda: {j["out"]: j["prompt"] for j in plan.start_jobs(x)}["run_2.png"]; self.assertNotIn("from behind", P()); f["chest"] = 325; self.assertIn("a tall woman. Seen from behind", P()); f["chest"] = 30; self.assertNotIn("from behind", P())
@@ -952,7 +1001,7 @@ class Moves(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             for n, c in (("run_2.png", 200), ("run_end7.png", 90), ("yard.drawn.png", 30)): cv2.imwrite(f"{d}/{n}", np.full((72, 128, 3), c, np.uint8))
             c = here.without_modal(d, d); c.clip = lambda F, j: done.append((F, j["out"])); go = lambda **k: got.append(k) or types.SimpleNamespace(frames=["the take"])
-            with mock.patch.object(here, "follower", lambda shelf, second: go), mock.patch.object(here, "ground", lambda shelf, im: np.tile(np.linspace(.1, 3, 90)[:, None], (1, 160))), mock.patch.dict(sys.modules, {"torch": mock.MagicMock()}): here.Follow(c, d).go([j])
+            with mock.patch.object(here, "follower", lambda shelf, second: go), mock.patch.object(c, "ground", lambda im: np.tile(np.linspace(.1, 3, 90)[:, None], (1, 160))), mock.patch.dict(sys.modules, {"torch": mock.MagicMock()}): here.Follow(c, d).go([j])
             k, = got; n = j["frames"]; M = [round(np.array(q).mean()) for q in k["mask"]]; self.assertEqual((len(k["video"]), k["num_frames"], len(M)), (n, n, n)); self.assertEqual(M, [0, 0] + [255] * (n - 4) + [0, 0]); self.assertEqual([round(np.array(k["video"][q]).mean()) for q in (0, 1, -2, -1)], [200, 200, 90, 90])
             self.assertEqual({q.size for q in k["video"]}, {(832, 480)}); self.assertGreater(np.array(k["video"][n // 2]).std(), 10); self.assertEqual(done, [("the take", j["out"])]); F = here.FILES["bodies"]; self.assertTrue(all(any(p.split("/")[0] == to for _, _, to in F) for p in here.PACKED["bodies"]))
 
@@ -981,7 +1030,7 @@ class Card(unittest.TestCase):
 
     def test_a_job_that_is_asked_for_twice_is_done_once(self):
         j = dict(plan.finish_job({"shot": "run", "take": 5, "from": 3, "to": 13}), clip="t.mp4"); self.f.go([j]); n = self.asked; self.assertEqual(n, 11); self.f.go([j]); self.assertEqual(self.asked, n)
-        for engine in (self.c.Start, self.c.Take): engine().go([dict(out=j["out"], refs=[], first="none")])            # it is there: not even the models are asked
+        for engine in (self.c.Start, self.c.Take, self.c.Lead): engine().go([dict(out=j["out"], refs=[], first="none")])            # it is there: not even the models are asked
 
     def test_the_painter_is_given_the_figures_in_the_place(self):
         try: from PIL import Image
@@ -1020,6 +1069,18 @@ class Card(unittest.TestCase):
             got.clear(); t = self.c.Take(); t.model = kind
             with mock.patch.dict(sys.modules, {"torch": mock.MagicMock(), "diffusers": d}): t.up()
             self.assertEqual([x[2] for x in got if x[:2] == ("WanTransformer3DModel", "/m/animegen")], own)
+
+    def test_bodies_are_led_by_their_own_model_on_modal_too(self):
+        try: from PIL import Image
+        except ImportError: self.skipTest("no Pillow")
+        x = staged(); j = plan.take_jobs(x)[0]; got = []; made = []; n = j["frames"]; d = types.ModuleType("diffusers"); tr = types.ModuleType("transformers"); model = lambda n, how: types.SimpleNamespace(**{how: lambda path, **k: (got.append((n, path, k.get("subfolder"))), (n, path))[1]})
+        for q in ("UniPCMultistepScheduler",): setattr(d, q, model(q, "from_pretrained"))
+        d.AutoencoderKLWan = types.SimpleNamespace(from_pretrained=lambda *a, **k: mock.MagicMock()); d.WanVACETransformer3DModel = model("half", "from_single_file"); d.WanVACEPipeline = lambda **k: made.append(k) or mock.MagicMock(side_effect=lambda **q: got.append(q) or types.SimpleNamespace(frames=["the take"])); tr.AutoTokenizer = model("tokenizer", "from_pretrained"); tr.UMT5EncoderModel = model("text", "from_pretrained")
+        for q, c in (("run_2.png", 200), ("run_end7.png", 90), ("yard.drawn.png", 30)): cv2.imwrite(f"{self.v}/{q}", np.full((72, 128, 3), c, np.uint8))
+        e = self.c.Lead(); done = []
+        with mock.patch.dict(sys.modules, {"torch": mock.MagicMock(), "diffusers": d, "transformers": tr}), mock.patch.object(self.c, "ground", lambda im: np.tile(np.linspace(.1, 3, 90)[:, None], (1, 160))), mock.patch.object(self.c, "clip", lambda F, j: done.append((F, j["out"]))): e.up(); self.assertEqual(e.go([j]), [j["out"]])
+        self.assertEqual([made[0][q][1] for q in ("transformer", "transformer_2")], [f"/m/vace/{q}_noise_model/diffusion_pytorch_model.safetensors" for q in ("high", "low")]); self.assertEqual(made[0]["boundary_ratio"], .875)
+        self.assertTrue(all(any(path.startswith("/m/" + to) for _, _, to in self.c.MODELS) for _, path, _ in got[:-1])); k = got[-1]; self.assertEqual([round(np.array(q).mean()) for q in k["mask"]], [0, 0] + [255] * (n - 4) + [0, 0]); self.assertEqual([round(np.array(k["video"][q]).mean()) for q in (0, 1, -2, -1)], [200, 200, 90, 90]); self.assertEqual(done, [("the take", j["out"])])
 
     def test_a_clip_that_is_not_whole_gets_no_name(self):
         with self.assertRaisesRegex(ValueError, "17 pictures"): self.f.go([dict(out="x.mp4", clip="t.mp4", a=0, b=40, fps=16, frames=61)])
